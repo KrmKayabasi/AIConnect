@@ -29,3 +29,18 @@ Desktop.ini
 *.log
 tmp/
 temp/
+
+# Node / frontend
+node_modules/
+dist/
+
+# Python / backend
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Test coverage
+coverage/
+htmlcov/
