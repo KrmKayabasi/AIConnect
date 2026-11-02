@@ -32,6 +32,8 @@ AI Connect is a browser-based social media platform for people interested in art
 
 See the [project charter](docs/charter_v.1.1.md) for full scope and milestones.
 
+See the [core-screen wireframes](docs/design/wireframes.md) for editable Excalidraw sources, PNG exports and the visitor-to-follow flow.
+
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a branch or a pull request. It holds the branch and commit naming rules.
