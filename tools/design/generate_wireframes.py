@@ -1,4 +1,4 @@
-"""Rebuild the core Excalidraw boards and PNGs (Windows, Python 3, no packages).
+"""Rebuild core Excalidraw boards and PNGs (Python 3, Pillow, POSIX sh).
 
 Run: python tools/design/generate_wireframes.py
 Generated sources remain individually editable. Port GUI edits here before
@@ -6,8 +6,11 @@ regeneration; regeneration replaces both source and PNG for each board.
 """
 
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 
@@ -19,6 +22,19 @@ EDGE = '#dfe2e7'
 SOFT = '#f5f6f8'
 WHITE = '#ffffff'
 SCREENS = []
+
+
+def shell_command():
+    shell = shutil.which('sh')
+    if shell:
+        return shell
+    # Git for Windows supplies POSIX sh; avoid the Windows WSL bash launcher.
+    git = shutil.which('git')
+    if os.name == 'nt' and git:
+        candidate = Path(git).resolve().parents[1] / 'bin' / 'sh.exe'
+        if candidate.is_file():
+            return str(candidate)
+    raise RuntimeError('POSIX sh is required. On Windows, install Git for Windows.')
 
 
 class Board:
@@ -162,9 +178,10 @@ class Board:
         with tempfile.TemporaryDirectory(prefix='aiconnect-wireframes-') as tmp:
             scene = Path(tmp)/'scene.json'
             scene.write_text(json.dumps(dict(width=1600, height=1100, elements=self.elements)), encoding='utf-8')
-            result = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass',
-                                     '-File', str(HERE/'render_wireframes.ps1'), '-ScenePath', str(scene),
-                                     '-OutputPath', str(OUT/f'{self.slug}.png')], capture_output=True, text=True)
+            env = dict(os.environ, PYTHON=Path(sys.executable).as_posix())
+            result = subprocess.run([shell_command(), str(HERE/'render_wireframes.sh'),
+                                     str(scene), str(OUT/f'{self.slug}.png')],
+                                    env=env, capture_output=True, text=True, encoding='utf-8')
             if result.returncode:
                 raise RuntimeError(result.stderr)
         print(f'Exported {self.slug} ({len(self.elements)} elements)')

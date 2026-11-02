@@ -90,14 +90,35 @@ Articles, issues, groups, search, recommendations, full AI suggestion review and
 
 ## Re-export and verification
 
-The checked-in PNGs are ready to open locally for a meeting. Each board has a standalone editable `.excalidraw` source. For reproducible exports on Windows with Python 3 and Windows PowerShell/.NET, run from the repository root:
+The checked-in PNGs are ready to open locally for a meeting. Each board has a standalone editable `.excalidraw` source. Re-export requires Python 3.10+, Pillow, POSIX `sh` and a TrueType sans-serif font. On Debian/Ubuntu, install Python venv support and Liberation Sans if they are missing:
 
-```powershell
+```sh
+sudo apt-get install python3-venv fonts-liberation
+```
+
+From the repository root on Linux:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r tools/design/requirements.txt
 python tools/design/generate_wireframes.py
 ```
 
-[generate_wireframes.py](../../tools/design/generate_wireframes.py) defines the board geometry/text and creates both file formats. [render_wireframes.ps1](../../tools/design/render_wireframes.ps1) renders the same primitives using System.Drawing and Arial, with no downloaded dependencies, and rejects text that would overflow its assigned width. Text alignment is explicit; Show controls are separate elements rather than spaces inside placeholder text. Excalidraw uses its sans-serif font, so minor font-metric differences are possible. If you edit a board in Excalidraw, export its PNG there as well; port edits back to the generator before rerunning it, because regeneration overwrites the generated boards. Keep each source/export pair in the same PR.
+To render a single existing board without regenerating its editable source:
 
-Keep both scripts in version control under `tools/design/`; they allow the team to reproduce and revise the whole pack. The deliverable folder contains only the nine `.excalidraw` sources and nine PNGs. The scripts are not needed to open or present the boards.
+```sh
+sh tools/design/render_wireframes.sh \
+  docs/design/wireframes/07-post-composer.excalidraw \
+  /tmp/post-composer.png
+```
+
+[generate_wireframes.py](../../tools/design/generate_wireframes.py) defines the board geometry/text and creates both file formats. [render_wireframes.sh](../../tools/design/render_wireframes.sh) runs an embedded Python/Pillow renderer and rejects text that would overflow its assigned width. It supports the element types used by these boards, rather than being a general Excalidraw renderer. Text alignment is explicit; Show controls are separate elements rather than spaces inside placeholder text. Rendering uses 3× supersampling. On Linux it prefers Liberation Sans; on Windows it uses Arial. Set `WIREFRAME_FONT` to a `.ttf` path to choose a specific font and `PYTHON` to select the shell renderer's interpreter. The generator automatically uses its own Python interpreter. Font metrics can vary slightly between installations and Excalidraw.
+
+Windows remains supported through Git for Windows (which provides `sh`), Python and Pillow; run the generator with the Python interpreter where Pillow is installed. PowerShell and .NET are no longer rendering dependencies. Shell scripts are invoked with `sh`, so they do not require an executable file mode.
+
+If you edit a board in Excalidraw, export its PNG there as well; port edits back to the generator before rerunning it, because regeneration overwrites the generated boards. Keep each source/export pair in the same PR.
+
+Keep both scripts and `requirements.txt` in version control under `tools/design/`; they allow the team to reproduce and revise the whole pack. The deliverable folder contains only the nine `.excalidraw` sources and nine PNGs. The scripts are not needed to open or present the boards.
 
 Delivery checks: nine source/export pairs (eight screens plus one flow), readable state notes on all eight screen boards, valid Excalidraw scene data and PNG dimensions, and visual inspection of the exported boards. Frontend and Product Owner approval remain separate PR review steps above.
