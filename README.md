@@ -18,6 +18,24 @@ AI Connect is a browser-based social media platform for people interested in art
 - **Backend:** Python, FastAPI, PostgreSQL, SQLAlchemy, Alembic, Elasticsearch, Kafka, Redis, MinIO, Docker, JWT
 - **Frontend:** React, Vite, Bootstrap
 
+## Running locally
+
+Start the core services (PostgreSQL, Redis, and MinIO) with Docker Compose:
+
+```bash
+cp .env.example .env
+docker compose up -d
+docker compose ps
+```
+
+Once healthy, the MinIO console is available at `http://localhost:9001` with the `media` bucket pre-created.
+
+Stop the containers (data is kept in named Docker volumes):
+
+```bash
+docker compose down
+```
+
 ## Team
 
 | Name | Role |
