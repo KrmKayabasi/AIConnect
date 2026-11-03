@@ -147,3 +147,17 @@ Common fixes:
 - **Coverage below 70%:** add tests for the code you changed. The `term-missing` table in the log lists the uncovered lines, and the full report is attached to the run as the `backend-coverage` artifact.
 - **Audit:** upgrade the package to the fixed version the audit names. If there is no fix yet, say so in the PR and ask the reviewer.
 - **A check you did not touch fails on `main` as well:** tell the team before merging anything else.
+
+### Optional: pre-commit hooks
+
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the fast checks (ruff, ruff format, prettier, merge-conflict markers, private keys, large files) before each commit. It is **optional**: CI is the gate, so nobody is blocked if they do not install it.
+
+```bash
+pip install pre-commit
+cd frontend && npm ci && cd ..   # prettier runs from frontend/node_modules
+pre-commit install
+```
+
+- Run all hooks once with `pre-commit run --all-files`. Skip them for one commit with `git commit --no-verify`; CI still runs.
+- The ruff version in the config must equal `ruff` in `backend/requirements-dev.txt`. Do not run `pre-commit autoupdate` without checking that.
+- Hooks that rewrite files skip `docs/`, which holds the course deliverables.
