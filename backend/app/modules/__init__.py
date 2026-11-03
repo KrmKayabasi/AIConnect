@@ -73,11 +73,13 @@ MODULES: tuple[ModuleInfo, ...] = (
         name="search",
         tag="search",
         description="Full-text search indexing and query endpoints (D-10).",
+        has_models=False,
     ),
     ModuleInfo(
         name="recommendation",
         tag="recommendation",
         description="Rule-based content and user recommendations (D-11).",
+        has_models=False,
     ),
     ModuleInfo(
         name="ai_assistant",
