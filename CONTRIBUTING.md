@@ -101,7 +101,7 @@ The scope says **where** the change is. Leave it out when the change does not be
 
 | Group | Scopes |
 |---|---|
-| Backend modules | `account`, `post`, `feed`, `article`, `issue`, `group`, `search`, `recommendation`, `ai`, `notification` |
+| Backend modules | `account`, `post`, `feed`, `article`, `issue`, `community`, `search`, `recommendation`, `ai`, `notification` |
 | Infrastructure | `backend`, `frontend`, `docker`, `db`, `ci`, `deps`, `git` |
 | Design | `design`, `ui` |
 | Documents | `charter`, `plan`, `req-spec`, `req-analysis`, `design-spec`, `test-spec`, `readme`, `contributing` |
@@ -111,7 +111,7 @@ The scope says **where** the change is. Leave it out when the change does not be
 | Good | Bad |
 |---|---|
 | `feat(account): add login endpoint with jwt` | `login` |
-| `fix(group): prevent owner from leaving own group` | `bug fix` |
+| `fix(community): reject posts in a pending community` | `bug fix` |
 | `chore(docker): add minio service and bucket init` | `docker stuff` |
 | `docs(req-spec): add acceptance criteria for issues` | `update` |
 | `test(post): add tests for delete permission` | `asdfgh`, `final`, `final2`, `last version` |

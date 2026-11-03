@@ -27,7 +27,7 @@ backend/
 │       ├── post/                # D-06 (posts, follows, likes, comments, feed)
 │       ├── article/             # D-07
 │       ├── issue/               # D-08
-│       ├── group/               # D-09
+│       ├── community/           # D-09
 │       ├── search/              # D-10
 │       ├── recommendation/      # D-11
 │       ├── ai_assistant/        # D-12
