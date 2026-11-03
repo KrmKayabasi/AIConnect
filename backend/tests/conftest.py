@@ -1,6 +1,5 @@
 """Shared pytest fixtures: isolated <POSTGRES_DB>_test database and savepoint rollback."""
 
-import os
 import re
 from collections.abc import Generator
 from typing import Any
@@ -17,6 +16,7 @@ from app.core.config import get_settings
 from app.core.database import Base, get_db
 from app.main import create_app
 from app.modules import load_all_models
+from tests.postgres import resolve_test_database_url
 
 _SAFE_DB_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
@@ -79,8 +79,7 @@ def _ensure_postgres_test_database(test_url_str: str, dev_db_name: str) -> None:
 def build_test_engine() -> Engine:
     """Create the SQLAlchemy engine targeting <POSTGRES_DB>_test (or TEST_DATABASE_URL)."""
     settings = get_settings()
-    override_url = os.environ.get("TEST_DATABASE_URL", "").strip()
-    target_url = override_url or settings.test_database_url
+    target_url = resolve_test_database_url()
 
     load_all_models()
 
@@ -90,14 +89,16 @@ def build_test_engine() -> Engine:
             sqlite_kwargs["poolclass"] = StaticPool
         db_engine = create_engine(target_url, **sqlite_kwargs)
         _attach_sqlite_savepoint_support(db_engine)
-    else:
-        _ensure_postgres_test_database(target_url, settings.POSTGRES_DB)
-        db_engine = create_engine(
-            target_url,
-            pool_pre_ping=True,
-            connect_args={"connect_timeout": 3},
-        )
+        # The module tables use PostgreSQL-only DDL; tests that need them are marked
+        # with tests.postgres.requires_postgres and skipped on SQLite.
+        return db_engine
 
+    _ensure_postgres_test_database(target_url, settings.POSTGRES_DB)
+    db_engine = create_engine(
+        target_url,
+        pool_pre_ping=True,
+        connect_args={"connect_timeout": 3},
+    )
     Base.metadata.drop_all(bind=db_engine)
     Base.metadata.create_all(bind=db_engine)
     return db_engine
