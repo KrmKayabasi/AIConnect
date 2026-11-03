@@ -5,7 +5,7 @@ COMPOSE ?= docker compose
 
 .DEFAULT_GOAL := help
 .PHONY: help env up up-build down down-v stop restart build ps config \
-        up-core up-backend up-frontend \
+        up-core up-full up-app up-backend up-frontend \
         logs logs-backend logs-frontend logs-db logs-redis logs-minio \
         shell-backend shell-frontend shell-db shell-redis \
         migrate migrate-status test test-backend lint
@@ -25,28 +25,28 @@ env: ## Copy .env.example to .env if .env does not exist
 		echo ".env already exists"; \
 	fi
 
-up: ## Start all services in background
+up: ## Start core infrastructure (PostgreSQL, Redis, MinIO)
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
 	$(COMPOSE) up -d
 
-up-build: ## Build images and start all services in background
+up-build: ## Build images and start app profile with core infrastructure
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
-	$(COMPOSE) up -d --build
+	$(COMPOSE) --profile app up -d --build
 
 down: ## Stop and remove all containers and networks
-	$(COMPOSE) down
+	$(COMPOSE) --profile "*" down
 
 down-v: ## Stop containers and remove volumes (destroys database data)
-	$(COMPOSE) down -v
+	$(COMPOSE) --profile "*" down -v
 
 stop: ## Stop all services without removing containers
-	$(COMPOSE) stop
+	$(COMPOSE) --profile "*" stop
 
 restart: ## Restart all running containers
-	$(COMPOSE) restart
+	$(COMPOSE) --profile "*" restart
 
 build: ## Build or rebuild service images
-	$(COMPOSE) build
+	$(COMPOSE) --profile app build
 
 ps: ## List running containers and health status
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
@@ -59,6 +59,12 @@ config: ## Validate and view Compose configuration
 up-core: ## Start only infrastructure services (PostgreSQL, Redis, MinIO)
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
 	$(COMPOSE) up -d postgres redis minio minio-init
+
+up-full: env ## Start core plus Elasticsearch and Kafka
+	$(COMPOSE) --profile full up -d
+
+up-app: env ## Start backend and frontend with core infrastructure
+	$(COMPOSE) --profile app up -d
 
 up-backend: ## Start backend service and dependencies
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")

@@ -20,30 +20,188 @@ AI Connect is a browser-based social media platform for people interested in art
 
 ## Running locally
 
-Start the services with Docker Compose (or using `make up`):
+Use Docker Engine/Desktop with Linux containers and Docker Compose v2. On a
+16 GB laptop, allow Docker about **6 GB RAM** for local infrastructure and leave
+room for the OS and IDE. The first start downloads the pinned images.
+
+Copy the example environment once; if `.env` already exists, add the new full-profile
+variables from `.env.example` instead of overwriting your settings:
 
 ```bash
 cp .env.example .env
+```
+
+### Core and full profiles
+
+| Command | Long-running services |
+|---|---|
+| `docker compose up -d` | PostgreSQL, Redis, MinIO (3) |
+| `docker compose --profile full up -d` | Core + Elasticsearch + Kafka (5) |
+| `docker compose --profile app up -d --build` | Core + backend + frontend |
+| `docker compose --profile full --profile app up -d --build` | All infrastructure and application services |
+
+The backend and frontend are opt-in through `app` so everyday infrastructure use
+starts only the three core services. The existing `minio-init` helper runs once
+to create the media bucket and should finish with **Exited (0)**; it is not a
+sixth long-running service and does not need a health check.
+
+Start the core stack and inspect it:
+
+```bash
 docker compose up -d
 docker compose ps
 ```
 
-Alternatively, use the Makefile shortcuts:
+Enable search and event infrastructure when needed (R-08 in the Project Plan):
 
 ```bash
-make up        # copy .env if missing and start all containers in background
+docker compose --profile full up -d
+docker compose --profile full ps
+```
+
+Wait for all five long-running services to show **healthy** before testing them.
+After the initial `up`, scripts can wait for just the five long-running services:
+
+```bash
+docker compose --profile full up -d --wait --wait-timeout 180 postgres redis minio elasticsearch kafka
+```
+
+Target them explicitly because Compose's global `--wait` can treat the successful
+exit of the one-shot MinIO helper as a failure. Use `docker compose ps -a` to see
+the completed helper too.
+
+Once healthy, the MinIO console is available at `http://localhost:9001` with the
+`media` bucket pre-created. Credentials are the values in `.env`.
+
+### Elasticsearch health
+
+```bash
+curl --fail http://localhost:9200/_cluster/health
+```
+
+The response's `status` should be `green` or `yellow`. Yellow is expected if an
+index requests a replica: a single node cannot hold its own replica. The health
+check waits for at least yellow, rather than accepting an HTTP response from an
+unready/red cluster. In Windows PowerShell, use `curl.exe` instead of the `curl`
+alias. If `ELASTICSEARCH_PORT` is changed in `.env`, use that host port here.
+
+Elasticsearch uses a 512 MB JVM heap and a 1 GiB container memory limit by default.
+Machine learning is disabled. HTTP security is disabled for this local setup;
+the published Elasticsearch port is bound to `127.0.0.1`.
+
+### Kafka topic and message round trip
+
+Kafka runs one combined broker/controller in **KRaft** mode; no ZooKeeper is
+started. The following commands use the tools already included in the Kafka
+image, so no Kafka installation is needed on the host.
+
+Create a test topic (safe to repeat):
+
+```bash
+docker compose exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic aiconnect-smoke --partitions 1 --replication-factor 1
+```
+
+Publish a test message, then read it back. `-T` keeps stdin usable for the pipe;
+these commands work from Bash or PowerShell:
+
+```bash
+echo "AI Connect full profile OK" | docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 --topic aiconnect-smoke --producer-property acks=all
+docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic aiconnect-smoke --from-beginning --max-messages 1 --timeout-ms 10000
+```
+
+Expected message: `AI Connect full profile OK` (the consumer may also print
+`Processed a total of 1 messages`). Keep the topic for repeat smoke checks.
+
+| Client location | Elasticsearch URL | Kafka bootstrap server |
+|---|---|---|
+| Host machine | `http://localhost:9200` | `localhost:9092` |
+| Compose network | `http://elasticsearch:9200` | `kafka:9092` |
+
+Kafka has separate internal and external listeners, so metadata is reachable
+from both locations. `KAFKA_PORT` changes the published port **and** the external
+advertised listener; the internal listener stays at `kafka:9092`. Only the external
+listener is published, on `127.0.0.1`; the controller port is not published.
+
+Kafka's JVM heap is 512 MB with a 1 GiB container memory limit. Internal topics use
+replication factor one and one partition for the local single-node setup. Named
+volumes preserve Kafka logs/metadata and Elasticsearch indices across restarts.
+Keep `KAFKA_CLUSTER_ID` unchanged while reusing its data volume.
+
+### Memory, troubleshooting and switching profiles
+
+The two full-profile services have **2 GiB combined container memory limits** by
+default. Their heaps are deliberately smaller than their limits, leaving room for
+native memory, page cache and admin tools. These are development settings for
+small datasets, not a production sizing target. Heap and memory-limit variables
+are documented in `.env.example`; keep each heap at most half its container limit.
+
+Inspect current memory consumption and logs:
+
+```bash
+docker compose stats --no-stream
+docker compose logs --tail 100 elasticsearch kafka
+```
+
+If Elasticsearch reports a low `vm.max_map_count`, check it on the Linux Docker
+host and follow [Elastic's host configuration instructions](https://www.elastic.co/docs/deploy-manage/deploy/self-managed/vm-max-map-count).
+For native Linux, the temporary setting is `sudo sysctl -w vm.max_map_count=1048576`.
+With Docker Desktop/WSL2, configure the Docker VM, not an unrelated WSL distribution;
+see [Elastic's Docker platform guidance](https://www.elastic.co/docs/deploy-manage/deploy/self-managed/install-elasticsearch-docker-prod#_windows_with_docker_desktop_wsl_2_backend).
+If a service exits with code 137 or shows `OOMKilled`, check Docker's memory
+allocation and the configured heap/limit. A port-already-in-use error can be fixed
+by changing the corresponding host port in `.env`.
+
+Running core `up` after full `up` does **not** stop containers that are already
+running. Release the extra memory explicitly:
+
+```bash
+docker compose --profile full stop elasticsearch kafka
+docker compose up -d
+```
+
+Stop and remove the whole stack, including any active app profile, while keeping data:
+
+```bash
+docker compose --profile "*" down
+```
+
+Do not add `-v` unless you intend to delete the databases, media, search indices
+and Kafka messages stored in this project's volumes.
+
+Makefile shortcuts remain available:
+
+```bash
+make up        # core infrastructure
+make up-full   # core + Elasticsearch + Kafka
+make up-app    # core + backend + frontend
+make up-build  # rebuild and start the app profile with core
 make ps        # check container status
-make down      # stop containers
+make down      # stop all profiles; keep volumes
 make help      # list all available targets
 ```
 
-Once healthy, the MinIO console is available at `http://localhost:9001` with the `media` bucket pre-created.
-
-Stop the containers (data is kept in named Docker volumes):
+Validate Compose/profile configuration without starting containers:
 
 ```bash
-docker compose down
+python -m unittest discover -s tests/integration -p 'test_compose_profiles.py' -v
 ```
+
+The checks use `.env.example`, require Docker Compose v2 but no running Docker
+daemon, and cover default/full/app service selection, memory bounds, health
+checks, listener addresses and overrides. The topic round trip above verifies
+the live broker separately. Profile behavior follows the
+[Docker Compose profile rules](https://docs.docker.com/compose/how-tos/profiles/);
+Kafka listener configuration follows the
+[Docker Kafka guide](https://docs.docker.com/guides/kafka/).
+
+Validation snapshot (3 November 2026, Docker Desktop 28.4.0 / Compose 2.39.4,
+Linux containers): core had three healthy services; full had five healthy
+services; Elasticsearch returned `green`; the documented Kafka round trip and
+message retention after a broker restart passed. The host listener also returned
+`localhost:9092` in broker metadata. Both new services enforced a 1 GiB memory
+limit with no OOM kills; the five containers used approximately 1.4 GiB combined
+in this small-data smoke test. Repeat the memory check on the target 16 GB laptop
+with the application's actual dataset before the release demo.
 
 ## Team
 
