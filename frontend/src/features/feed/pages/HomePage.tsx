@@ -80,7 +80,10 @@ export function HomePage() {
             <hr className="my-3" />
 
             <form onSubmit={handleOpenProfile} noValidate>
-              <div className="text-uppercase text-secondary fw-semibold mb-1" style={{ fontSize: '0.7rem' }}>
+              <div
+                className="text-uppercase text-secondary fw-semibold mb-1"
+                style={{ fontSize: '0.7rem' }}
+              >
                 Have a profile link?
               </div>
               <p className="text-secondary small mb-2">Visit someone you know.</p>
@@ -213,9 +216,7 @@ export function HomePage() {
 
             {healthError ? (
               <div className="alert alert-warning py-2 px-3 mb-0 small" role="alert">
-                <strong>
-                  {healthError instanceof ApiError ? 'ApiError thrown' : 'Error'}:
-                </strong>{' '}
+                <strong>{healthError instanceof ApiError ? 'ApiError thrown' : 'Error'}:</strong>{' '}
                 <code>
                   [{healthError.code} / status {healthError.status}]
                 </code>{' '}

@@ -175,14 +175,8 @@ async function executeFetch(
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw error;
     }
-    const detail =
-      error instanceof Error ? error.message : 'Unable to reach the backend service.';
-    throw new ApiError(
-      0,
-      'NETWORK_ERROR',
-      `Backend service unreachable (${url}): ${detail}`,
-      null,
-    );
+    const detail = error instanceof Error ? error.message : 'Unable to reach the backend service.';
+    throw new ApiError(0, 'NETWORK_ERROR', `Backend service unreachable (${url}): ${detail}`, null);
   }
 }
 

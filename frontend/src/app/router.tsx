@@ -3,12 +3,7 @@ import { AuthLayout } from '@/layouts/AuthLayout';
 import { MainLayout } from '@/layouts/MainLayout';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
-import {
-  EditProfilePage,
-  LoginPage,
-  ProfilePage,
-  RegisterPage,
-} from '@features/account';
+import { EditProfilePage, LoginPage, ProfilePage, RegisterPage } from '@features/account';
 import { AiAssistantPage } from '@features/ai-assistant';
 import { ArticlesPage } from '@features/article';
 import { HomePage, PostComposerPage, PostDetailPage } from '@features/feed';
