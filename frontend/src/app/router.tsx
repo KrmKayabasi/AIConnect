@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, type RouteObject } from 'react-router-dom';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { MainLayout } from '@/layouts/MainLayout';
 import { NotFoundPage } from '@/pages/NotFoundPage';
@@ -13,7 +13,7 @@ import { NotificationsPage } from '@features/notification';
 import { RecommendationsPage } from '@features/recommendation';
 import { SearchPage } from '@features/search';
 
-export const appRouter = createBrowserRouter([
+export const appRoutes: RouteObject[] = [
   {
     element: <AuthLayout />,
     children: [
@@ -45,4 +45,6 @@ export const appRouter = createBrowserRouter([
       { path: '*', element: <NotFoundPage /> },
     ],
   },
-]);
+];
+
+export const appRouter = createBrowserRouter(appRoutes);
