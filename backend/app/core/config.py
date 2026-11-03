@@ -1,0 +1,169 @@
+"""Application configuration loaded from environment variables."""
+
+import json
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Any, ClassVar, Literal, Self
+
+from pydantic import Field, computed_field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from sqlalchemy.engine import URL
+
+PLACEHOLDER_SECRET = "CHANGE_ME"
+
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+_REPO_ROOT_ENV = _BACKEND_DIR.parent / ".env"
+_BACKEND_ENV = _BACKEND_DIR / ".env"
+
+_INSECURE_EXACT_SECRETS = (
+    "",
+    "aiconnect",
+    "change_me",
+    "changeme",
+    "example",
+    "password",
+    "postgres",
+    "postgres_password",
+    "secret",
+)
+_INSECURE_SECRET_PREFIXES = (
+    "change_me",
+    "changeme",
+    "replace_me",
+    "your_",
+)
+
+
+class Settings(BaseSettings):
+    """Typed runtime settings shared across the backend and Alembic."""
+
+    model_config = SettingsConfigDict(
+        env_file=(str(_REPO_ROOT_ENV), str(_BACKEND_ENV), ".env"),
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+        hide_input_in_errors=True,
+    )
+
+    _SECRET_FIELDS: ClassVar[tuple[str, ...]] = ("POSTGRES_PASSWORD",)
+
+    ENVIRONMENT: Literal["local", "test", "production"] = "local"
+    LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    APP_TITLE: str = "AI Connect API"
+    APP_VERSION: str = "0.1.0"
+    API_V1_PREFIX: str = "/api/v1"
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"],
+    )
+
+    POSTGRES_HOST: str = "localhost"
+    POSTGRES_PORT: int = Field(default=5432, ge=1, le=65535)
+    POSTGRES_USER: str = "aiconnect"
+    POSTGRES_PASSWORD: str = PLACEHOLDER_SECRET
+    POSTGRES_DB: str = "aiconnect"
+
+    @field_validator("ENVIRONMENT", mode="before")
+    @classmethod
+    def _normalize_environment(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def _normalize_log_level(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
+
+    @field_validator("API_V1_PREFIX", mode="before")
+    @classmethod
+    def _normalize_api_prefix(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if not cleaned:
+                return "/api/v1"
+            if not cleaned.startswith("/"):
+                cleaned = f"/{cleaned}"
+            return cleaned.rstrip("/")
+        return value
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, value: Any) -> list[str]:
+        if isinstance(value, list):
+            return [str(origin).strip() for origin in value if str(origin).strip()]
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                parsed = json.loads(raw)
+                if not isinstance(parsed, list):
+                    msg = "CORS_ORIGINS JSON value must be a list of origin strings."
+                    raise ValueError(msg)
+                return [str(origin).strip() for origin in parsed if str(origin).strip()]
+            return [origin.strip() for origin in raw.split(",") if origin.strip()]
+        msg = "CORS_ORIGINS must be a comma-separated string or list of strings."
+        raise ValueError(msg)
+
+    @model_validator(mode="after")
+    def _validate_production_secrets(self) -> Self:
+        if self.ENVIRONMENT != "production":
+            return self
+
+        normalized_user = self.POSTGRES_USER.strip().lower()
+        for field_name in self._SECRET_FIELDS:
+            raw_value = str(getattr(self, field_name, "")).strip()
+            normalized = raw_value.lower()
+            is_placeholder = (
+                normalized in _INSECURE_EXACT_SECRETS
+                or normalized == normalized_user
+                or any(normalized.startswith(prefix) for prefix in _INSECURE_SECRET_PREFIXES)
+            )
+            if is_placeholder:
+                msg = (
+                    f"Refusing to start with ENVIRONMENT=production because {field_name} "
+                    "is still set to a placeholder or insecure default value. "
+                    f"Provide a strong secret for {field_name}."
+                )
+                raise ValueError(msg)
+        return self
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def database_url(self) -> str:
+        """Build the SQLAlchemy PostgreSQL connection URL."""
+        return URL.create(
+            drivername="postgresql+psycopg2",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.POSTGRES_DB,
+        ).render_as_string(hide_password=False)
+
+    @property
+    def test_database_name(self) -> str:
+        """Return the isolated test database name (<POSTGRES_DB>_test)."""
+        if self.POSTGRES_DB.endswith("_test"):
+            return self.POSTGRES_DB
+        return f"{self.POSTGRES_DB}_test"
+
+    @property
+    def test_database_url(self) -> str:
+        """Build the SQLAlchemy PostgreSQL connection URL for automated tests."""
+        return URL.create(
+            drivername="postgresql+psycopg2",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD,
+            host=self.POSTGRES_HOST,
+            port=self.POSTGRES_PORT,
+            database=self.test_database_name,
+        ).render_as_string(hide_password=False)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Return cached application settings."""
+    return Settings()
