@@ -1,5 +1,7 @@
 # AI Connect
 
+[![CI](https://github.com/KrmKayabasi/AIConnect/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KrmKayabasi/AIConnect/actions/workflows/ci.yml?query=branch%3Amain)
+
 AI Connect is a browser-based social media platform for people interested in artificial intelligence. Users share posts, write technical articles, discuss AI problems, and join groups. AI tools help with image/video inference and post editing.
 
 ## Features
@@ -63,4 +65,4 @@ See the [core-screen wireframes](docs/design/wireframes.md) for editable Excalid
 
 ## Contributing
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a branch or a pull request. It holds the branch and commit naming rules.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a branch or a pull request. It holds the branch and commit naming rules and explains the CI checks; run `make ci` before you push.

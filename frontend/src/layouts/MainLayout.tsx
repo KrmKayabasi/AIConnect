@@ -119,11 +119,7 @@ export function MainLayout() {
                   >
                     Log in
                   </NavLink>
-                  <NavLink
-                    to="/register"
-                    onClick={closeMenu}
-                    className="btn btn-dark btn-sm px-3"
-                  >
+                  <NavLink to="/register" onClick={closeMenu} className="btn btn-dark btn-sm px-3">
                     Sign up
                   </NavLink>
                 </>

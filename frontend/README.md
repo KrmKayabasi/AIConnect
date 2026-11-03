@@ -46,14 +46,14 @@ Open `http://localhost:3000`.
 
 Run inside `frontend/`:
 
-| Command | Description |
-|---|---|
-| `npm run dev` | Start Vite dev server on `http://localhost:3000` |
-| `npm run build` | Type-check and build production bundle into `dist/` |
-| `npm run preview` | Preview the production bundle on port `3000` |
+| Command             | Description                                                              |
+| ------------------- | ------------------------------------------------------------------------ |
+| `npm run dev`       | Start Vite dev server on `http://localhost:3000`                         |
+| `npm run build`     | Type-check and build production bundle into `dist/`                      |
+| `npm run preview`   | Preview the production bundle on port `3000`                             |
 | `npm run typecheck` | Run TypeScript strict check (`tsconfig.app.json` & `tsconfig.node.json`) |
-| `npm run lint` | Run ESLint (flat config, React hooks/refresh & boundary rules) |
-| `npm run format` | Format source files with Prettier |
+| `npm run lint`      | Run ESLint (flat config, React hooks/refresh & boundary rules)           |
+| `npm run format`    | Format source files with Prettier                                        |
 
 ---
 
@@ -61,8 +61,8 @@ Run inside `frontend/`:
 
 Configured via `frontend/.env` (see `frontend/.env.example`) or passed by `docker-compose.yml`:
 
-| Variable | Default | Purpose |
-|---|---|---|
+| Variable       | Default                 | Purpose                                                                                 |
+| -------------- | ----------------------- | --------------------------------------------------------------------------------------- |
 | `VITE_API_URL` | `http://localhost:8000` | Backend origin read via `src/config/env.ts`. REST calls automatically append `/api/v1`. |
 
 ---

@@ -1,0 +1,39 @@
+# Optional local hooks. CI is the gate; these only catch the common failures before a push.
+# Setup: pip install pre-commit && pre-commit install
+# Keep the ruff rev equal to the ruff version in backend/requirements-dev.txt.
+# Do not run `pre-commit autoupdate` blindly: it would move ruff away from that version.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+        # Without this it only runs while a merge is in progress.
+        args: [--assume-in-merge]
+      - id: check-yaml
+      # docs/ holds the course deliverables; hooks that rewrite files must not touch them.
+      - id: end-of-file-fixer
+        exclude: ^docs/
+      - id: trailing-whitespace
+        exclude: ^docs/
+        # Markdown uses two trailing spaces for a line break.
+        args: [--markdown-linebreak-ext=md]
+      - id: check-added-large-files
+      - id: detect-private-key
+
+  # ruff finds backend/pyproject.toml on its own for every file under backend/.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+
+  # Uses the prettier version from frontend/package-lock.json (run `npm ci` in frontend/ once).
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier (frontend)
+        entry: bash -c 'cd frontend && npx --no-install prettier --check --ignore-unknown "${@#frontend/}"' --
+        language: system
+        files: ^frontend/(src/.*\.(ts|tsx|scss|css)|[^/]+\.(js|ts|json|md))$

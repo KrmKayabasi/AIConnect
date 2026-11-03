@@ -37,8 +37,7 @@ export function LoginPage() {
 
       {state?.from?.pathname ? (
         <div className="alert alert-secondary py-2 small" role="status">
-          Sign in with the skeleton stub session to continue to{' '}
-          <code>{state.from.pathname}</code>.
+          Sign in with the skeleton stub session to continue to <code>{state.from.pathname}</code>.
         </div>
       ) : null}
 
