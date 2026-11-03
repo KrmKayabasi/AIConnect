@@ -1,0 +1,44 @@
+# Weekly dependency updates. Minor and patch updates are grouped into one PR per ecosystem;
+# major updates come as separate PRs. Every Dependabot PR goes through the CI pipeline.
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      github-actions:
+        update-types: [minor, patch]
+
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      backend:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      frontend:
+        update-types: [minor, patch]
+    ignore:
+      # jsdom 30 needs Node 22.22+; frontend/.nvmrc and the Dockerfile use 22.14.0.
+      - dependency-name: jsdom
+        versions: [">=30.0.0"]
