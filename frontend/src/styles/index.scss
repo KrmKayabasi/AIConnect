@@ -1,0 +1,75 @@
+@import './theme';
+@import 'bootstrap/scss/bootstrap';
+
+body {
+  min-height: 100vh;
+  background-color: #f8f9fa;
+  color: #1e2329;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.aic-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background-color: #1e2329;
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.aic-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background-color: #e9ecef;
+  color: #495057;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.aic-avatar-lg {
+  width: 64px;
+  height: 64px;
+  font-size: 1.25rem;
+}
+
+.aic-auth-shell {
+  max-width: 920px;
+  width: 100%;
+}
+
+.aic-auth-aside {
+  background-color: #eef1f4;
+}
+
+.aic-auth-form {
+  max-width: 384px;
+  width: 100%;
+}
+
+.aic-reading-width {
+  max-width: 760px;
+  width: 100%;
+}
+
+.aic-nav-link.active {
+  font-weight: 600;
+  color: #1e2329 !important;
+  box-shadow: inset 0 -2px 0 #1e2329;
+}
