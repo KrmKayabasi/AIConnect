@@ -41,7 +41,7 @@ Module tests live under `tests/modules/<module>/`.
    - Each module gets exactly one OpenAPI tag defined in `MODULES` inside `app/modules/__init__.py`. Do not hardcode divergent `tags=[...]` on individual routes; `create_app()` attaches the module's registry tag automatically.
 
 5. **SQLAlchemy 2.x Style Only**
-   - Declare columns with `Mapped[...]` and `mapped_column(...)`, inheriting `Base` from `app.core.database` and `UUIDPrimaryKeyMixin` / `TimestampMixin` from `app.core.models`.
+   - Declare columns with `Mapped[...]` and `mapped_column(...)`, inheriting `Base` from `app.core.database` and `UUIDPrimaryKeyMixin` / `TimestampMixin` (mutable rows) / `CreatedAtMixin` (immutable rows) from `app.core.models`.
    - Query exclusively with `select(...)` + `db.scalars(...)` / `db.execute(...)`. Never use legacy `db.query(...)`.
 
 6. **Shared Pagination & Error Conventions**
