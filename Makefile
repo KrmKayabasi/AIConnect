@@ -2,13 +2,19 @@
 # Run `make` or `make help` to display all available targets.
 
 COMPOSE ?= docker compose
+# Backend checks run inside the backend container (the whole ./backend folder is mounted).
+# Frontend checks run on the host, because the frontend container only mounts src/, public/
+# and index.html and would check stale copies of package.json and the config files.
+BACKEND_EXEC = $(COMPOSE) exec backend
+NPM = npm --prefix frontend
 
 .DEFAULT_GOAL := help
 .PHONY: help env up up-build down down-v stop restart build ps config \
         up-core up-full up-app up-backend up-frontend \
         logs logs-backend logs-frontend logs-db logs-redis logs-minio \
         shell-backend shell-frontend shell-db shell-redis \
-        migrate migrate-status test test-backend lint
+        config-check migrate migrate-status test test-backend test-backend-cov test-frontend \
+        lint format format-check typecheck build-frontend audit ci
 
 help: ## Show this help message
 	@echo "AI Connect — Docker Compose Automation"
@@ -110,10 +116,42 @@ migrate: ## Run Alembic database migrations in the backend container
 migrate-status: ## Show current database migration revision
 	$(COMPOSE) exec backend alembic current
 
-test: test-backend ## Run backend automated test suite (pytest)
+test: test-backend test-frontend ## Run backend and frontend test suites
 
 test-backend: ## Run backend pytest suite in the backend container
-	$(COMPOSE) exec backend pytest
+	$(BACKEND_EXEC) pytest
 
-lint: ## Run backend linter (ruff check) inside container
-	$(COMPOSE) exec backend ruff check .
+test-backend-cov: ## Run backend tests with the CI coverage gate (70%)
+	$(BACKEND_EXEC) pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=70
+
+test-frontend: ## Run frontend unit tests (Vitest) on the host
+	$(NPM) test
+
+lint: ## Run backend (ruff check) and frontend (eslint) linters
+	$(BACKEND_EXEC) ruff check .
+	$(NPM) run lint
+
+format: ## Format backend (ruff format) and frontend (prettier) files in place
+	$(BACKEND_EXEC) ruff format .
+	$(NPM) run format
+
+format-check: ## Check formatting without changing files, as CI does
+	$(BACKEND_EXEC) ruff format --check .
+	$(NPM) run format:check
+
+typecheck: ## Run the frontend TypeScript check
+	$(NPM) run typecheck
+
+build-frontend: ## Build the frontend production bundle on the host
+	$(NPM) run build
+
+audit: ## Audit backend (pip-audit) and frontend (npm audit) dependencies
+	$(BACKEND_EXEC) pip-audit -r requirements.txt -r requirements-dev.txt
+	$(NPM) audit --audit-level=high
+
+ci: config-check lint format-check typecheck migrate test-backend-cov test-frontend build-frontend audit build ## Run the same checks as the CI pipeline
+	@echo "All CI checks passed."
+
+config-check:
+	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
+	$(COMPOSE) config --quiet

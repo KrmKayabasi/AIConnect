@@ -1,1 +1,171 @@
-"""SQLAlchemy ORM models for the post module."""
+"""SQLAlchemy ORM models for the post module (ERD: posts, media, follows, post_likes, comments)."""
+
+import uuid
+from datetime import datetime
+from enum import StrEnum
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.database import Base
+from app.core.models import CreatedAtMixin, TimestampMixin, UUIDPrimaryKeyMixin, string_enum
+
+
+class MediaKind(StrEnum):
+    """Type of an uploaded media file."""
+
+    IMAGE = "image"
+    VIDEO = "video"
+
+
+class Post(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Short post; `community_id` is NULL on the home feed and set for community posts."""
+
+    __tablename__ = "posts"
+
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    community_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("communities.id", ondelete="CASCADE"),
+    )
+    body: Mapped[str | None] = mapped_column(Text)
+
+    media: Mapped[list["Media"]] = relationship(
+        back_populates="post",
+        order_by="Media.position",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+Index("ix_posts_author_feed", Post.author_id, Post.created_at.desc(), Post.id.desc())
+Index(
+    "ix_posts_community_feed",
+    Post.community_id,
+    Post.created_at.desc(),
+    Post.id.desc(),
+    postgresql_where=text("community_id IS NOT NULL"),
+)
+
+
+class Media(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Uploaded MinIO object; attached to a post (with a position) after upload."""
+
+    __tablename__ = "media"
+    __table_args__ = (
+        UniqueConstraint("post_id", "position"),
+        CheckConstraint("(post_id IS NULL) = (position IS NULL)", name="position_iff_attached"),
+        CheckConstraint("position >= 0", name="position_non_negative"),
+        CheckConstraint("size_bytes > 0", name="size_bytes_positive"),
+        Index(
+            "ix_media_unattached_created", "created_at", postgresql_where=text("post_id IS NULL")
+        ),
+    )
+
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        index=True,
+    )
+    post_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
+    position: Mapped[int | None] = mapped_column(SmallInteger)
+    kind: Mapped[MediaKind] = mapped_column(string_enum(MediaKind, name="kind_valid", length=20))
+    object_key: Mapped[str] = mapped_column(String(255), unique=True)
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+
+    post: Mapped[Post | None] = relationship(back_populates="media")
+
+
+class Follow(CreatedAtMixin, Base):
+    """One user following another."""
+
+    __tablename__ = "follows"
+    __table_args__ = (CheckConstraint("follower_id <> followee_id", name="no_self_follow"),)
+
+    follower_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    followee_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+
+Index("ix_follows_followee_created", Follow.followee_id, Follow.created_at.desc())
+
+
+class PostLike(CreatedAtMixin, Base):
+    """One like by one user on one post."""
+
+    __tablename__ = "post_likes"
+
+    post_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("posts.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+
+Index("ix_post_likes_user_created", PostLike.user_id, PostLike.created_at.desc())
+
+
+class Comment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Comment on a post; replies nest without a depth limit and stay on the same post.
+
+    A deleted comment that still has replies is kept as a "[deleted]" placeholder:
+    `body` and `author_id` are NULL and `deleted_at` is set.
+    """
+
+    __tablename__ = "comments"
+    __table_args__ = (
+        UniqueConstraint("id", "post_id"),
+        ForeignKeyConstraint(
+            ["parent_id", "post_id"],
+            ["comments.id", "comments.post_id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("parent_id <> id", name="not_own_parent"),
+        CheckConstraint("(deleted_at IS NULL) = (body IS NOT NULL)", name="body_iff_live"),
+        CheckConstraint("deleted_at IS NOT NULL OR author_id IS NOT NULL", name="live_has_author"),
+        Index("ix_comments_post_thread", "post_id", "created_at", "id"),
+        Index("ix_comments_parent_thread", "parent_id", "created_at", "id"),
+    )
+
+    post_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
+    author_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        index=True,
+    )
+    parent_id: Mapped[uuid.UUID | None]
+    body: Mapped[str | None] = mapped_column(Text)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Joined on parent_id only: post_id is written through Post/the service, and the
+    # composite foreign key makes the database reject a parent on another post.
+    parent: Mapped["Comment | None"] = relationship(
+        back_populates="replies",
+        remote_side="Comment.id",
+        foreign_keys="Comment.parent_id",
+    )
+    replies: Mapped[list["Comment"]] = relationship(
+        back_populates="parent",
+        foreign_keys="Comment.parent_id",
+        order_by="[Comment.created_at, Comment.id]",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )

@@ -33,8 +33,8 @@ export function PostDetailPage() {
 
           <h1 className="h5 mb-2">A small experiment with open models.</h1>
           <p className="text-secondary mb-3">
-            Sharing what I learned about evaluation and real-world use. Full post detail and
-            comment threads will be connected in WBS-5.3 and WBS-5.5.
+            Sharing what I learned about evaluation and real-world use. Full post detail and comment
+            threads will be connected in WBS-5.3 and WBS-5.5.
           </p>
 
           <div className="pt-2 border-top small text-secondary">Like 12 &middot; Comments 1</div>

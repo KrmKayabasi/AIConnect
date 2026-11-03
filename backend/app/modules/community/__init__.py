@@ -1,4 +1,4 @@
-"""Public API of the group module."""
+"""Public API of the community module."""
 
 from . import schemas, service
 

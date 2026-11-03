@@ -1,0 +1,127 @@
+"""Row factories and a constraint assertion shared by the model tests.
+
+Tests may import any module's models; the module boundary rule applies to app/modules only.
+"""
+
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import pytest
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.modules.account.models import Role, User
+from app.modules.article.models import Tag, Topic
+from app.modules.community.models import Community
+from app.modules.issue.models import Issue
+from app.modules.post.models import Comment, Post
+
+MEMBER_ROLE_ID = 1
+ADMIN_ROLE_ID = 2
+
+
+def seed_roles(session: Session) -> None:
+    """Insert the two global roles that the baseline migration seeds in production."""
+    session.add_all(
+        [Role(id=MEMBER_ROLE_ID, name="member"), Role(id=ADMIN_ROLE_ID, name="admin")],
+    )
+    session.flush()
+
+
+def _suffix() -> str:
+    return uuid.uuid4().hex[:8]
+
+
+def make_user(
+    session: Session,
+    *,
+    username: str | None = None,
+    email: str | None = None,
+    **fields: object,
+) -> User:
+    username = username or f"user_{_suffix()}"
+    user = User(
+        role_id=MEMBER_ROLE_ID,
+        username=username,
+        email=email or f"{username}@example.com",
+        password_hash="argon2-hash",
+        display_name=username,
+        **fields,
+    )
+    session.add(user)
+    session.flush()
+    return user
+
+
+def make_topic(session: Session) -> Topic:
+    suffix = _suffix()
+    topic = Topic(name=f"Topic {suffix}", slug=f"topic-{suffix}")
+    session.add(topic)
+    session.flush()
+    return topic
+
+
+def make_tag(session: Session) -> Tag:
+    suffix = _suffix()
+    tag = Tag(name=f"Tag {suffix}", slug=f"tag-{suffix}")
+    session.add(tag)
+    session.flush()
+    return tag
+
+
+def make_post(session: Session, author: User, **fields: object) -> Post:
+    post = Post(author_id=author.id, body="Hello, AI Connect", **fields)
+    session.add(post)
+    session.flush()
+    return post
+
+
+def make_comment(
+    session: Session,
+    post: Post,
+    author: User,
+    *,
+    parent: Comment | None = None,
+) -> Comment:
+    comment = Comment(
+        post_id=post.id,
+        author_id=author.id,
+        parent_id=parent.id if parent else None,
+        body="A comment",
+    )
+    session.add(comment)
+    session.flush()
+    return comment
+
+
+def make_issue(session: Session, author: User, **fields: object) -> Issue:
+    issue = Issue(
+        author_id=author.id, title="Why does my loss diverge?", body_md="Details", **fields
+    )
+    session.add(issue)
+    session.flush()
+    return issue
+
+
+def make_community(session: Session, *, name: str, **fields: object) -> Community:
+    community = Community(name=name, slug=f"{name.lower().replace(' ', '-')}-{_suffix()}", **fields)
+    session.add(community)
+    session.flush()
+    return community
+
+
+@contextmanager
+def violates(session: Session, constraint_name: str) -> Iterator[None]:
+    """Assert that the block's writes fail on flush with IntegrityError on one constraint.
+
+    The block runs inside a SAVEPOINT, so the session stays usable afterwards. Changes
+    made before the block are flushed first, so they cannot satisfy the assertion.
+    """
+    session.flush()
+    with pytest.raises(IntegrityError) as exc_info:
+        with session.begin_nested():
+            yield
+            session.flush()
+    diag = getattr(exc_info.value.orig, "diag", None)
+    assert diag is not None and diag.constraint_name == constraint_name, str(exc_info.value)

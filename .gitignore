@@ -44,3 +44,9 @@ __pycache__/
 # Test coverage
 coverage/
 htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# TypeScript incremental build info
+*.tsbuildinfo

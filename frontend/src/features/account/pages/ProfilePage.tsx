@@ -85,7 +85,9 @@ export function ProfilePage() {
     <section className="aic-reading-width mx-auto">
       <div className="d-flex justify-content-between align-items-center mb-2">
         <span className="small text-secondary">
-          {isOwnProfile ? 'Your profile (03 / Own profile)' : 'Community profile (04 / Other profile)'}
+          {isOwnProfile
+            ? 'Your profile (03 / Own profile)'
+            : 'Community profile (04 / Other profile)'}
         </span>
         <span className="badge bg-secondary-subtle text-secondary-emphasis">
           D-05 · WBS-4.4 Placeholder
@@ -153,7 +155,9 @@ export function ProfilePage() {
             <span className="aic-avatar">{resolvedProfile.initials}</span>
             <div>
               <div className="fw-semibold small">{resolvedProfile.displayName}</div>
-              <div className="text-secondary small">@{resolvedProfile.username} &middot; 5 min ago</div>
+              <div className="text-secondary small">
+                @{resolvedProfile.username} &middot; 5 min ago
+              </div>
             </div>
           </div>
           <h3 className="h6 mb-1">A small experiment with open models.</h3>

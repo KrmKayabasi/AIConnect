@@ -12,7 +12,7 @@ This document defines the PostgreSQL schema for every backend module (D-05 – D
 - **Cross-module foreign keys are allowed.** All modules share one PostgreSQL database, so foreign keys across modules (for example `posts.author_id → users.id`) keep the data consistent. A foreign key does not give the referencing module permission to query the referenced table.
 - **Primary keys** are `uuid` with `server_default gen_random_uuid()`, so sequential IDs are not exposed in URLs. Exception: `roles` is a seeded lookup table with a `smallint` key. Join tables use a composite primary key.
 - **Timestamps** are `timestamptz` with `server_default now()`. Mutable tables have `created_at` and `updated_at` (`updated_at` is set by SQLAlchemy `onupdate`); immutable rows (likes, follows, tag links, notifications) have only `created_at`.
-- **Enumerations** are `varchar` columns with a `CHECK` constraint (SQLAlchemy `Enum(..., native_enum=False, create_constraint=True)`), so adding a value is a plain constraint change in a migration.
+- **Enumerations** are `varchar` columns with a `CHECK` constraint (SQLAlchemy `Enum(..., native_enum=False, create_constraint=True)` over a `StrEnum`, storing the lowercase values), so adding a value is a plain constraint change in a migration. Status and kind columns are `varchar(20)`; `notifications.type` is `varchar(30)`.
 - **Text limits.** Identifier columns have fixed `varchar` lengths below. Body fields are `text`; their length limits belong to the API contract (WBS-3.3) and are validated by the schemas.
 - **Constraint names** follow one SQLAlchemy naming convention set on the shared `MetaData`, so Alembic autogenerate produces stable names:
   `ix_%(column_0_label)s`, `uq_%(table_name)s_%(column_0_name)s`, `ck_%(table_name)s_%(constraint_name)s`, `fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s`, `pk_%(table_name)s`.
@@ -265,16 +265,16 @@ erDiagram
 
 ## Table ownership
 
-Package names are proposals; the backend skeleton (WBS-2.3) fixes the final names. The Search (D-10) and Recommendation (D-11) modules own no tables: Search keeps its data in Elasticsearch, and Recommendation computes its results through the services of the modules below.
+Package names are the ones fixed by the backend skeleton (WBS-2.3). The Search (D-10) and Recommendation (D-11) modules own no tables: Search keeps its data in Elasticsearch, and Recommendation computes its results through the services of the modules below.
 
 | Module | Package | Tables |
 |---|---|---|
 | Account (D-05) | `account` | `roles`, `users`, `user_interests` |
-| Post & Feed (D-06) | `posts` | `posts`, `media`, `follows`, `post_likes`, `comments` |
-| Article (D-07) | `articles` | `topics`, `tags`, `articles`, `article_tags` |
-| Issue (D-08) | `issues` | `issues`, `issue_tags`, `issue_replies`, `issue_solutions` |
-| Community (D-09) | `communities` | `communities`, `community_memberships` |
-| Notification (D-13, optional) | `notifications` | `notifications` |
+| Post & Feed (D-06) | `post` | `posts`, `media`, `follows`, `post_likes`, `comments` |
+| Article (D-07) | `article` | `topics`, `tags`, `articles`, `article_tags` |
+| Issue (D-08) | `issue` | `issues`, `issue_tags`, `issue_replies`, `issue_solutions` |
+| Community (D-09) | `community` | `communities`, `community_memberships` |
+| Notification (D-13, optional) | `notification` | `notifications` |
 | AI Assistant (D-12) | `ai_assistant` | `ai_requests`, `ai_request_media`, `ai_suggestions` |
 
 22 tables, each listed once.
@@ -287,7 +287,7 @@ Foreign keys are `ON DELETE CASCADE` unless the table says otherwise. Composite 
 
 | Table | Constraint / index | Purpose |
 |---|---|---|
-| `roles` | `UNIQUE (name)`; seeded with `member`, `admin` by the baseline migration | Global roles. Administrators approve, edit and delete communities; communities have no owners. |
+| `roles` | `UNIQUE (name)`; `name varchar(20)`; `id` is assigned by the seed, not generated; seeded with `member`, `admin` by the baseline migration | Global roles. Administrators approve, edit and delete communities; communities have no owners. |
 | `users` | `role_id → roles.id ON DELETE RESTRICT`, `NOT NULL` | A role in use cannot be deleted. |
 | `users` | `UNIQUE INDEX (lower(username))`, `UNIQUE INDEX (lower(email))` | Case-insensitive uniqueness for sign-up. |
 | `users` | `username varchar(30)`, `email varchar(254)`, `display_name varchar(50)`, `password_hash varchar(255)`, `avatar_key varchar(255)` | Column lengths. |
@@ -307,6 +307,7 @@ Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table
 | `media` | `UNIQUE (object_key)`; `UNIQUE (post_id, position)` | One row per MinIO object; ordered attachments per post. |
 | `media` | `CHECK ((post_id IS NULL) = (position IS NULL))`; `CHECK (position >= 0)`; `CHECK (kind IN ('image', 'video'))`; `CHECK (size_bytes > 0)` | An attached item always has a position. |
 | `media` | `INDEX (owner_id)`; `INDEX (created_at) WHERE post_id IS NULL` | Owner lookups; cleanup job for media never attached to a post. |
+| `media` | `kind varchar(20)`, `object_key varchar(255)`, `content_type varchar(100)` | Column lengths. |
 | `follows` | `PRIMARY KEY (follower_id, followee_id)` | One follow per user pair; lists the users someone follows. |
 | `follows` | `CHECK (follower_id <> followee_id)` | A user cannot follow themselves. |
 | `follows` | `INDEX (followee_id, created_at DESC)` | Follower list and follower count. |
@@ -327,7 +328,7 @@ Like and comment counts are computed with `COUNT ... GROUP BY post_id` over the 
 | `topics` | `UNIQUE (name)`, `UNIQUE (slug)`; `name varchar(50)`, `slug varchar(60)` | Coarse categories, managed by administrators and seeded for the demo. |
 | `tags` | `UNIQUE (slug)`; `name varchar(40)`, `slug varchar(50)` | Shared tag taxonomy for articles, issues and user interests. Other modules get or create tags through the Article service. |
 | `articles` | `topic_id → topics.id ON DELETE RESTRICT`, nullable | A topic in use cannot be deleted. |
-| `articles` | `CHECK (status IN ('draft', 'published'))`; `CHECK (status = 'draft' OR (topic_id IS NOT NULL AND published_at IS NOT NULL))`; `title varchar(200)` | A published article always has a topic and a publication time. |
+| `articles` | `CHECK (status IN ('draft', 'published'))`; `CHECK (status = 'draft' OR (topic_id IS NOT NULL AND published_at IS NOT NULL))`; `title varchar(200)`, `status varchar(20)` | A published article always has a topic and a publication time. |
 | `articles` | `INDEX (published_at DESC, id DESC) WHERE status = 'published'`; `INDEX (topic_id, published_at DESC) WHERE status = 'published'`; `INDEX (author_id, created_at DESC)` | Public listing, listing by topic, the author's own drafts and articles. |
 | `article_tags` | `PRIMARY KEY (article_id, tag_id)`; `INDEX (tag_id)` | Listing by tag. |
 
@@ -335,7 +336,7 @@ Like and comment counts are computed with `COUNT ... GROUP BY post_id` over the 
 
 | Table | Constraint / index | Purpose |
 |---|---|---|
-| `issues` | `CHECK (status IN ('open', 'closed'))`; `CHECK ((status = 'closed') = (closed_at IS NOT NULL))`; `title varchar(200)` | Reopening clears `closed_at`. |
+| `issues` | `CHECK (status IN ('open', 'closed'))`; `CHECK ((status = 'closed') = (closed_at IS NOT NULL))`; `title varchar(200)`, `status varchar(20)` | Reopening clears `closed_at`. |
 | `issues` | `INDEX (status, created_at DESC, id DESC)`; `INDEX (author_id)` | Issue list filtered by status; author deletes. |
 | `issue_tags` | `PRIMARY KEY (issue_id, tag_id)`; `INDEX (tag_id)` | Filter issues by tag. |
 | `issue_replies` | `UNIQUE (id, issue_id)`; `FOREIGN KEY (parent_id, issue_id) → issue_replies (id, issue_id)`; `CHECK (parent_id <> id)` | Same nested structure as `comments`. |
@@ -349,7 +350,7 @@ Like and comment counts are computed with `COUNT ... GROUP BY post_id` over the 
 
 | Table | Constraint / index | Purpose |
 |---|---|---|
-| `communities` | `CHECK (status IN ('pending', 'approved', 'rejected'))` | A row starts as a member's creation request (`pending`); an administrator approves or rejects it. Only `approved` communities are listed, joinable and open for posts. |
+| `communities` | `CHECK (status IN ('pending', 'approved', 'rejected'))`; `status varchar(20)` | A row starts as a member's creation request (`pending`); an administrator approves or rejects it. Only `approved` communities are listed, joinable and open for posts. |
 | `communities` | `UNIQUE INDEX (lower(name)) WHERE status <> 'rejected'`; `UNIQUE INDEX (slug) WHERE status <> 'rejected'`; `name varchar(80)`, `slug varchar(90)` | No two pending or approved communities share a name; a rejected request frees its name. |
 | `communities` | `requested_by → users.id ON DELETE SET NULL`; `reviewed_by → users.id ON DELETE SET NULL` | The community survives the deletion of the requester's or the reviewing administrator's account. |
 | `communities` | `CHECK ((status = 'pending') = (reviewed_at IS NULL))`; `CHECK (status = 'rejected' OR rejection_reason IS NULL)` | Every decision has a time; only rejections carry a reason. |
@@ -364,7 +365,7 @@ Two changes to Project Plan v1.1 (D-09, WBS-8.1, WBS-4.2), to be carried into it
 |---|---|---|
 | `notifications` | `UNIQUE (event_id)` | The Kafka consumer is idempotent: a redelivered event does not create a second notification. |
 | `notifications` | `actor_id → users.id`, nullable | `NULL` for system notifications. |
-| `notifications` | `CHECK (type IN ('follow', 'post_like', 'comment', 'comment_reply', 'community_join', 'community_approved', 'community_rejected', 'new_post', 'new_article', 'new_issue', 'issue_reply', 'solution_proposed', 'solution_accepted'))` | Event types from WBS-11.1, plus the decision on a community request. |
+| `notifications` | `CHECK (type IN ('follow', 'post_like', 'comment', 'comment_reply', 'community_join', 'community_approved', 'community_rejected', 'new_post', 'new_article', 'new_issue', 'issue_reply', 'solution_proposed', 'solution_accepted'))`; `type varchar(30)` | Event types from WBS-11.1, plus the decision on a community request. |
 | `notifications` | `entity_type varchar(30)`, `entity_id uuid` without a foreign key | Points at a post, article, issue, comment or community. A deleted entity leaves the notification in place and the UI shows "no longer available". |
 | `notifications` | `INDEX (recipient_id, created_at DESC, id DESC)`; `INDEX (recipient_id) WHERE read_at IS NULL` | Notification list; unread counter. |
 
@@ -373,10 +374,10 @@ Two changes to Project Plan v1.1 (D-09, WBS-8.1, WBS-4.2), to be carried into it
 | Table | Constraint / index | Purpose |
 |---|---|---|
 | `ai_requests` | `CHECK (kind IN ('media_inference', 'post_draft', 'post_edit'))`; `CHECK (status IN ('pending', 'running', 'succeeded', 'failed'))` | One row per asynchronous model call; also the cost log (tokens, cost, latency). |
-| `ai_requests` | `CHECK ((status IN ('succeeded', 'failed')) = (completed_at IS NOT NULL))`; `cost_usd numeric(10, 6)`; `provider varchar(50)`, `model varchar(100)`, `error_code varchar(50)` | |
+| `ai_requests` | `CHECK ((status IN ('succeeded', 'failed')) = (completed_at IS NOT NULL))`; `cost_usd numeric(10, 6)`; `provider varchar(50)`, `model varchar(100)`, `error_code varchar(50)`, `kind varchar(20)`, `status varchar(20)` | |
 | `ai_requests` | `INDEX (user_id, created_at DESC)`; `INDEX (created_at) WHERE status IN ('pending', 'running')` | A user's requests; picking up and timing out unfinished jobs. |
 | `ai_request_media` | `PRIMARY KEY (request_id, media_id)`; `INDEX (media_id)` | Input images/videos of an inference request. Deleting the media removes the link; the request and its cost record stay. |
-| `ai_suggestions` | `CHECK (status IN ('pending', 'accepted', 'edited', 'rejected'))`; `CHECK ((status = 'pending') = (decided_at IS NULL))` | Suggestions are only stored; nothing is published without a user decision. |
+| `ai_suggestions` | `CHECK (status IN ('pending', 'accepted', 'edited', 'rejected'))`; `CHECK ((status = 'pending') = (decided_at IS NULL))`; `status varchar(20)` | Suggestions are only stored; nothing is published without a user decision. |
 | `ai_suggestions` | `resulting_post_id → posts.id ON DELETE SET NULL`; `CHECK (resulting_post_id IS NULL OR status IN ('accepted', 'edited'))` | Links an accepted or edited suggestion to the post the user published. Deleting the post keeps the suggestion. |
 | `ai_suggestions` | `INDEX (request_id)` | Suggestions of a request. |
 
@@ -431,6 +432,6 @@ These rules depend on application state or on several tables, so the services en
 ## Review checklist
 
 - [ ] **Reviewer — Ali Mert Kaya:** relationships, cardinalities and delete behavior approved in the PR.
-- [ ] Every table has exactly one owning module ([Table ownership](#table-ownership)).
-- [ ] Models in `backend/app/modules/<module>/models.py` match the columns, constraints and indexes above (after WBS-2.3 is merged).
-- [ ] `alembic revision --autogenerate` run locally detects all 22 tables; the generated file is not committed.
+- [x] Every table has exactly one owning module ([Table ownership](#table-ownership)).
+- [x] Models in `backend/app/modules/<module>/models.py` match the columns, constraints and indexes above (after WBS-2.3 is merged).
+- [x] `alembic revision --autogenerate` run locally detects all 22 tables; the generated file is not committed.

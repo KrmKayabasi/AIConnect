@@ -1,6 +1,6 @@
 # Contributing to AI Connect
 
-This file holds the naming rules for **branches** and **commit messages**. Every member follows them for every change.
+This file holds the naming rules for **branches** and **commit messages**, and explains the **CI checks** every pull request must pass. Every member follows them for every change.
 
 ---
 
@@ -101,7 +101,7 @@ The scope says **where** the change is. Leave it out when the change does not be
 
 | Group | Scopes |
 |---|---|
-| Backend modules | `account`, `post`, `feed`, `article`, `issue`, `group`, `search`, `recommendation`, `ai`, `notification` |
+| Backend modules | `account`, `post`, `feed`, `article`, `issue`, `community`, `search`, `recommendation`, `ai`, `notification` |
 | Infrastructure | `backend`, `frontend`, `docker`, `db`, `ci`, `deps`, `git` |
 | Design | `design`, `ui` |
 | Documents | `charter`, `plan`, `req-spec`, `req-analysis`, `design-spec`, `test-spec`, `readme`, `contributing` |
@@ -111,7 +111,53 @@ The scope says **where** the change is. Leave it out when the change does not be
 | Good | Bad |
 |---|---|
 | `feat(account): add login endpoint with jwt` | `login` |
-| `fix(group): prevent owner from leaving own group` | `bug fix` |
+| `fix(community): reject posts in a pending community` | `bug fix` |
 | `chore(docker): add minio service and bucket init` | `docker stuff` |
 | `docs(req-spec): add acceptance criteria for issues` | `update` |
 | `test(post): add tests for delete permission` | `asdfgh`, `final`, `final2`, `last version` |
+
+---
+
+## 3. CI checks
+
+Every pull request to `main`, and every push to `main`, runs the workflow in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). All five jobs are required status checks: a PR with a red check cannot be merged.
+
+| Job | What it checks | Run it locally |
+|---|---|---|
+| `backend-lint` | `ruff check .` and `ruff format --check .` in `backend/` | `make lint` and `make format-check` (`make format` fixes formatting) |
+| `backend-test` | `alembic upgrade head`, then `pytest` against PostgreSQL 16 with a **70% coverage gate** on `app/` | `make migrate` and `make test-backend-cov` |
+| `backend-audit` | `pip-audit` on `requirements.txt` and `requirements-dev.txt` | `make audit` |
+| `frontend` | `npm ci`, `lint`, `format:check`, `typecheck`, `test` (Vitest), `build`, `npm audit --audit-level=high` | `make lint`, `make format-check`, `make typecheck`, `make test-frontend`, `make build-frontend`, `make audit` |
+| `docker` | `docker compose config` and a build of the backend and frontend images | `make config` and `make build` |
+
+`make ci` runs all of them in the same order as the pipeline. Run it before you push.
+
+- Backend checks run inside the backend container. Start it with `make up-build` (rebuild after `requirements*.txt` changes).
+- Frontend checks run on your machine, in `frontend/`. Install Node from [`frontend/.nvmrc`](frontend/.nvmrc) (for example `nvm use`) and run `npm ci` once.
+
+### When a check fails
+
+1. Open the failed job in the **Checks** tab of the PR and read the log of the red step.
+2. Run the same command locally (table above) and fix the problem.
+3. Push the fix to the **same branch**. CI runs again and cancels the previous run. Do not open a new PR.
+
+Common fixes:
+
+- **Formatting:** `make format`, then commit the result.
+- **Coverage below 70%:** add tests for the code you changed. The `term-missing` table in the log lists the uncovered lines, and the full report is attached to the run as the `backend-coverage` artifact.
+- **Audit:** upgrade the package to the fixed version the audit names. If there is no fix yet, say so in the PR and ask the reviewer.
+- **A check you did not touch fails on `main` as well:** tell the team before merging anything else.
+
+### Optional: pre-commit hooks
+
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs the fast checks (ruff, ruff format, prettier, merge-conflict markers, private keys, large files) before each commit. It is **optional**: CI is the gate, so nobody is blocked if they do not install it.
+
+```bash
+pip install pre-commit
+cd frontend && npm ci && cd ..   # prettier runs from frontend/node_modules
+pre-commit install
+```
+
+- Run all hooks once with `pre-commit run --all-files`. Skip them for one commit with `git commit --no-verify`; CI still runs.
+- The ruff version in the config must equal `ruff` in `backend/requirements-dev.txt`. Do not run `pre-commit autoupdate` without checking that.
+- Hooks that rewrite files skip `docs/`, which holds the course deliverables.

@@ -65,19 +65,21 @@ MODULES: tuple[ModuleInfo, ...] = (
         description="Technical AI discussions, replies, and accepted solutions (D-08).",
     ),
     ModuleInfo(
-        name="group",
-        tag="group",
-        description="Community groups, membership roles, and group feeds (D-09).",
+        name="community",
+        tag="community",
+        description="Admin-approved public communities, memberships, and community feeds (D-09).",
     ),
     ModuleInfo(
         name="search",
         tag="search",
         description="Full-text search indexing and query endpoints (D-10).",
+        has_models=False,
     ),
     ModuleInfo(
         name="recommendation",
         tag="recommendation",
         description="Rule-based content and user recommendations (D-11).",
+        has_models=False,
     ),
     ModuleInfo(
         name="ai_assistant",
