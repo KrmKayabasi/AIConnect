@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.database import Base, get_db
 from app.main import create_app
 from app.modules import load_all_models
+from tests.factories import seed_roles
 from tests.postgres import resolve_test_database_url
 
 _SAFE_DB_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_]+$")
@@ -134,6 +135,13 @@ def db_session(test_engine: Engine) -> Generator[Session, None, None]:
         if outer_transaction.is_active:
             outer_transaction.rollback()
         connection.close()
+
+
+@pytest.fixture
+def session(db_session: Session) -> Session:
+    """Rolled-back test session with the `member` and `admin` roles inserted."""
+    seed_roles(db_session)
+    return db_session
 
 
 @pytest.fixture
