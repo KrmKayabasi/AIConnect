@@ -11,7 +11,7 @@ backend/
 │   ├── core/                    # Shared infrastructure; contains no business logic
 │   │   ├── config.py            # Settings (pydantic-settings), get_settings()
 │   │   ├── database.py          # engine, SessionLocal, Base with naming convention, get_db
-│   │   ├── models.py            # UUIDPrimaryKeyMixin, TimestampMixin
+│   │   ├── models.py            # UUIDPrimaryKeyMixin, CreatedAtMixin, TimestampMixin
 │   │   ├── schemas.py           # ORMModel base, TimestampedResponse
 │   │   ├── errors.py            # AppException (+ NotFound/Conflict/Forbidden/Unauthorized), handlers
 │   │   ├── logging.py           # JSON logging config, request-id context variable
@@ -27,7 +27,7 @@ backend/
 │       ├── post/                # D-06 (posts, follows, likes, comments, feed)
 │       ├── article/             # D-07
 │       ├── issue/               # D-08
-│       ├── group/               # D-09
+│       ├── community/           # D-09
 │       ├── search/              # D-10
 │       ├── recommendation/      # D-11
 │       ├── ai_assistant/        # D-12
