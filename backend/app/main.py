@@ -1,0 +1,62 @@
+"""FastAPI application factory, lifespan hooks, middleware, and router wiring."""
+
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import Settings, get_settings
+from app.core.database import engine
+from app.core.errors import register_exception_handlers
+from app.core.logging import REQUEST_ID_HEADER, configure_logging
+from app.core.middleware import RequestContextMiddleware
+from app.modules import MODULES, ModuleInfo, get_openapi_tags
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+    """Manage application startup and clean engine disposal on shutdown."""
+    yield
+    engine.dispose()
+
+
+def create_app(
+    settings: Settings | None = None,
+    modules: tuple[ModuleInfo, ...] = MODULES,
+) -> FastAPI:
+    """Construct and configure the FastAPI application instance."""
+    active_settings = settings or get_settings()
+    configure_logging(active_settings.LOG_LEVEL)
+
+    application = FastAPI(
+        title=active_settings.APP_TITLE,
+        version=active_settings.APP_VERSION,
+        openapi_tags=get_openapi_tags(modules),
+        lifespan=lifespan,
+    )
+
+    register_exception_handlers(application)
+
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=active_settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=[REQUEST_ID_HEADER],
+    )
+    application.add_middleware(RequestContextMiddleware)
+
+    for module in modules:
+        prefix = active_settings.API_V1_PREFIX if module.use_api_prefix else ""
+        application.include_router(
+            module.router,
+            prefix=prefix,
+            tags=[module.tag],
+        )
+
+    return application
+
+
+app = create_app()

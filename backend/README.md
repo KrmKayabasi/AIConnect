@@ -1,0 +1,183 @@
+# AI Connect Backend
+
+FastAPI modular monolith powering **AI Connect** (`D-05` – `D-13`). Each backend deliverable lives in its own package under `app/modules/` and shares configuration, SQLAlchemy 2.x session management, Alembic migrations, structured logging, pagination, and standardized error responses from `app/core/`.
+
+## Directory Structure
+
+```text
+backend/
+├── app/
+│   ├── main.py                  # create_app() factory, lifespan, middleware, router registry
+│   ├── core/                    # Shared infrastructure; contains no business logic
+│   │   ├── config.py            # Settings (pydantic-settings), get_settings()
+│   │   ├── database.py          # engine, SessionLocal, Base with naming convention, get_db
+│   │   ├── models.py            # UUIDPrimaryKeyMixin, TimestampMixin
+│   │   ├── schemas.py           # ORMModel base, TimestampedResponse
+│   │   ├── errors.py            # AppException (+ NotFound/Conflict/Forbidden/Unauthorized), handlers
+│   │   ├── logging.py           # JSON logging config, request-id context variable
+│   │   ├── middleware.py        # X-Request-ID propagation + HTTP access log
+│   │   ├── pagination.py        # CursorPage[T] (feed) and Page[T] (lists)
+│   │   └── deps.py              # DbSession = Annotated[Session, Depends(get_db)]
+│   └── modules/                 # One package per backend deliverable
+│       ├── __init__.py          # MODULES registry: name, tag, router, models import
+│       ├── README.md            # Layer rules, module boundaries, how to add a module
+│       ├── _template/           # Starter package copied when creating a new module
+│       ├── health/              # router.py only: /health and /ping
+│       ├── account/             # D-05
+│       ├── post/                # D-06 (posts, follows, likes, comments, feed)
+│       ├── article/             # D-07
+│       ├── issue/               # D-08
+│       ├── group/               # D-09
+│       ├── search/              # D-10
+│       ├── recommendation/      # D-11
+│       ├── ai_assistant/        # D-12
+│       └── notification/        # D-13 (optional)
+├── alembic/
+│   ├── env.py                   # Uses app.core.config and the models registry
+│   ├── script.py.mako
+│   └── versions/                # Migration files (date-prefixed)
+├── scripts/
+│   ├── entrypoint.sh            # Validates settings, runs alembic upgrade head, starts uvicorn
+│   └── export_openapi.py        # Writes docs/api/openapi.json
+├── tests/
+│   ├── conftest.py              # <POSTGRES_DB>_test database, rolled-back session, client fixture
+│   ├── core/                    # Health, error format, settings, pagination, module boundaries
+│   └── modules/<module>/        # Module-specific tests
+├── alembic.ini
+├── pyproject.toml               # Ruff and Pytest configuration
+├── requirements.txt             # Exact pinned runtime dependencies
+├── requirements-dev.txt         # Pytest, HTTPX, and Ruff
+├── Dockerfile
+├── .dockerignore
+└── README.md
+```
+
+## Running with Docker Compose (Recommended)
+
+From the **repository root**:
+
+```bash
+cp .env.example .env
+docker compose up -d backend
+```
+
+Verify probes and interactive API docs:
+
+- Readiness probe (checks PostgreSQL): `http://localhost:8000/health`
+- Liveness probe (plain text `pong`): `http://localhost:8000/ping`
+- Swagger UI (one OpenAPI tag per module): `http://localhost:8000/docs`
+
+Follow container logs:
+
+```bash
+docker compose logs -f backend
+```
+
+## Running Locally with a Virtual Environment
+
+1. Start PostgreSQL (for example via Docker Compose from the repository root):
+
+   ```bash
+   cp .env.example .env
+   docker compose up -d postgres
+   ```
+
+2. Create a Python 3.12+ virtual environment inside `backend/` and install dev dependencies:
+
+   ```bash
+   cd backend
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements-dev.txt
+   ```
+
+3. Apply database migrations and start Uvicorn with live reload:
+
+   ```bash
+   alembic upgrade head
+   uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+   ```
+
+## Running Tests
+
+Tests automatically create and target `<POSTGRES_DB>_test` (`aiconnect_test` by default) and wrap every test in a savepoint-backed transaction that rolls back on teardown, leaving zero rows in the development database.
+
+Inside the running container:
+
+```bash
+docker compose exec backend pytest
+```
+
+Or in a local virtual environment (from `backend/`):
+
+```bash
+pytest
+```
+
+## Linting and Formatting (Ruff)
+
+Run both checks before opening a pull request:
+
+```bash
+# Inside the container
+docker compose exec backend ruff check .
+docker compose exec backend ruff format --check .
+
+# Or locally from backend/
+ruff check .
+ruff format --check .
+```
+
+To auto-format files locally:
+
+```bash
+ruff format .
+```
+
+## Database Migrations (Alembic)
+
+`alembic/env.py` reads `Settings.database_url` and imports every module's `models.py` through `load_all_models()` in `app/modules/__init__.py`. Migration filenames are date-prefixed so revisions sort chronologically.
+
+```bash
+# Inspect current revision and apply pending migrations
+docker compose exec backend alembic current
+docker compose exec backend alembic upgrade head
+
+# Generate a new migration after adding or modifying module models
+docker compose exec backend alembic revision --autogenerate -m "create users table"
+```
+
+## Exporting the OpenAPI Specification
+
+Generate `docs/api/openapi.json` from the FastAPI app without starting a server:
+
+```bash
+# From the repository root (local venv active)
+python backend/scripts/export_openapi.py
+
+# Or write to a custom path
+python backend/scripts/export_openapi.py --output docs/api/openapi.json
+```
+
+## Adding a New Module from `_template/`
+
+Read [app/modules/README.md](app/modules/README.md) for the mandatory layering, transaction, and module-boundary rules. In short:
+
+1. Copy the template package and create a matching test directory (from `backend/`):
+
+   ```bash
+   cp -r app/modules/_template app/modules/<my_module>
+   mkdir -p tests/modules/<my_module>
+   ```
+
+2. Add a `ModuleInfo` entry to `MODULES` in `app/modules/__init__.py`:
+
+   ```python
+   ModuleInfo(
+       name="<my_module>",
+       tag="<my_module>",
+       description="Short summary for OpenAPI /docs.",
+   ),
+   ```
+
+3. Define `router = APIRouter(...)` in `app/modules/<my_module>/router.py` when adding routes. Do **not** edit `app/main.py` or `alembic/env.py` — both read directly from `MODULES`.

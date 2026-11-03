@@ -20,7 +20,7 @@ AI Connect is a browser-based social media platform for people interested in art
 
 ## Running locally
 
-Start the core services (PostgreSQL, Redis, and MinIO) with Docker Compose:
+Start the services with Docker Compose (or using `make up`):
 
 ```bash
 cp .env.example .env
@@ -28,7 +28,16 @@ docker compose up -d
 docker compose ps
 ```
 
-Once healthy, the MinIO console is available at `http://localhost:9001` with the `media` bucket pre-created, and the React frontend dev server is available at `http://localhost:3000` (see [`frontend/README.md`](frontend/README.md) for local non-Docker commands and architecture rules).
+Alternatively, use the Makefile shortcuts:
+
+```bash
+make up        # copy .env if missing and start all containers in background
+make ps        # check container status
+make down      # stop containers
+make help      # list all available targets
+```
+
+Once healthy, the MinIO console is available at `http://localhost:9001` with the `media` bucket pre-created.
 
 Stop the containers (data is kept in named Docker volumes):
 
