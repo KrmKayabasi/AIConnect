@@ -37,7 +37,7 @@ export function MainLayout() {
 
   return (
     <div className="min-vh-100 d-flex flex-column">
-      <header className="navbar navbar-expand-xl bg-white border-bottom sticky-top py-2">
+      <header className="navbar navbar-expand-xxl bg-white border-bottom sticky-top py-2">
         <div className="container">
           <Link
             to="/"
@@ -65,7 +65,7 @@ export function MainLayout() {
             id="aic-main-navbar"
             className={`collapse navbar-collapse ${menuOpen ? 'show' : ''}`}
           >
-            <ul className="navbar-nav me-auto mb-2 mb-xl-0">
+            <ul className="navbar-nav me-auto mb-2 mb-xxl-0">
               {NAV_ITEMS.map((item) => (
                 <li key={item.to} className="nav-item">
                   <NavLink
@@ -84,7 +84,7 @@ export function MainLayout() {
               ))}
             </ul>
 
-            <div className="d-flex flex-wrap align-items-center gap-2 pt-2 pt-xl-0 flex-shrink-0">
+            <div className="d-flex flex-wrap align-items-center gap-2 pt-2 pt-xxl-0 flex-shrink-0">
               {isAuthenticated && user ? (
                 <>
                   <button

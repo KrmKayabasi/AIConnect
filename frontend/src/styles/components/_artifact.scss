@@ -1,0 +1,60 @@
+// ArtifactChip — MODEL / DATA / PAPER / REPO references on a wash surface.
+// The kind label carries the color; the identifier is monospace.
+
+.aic-artifact-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.aic-artifact-chip {
+  --aic-artifact-kind-color: var(--aic-text);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  min-height: 1.875rem;
+  padding: 0 0.625rem 0 0.5rem;
+  border-radius: var(--aic-radius-md);
+  background-color: var(--aic-wash);
+  color: var(--aic-text);
+  font-family: var(--aic-font-mono);
+  font-size: 0.75rem;
+  text-decoration: none;
+  @include aic-focus-ring;
+
+  &:hover {
+    background-color: var(--aic-accent-soft);
+    color: var(--aic-text);
+    text-decoration: none;
+  }
+}
+
+.aic-artifact-model {
+  --aic-artifact-kind-color: var(--aic-accent-text);
+}
+.aic-artifact-data {
+  --aic-artifact-kind-color: var(--aic-positive);
+}
+.aic-artifact-paper {
+  --aic-artifact-kind-color: var(--aic-caution);
+}
+.aic-artifact-repo {
+  --aic-artifact-kind-color: var(--aic-text-2);
+}
+
+.aic-artifact-kind {
+  font-family: var(--aic-font-sans);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--aic-artifact-kind-color);
+}
+
+.aic-artifact-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

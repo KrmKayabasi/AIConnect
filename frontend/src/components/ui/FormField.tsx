@@ -205,7 +205,7 @@ export function FormField(props: FormFieldProps) {
         {inputElement}
         <button
           type="button"
-          className={`btn btn-outline-secondary aic-password-toggle ${toggleSizeClass}`.trim()}
+          className={`btn btn-quiet aic-password-toggle ${toggleSizeClass}`.trim()}
           onClick={() => setIsPasswordVisible((prev) => !prev)}
           aria-label={isPasswordVisible ? `Hide ${label}` : `Show ${label}`}
           aria-pressed={isPasswordVisible}

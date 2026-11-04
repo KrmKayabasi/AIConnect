@@ -110,9 +110,15 @@ frontend/
 │   │   ├── NotFoundPage.tsx     # 404 fallback screen
 │   │   └── StyleGuidePage.tsx   # Dev-only design system preview (/style-guide)
 │   ├── types/                   # Shared TypeScript interfaces matching OpenAPI schemas
-│   ├── styles/
-│   │   ├── theme.scss           # Bootstrap SCSS variable overrides (WBS-3.1a)
-│   │   └── index.scss           # Theme + Bootstrap SCSS entry
+│   ├── styles/                  # Design system styles (WBS-3.1a)
+│   │   ├── index.scss           # Entry point: import order only
+│   │   ├── _palette.scss        # Single source of truth: light/dark roles, radius, type
+│   │   ├── _bootstrap.scss      # Palette → Bootstrap 5.3 variables (incl. *-dark)
+│   │   ├── _tokens.scss         # Palette → --aic-* CSS custom properties
+│   │   ├── _base.scss           # Document defaults + shared mixins
+│   │   ├── layout/_shell.scss   # Navbar, auth and reading-width helpers
+│   │   ├── components/          # One partial per component in components/ui
+│   │   └── dev/_style-guide.scss
 │   ├── assets/
 │   └── vite-env.d.ts
 ├── Dockerfile

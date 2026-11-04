@@ -1,0 +1,169 @@
+@use 'sass:map';
+
+// =============================================================================
+// AI Connect style language — "Editorial / Notebook"
+// Single source of truth. Every color, surface, radius and font in the app is
+// defined here exactly once. `_bootstrap.scss` derives Bootstrap's variables from
+// these maps and `_tokens.scss` turns them into `--aic-*` custom properties.
+//
+// Rules of the language
+//   · White paper, one cobalt accent. Ink for text and the main action.
+//   · No hairlines between sections, posts or columns — space and surface tints
+//     separate things. `line` is reserved for form controls.
+//   · Flat: the modal is the only elevated surface.
+//   · Dark mode raises surfaces in steps (bg → panel → wash) instead of outlining.
+//   · Every text/background pair passes WCAG AA (≥ 4.5:1) in both modes.
+// =============================================================================
+
+// Neutral ramp (light). Also feeds Bootstrap's $gray-* scale.
+$aic-gray: (
+  100: #f7f7f8,
+  200: #f3f3f4,
+  300: #e4e4e7,
+  400: #d4d4d8,
+  500: #a1a1a8,
+  600: #6b6b72,
+  700: #3a3a40,
+  800: #1c1c21,
+  900: #0e0e10,
+);
+
+// Solid brand fills. Mode-independent: white text on each is ≥ 5:1.
+$aic-brand: (
+  primary: #2a3fe5,
+  success: #127a47,
+  danger: #cf2a1f,
+  warning: #a85a00,
+  info: #0e6ba8,
+);
+
+// Semantic roles, light mode.
+$aic-light: (
+  // Surfaces
+  bg: #ffffff,
+  panel: map.get($aic-gray, 100),
+  wash: map.get($aic-gray, 200),
+  line: map.get($aic-gray, 300),
+  control-line: map.get($aic-gray, 400),
+  // Text
+  text: map.get($aic-gray, 900),
+  text-2: map.get($aic-gray, 700),
+  muted: map.get($aic-gray, 600),
+  faint: map.get($aic-gray, 500),
+  // Accent
+  accent: #2a3fe5,
+  accent-text: #2a3fe5,
+  accent-soft: #eef0fe,
+  accent-soft-strong: #c9cffa,
+  accent-on-soft: #1b2aae,
+  // Signals (text color · soft background · text on soft · soft border)
+  positive: #127a47,
+  positive-soft: #e6f2ec,
+  positive-on-soft: #0d5a34,
+  positive-line: #b9dcc9,
+  caution: #a85a00,
+  caution-soft: #fbf0e1,
+  caution-on-soft: #7a4100,
+  caution-line: #ecd0a6,
+  critical: #cf2a1f,
+  critical-soft: #fdf1f0,
+  critical-on-soft: #8e1a12,
+  critical-line: #f2c4bf,
+  info: #0e6ba8,
+  info-soft: #e7f1f8,
+  info-on-soft: #0a4c78,
+  // Social interactions
+  like: #cf2a1f,
+  repost: #127a47,
+  // Inverse ("ink") action
+  ink-hover: map.get($aic-gray, 800),
+  // Elevation
+  backdrop: rgba(14, 14, 16, 0.45),
+  shadow-modal: 0 1rem 2.5rem rgba(14, 14, 16, 0.14)
+);
+
+// Semantic roles, dark mode. Same keys as $aic-light.
+$aic-dark: (
+  bg: #0b0b0d,
+  panel: #151518,
+  wash: #1c1c21,
+  line: #2a2a30,
+  control-line: #2a2a30,
+  text: #ededf0,
+  text-2: #c2c2c8,
+  muted: #8c8c94,
+  faint: #5e5e66,
+  accent: #4c5eff,
+  accent-text: #8794ff,
+  accent-soft: #1b2050,
+  accent-soft-strong: #2f3a8f,
+  accent-on-soft: #aeb7ff,
+  positive: #5ad69a,
+  positive-soft: #0f2a1d,
+  positive-on-soft: #5ad69a,
+  positive-line: #1d4d35,
+  caution: #f2a65a,
+  caution-soft: #2e2112,
+  caution-on-soft: #f2a65a,
+  caution-line: #5a3b17,
+  critical: #ff8a80,
+  critical-soft: #2c1210,
+  critical-on-soft: #ff8a80,
+  critical-line: #5a221d,
+  info: #7cc0ef,
+  info-soft: #0d2230,
+  info-on-soft: #7cc0ef,
+  like: #ff5c7a,
+  repost: #5ad69a,
+  ink-hover: #ffffff,
+  backdrop: rgba(0, 0, 0, 0.65),
+  shadow-modal: 0 1rem 2.5rem rgba(0, 0, 0, 0.6),
+);
+
+// Shape
+$aic-radius: (
+  sm: 0.25rem,
+  // 4px  — badges, delta pills
+  md: 0.375rem,
+  // 6px  — inputs, artifact chips
+  lg: 0.75rem,
+  // 12px — result panels, media, code, alerts
+  xl: 1rem,
+  // 16px — composer, cards, modals
+  xxl: 1.5rem,
+  pill: 50rem, // buttons, avatars, topic chips
+);
+
+// Type. Both families are self-hosted via @fontsource-variable (see main.tsx).
+$aic-font-sans:
+  'Instrument Sans Variable',
+  'Instrument Sans',
+  system-ui,
+  -apple-system,
+  'Segoe UI',
+  Roboto,
+  'Helvetica Neue',
+  Arial,
+  sans-serif;
+$aic-font-mono:
+  'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco,
+  Consolas, 'Liberation Mono', 'Courier New', monospace;
+
+$aic-type: (
+  h1: 2rem,
+  h2: 1.5rem,
+  h3: 1.25rem,
+  h4: 1.125rem,
+  h5: 1rem,
+  h6: 0.875rem,
+  body: 1rem,
+  post: 0.9375rem,
+  small: 0.875rem,
+  meta: 0.8125rem,
+  micro: 0.6875rem,
+);
+
+// Controls & focus
+$aic-control-height: 2.5rem; // 40px — inputs, selects, buttons
+$aic-focus-ring-width: 0.1875rem; // 3px
+$aic-focus-ring-opacity: 0.22;

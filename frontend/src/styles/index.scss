@@ -1,143 +1,33 @@
-@import './theme';
+// =============================================================================
+// AI Connect styles — entry point. Order matters:
+//   1. palette    single source of truth (Sass maps, no CSS output)
+//   2. bootstrap  palette → Bootstrap variables, then Bootstrap itself
+//   3. tokens     palette → --aic-* custom properties (light + dark)
+//   4. base       document defaults and shared mixins
+//   5. layout     app shell helpers
+//   6. components one partial per component in src/components/ui
+//   7. dev        style-guide-only helpers
+// =============================================================================
+
+@import './palette';
+@import './bootstrap';
 @import 'bootstrap/scss/bootstrap';
 
-:root {
-  --aic-control-height: 2.5rem;
-  --aic-surface-muted: #{$gray-200};
-  --aic-ink: #{$gray-900};
-}
+@import './tokens';
+@import './base';
 
-body {
-  min-height: 100vh;
-  background-color: $body-bg;
-  color: $body-color;
-  -webkit-font-smoothing: antialiased;
-}
+@import './layout/shell';
 
-#root {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
+@import './components/buttons';
+@import './components/avatar';
+@import './components/form-field';
+@import './components/empty-state';
+@import './components/alert';
+@import './components/modal';
+@import './components/post';
+@import './components/action-bar';
+@import './components/artifact';
+@import './components/result';
+@import './components/code';
 
-.aic-brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: $border-radius-sm;
-  background-color: $gray-900;
-  color: $white;
-  font-size: 0.85rem;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.aic-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background-color: $gray-200;
-  color: $gray-700;
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-decoration: none;
-  overflow: hidden;
-  user-select: none;
-  flex-shrink: 0;
-}
-
-.aic-avatar-sm {
-  width: 28px;
-  height: 28px;
-  font-size: 0.7rem;
-}
-
-.aic-avatar-md {
-  width: 36px;
-  height: 36px;
-  font-size: 0.8rem;
-}
-
-.aic-avatar-lg {
-  width: 64px;
-  height: 64px;
-  font-size: 1.25rem;
-}
-
-.aic-avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.aic-password-toggle {
-  min-width: 56px;
-}
-
-.aic-empty-state-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background-color: $gray-200;
-  color: $gray-700;
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
-.aic-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1055;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  background-color: rgba($black, 0.5);
-  overflow-y: auto;
-}
-
-.aic-modal-dialog {
-  width: 100%;
-  max-width: 440px;
-  margin: auto;
-}
-
-.aic-token-swatch {
-  height: 56px;
-  border-radius: $border-radius-sm;
-}
-
-.aic-auth-shell {
-  max-width: 920px;
-  width: 100%;
-}
-
-.aic-auth-aside {
-  background-color: $gray-200;
-}
-
-.aic-auth-form {
-  max-width: 384px;
-  width: 100%;
-}
-
-.aic-reading-width {
-  max-width: 760px;
-  width: 100%;
-}
-
-.aic-nav-link.active {
-  font-weight: 600;
-  color: $gray-900 !important;
-  box-shadow: inset 0 -2px 0 $primary;
-}
+@import './dev/style-guide';

@@ -1,3 +1,6 @@
+// Design tokens mirrored from `src/styles/_palette.scss` for the dev style guide.
+// Keep these values in sync with the SCSS variables.
+
 export interface ColorToken {
   name: string;
   scssVar: string;
@@ -23,116 +26,188 @@ export interface RadiusToken {
   usage: string;
 }
 
+export interface TypeToken {
+  name: string;
+  className: string;
+  spec: string;
+  sample: string;
+}
+
 export const SEMANTIC_COLOR_TOKENS: ColorToken[] = [
   {
-    name: 'Primary',
+    name: 'Primary · Cobalt',
     scssVar: '$primary',
-    hex: '#1f4fd8',
+    hex: '#2a3fe5',
     bootstrapUtility: 'primary',
-    usage: 'Primary CTAs, active navigation indicator, links, and focus rings.',
-    textClass: 'text-white',
-  },
-  {
-    name: 'Secondary',
-    scssVar: '$secondary',
-    hex: '#525d6a',
-    bootstrapUtility: 'secondary',
-    usage: 'Secondary controls, timestamps, handles, and supporting metadata.',
+    usage: 'Links, focus rings, active tab indicator, AI accents. 7.14:1 on white.',
     textClass: 'text-white',
   },
   {
     name: 'Success',
     scssVar: '$success',
-    hex: '#157347',
+    hex: '#127a47',
     bootstrapUtility: 'success',
-    usage: 'Saved confirmations, accepted solutions, and healthy service checks.',
+    usage: 'Shared to group, solved issues, improving metrics. 5.38:1.',
     textClass: 'text-white',
   },
   {
     name: 'Danger',
     scssVar: '$danger',
-    hex: '#c92a2a',
+    hex: '#cf2a1f',
     bootstrapUtility: 'danger',
-    usage: 'Destructive confirmations, field validation errors, and service alerts.',
+    usage: 'Liked heart, destructive actions, validation errors. 5.24:1.',
+    textClass: 'text-white',
+  },
+  {
+    name: 'Warning',
+    scssVar: '$warning',
+    hex: '#a85a00',
+    bootstrapUtility: 'warning',
+    usage: 'Regressing metrics, degraded services (AI busy). 5.09:1.',
     textClass: 'text-white',
   },
 ];
 
 export const NEUTRAL_COLOR_TOKENS: ColorToken[] = [
   {
-    name: 'White',
-    scssVar: '$white',
+    name: 'Paper',
+    scssVar: '$white · $body-bg',
     hex: '#ffffff',
-    bootstrapUtility: 'white',
-    usage: 'Card surfaces, form inputs, modals, and top navigation bar.',
+    bootstrapUtility: 'body',
+    usage: 'Page background. Posts sit directly on it — no cards, no hairlines.',
     textClass: 'text-dark',
   },
   {
-    name: 'Gray 100',
-    scssVar: '$gray-100',
-    hex: '#f8f9fa',
-    bootstrapUtility: 'light',
-    usage: 'Default page background ($body-bg) and subtle tag pills.',
+    name: 'Panel',
+    scssVar: '$gray-100 · $body-tertiary-bg',
+    hex: '#f7f7f8',
+    bootstrapUtility: 'body-tertiary',
+    usage: 'Composer, result panels, cards, empty states, side desk.',
     textClass: 'text-dark',
   },
   {
-    name: 'Gray 200',
-    scssVar: '$gray-200',
-    hex: '#eef1f4',
-    bootstrapUtility: 'secondary-subtle',
-    usage: 'Muted panels, auth side rail, and avatar initials fallback fill.',
+    name: 'Wash',
+    scssVar: '$gray-200 · $body-secondary-bg',
+    hex: '#f3f3f4',
+    bootstrapUtility: 'body-secondary',
+    usage: 'Artifact chips, selected nav item, avatar fallback, search field.',
     textClass: 'text-dark',
   },
   {
-    name: 'Gray 300',
-    scssVar: '$gray-300',
-    hex: '#dde2e7',
+    name: 'Rule',
+    scssVar: '$gray-300 · $border-color',
+    hex: '#e4e4e7',
     bootstrapUtility: 'border',
-    usage: 'Default 1px card, input, and section hairline borders ($border-color).',
+    usage: 'Form control borders only. Never used to split layout sections.',
     textClass: 'text-dark',
   },
   {
-    name: 'Gray 500',
-    scssVar: '$gray-500',
-    hex: '#8b95a1',
-    bootstrapUtility: 'muted',
-    usage: 'Form input placeholder text ($input-placeholder-color).',
+    name: 'Muted',
+    scssVar: '$gray-600 · $body-secondary-color',
+    hex: '#6b6b72',
+    bootstrapUtility: 'body-secondary',
+    usage: 'Handles, timestamps, counts, hints. 5.29:1 on white.',
     textClass: 'text-white',
   },
   {
-    name: 'Gray 600',
-    scssVar: '$gray-600',
-    hex: '#525d6a',
-    bootstrapUtility: 'secondary',
-    usage: 'Secondary copy and muted descriptions (WCAG AA >= 6.3:1 on white).',
+    name: 'Ink',
+    scssVar: '$gray-900 · $body-color',
+    hex: '#0e0e10',
+    bootstrapUtility: 'body',
+    usage: 'Body text, headings and the primary "Post" / "Follow" button (.btn-ink).',
+    textClass: 'text-white',
+  },
+];
+
+export const DARK_SURFACE_TOKENS: ColorToken[] = [
+  {
+    name: 'Background',
+    scssVar: '$body-bg-dark',
+    hex: '#0b0b0d',
+    bootstrapUtility: 'body',
+    usage: 'Page background in dark mode.',
     textClass: 'text-white',
   },
   {
-    name: 'Gray 700',
-    scssVar: '$gray-700',
-    hex: '#3e4650',
-    bootstrapUtility: 'dark-subtle',
-    usage: 'Avatar initials foreground and emphasized neutral badges.',
+    name: 'Panel',
+    scssVar: '$body-tertiary-bg-dark',
+    hex: '#151518',
+    bootstrapUtility: 'body-tertiary',
+    usage: 'Composer, result panels, cards. One step brighter than the background.',
     textClass: 'text-white',
   },
   {
-    name: 'Gray 900',
-    scssVar: '$gray-900',
-    hex: '#1e2329',
-    bootstrapUtility: 'dark',
-    usage: 'Primary body ink ($body-color), headings, and brand mark.',
+    name: 'Wash',
+    scssVar: '$body-secondary-bg-dark',
+    hex: '#1c1c21',
+    bootstrapUtility: 'body-secondary',
+    usage: 'Chips and selected items. Two steps brighter.',
     textClass: 'text-white',
+  },
+  {
+    name: 'Text',
+    scssVar: '$body-color-dark',
+    hex: '#ededf0',
+    bootstrapUtility: 'body',
+    usage: 'Body text and the inverted .btn-ink. 16.8:1.',
+    textClass: 'text-dark',
+  },
+  {
+    name: 'Muted',
+    scssVar: '$body-secondary-color-dark',
+    hex: '#8c8c94',
+    bootstrapUtility: 'body-secondary',
+    usage: 'Handles, timestamps, counts. 5.89:1.',
+    textClass: 'text-dark',
+  },
+  {
+    name: 'Cobalt (text)',
+    scssVar: '$link-color-dark',
+    hex: '#8794ff',
+    bootstrapUtility: 'link',
+    usage: 'Links and accents. Lightened from #2a3fe5 so it reads on dark. 7.22:1.',
+    textClass: 'text-dark',
+  },
+];
+
+export const TYPE_SCALE_TOKENS: TypeToken[] = [
+  { name: 'h1', className: 'h1', spec: '32px / 1.2 · 600 · -0.02em', sample: 'Home feed' },
+  { name: 'h2', className: 'h2', spec: '24px / 1.2 · 600 · -0.02em', sample: 'Proposed solutions' },
+  { name: 'h3', className: 'h3', spec: '20px / 1.2 · 600', sample: 'The desk' },
+  {
+    name: 'Post body',
+    className: 'aic-post-body',
+    spec: '15px / 22px · 400',
+    sample: 'Swapped cosine-only retrieval for BM25 + dense with a bge-m3 reranker.',
+  },
+  {
+    name: 'Body',
+    className: '',
+    spec: '16px / 1.5 · 400',
+    sample: 'Readable default for forms, settings and long descriptions.',
+  },
+  {
+    name: 'Meta',
+    className: 'small text-body-secondary',
+    spec: '14px · 400 · muted',
+    sample: '@mira · 2h · in LLM Builders',
+  },
+  {
+    name: 'Mono',
+    className: 'font-monospace small',
+    spec: 'JetBrains Mono 13px',
+    sample: 'retriever = Hybrid(bm25, dense, rerank="bge-m3")',
   },
 ];
 
 export const SPACING_TOKENS: SpacingToken[] = [
   { key: 0, scssKey: '0', rem: '0rem', px: 0, usage: 'Reset margin or padding' },
-  { key: 1, scssKey: '1', rem: '0.25rem', px: 4, usage: 'Tight inline icon/badge gaps' },
-  { key: 2, scssKey: '2', rem: '0.5rem', px: 8, usage: 'Button groups and tag lists' },
-  { key: 3, scssKey: '3', rem: '1rem', px: 16, usage: 'Standard form field & card stack spacing' },
-  { key: 4, scssKey: '4', rem: '1.5rem', px: 24, usage: 'Card interior padding and grid gutters' },
-  { key: 5, scssKey: '5', rem: '2.5rem', px: 40, usage: 'Section separation and empty states' },
-  { key: 6, scssKey: '6', rem: '4rem', px: 64, usage: 'Page-level vertical breathing room' },
+  { key: 1, scssKey: '1', rem: '0.25rem', px: 4, usage: 'Icon-to-count gaps' },
+  { key: 2, scssKey: '2', rem: '0.5rem', px: 8, usage: 'Chip lists and button groups' },
+  { key: 3, scssKey: '3', rem: '1rem', px: 16, usage: 'Post padding, field stacks' },
+  { key: 4, scssKey: '4', rem: '1.5rem', px: 24, usage: 'Panel padding, column gutters' },
+  { key: 5, scssKey: '5', rem: '2.5rem', px: 40, usage: 'Section separation (replaces dividers)' },
+  { key: 6, scssKey: '6', rem: '4rem', px: 64, usage: 'Page-level breathing room' },
 ];
 
 export const RADIUS_TOKENS: RadiusToken[] = [
@@ -140,28 +215,35 @@ export const RADIUS_TOKENS: RadiusToken[] = [
     name: 'Small',
     scssVar: '$border-radius-sm',
     utilityClass: 'rounded-1',
-    value: '0.375rem (6px)',
-    usage: 'Compact buttons, inline code blocks, and brand mark.',
+    value: '0.25rem (4px)',
+    usage: 'Badges, flairs, delta pills.',
   },
   {
     name: 'Base',
     scssVar: '$border-radius',
     utilityClass: 'rounded-2',
-    value: '0.5rem (8px)',
-    usage: '40px form inputs, selects, buttons, and alerts.',
+    value: '0.375rem (6px)',
+    usage: 'Inputs, artifact chips, selected nav items.',
   },
   {
     name: 'Large',
     scssVar: '$border-radius-lg',
     utilityClass: 'rounded-3',
     value: '0.75rem (12px)',
-    usage: 'Feed cards, profile header cards, and confirmation modals.',
+    usage: 'Result panels, media, code blocks, alerts.',
+  },
+  {
+    name: 'XL',
+    scssVar: '$border-radius-xl',
+    utilityClass: 'rounded-4',
+    value: '1rem (16px)',
+    usage: 'Composer, cards, modals.',
   },
   {
     name: 'Pill',
     scssVar: '$border-radius-pill',
     utilityClass: 'rounded-pill',
     value: '50rem',
-    usage: 'Topic filter chips, status pills, and circular avatars (50%).',
+    usage: 'All buttons, topic chips, avatars (50%).',
   },
 ];

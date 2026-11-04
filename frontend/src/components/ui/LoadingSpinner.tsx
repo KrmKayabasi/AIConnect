@@ -1,7 +1,9 @@
 import type { CSSProperties } from 'react';
 
 export type SpinnerSize = 'sm' | 'md' | 'lg';
-export type SpinnerVariant = 'primary' | 'secondary' | 'success' | 'danger' | 'light' | 'dark';
+/** `inherit` uses the surrounding text color (inside buttons and alerts). */
+export type SpinnerVariant =
+  'primary' | 'secondary' | 'success' | 'danger' | 'light' | 'dark' | 'inherit';
 
 export interface LoadingSpinnerProps {
   label?: string;
@@ -30,7 +32,7 @@ export function LoadingSpinner({
   const spinnerClasses = [
     'spinner-border',
     size === 'sm' ? 'spinner-border-sm' : '',
-    `text-${variant}`,
+    variant === 'inherit' ? '' : `text-${variant}`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -57,7 +59,9 @@ export function LoadingSpinner({
       aria-live="polite"
     >
       <span className={spinnerClasses} style={SPINNER_DIMENSIONS[size]} aria-hidden="true" />
-      <span className={isLabelVisible ? 'small text-secondary' : 'visually-hidden'}>{label}</span>
+      <span className={isLabelVisible ? 'small text-body-secondary' : 'visually-hidden'}>
+        {label}
+      </span>
     </div>
   );
 }

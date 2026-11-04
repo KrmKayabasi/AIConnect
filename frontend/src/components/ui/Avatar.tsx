@@ -1,13 +1,17 @@
 import { useState } from 'react';
 
 export type AvatarSize = 'sm' | 'md' | 'lg';
+/** Fill of the initials fallback: neutral wash, cobalt tint, or solid ink. */
+export type AvatarTone = 'neutral' | 'accent' | 'ink';
 
 export interface AvatarProps {
   src?: string | null;
   name?: string;
   initials?: string;
   alt?: string;
+  /** sm 32px (nav, compact lists) · md 40px (posts, default) · lg 64px (profile header) */
   size?: AvatarSize;
+  tone?: AvatarTone;
   decorative?: boolean;
   className?: string;
 }
@@ -39,6 +43,7 @@ export function Avatar({
   initials,
   alt,
   size = 'md',
+  tone = 'neutral',
   decorative = false,
   className,
 }: AvatarProps) {
@@ -49,7 +54,14 @@ export function Avatar({
   const resolvedInitials = computeInitials(name, initials);
   const resolvedLabel = alt ?? (name ? `${name} avatar` : `Avatar ${resolvedInitials}`);
 
-  const classes = ['aic-avatar', `aic-avatar-${size}`, className ?? ''].filter(Boolean).join(' ');
+  const classes = [
+    'aic-avatar',
+    `aic-avatar-${size}`,
+    tone === 'neutral' ? '' : `aic-avatar-${tone}`,
+    className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   if (shouldRenderImage && normalizedSrc) {
     return (

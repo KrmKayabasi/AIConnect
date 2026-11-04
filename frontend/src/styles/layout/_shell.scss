@@ -1,0 +1,43 @@
+// App shell helpers used by layouts and pages (not by base components).
+
+.aic-brand-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--aic-radius-md);
+  background-color: var(--aic-accent);
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+// Active top-nav link: ink text with an ink underline (no colored bar).
+.aic-nav-link.active {
+  font-weight: 600;
+  color: var(--aic-text) !important; // beats Bootstrap's .navbar-nav .nav-link.active
+  box-shadow: inset 0 -2px 0 var(--aic-text);
+}
+
+// Centered reading column for profile, composer and post detail.
+.aic-reading-width {
+  width: 100%;
+  max-width: 47.5rem; // 760px
+}
+
+// Authentication screens
+.aic-auth-shell {
+  width: 100%;
+  max-width: 57.5rem; // 920px
+}
+
+.aic-auth-aside {
+  background-color: var(--aic-wash);
+}
+
+.aic-auth-form {
+  width: 100%;
+  max-width: 24rem; // 384px
+}

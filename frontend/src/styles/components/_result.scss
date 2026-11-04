@@ -1,0 +1,154 @@
+// ResultDelta — before → after metrics on a panel. Rows wrap instead of
+// overflowing; on phones the arrow hides (screen readers still get "from/to").
+
+.aic-result {
+  --aic-result-label-width: 7rem;
+  --aic-result-before-width: 3.5rem;
+  --aic-result-after-size: 1.5rem;
+  --aic-result-gap: 0.75rem;
+
+  margin: 0;
+  padding: 0.25rem 1rem;
+  @include aic-surface(panel, lg);
+}
+
+.aic-result-compact {
+  --aic-result-label-width: 5rem;
+  --aic-result-before-width: 2.75rem;
+  --aic-result-after-size: 1.125rem;
+  padding: 0.25rem 0.75rem;
+
+  .aic-result-label {
+    font-size: 0.75rem;
+  }
+
+  .aic-result-before {
+    font-size: var(--aic-text-meta);
+  }
+}
+
+.aic-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.625rem 0 0.375rem;
+  font-size: var(--aic-text-micro);
+  color: var(--aic-muted);
+}
+
+.aic-result-title {
+  @include aic-eyebrow;
+}
+
+.aic-result-source {
+  font-family: var(--aic-font-mono);
+}
+
+.aic-result-list {
+  margin: 0;
+}
+
+.aic-result-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem var(--aic-result-gap);
+  padding: 0.625rem 0;
+
+  &:last-child {
+    padding-bottom: 0.75rem;
+  }
+}
+
+.aic-result-label {
+  flex-shrink: 0;
+  width: var(--aic-result-label-width);
+  margin: 0;
+  font-family: var(--aic-font-mono);
+  font-size: var(--aic-text-meta);
+  font-weight: 400;
+  color: var(--aic-text);
+}
+
+.aic-result-values {
+  display: flex;
+  flex: 1 1 10rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem var(--aic-result-gap);
+  min-width: 0;
+  margin: 0;
+}
+
+.aic-result-before {
+  flex-shrink: 0;
+  width: var(--aic-result-before-width);
+  font-size: var(--aic-text-post);
+  font-variant-numeric: tabular-nums;
+  color: var(--aic-faint);
+}
+
+.aic-result-arrow {
+  color: var(--aic-faint);
+}
+
+.aic-result-after {
+  flex: 1 0 auto;
+  font-size: var(--aic-result-after-size);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--aic-text);
+}
+
+.aic-result-delta {
+  flex-shrink: 0;
+  padding: 0.1875rem 0.4375rem;
+  border-radius: var(--aic-radius-sm);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.aic-result-delta-better {
+  background-color: var(--aic-positive-soft);
+  color: var(--aic-positive-on-soft);
+}
+
+.aic-result-delta-worse {
+  background-color: var(--aic-caution-soft);
+  color: var(--aic-caution-on-soft);
+}
+
+.aic-result-delta-neutral {
+  background-color: var(--aic-wash);
+  color: var(--aic-muted);
+}
+
+@include media-breakpoint-down(sm) {
+  .aic-result {
+    --aic-result-gap: 0.5rem;
+    padding: 0.25rem 0.75rem;
+  }
+
+  // The compact variant already has its own (narrower) columns — keep them.
+  .aic-result:not(.aic-result-compact) {
+    --aic-result-label-width: 4.75rem;
+    --aic-result-before-width: 2.5rem;
+    --aic-result-after-size: 1.125rem;
+  }
+
+  .aic-result-label {
+    font-size: 0.75rem;
+  }
+
+  .aic-result-before {
+    font-size: var(--aic-text-meta);
+  }
+
+  .aic-result-arrow {
+    display: none;
+  }
+}

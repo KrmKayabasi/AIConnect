@@ -1,0 +1,29 @@
+// ConfirmModal — the only elevated surface in the system.
+
+.aic-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1055;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow-y: auto;
+  background-color: var(--aic-backdrop);
+}
+
+.aic-modal-dialog {
+  width: 100%;
+  max-width: 27.5rem; // 440px
+  margin: auto;
+  padding: 1.5rem;
+  border-radius: var(--aic-radius-xl);
+  background-color: var(--aic-bg);
+  color: var(--aic-text);
+  box-shadow: var(--aic-shadow-modal);
+}
+
+// Docs preview rendered in place (style guide) — no elevation.
+.aic-modal-dialog-inline {
+  box-shadow: none;
+}

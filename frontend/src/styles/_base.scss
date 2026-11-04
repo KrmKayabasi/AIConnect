@@ -1,0 +1,43 @@
+// =============================================================================
+// Base: document defaults and shared mixins used by component partials.
+// =============================================================================
+
+// Keyboard focus for custom (non-Bootstrap) interactive elements.
+@mixin aic-focus-ring {
+  &:focus-visible {
+    outline: 0;
+    box-shadow: var(--aic-focus-ring);
+  }
+}
+
+// A borderless, tinted surface — the only way the system groups content.
+@mixin aic-surface($tone: panel, $radius: lg) {
+  background-color: var(--aic-#{$tone});
+  border-radius: var(--aic-radius-#{$radius});
+}
+
+// Small, uppercase, tracked label (section labels, result titles, chip kinds).
+@mixin aic-eyebrow($size: micro) {
+  font-size: var(--aic-text-#{$size});
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+body {
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+h1,
+.h1,
+h2,
+.h2 {
+  letter-spacing: -0.02em;
+}

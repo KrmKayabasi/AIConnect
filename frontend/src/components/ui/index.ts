@@ -1,5 +1,11 @@
+export { ActionBar } from './ActionBar';
+export type { ActionBarProps } from './ActionBar';
+
+export { ArtifactChip, ArtifactList } from './ArtifactChip';
+export type { ArtifactChipProps, ArtifactKind, ArtifactListProps } from './ArtifactChip';
+
 export { Avatar } from './Avatar';
-export type { AvatarProps, AvatarSize } from './Avatar';
+export type { AvatarProps, AvatarSize, AvatarTone } from './Avatar';
 
 export { ConfirmModal } from './ConfirmModal';
 export type { ConfirmModalProps, ConfirmModalVariant } from './ConfirmModal';
@@ -21,10 +27,22 @@ export type {
 export { LoadingSpinner } from './LoadingSpinner';
 export type { LoadingSpinnerProps, SpinnerSize, SpinnerVariant } from './LoadingSpinner';
 
+export { PostCard } from './PostCard';
+export type { PostAuthor, PostCardProps } from './PostCard';
+
+export { ResultDelta } from './ResultDelta';
+export type { ResultDeltaProps, ResultMetric, ResultTrend } from './ResultDelta';
+
+export { SparkleIcon } from './icons';
+
+export { formatCompactCount, formatRelativeChange } from './format';
+
 export {
+  DARK_SURFACE_TOKENS,
   NEUTRAL_COLOR_TOKENS,
   RADIUS_TOKENS,
   SEMANTIC_COLOR_TOKENS,
   SPACING_TOKENS,
+  TYPE_SCALE_TOKENS,
 } from './tokens';
-export type { ColorToken, RadiusToken, SpacingToken } from './tokens';
+export type { ColorToken, RadiusToken, SpacingToken, TypeToken } from './tokens';

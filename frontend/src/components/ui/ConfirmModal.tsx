@@ -105,60 +105,58 @@ export function ConfirmModal({
   const dialogCard = (
     <div
       ref={dialogRef}
-      className={`aic-modal-dialog card border ${inlinePreview ? 'shadow-sm' : 'shadow border-0'}`}
+      className={`aic-modal-dialog ${inlinePreview ? 'aic-modal-dialog-inline' : ''}`.trim()}
       role={inlinePreview ? 'region' : 'dialog'}
       aria-modal={inlinePreview ? undefined : 'true'}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       tabIndex={inlinePreview ? undefined : -1}
     >
-      <div className="card-body p-4">
-        <div className="d-flex justify-content-between align-items-start gap-3 mb-2">
-          <h2 id={titleId} className="h5 mb-0">
-            {title}
-          </h2>
-          <button
-            type="button"
-            className="btn-close"
-            aria-label="Close confirmation dialog"
-            onClick={onCancel}
-            disabled={isConfirming}
-          />
-        </div>
+      <div className="d-flex justify-content-between align-items-start gap-3 mb-2">
+        <h2 id={titleId} className="h5 mb-0">
+          {title}
+        </h2>
+        <button
+          type="button"
+          className="btn-close"
+          aria-label="Close confirmation dialog"
+          onClick={onCancel}
+          disabled={isConfirming}
+        />
+      </div>
 
-        <div id={descriptionId} className="text-secondary small mb-4">
-          {description}
-        </div>
+      <div id={descriptionId} className="text-body-secondary small mb-4">
+        {description}
+      </div>
 
-        <div className="d-flex flex-wrap justify-content-end gap-2">
-          <button
-            ref={cancelButtonRef}
-            type="button"
-            className="btn btn-outline-secondary"
-            onClick={onCancel}
-            disabled={isConfirming}
-          >
-            {cancelLabel}
-          </button>
-          <button
-            type="button"
-            className={`btn btn-${variant}`}
-            onClick={onConfirm}
-            disabled={isConfirming}
-          >
-            {isConfirming ? (
-              <LoadingSpinner
-                size="sm"
-                variant="light"
-                label={`${confirmLabel}...`}
-                showLabel
-                inline
-              />
-            ) : (
-              confirmLabel
-            )}
-          </button>
-        </div>
+      <div className="d-flex flex-wrap justify-content-end gap-2">
+        <button
+          ref={cancelButtonRef}
+          type="button"
+          className="btn btn-quiet"
+          onClick={onCancel}
+          disabled={isConfirming}
+        >
+          {cancelLabel}
+        </button>
+        <button
+          type="button"
+          className={`btn btn-${variant}`}
+          onClick={onConfirm}
+          disabled={isConfirming}
+        >
+          {isConfirming ? (
+            <LoadingSpinner
+              size="sm"
+              variant="inherit"
+              label={`${confirmLabel}...`}
+              showLabel
+              inline
+            />
+          ) : (
+            confirmLabel
+          )}
+        </button>
       </div>
     </div>
   );

@@ -23,16 +23,15 @@ export function ErrorAlert({
   variant = 'danger',
   className,
 }: ErrorAlertProps) {
-  const retryButtonVariant = variant === 'danger' ? 'btn-outline-danger' : 'btn-outline-dark';
-
   return (
     <div
-      className={`alert alert-${variant} d-flex flex-wrap align-items-center justify-content-between gap-3 mb-0 ${
+      className={`alert alert-${variant} d-flex align-items-start justify-content-between gap-3 mb-0 ${
         className ?? ''
       }`.trim()}
       role="alert"
     >
-      <div className="flex-grow-1" style={{ minWidth: '180px' }}>
+      {/* Actions stay on the right at every width instead of wrapping onto their own row. */}
+      <div className="flex-grow-1" style={{ minWidth: 0 }}>
         {title ? <div className="fw-semibold small mb-1">{title}</div> : null}
         <div className="small text-break">{message}</div>
       </div>
@@ -42,18 +41,12 @@ export function ErrorAlert({
           {onRetry ? (
             <button
               type="button"
-              className={`btn btn-sm ${retryButtonVariant}`}
+              className="btn btn-sm aic-alert-action"
               onClick={onRetry}
               disabled={isRetrying}
             >
               {isRetrying ? (
-                <LoadingSpinner
-                  size="sm"
-                  variant={variant === 'danger' ? 'danger' : 'dark'}
-                  label="Retrying..."
-                  showLabel
-                  inline
-                />
+                <LoadingSpinner size="sm" variant="inherit" label="Retrying..." showLabel inline />
               ) : (
                 retryLabel
               )}
