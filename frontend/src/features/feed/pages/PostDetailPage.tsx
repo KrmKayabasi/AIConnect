@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { Avatar } from '@/components/ui';
 
 export function PostDetailPage() {
   const { postId } = useParams<{ postId: string }>();
@@ -18,8 +19,8 @@ export function PostDetailPage() {
         <div className="card-body p-4">
           <div className="d-flex justify-content-between align-items-start mb-3">
             <div className="d-flex align-items-center gap-2">
-              <Link to="/profile" className="aic-avatar">
-                AK
+              <Link to="/profile" className="text-decoration-none d-inline-flex">
+                <Avatar name="Alperen KARA" initials="AK" decorative />
               </Link>
               <div>
                 <Link to="/profile" className="fw-semibold small text-dark text-decoration-none">
@@ -45,8 +46,8 @@ export function PostDetailPage() {
       <div className="card shadow-sm border-0">
         <div className="card-body p-4">
           <div className="d-flex align-items-center gap-2 mb-2">
-            <Link to="/u/mira" className="aic-avatar">
-              MC
+            <Link to="/u/mira" className="text-decoration-none d-inline-flex">
+              <Avatar name="Mira Chen" initials="MC" decorative />
             </Link>
             <div>
               <Link to="/u/mira" className="fw-semibold small text-dark text-decoration-none">

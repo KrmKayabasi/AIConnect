@@ -1,7 +1,13 @@
+<<<<<<< Updated upstream
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+=======
+import { createBrowserRouter } from 'react-router-dom';
+import { env } from '@/config/env';
+>>>>>>> Stashed changes
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { MainLayout } from '@/layouts/MainLayout';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { DevStyleGuideRoute } from '@/routes/DevStyleGuideRoute';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
 import { EditProfilePage, LoginPage, ProfilePage, RegisterPage } from '@features/account';
 import { AiAssistantPage } from '@features/ai-assistant';
@@ -13,7 +19,18 @@ import { NotificationsPage } from '@features/notification';
 import { RecommendationsPage } from '@features/recommendation';
 import { SearchPage } from '@features/search';
 
+<<<<<<< Updated upstream
 export const appRoutes: RouteObject[] = [
+=======
+const devOnlyRoutes = env.isDev
+  ? [
+      { path: '/style-guide', element: <DevStyleGuideRoute /> },
+      { path: '/dev/style-guide', element: <DevStyleGuideRoute /> },
+    ]
+  : [];
+
+export const appRouter = createBrowserRouter([
+>>>>>>> Stashed changes
   {
     element: <AuthLayout />,
     children: [
@@ -32,6 +49,7 @@ export const appRoutes: RouteObject[] = [
       { path: '/groups', element: <GroupsPage /> },
       { path: '/search', element: <SearchPage /> },
       { path: '/recommendations', element: <RecommendationsPage /> },
+      ...devOnlyRoutes,
       {
         element: <ProtectedRoute />,
         children: [
