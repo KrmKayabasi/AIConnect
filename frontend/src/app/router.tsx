@@ -1,9 +1,5 @@
-<<<<<<< Updated upstream
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
-=======
-import { createBrowserRouter } from 'react-router-dom';
 import { env } from '@/config/env';
->>>>>>> Stashed changes
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { MainLayout } from '@/layouts/MainLayout';
 import { NotFoundPage } from '@/pages/NotFoundPage';
@@ -19,18 +15,14 @@ import { NotificationsPage } from '@features/notification';
 import { RecommendationsPage } from '@features/recommendation';
 import { SearchPage } from '@features/search';
 
-<<<<<<< Updated upstream
-export const appRoutes: RouteObject[] = [
-=======
-const devOnlyRoutes = env.isDev
+const devOnlyRoutes: RouteObject[] = env.isDev
   ? [
       { path: '/style-guide', element: <DevStyleGuideRoute /> },
       { path: '/dev/style-guide', element: <DevStyleGuideRoute /> },
     ]
   : [];
 
-export const appRouter = createBrowserRouter([
->>>>>>> Stashed changes
+export const appRoutes: RouteObject[] = [
   {
     element: <AuthLayout />,
     children: [

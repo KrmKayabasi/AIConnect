@@ -226,15 +226,6 @@ export function HomePage() {
             ) : null}
 
             {healthError ? (
-<<<<<<< Updated upstream
-              <div className="alert alert-warning py-2 px-3 mb-0 small" role="alert">
-                <strong>{healthError instanceof ApiError ? 'ApiError thrown' : 'Error'}:</strong>{' '}
-                <code>
-                  [{healthError.code} / status {healthError.status}]
-                </code>{' '}
-                {healthError.message}
-              </div>
-=======
               <ErrorAlert
                 variant="warning"
                 title={healthError instanceof ApiError ? 'ApiError thrown' : 'Error'}
@@ -242,7 +233,6 @@ export function HomePage() {
                 onRetry={() => void refetch()}
                 isRetrying={isFetching}
               />
->>>>>>> Stashed changes
             ) : null}
           </div>
         </div>

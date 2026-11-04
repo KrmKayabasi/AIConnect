@@ -123,15 +123,11 @@ export function MainLayout() {
                   >
                     Log in
                   </NavLink>
-<<<<<<< Updated upstream
-                  <NavLink to="/register" onClick={closeMenu} className="btn btn-dark btn-sm px-3">
-=======
                   <NavLink
                     to="/register"
                     onClick={closeMenu}
                     className="btn btn-primary btn-sm px-3"
                   >
->>>>>>> Stashed changes
                     Sign up
                   </NavLink>
                 </>
