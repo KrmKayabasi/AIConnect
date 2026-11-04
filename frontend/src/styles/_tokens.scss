@@ -1,0 +1,51 @@
+@use 'sass:map';
+
+// =============================================================================
+// Design tokens as CSS custom properties. Components read only `--aic-*`.
+// Light values on :root, dark values under Bootstrap's color-mode selector, so
+// `data-bs-theme="dark"` on any ancestor switches everything below it.
+// =============================================================================
+
+// Both modes must define exactly the same roles.
+@each $role, $value in $aic-light {
+  @if not map.has-key($aic-dark, $role) {
+    @error 'Dark palette is missing the "#{$role}" role defined in $aic-light.';
+  }
+}
+@each $role, $value in $aic-dark {
+  @if not map.has-key($aic-light, $role) {
+    @error 'Light palette is missing the "#{$role}" role defined in $aic-dark.';
+  }
+}
+
+@mixin aic-emit-roles($roles) {
+  @each $role, $value in $roles {
+    --aic-#{$role}: #{$value};
+  }
+}
+
+:root,
+[data-bs-theme='light'] {
+  @include aic-emit-roles($aic-light);
+}
+
+@include color-mode(dark) {
+  @include aic-emit-roles($aic-dark);
+}
+
+// Mode-independent scale
+:root {
+  @each $name, $value in $aic-radius {
+    --aic-radius-#{$name}: #{$value};
+  }
+
+  @each $name, $value in $aic-type {
+    --aic-text-#{$name}: #{$value};
+  }
+
+  --aic-font-sans: #{$aic-font-sans};
+  --aic-font-mono: #{$aic-font-mono};
+  --aic-control-height: #{$aic-control-height};
+  --aic-focus-ring: 0 0 0 #{$aic-focus-ring-width}
+    #{rgba(map.get($aic-brand, primary), $aic-focus-ring-opacity)};
+}

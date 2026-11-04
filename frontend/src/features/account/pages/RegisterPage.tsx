@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { FormField } from '@/components/ui';
 import { useAuth } from '../hooks/useAuth';
 
 export function RegisterPage() {
@@ -11,8 +12,9 @@ export function RegisterPage() {
   const [email, setEmail] = useState('alperen@example.com');
   const [password, setPassword] = useState('placeholder-password');
   const [confirmPassword, setConfirmPassword] = useState('placeholder-password');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const passwordMismatchError =
+    confirmPassword.length > 0 && password !== confirmPassword ? 'Passwords do not match.' : null;
 
   const isFormValid =
     Boolean(displayName.trim()) &&
@@ -41,102 +43,66 @@ export function RegisterPage() {
       </div>
 
       <form onSubmit={handleSubmit} noValidate>
-        <div className="mb-3">
-          <label htmlFor="register-display-name" className="form-label small fw-medium">
-            Display name
-          </label>
-          <input
-            id="register-display-name"
-            type="text"
-            className="form-control"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            required
-          />
-        </div>
+        <FormField
+          id="register-display-name"
+          label="Display name"
+          type="text"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+          required
+        />
 
-        <div className="mb-3">
-          <label htmlFor="register-username" className="form-label small fw-medium">
-            Username
-          </label>
-          <input
-            id="register-username"
-            type="text"
-            className="form-control"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-          />
-        </div>
+        <FormField
+          id="register-username"
+          label="Username"
+          type="text"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          required
+        />
 
-        <div className="mb-3">
-          <label htmlFor="register-email" className="form-label small fw-medium">
-            Email
-          </label>
-          <input
-            id="register-email"
-            type="email"
-            className="form-control"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </div>
+        <FormField
+          id="register-email"
+          label="Email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
+          required
+        />
 
-        <div className="mb-3">
-          <label htmlFor="register-password" className="form-label small fw-medium">
-            Password
-          </label>
-          <div className="input-group">
-            <input
-              id="register-password"
-              type={showPassword ? 'text' : 'password'}
-              className="form-control"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-            <button
-              type="button"
-              className="btn btn-outline-secondary"
-              onClick={() => setShowPassword((prev) => !prev)}
-            >
-              {showPassword ? 'Hide' : 'Show'}
-            </button>
-          </div>
-        </div>
+        <FormField
+          id="register-password"
+          label="Password"
+          type="password"
+          enablePasswordToggle
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
+          required
+        />
 
-        <div className="mb-4">
-          <label htmlFor="register-confirm-password" className="form-label small fw-medium">
-            Confirm password
-          </label>
-          <div className="input-group">
-            <input
-              id="register-confirm-password"
-              type={showConfirmPassword ? 'text' : 'password'}
-              className="form-control"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-            />
-            <button
-              type="button"
-              className="btn btn-outline-secondary"
-              onClick={() => setShowConfirmPassword((prev) => !prev)}
-            >
-              {showConfirmPassword ? 'Hide' : 'Show'}
-            </button>
-          </div>
-        </div>
+        <FormField
+          id="register-confirm-password"
+          label="Confirm password"
+          type="password"
+          enablePasswordToggle
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          autoComplete="new-password"
+          error={passwordMismatchError}
+          wrapperClassName="mb-4"
+          required
+        />
 
-        <button type="submit" className="btn btn-dark w-100 mb-3" disabled={!isFormValid}>
+        <button type="submit" className="btn btn-primary w-100 mb-3" disabled={!isFormValid}>
           Create account (Stub Session)
         </button>
       </form>
 
       <p className="small text-secondary mb-0">
         Already a member?{' '}
-        <Link to="/login" className="fw-medium text-dark text-decoration-none">
+        <Link to="/login" className="fw-medium text-primary">
           Log in &rarr;
         </Link>
       </p>

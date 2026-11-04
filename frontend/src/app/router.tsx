@@ -1,7 +1,9 @@
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { env } from '@/config/env';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { MainLayout } from '@/layouts/MainLayout';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { DevStyleGuideRoute } from '@/routes/DevStyleGuideRoute';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
 import { EditProfilePage, LoginPage, ProfilePage, RegisterPage } from '@features/account';
 import { AiAssistantPage } from '@features/ai-assistant';
@@ -12,6 +14,13 @@ import { IssuesPage } from '@features/issue';
 import { NotificationsPage } from '@features/notification';
 import { RecommendationsPage } from '@features/recommendation';
 import { SearchPage } from '@features/search';
+
+const devOnlyRoutes: RouteObject[] = env.isDev
+  ? [
+      { path: '/style-guide', element: <DevStyleGuideRoute /> },
+      { path: '/dev/style-guide', element: <DevStyleGuideRoute /> },
+    ]
+  : [];
 
 export const appRoutes: RouteObject[] = [
   {
@@ -32,6 +41,7 @@ export const appRoutes: RouteObject[] = [
       { path: '/groups', element: <GroupsPage /> },
       { path: '/search', element: <SearchPage /> },
       { path: '/recommendations', element: <RecommendationsPage /> },
+      ...devOnlyRoutes,
       {
         element: <ProtectedRoute />,
         children: [

@@ -1,0 +1,13 @@
+// ErrorAlert — stock Bootstrap `.alert-danger` / `.alert-warning` (borderless,
+// tinted by the bridge). The retry action is an underlined text button that
+// inherits the alert's text color.
+
+.aic-alert-action {
+  --bs-btn-color: inherit;
+  --bs-btn-hover-color: inherit;
+  --bs-btn-active-color: inherit;
+  --bs-btn-padding-x: 0.5rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

@@ -1,0 +1,56 @@
+// Avatar — circular photo with a two-letter initials fallback.
+// Sizes: sm 32px (nav) · md 40px (posts, default) · lg 64px (profile header).
+// Tones (fallback fill): neutral (default) · accent · ink.
+
+.aic-avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background-color: var(--aic-wash);
+  color: var(--aic-text);
+  font-size: var(--aic-text-small);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  user-select: none;
+}
+
+.aic-avatar-sm {
+  width: 2rem;
+  height: 2rem;
+  font-size: 0.75rem;
+}
+
+.aic-avatar-md {
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: var(--aic-text-small);
+}
+
+.aic-avatar-lg {
+  width: 4rem;
+  height: 4rem;
+  font-size: 1.375rem;
+}
+
+.aic-avatar-accent {
+  background-color: var(--aic-accent-soft);
+  color: var(--aic-accent-on-soft);
+}
+
+.aic-avatar-ink {
+  background-color: var(--aic-text);
+  color: var(--aic-bg);
+}
+
+.aic-avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

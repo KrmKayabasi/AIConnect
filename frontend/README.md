@@ -83,7 +83,10 @@ frontend/
 │   ├── layouts/
 │   │   ├── MainLayout.tsx       # Responsive top navbar + <Outlet /> + footer
 │   │   └── AuthLayout.tsx       # Centered split-card layout for /login and /register
+│   ├── components/
+│   │   └── ui/                  # Shared Design System base components (WBS-3.1a)
 │   ├── routes/
+│   │   ├── DevStyleGuideRoute.tsx # Lazy dev-only route wrapper for /style-guide
 │   │   └── ProtectedRoute.tsx   # Redirects guests to /login (stub until WBS-4.4)
 │   ├── features/                # One folder per backend module (D-05 – D-13)
 │   │   ├── account/             # D-05: AuthContext, useAuth, Login, Register, Profile
@@ -99,17 +102,23 @@ frontend/
 │   │   ├── api/
 │   │   │   └── client.ts        # apiFetch<T>, ApiError, Bearer token & 401 retry stub
 │   │   ├── components/
-│   │   │   ├── ui/              # Design system primitives (populated in WBS-3.1a)
 │   │   │   └── index.ts         # Shared component barrel exports
 │   │   ├── hooks/
 │   │   │   └── useHealth.ts     # Example TanStack Query hook calling GET /health
 │   │   └── utils/               # date.ts, validators.ts
 │   ├── pages/
-│   │   └── NotFoundPage.tsx     # 404 fallback screen
+│   │   ├── NotFoundPage.tsx     # 404 fallback screen
+│   │   └── StyleGuidePage.tsx   # Dev-only design system preview (/style-guide)
 │   ├── types/                   # Shared TypeScript interfaces matching OpenAPI schemas
-│   ├── styles/
-│   │   ├── theme.scss           # Bootstrap SCSS variable overrides (filled in WBS-3.1a)
-│   │   └── index.scss           # Theme + Bootstrap SCSS entry
+│   ├── styles/                  # Design system styles (WBS-3.1a)
+│   │   ├── index.scss           # Entry point: import order only
+│   │   ├── _palette.scss        # Single source of truth: light/dark roles, radius, type
+│   │   ├── _bootstrap.scss      # Palette → Bootstrap 5.3 variables (incl. *-dark)
+│   │   ├── _tokens.scss         # Palette → --aic-* CSS custom properties
+│   │   ├── _base.scss           # Document defaults + shared mixins
+│   │   ├── layout/_shell.scss   # Navbar, auth and reading-width helpers
+│   │   ├── components/          # One partial per component in components/ui
+│   │   └── dev/_style-guide.scss
 │   ├── assets/
 │   └── vite-env.d.ts
 ├── Dockerfile
@@ -146,7 +155,7 @@ Every contributor must follow these four rules (cross-feature imports are enforc
 1. **Define types:** Add or update the OpenAPI resource interfaces in `src/types/<resource>.ts`.
 2. **Add API functions:** Create typed endpoint helpers in `src/features/<feature>/api/` using `apiFetch<T>('/your-endpoint')` from `@shared/api/client`.
 3. **Create Query/Mutation hooks:** Wrap API functions with `useQuery` / `useMutation` inside `src/features/<feature>/hooks/`.
-4. **Build UI & pages:** Build feature-private components in `src/features/<feature>/components/` (composing primitives from `@shared/components`) and page views in `src/features/<feature>/pages/`.
+4. **Build UI & pages:** Build feature-private components in `src/features/<feature>/components/` (composing base primitives from `@/components/ui` — see [`docs/design/design-system.md`](../docs/design/design-system.md)) and page views in `src/features/<feature>/pages/`.
 5. **Export publicly:** Export any page or hook needed outside the folder from `src/features/<feature>/index.ts`.
 6. **Wire the route:** Register or update the route in `src/app/router.tsx` (wrap under `<ProtectedRoute />` if authentication is required).
 7. **Verify before opening a PR:**

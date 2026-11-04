@@ -1,0 +1,12 @@
+// FormField — inputs are stock Bootstrap `.form-control` / `.form-select`, styled
+// by the bridge. Only the password visibility toggle needs custom rules: a
+// 56 × 40px `.btn-quiet` that joins the input with the input's own radius.
+
+.input-group > .aic-password-toggle {
+  --bs-btn-border-radius: var(--aic-radius-md);
+  --bs-btn-border-color: var(--bs-border-color);
+  --bs-btn-hover-border-color: var(--bs-border-color);
+  --bs-btn-active-border-color: var(--bs-border-color);
+  min-width: 3.5rem;
+  font-weight: 500;
+}

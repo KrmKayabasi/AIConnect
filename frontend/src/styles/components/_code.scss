@@ -1,0 +1,13 @@
+// Code block attached to posts (`<pre class="aic-code-block"><code>…`).
+
+.aic-code-block {
+  margin: 0;
+  padding: 0.75rem 0.875rem;
+  @include aic-surface(panel, lg);
+  color: var(--aic-accent-on-soft);
+  font-family: var(--aic-font-mono);
+  font-size: var(--aic-text-meta);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

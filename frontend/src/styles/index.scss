@@ -1,75 +1,33 @@
-@import './theme';
+// =============================================================================
+// AI Connect styles — entry point. Order matters:
+//   1. palette    single source of truth (Sass maps, no CSS output)
+//   2. bootstrap  palette → Bootstrap variables, then Bootstrap itself
+//   3. tokens     palette → --aic-* custom properties (light + dark)
+//   4. base       document defaults and shared mixins
+//   5. layout     app shell helpers
+//   6. components one partial per component in src/components/ui
+//   7. dev        style-guide-only helpers
+// =============================================================================
+
+@import './palette';
+@import './bootstrap';
 @import 'bootstrap/scss/bootstrap';
 
-body {
-  min-height: 100vh;
-  background-color: #f8f9fa;
-  color: #1e2329;
-  -webkit-font-smoothing: antialiased;
-}
+@import './tokens';
+@import './base';
 
-#root {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
+@import './layout/shell';
 
-.aic-brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  background-color: #1e2329;
-  color: #ffffff;
-  font-size: 0.85rem;
-  font-weight: 700;
-  flex-shrink: 0;
-}
+@import './components/buttons';
+@import './components/avatar';
+@import './components/form-field';
+@import './components/empty-state';
+@import './components/alert';
+@import './components/modal';
+@import './components/post';
+@import './components/action-bar';
+@import './components/artifact';
+@import './components/result';
+@import './components/code';
 
-.aic-avatar {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background-color: #e9ecef;
-  color: #495057;
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-decoration: none;
-  flex-shrink: 0;
-}
-
-.aic-avatar-lg {
-  width: 64px;
-  height: 64px;
-  font-size: 1.25rem;
-}
-
-.aic-auth-shell {
-  max-width: 920px;
-  width: 100%;
-}
-
-.aic-auth-aside {
-  background-color: #eef1f4;
-}
-
-.aic-auth-form {
-  max-width: 384px;
-  width: 100%;
-}
-
-.aic-reading-width {
-  max-width: 760px;
-  width: 100%;
-}
-
-.aic-nav-link.active {
-  font-weight: 600;
-  color: #1e2329 !important;
-  box-shadow: inset 0 -2px 0 #1e2329;
-}
+@import './dev/style-guide';

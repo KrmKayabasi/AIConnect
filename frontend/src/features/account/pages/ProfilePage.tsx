@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Avatar, EmptyState } from '@/components/ui';
 import { useAuth } from '../hooks/useAuth';
 import { STUB_DEFAULT_USER } from '../context/auth-context';
 
@@ -58,18 +59,21 @@ export function ProfilePage() {
   if (!resolvedProfile) {
     return (
       <section className="aic-reading-width mx-auto">
-        <div className="card shadow-sm border-0">
-          <div className="card-body p-4">
-            <h1 className="h4 mb-2">Profile unavailable</h1>
-            <p className="text-secondary mb-3">
+        <EmptyState
+          icon="@"
+          title="Profile unavailable"
+          description={
+            <>
               No community profile matches <code>@{username}</code> in the skeleton placeholder
               data. Try <Link to="/u/mira">/u/mira</Link>.
-            </p>
-            <Link to="/" className="btn btn-outline-dark btn-sm">
+            </>
+          }
+          action={
+            <Link to="/" className="btn btn-outline-secondary btn-sm">
               &larr; Back to feed
             </Link>
-          </div>
-        </div>
+          }
+        />
       </section>
     );
   }
@@ -98,9 +102,12 @@ export function ProfilePage() {
         <div className="aic-auth-aside" style={{ height: '72px' }} />
         <div className="card-body p-4 pt-3">
           <div className="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
-            <div className="aic-avatar aic-avatar-lg border border-3 border-white">
-              {resolvedProfile.initials}
-            </div>
+            <Avatar
+              name={resolvedProfile.displayName}
+              initials={resolvedProfile.initials}
+              size="lg"
+              className="border border-3 border-white"
+            />
             {isOwnProfile ? (
               <div className="d-flex gap-2">
                 <Link to="/profile/edit" className="btn btn-outline-secondary btn-sm">
@@ -108,7 +115,7 @@ export function ProfilePage() {
                 </Link>
                 <button
                   type="button"
-                  className="btn btn-outline-dark btn-sm"
+                  className="btn btn-outline-secondary btn-sm"
                   onClick={handleLogout}
                 >
                   Log out
@@ -117,7 +124,9 @@ export function ProfilePage() {
             ) : (
               <button
                 type="button"
-                className={isFollowing ? 'btn btn-outline-dark btn-sm' : 'btn btn-dark btn-sm'}
+                className={
+                  isFollowing ? 'btn btn-outline-secondary btn-sm' : 'btn btn-primary btn-sm'
+                }
                 onClick={() => setIsFollowing((prev) => !prev)}
               >
                 {isFollowing ? 'Following' : '+ Follow'}
@@ -152,7 +161,7 @@ export function ProfilePage() {
       <div className="card shadow-sm border-0">
         <div className="card-body p-4">
           <div className="d-flex align-items-center gap-2 mb-2">
-            <span className="aic-avatar">{resolvedProfile.initials}</span>
+            <Avatar name={resolvedProfile.displayName} initials={resolvedProfile.initials} />
             <div>
               <div className="fw-semibold small">{resolvedProfile.displayName}</div>
               <div className="text-secondary small">
@@ -166,7 +175,7 @@ export function ProfilePage() {
           </p>
           <div className="d-flex justify-content-between align-items-center pt-2 border-top small text-secondary">
             <span>Like 12 &middot; Comments 3</span>
-            <Link to="/posts/1" className="text-dark fw-medium text-decoration-none">
+            <Link to="/posts/1" className="text-primary fw-medium">
               View post &rarr;
             </Link>
           </div>

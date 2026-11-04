@@ -1,0 +1,200 @@
+# AI Connect Design System
+
+WBS-3.1a · Bootstrap 5.3 theme and shared React components (`#8`) · Direction: **Editorial / Notebook**
+
+This guide documents the style language in [`frontend/src/styles/`](../../frontend/src/styles) and the reusable components in [`frontend/src/components/ui/`](../../frontend/src/components/ui). Feature modules (`account`, `feed`, `article`, `issue`, `group`, `search`, `recommendation`, `ai-assistant`, `notification`) import these components instead of re-creating markup or styles inside pages.
+
+The design source is the Paper file **AIConnect → "Design System — Varyasyonlar"**: board **A4 — Editorial · Notebook** (light) and **A4 — Notebook · Dark**.
+
+---
+
+## 1. Principles
+
+- **White paper, one accent.** Ink text on white, a single cobalt accent for links, focus and AI.
+- **No hairlines.** Sections, posts and columns are separated by spacing and surface tints, not borders or dividers. Borders are used only on form controls.
+- **Flat.** No shadows except on modals.
+- **Familiar posts.** Feed posts follow the X/Twitter layout: avatar, name row, text, action bar. What makes them AI Connect is what they carry: result tables, model/data/paper/repo references and code.
+- **One content type per feed.** The home feed shows posts only. Articles and issues have their own pages.
+- **Both color modes.** Every component reads Bootstrap CSS variables, so it switches with `data-bs-theme="dark"`.
+
+---
+
+## 2. Previewing the style guide (dev only)
+
+Run the frontend in development mode (`npm run dev` or `docker compose up -d frontend`) and open `http://localhost:3000/style-guide`. It's also linked from the **Dev: Style guide** badge in the page footer.
+
+Use the **Light / Dark** switch at the top of the page to preview the whole guide in either color mode. The route is guarded by `env.isDev` and lazy-loaded through `DevStyleGuideRoute`, so `npm run build` does not include it.
+
+---
+
+## 3. Style language (`src/styles/`)
+
+### 3.0 How the styles are organized
+
+Every value is defined once, in the palette. Everything else is derived from it:
+
+```
+styles/
+  index.scss            entry point — import order only
+  _palette.scss         single source of truth: $aic-light / $aic-dark roles, $aic-radius, $aic-type, fonts
+  _bootstrap.scss       palette → Bootstrap 5.3 variables (incl. *-dark), imported before Bootstrap
+  _tokens.scss          palette → --aic-* custom properties (:root + [data-bs-theme="dark"])
+  _base.scss            document defaults + mixins: aic-focus-ring, aic-surface, aic-eyebrow
+  layout/_shell.scss    navbar, auth and reading-width helpers
+  components/_*.scss    one partial per component in components/ui
+  dev/_style-guide.scss style-guide-only helpers
+```
+
+- **Stock Bootstrap** (forms, alerts, badges, utilities) reads the `--bs-*` variables, which `_bootstrap.scss` fills from the palette.
+- **Our components** read only `--aic-*` roles, e.g. `var(--aic-panel)`, `var(--aic-muted)`, `var(--aic-accent-text)`, `var(--aic-radius-lg)`. They never use literal colors or `--bs-*`.
+- **Both modes stay in sync.** `$aic-light` and `$aic-dark` must have the same keys; `_tokens.scss` stops the build with an error if a role is missing from either.
+
+**To add a color:** add the role to both `$aic-light` and `$aic-dark` in `_palette.scss`, then use `var(--aic-<role>)`.
+
+**To add a component style:** create `components/_<name>.scss`, import it in `index.scss`, and use only `--aic-*` roles plus the base mixins.
+
+Semantic roles, by family:
+
+| Family    | Roles                                                                                                                                                                    |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Surfaces  | `bg`, `panel`, `wash`, `line`, `control-line`                                                                                                                            |
+| Text      | `text`, `text-2`, `muted`, `faint`                                                                                                                                       |
+| Accent    | `accent`, `accent-text`, `accent-soft`, `accent-soft-strong`, `accent-on-soft`                                                                                           |
+| Signals   | `positive*`, `caution*`, `critical*` (each with `-soft`, `-on-soft` and `-line`), and `info*` (`-soft`, `-on-soft`)                                                      |
+| Social    | `like`, `repost`                                                                                                                                                         |
+| Inverse   | `ink-hover`                                                                                                                                                              |
+| Elevation | `backdrop`, `shadow-modal`                                                                                                                                               |
+| Scale     | `--aic-radius-{sm,md,lg,xl,xxl,pill}`, `--aic-text-{h1…h6,body,post,small,meta,micro}`, `--aic-font-sans`, `--aic-font-mono`, `--aic-control-height`, `--aic-focus-ring` |
+
+The tables below list the resulting values.
+
+### 3.1 Brand and semantic colors
+
+All text/background pairs pass WCAG AA (≥ 4.5:1).
+
+| Role             | Variable   | Light              | Dark (text use)                           | When to use                                           |
+| ---------------- | ---------- | ------------------ | ----------------------------------------- | ----------------------------------------------------- |
+| Primary · Cobalt | `$primary` | `#2a3fe5` (7.14:1) | `#8794ff` via `$link-color-dark` (7.22:1) | Links, focus rings, active states, AI accents, "Join" |
+| Success          | `$success` | `#127a47` (5.38:1) | `#5ad69a`                                 | Shared to group, solved issues, improving metrics     |
+| Danger           | `$danger`  | `#cf2a1f` (5.24:1) | `#ff8a80` / like `#ff5c7a`                | Liked heart, destructive actions, validation errors   |
+| Warning          | `$warning` | `#a85a00` (5.09:1) | `#f2a65a`                                 | Regressing metrics, degraded services (AI busy)       |
+
+Subtle tints (`$*-bg-subtle`, `$*-text-emphasis`) are set for each role in both modes. They power `.bg-*-subtle`, `.text-*-emphasis`, alerts and delta pills.
+
+### 3.2 Surfaces and text
+
+| Token | Bootstrap variable      | Light              | Dark               | Use                                                     |
+| ----- | ----------------------- | ------------------ | ------------------ | ------------------------------------------------------- |
+| Paper | `$body-bg`              | `#ffffff`          | `#0b0b0d`          | Page background. Posts sit directly on it               |
+| Panel | `$body-tertiary-bg`     | `#f7f7f8`          | `#151518`          | Composer, result panels, cards, empty states, side desk |
+| Wash  | `$body-secondary-bg`    | `#f3f3f4`          | `#1c1c21`          | Chips, selected nav item, avatar fallback               |
+| Rule  | `$border-color`         | `#e4e4e7`          | `#2a2a30`          | Form control borders only                               |
+| Text  | `$body-color`           | `#0e0e10`          | `#ededf0`          | Body text and headings                                  |
+| Muted | `$body-secondary-color` | `#6b6b72` (5.29:1) | `#8c8c94` (5.89:1) | Handles, timestamps, counts, hints                      |
+
+In dark mode, surfaces get brighter step by step (bg → panel → wash) instead of being outlined.
+
+### 3.3 Typography
+
+- **Sans:** `Instrument Sans Variable`, with a system-ui fallback.
+- **Mono:** `JetBrains Mono Variable` for code, metrics and identifiers.
+- Both fonts are self-hosted through `@fontsource-variable/*` and imported in `main.tsx`. The app makes no external font requests and works offline in the Docker demo.
+- No serif or italic display type.
+
+| Style             | Spec                                                             |
+| ----------------- | ---------------------------------------------------------------- |
+| h1 / h2           | 32px / 24px, weight 600, line-height 1.2, letter-spacing −0.02em |
+| h3 / h4 / h5 / h6 | 20 / 18 / 16 / 14px, weight 600                                  |
+| Post body         | 15px / 22px, weight 400                                          |
+| Body              | 16px / 1.5. 16px inputs prevent mobile zoom at 375px             |
+| Meta (`.small`)   | 14px, muted                                                      |
+| Mono              | 13px for code and IDs, 12px inside chips                         |
+
+### 3.4 Spacing, controls and shape
+
+- **Spacing (`$spacers`):** `1` 4px · `2` 8px · `3` 16px · `4` 24px · `5` 40px · `6` 64px. The scale is the same as before, so existing utilities keep their meaning. Use `5` / `6` to separate sections instead of dividers.
+- **Controls:** inputs, selects and buttons are **40px** tall (`.btn-sm` is 32px).
+- **Radius:**
+
+  | Size | Value | Used for                                  |
+  | ---- | ----- | ----------------------------------------- |
+  | `sm` | 4px   | Badges, delta pills                       |
+  | base | 6px   | Inputs, artifact chips                    |
+  | `lg` | 12px  | Result panels, media, code blocks, alerts |
+  | `xl` | 16px  | Composer, cards, modals                   |
+  | pill | —     | All buttons and avatars                   |
+
+- **Cards:** no border, `$card-bg` is the panel surface, `$box-shadow-sm` is `none`.
+
+### 3.5 Buttons
+
+Bootstrap `.btn` with pill radius and 600 weight, plus three theme-aware variants defined in `styles/components/_buttons.scss`. In dark mode `.btn-primary` switches to the brighter accent `#4c5eff`:
+
+| Class          | Use                                                                                |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `.btn-ink`     | The main content action (Post, Follow). Ink on light, light on dark. One per view  |
+| `.btn-primary` | Cobalt. Join group, non-destructive confirmations                                  |
+| `.btn-quiet`   | Neutral outline for secondary actions (Cancel, Following, password Show)           |
+| `.btn-ai`      | Soft cobalt pill for the AI suggestions entry point. AI never publishes on its own |
+| `.btn-danger`  | Destructive confirmation                                                           |
+
+---
+
+## 4. Components (`src/components/ui/`)
+
+Always import from `@/components/ui`:
+
+```tsx
+import {
+  ActionBar,
+  ArtifactChip,
+  ArtifactList,
+  Avatar,
+  ConfirmModal,
+  EmptyState,
+  ErrorAlert,
+  FormField,
+  LoadingSpinner,
+  PostCard,
+  ResultDelta,
+} from "@/components/ui";
+```
+
+### 4.1 Feed components
+
+| Component                               | When to use                                               | Key props and behavior                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`PostCard`**                          | Every post in the home feed, group feeds and profiles.    | `author` (`name`, `handle`, `initials`, `avatarSrc`, `avatarTone`), `timestamp`, `dateTime`, `group`, `children` (text), `attachments`, `actions`, `onMore`. X layout: 40px avatar, one "Name @handle · time" row, text directly underneath, attachments, then actions. Renders an `<article>` labeled "Post by …" and a `<time>` element. No borders; posts are separated by spacing. |
+| **`ActionBar`**                         | The footer of a post, and the post detail page.           | `replies`, `reposts`, `likes`, `views`, `liked`, `reposted`, `bookmarked`, `onReply`, `onRepost`, `onLike`, `onBookmark`, `repostLabel` (default "Share to group"). Order: reply · share · like · views · save, evenly spread. Toggles use `aria-pressed`. Counts are compacted (4210 → 4.2k). Active like is red, active share is green, others are cobalt.                           |
+| **`ResultDelta`**                       | Attach to a post that reports an experiment result.       | `metrics` (`label`, `before`, `after`, `delta?`, `trend`), `source`, `compact`. `trend` (`better` / `worse` / `neutral`) is explicit because direction depends on the metric: higher recall is better, higher latency is worse. The delta is computed from numeric values when omitted. Rows wrap instead of overflowing at 375px.                                                     |
+| **`ArtifactChip`** / **`ArtifactList`** | Reference a model, dataset, paper or repo used in a post. | `kind` (`model` / `data` / `paper` / `repo`), `label`, `href`. With `href` it renders an external link (`target="_blank"`, `rel="noopener noreferrer"`) with an accessible name like "Paper: arXiv 2402.03216 (opens in a new tab)".                                                                                                                                                   |
+
+### 4.2 Base components
+
+| Component            | When to use                                            | Key props and behavior                                                                                                                                                                                                                                 |
+| -------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`FormField`**      | Every input, `<textarea>` and `<select>`.              | Persistent `<label>`, `hint` and `error` linked through `aria-describedby`, `aria-invalid`, `enablePasswordToggle` (56×40px Show/Hide, `.btn-quiet`), `hideLabel`, `controlSize`.                                                                      |
+| **`Avatar`**         | Member identity in posts, nav and profiles.            | `size`: `sm` 32px (nav), `md` 40px (posts, default), `lg` 64px (profile header). `tone`: `neutral` / `accent` / `ink` sets the fallback fill. Falls back to two-letter initials when there's no photo or it fails to load.                             |
+| **`LoadingSpinner`** | Route chunks, first loads, pagination, submit buttons. | `size`, `variant` (now also `inherit` to use the surrounding text color), `inline`, `label`, `showLabel`. Uses `role="status"`.                                                                                                                        |
+| **`EmptyState`**     | Screens or sections with no items.                     | `title`, `description`, `icon`, `action`, `compact`. The full variant sits on the page with no card. The compact variant uses the panel surface.                                                                                                       |
+| **`ErrorAlert`**     | Recoverable API errors and degraded optional services. | `title`, `message`, `variant` (`danger` / `warning`), `onRetry` + `isRetrying` (underlined text action), `onDismiss`. Borderless tinted alert. Actions stay on the right at every width.                                                               |
+| **`ConfirmModal`**   | Destructive actions and discard-changes navigation.    | `isOpen`, `title`, `description`, `confirmLabel`, `cancelLabel`, `variant`, `isConfirming`, `inlinePreview`. Traps focus, closes on `Esc` or backdrop click, prevents duplicate submits, returns focus to its trigger. The only surface with a shadow. |
+
+### 4.3 Helpers
+
+- `formatCompactCount(4210)` returns `"4.2k"`. `formatRelativeChange(0.61, 0.78)` returns `"+27.9%"`.
+- `SparkleIcon` is the AI marker icon used in `.btn-ai`.
+- Token lists for documentation and the style guide: `SEMANTIC_COLOR_TOKENS`, `NEUTRAL_COLOR_TOKENS`, `DARK_SURFACE_TOKENS`, `TYPE_SCALE_TOKENS`, `SPACING_TOKENS`, `RADIUS_TOKENS`.
+
+---
+
+## 5. Dark mode
+
+Set `data-bs-theme="dark"` on `<html>` (whole app) or on any element (one area, as the style guide preview does). Bootstrap switches its CSS variables, and every `aic-*` component reads those variables, so nothing else is needed.
+
+Two rules for new code:
+
+- **Don't hard-code colors.** Use `bg-body`, `bg-body-tertiary`, `bg-body-secondary`, `text-body`, `text-body-secondary` and the `--bs-*` variables.
+- **Don't use `.text-secondary` for muted text.** It's a fixed gray that doesn't adapt to dark mode; use `.text-body-secondary`.
+
+A user-facing theme switch is not part of WBS-3.1a.

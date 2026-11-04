@@ -1,0 +1,94 @@
+// PostCard — the X layout: 40px avatar column, one "Name @handle · time" row,
+// text directly underneath, attachments, then the ActionBar. Posts are separated
+// by spacing, never by borders.
+
+.aic-post {
+  display: flex;
+  gap: 0.75rem;
+  padding: 1rem 0;
+}
+
+.aic-post-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+// Meta row + body read as one block.
+.aic-post-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.aic-post-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.aic-post-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.375rem;
+  min-width: 0;
+  font-size: var(--aic-text-post);
+  line-height: 1.4;
+}
+
+.aic-post-name {
+  font-weight: 600;
+  color: var(--aic-text);
+}
+
+.aic-post-handle,
+.aic-post-time {
+  color: var(--aic-muted);
+}
+
+.aic-post-group {
+  padding-left: 0.25rem;
+  font-size: var(--aic-text-meta);
+  color: var(--aic-muted);
+}
+
+.aic-post-body {
+  font-size: var(--aic-text-post);
+  line-height: 1.47;
+  overflow-wrap: anywhere;
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+}
+
+.aic-post-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+// Round icon-only button (post "···" menu).
+.aic-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin: -0.375rem -0.375rem 0 0; // optical alignment with the meta row
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--aic-muted);
+  @include aic-focus-ring;
+
+  &:hover {
+    background-color: var(--aic-accent-soft);
+    color: var(--aic-accent-text);
+  }
+}

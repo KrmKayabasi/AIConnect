@@ -1,0 +1,174 @@
+@use 'sass:map';
+
+// =============================================================================
+// Bootstrap 5.3 bridge. Maps the palette onto Bootstrap's `!default` variables so
+// stock Bootstrap (forms, alerts, badges, utilities, `data-bs-theme="dark"`)
+// speaks the same language as our components. No literal colors live here.
+// Imported after `_palette.scss` and before `bootstrap/scss/bootstrap`.
+// =============================================================================
+
+// Colors -----------------------------------------------------------------------
+$white: map.get($aic-light, bg);
+$black: #000000;
+$gray-100: map.get($aic-gray, 100);
+$gray-200: map.get($aic-gray, 200);
+$gray-300: map.get($aic-gray, 300);
+$gray-400: map.get($aic-gray, 400);
+$gray-500: map.get($aic-gray, 500);
+$gray-600: map.get($aic-gray, 600);
+$gray-700: map.get($aic-gray, 700);
+$gray-800: map.get($aic-gray, 800);
+$gray-900: map.get($aic-gray, 900);
+
+$primary: map.get($aic-brand, primary);
+$secondary: $gray-600;
+$success: map.get($aic-brand, success);
+$danger: map.get($aic-brand, danger);
+$warning: map.get($aic-brand, warning);
+$info: map.get($aic-brand, info);
+$light: $gray-200;
+$dark: $gray-900;
+$min-contrast-ratio: 4.5;
+
+// Light mode surfaces & text
+$body-bg: map.get($aic-light, bg);
+$body-color: map.get($aic-light, text);
+$body-emphasis-color: map.get($aic-light, text);
+$body-secondary-color: map.get($aic-light, muted);
+$body-secondary-bg: map.get($aic-light, wash);
+$body-tertiary-color: map.get($aic-light, faint);
+$body-tertiary-bg: map.get($aic-light, panel);
+$border-color: map.get($aic-light, line);
+$link-color: map.get($aic-light, accent-text);
+$link-decoration: none;
+$link-hover-decoration: underline;
+$code-color: map.get($aic-light, accent-on-soft);
+
+$primary-bg-subtle: map.get($aic-light, accent-soft);
+$primary-border-subtle: map.get($aic-light, accent-soft-strong);
+$primary-text-emphasis: map.get($aic-light, accent-on-soft);
+$secondary-bg-subtle: map.get($aic-light, wash);
+$secondary-text-emphasis: map.get($aic-light, text-2);
+$success-bg-subtle: map.get($aic-light, positive-soft);
+$success-border-subtle: map.get($aic-light, positive-line);
+$success-text-emphasis: map.get($aic-light, positive-on-soft);
+$danger-bg-subtle: map.get($aic-light, critical-soft);
+$danger-border-subtle: map.get($aic-light, critical-line);
+$danger-text-emphasis: map.get($aic-light, critical-on-soft);
+$warning-bg-subtle: map.get($aic-light, caution-soft);
+$warning-border-subtle: map.get($aic-light, caution-line);
+$warning-text-emphasis: map.get($aic-light, caution-on-soft);
+$info-bg-subtle: map.get($aic-light, info-soft);
+$info-text-emphasis: map.get($aic-light, info-on-soft);
+
+// Dark mode (`data-bs-theme="dark"`)
+$body-bg-dark: map.get($aic-dark, bg);
+$body-color-dark: map.get($aic-dark, text);
+$body-emphasis-color-dark: map.get($aic-dark, text);
+$body-secondary-color-dark: map.get($aic-dark, muted);
+$body-secondary-bg-dark: map.get($aic-dark, wash);
+$body-tertiary-color-dark: map.get($aic-dark, faint);
+$body-tertiary-bg-dark: map.get($aic-dark, panel);
+$border-color-dark: map.get($aic-dark, line);
+$link-color-dark: map.get($aic-dark, accent-text);
+$link-hover-color-dark: map.get($aic-dark, accent-on-soft);
+$code-color-dark: map.get($aic-dark, accent-on-soft);
+
+$primary-text-emphasis-dark: map.get($aic-dark, accent-on-soft);
+$primary-bg-subtle-dark: map.get($aic-dark, accent-soft);
+$primary-border-subtle-dark: map.get($aic-dark, accent-soft-strong);
+$secondary-text-emphasis-dark: map.get($aic-dark, text-2);
+$secondary-bg-subtle-dark: map.get($aic-dark, wash);
+$secondary-border-subtle-dark: map.get($aic-dark, line);
+$success-text-emphasis-dark: map.get($aic-dark, positive-on-soft);
+$success-bg-subtle-dark: map.get($aic-dark, positive-soft);
+$success-border-subtle-dark: map.get($aic-dark, positive-line);
+$danger-text-emphasis-dark: map.get($aic-dark, critical-on-soft);
+$danger-bg-subtle-dark: map.get($aic-dark, critical-soft);
+$danger-border-subtle-dark: map.get($aic-dark, critical-line);
+$warning-text-emphasis-dark: map.get($aic-dark, caution-on-soft);
+$warning-bg-subtle-dark: map.get($aic-dark, caution-soft);
+$warning-border-subtle-dark: map.get($aic-dark, caution-line);
+$info-text-emphasis-dark: map.get($aic-dark, info-on-soft);
+$info-bg-subtle-dark: map.get($aic-dark, info-soft);
+$info-border-subtle-dark: map.get($aic-dark, line);
+
+$form-valid-color-dark: map.get($aic-dark, positive);
+$form-valid-border-color-dark: map.get($aic-dark, positive);
+$form-invalid-color-dark: map.get($aic-dark, critical);
+$form-invalid-border-color-dark: map.get($aic-dark, critical);
+
+// Typography -------------------------------------------------------------------
+$font-family-sans-serif: $aic-font-sans;
+$font-family-monospace: $aic-font-mono;
+$font-size-base: map.get($aic-type, body);
+$line-height-base: 1.5;
+$small-font-size: map.get($aic-type, small);
+
+$headings-font-weight: 600;
+$headings-line-height: 1.2;
+$h1-font-size: map.get($aic-type, h1);
+$h2-font-size: map.get($aic-type, h2);
+$h3-font-size: map.get($aic-type, h3);
+$h4-font-size: map.get($aic-type, h4);
+$h5-font-size: map.get($aic-type, h5);
+$h6-font-size: map.get($aic-type, h6);
+
+// Spacing (4px / 8px rhythm; unchanged so existing utilities keep their meaning)
+$spacer: 1rem;
+$spacers: (
+  0: 0,
+  1: $spacer * 0.25,
+  2: $spacer * 0.5,
+  3: $spacer,
+  4: $spacer * 1.5,
+  5: $spacer * 2.5,
+  6: $spacer * 4,
+);
+
+// Shape ------------------------------------------------------------------------
+$border-radius-sm: map.get($aic-radius, sm);
+$border-radius: map.get($aic-radius, md);
+$border-radius-lg: map.get($aic-radius, lg);
+$border-radius-xl: map.get($aic-radius, xl);
+$border-radius-xxl: map.get($aic-radius, xxl);
+$border-radius-pill: map.get($aic-radius, pill);
+
+// Flat system: utilities never add shadows. The modal brings its own.
+$box-shadow-sm: none;
+
+// Controls (16px × 1.5 + 2 × 7px + 2 × 1px border = 40px) ------------------------
+$input-btn-padding-y: 0.4375rem;
+$input-btn-padding-x: 0.75rem;
+$input-btn-padding-y-sm: 0.25rem;
+$input-btn-padding-x-sm: 0.625rem;
+$focus-ring-width: $aic-focus-ring-width;
+$focus-ring-opacity: $aic-focus-ring-opacity;
+
+$input-border-radius: $border-radius;
+$input-border-radius-sm: $border-radius;
+$input-border-radius-lg: $border-radius;
+$input-focus-border-color: $primary;
+
+$btn-font-weight: 600;
+$btn-padding-x: 1rem;
+$btn-padding-x-sm: 0.75rem;
+$btn-border-radius: $border-radius-pill;
+$btn-border-radius-sm: $border-radius-pill;
+$btn-border-radius-lg: $border-radius-pill;
+
+$badge-font-weight: 600;
+$badge-border-radius: $border-radius-sm;
+
+// Containers -------------------------------------------------------------------
+$card-spacer-y: 1.25rem;
+$card-spacer-x: 1.25rem;
+$card-border-width: 0;
+$card-border-radius: $border-radius-xl;
+$card-bg: var(--bs-tertiary-bg); // panel surface in both modes
+
+$alert-border-width: 0;
+$alert-border-radius: $border-radius-lg;
+
+$modal-content-border-width: 0;
+$modal-content-border-radius: $border-radius-xl;

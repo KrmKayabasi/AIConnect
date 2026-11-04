@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Avatar, ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@features/account';
 import { ApiError, API_BASE_URL } from '@shared/api/client';
 import { useHealth } from '@shared/hooks/useHealth';
@@ -31,7 +32,7 @@ export function HomePage() {
           <div className="card-body p-3">
             {isAuthenticated && user ? (
               <div className="d-flex align-items-center gap-2 mb-3">
-                <span className="aic-avatar">{user.initials}</span>
+                <Avatar name={user.displayName} initials={user.initials} />
                 <div className="overflow-hidden">
                   <div className="fw-semibold small text-truncate">{user.displayName}</div>
                   <div className="text-secondary small text-truncate">@{user.username}</div>
@@ -45,7 +46,7 @@ export function HomePage() {
                 </p>
                 <button
                   type="button"
-                  className="btn btn-outline-dark btn-sm w-100"
+                  className="btn btn-outline-primary btn-sm w-100"
                   onClick={() => login()}
                 >
                   Enable stub session
@@ -58,7 +59,7 @@ export function HomePage() {
                 to="/"
                 end
                 className={({ isActive }) =>
-                  `nav-link py-2 px-3 small ${
+                  `nav-link py-2 px-3 small text-decoration-none ${
                     isActive ? 'bg-secondary-subtle text-dark fw-semibold' : 'text-secondary'
                   }`
                 }
@@ -68,7 +69,7 @@ export function HomePage() {
               <NavLink
                 to="/profile"
                 className={({ isActive }) =>
-                  `nav-link py-2 px-3 small ${
+                  `nav-link py-2 px-3 small text-decoration-none ${
                     isActive ? 'bg-secondary-subtle text-dark fw-semibold' : 'text-secondary'
                   }`
                 }
@@ -87,19 +88,16 @@ export function HomePage() {
                 Have a profile link?
               </div>
               <p className="text-secondary small mb-2">Visit someone you know.</p>
-              <div className="mb-2">
-                <input
-                  type="text"
-                  className={`form-control form-control-sm ${profileLinkError ? 'is-invalid' : ''}`}
-                  value={profileLinkInput}
-                  onChange={(e) => setProfileLinkInput(e.target.value)}
-                  aria-label="Profile link"
-                  placeholder="/u/mira"
-                />
-                {profileLinkError ? (
-                  <div className="invalid-feedback">{profileLinkError}</div>
-                ) : null}
-              </div>
+              <FormField
+                label="Profile link"
+                hideLabel
+                controlSize="sm"
+                value={profileLinkInput}
+                onChange={(e) => setProfileLinkInput(e.target.value)}
+                placeholder="/u/mira"
+                error={profileLinkError}
+                wrapperClassName="mb-2"
+              />
               <button type="submit" className="btn btn-outline-secondary btn-sm w-100">
                 Open profile
               </button>
@@ -122,10 +120,13 @@ export function HomePage() {
         <div className="card shadow-sm border-0 mb-3">
           <div className="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
             <div className="d-flex align-items-center gap-3">
-              <span className="aic-avatar">{user?.initials ?? 'AK'}</span>
+              <Avatar
+                name={user?.displayName ?? 'Alperen KARA'}
+                initials={user?.initials ?? 'AK'}
+              />
               <span className="text-secondary">What are you working on?</span>
             </div>
-            <Link to="/posts/new" className="btn btn-dark btn-sm px-3">
+            <Link to="/posts/new" className="btn btn-primary btn-sm px-3">
               + Create post
             </Link>
           </div>
@@ -135,8 +136,8 @@ export function HomePage() {
           <div className="card-body p-4">
             <div className="d-flex justify-content-between align-items-start mb-2">
               <div className="d-flex align-items-center gap-2">
-                <Link to="/profile" className="aic-avatar">
-                  AK
+                <Link to="/profile" className="text-decoration-none d-inline-flex">
+                  <Avatar name="Alperen KARA" initials="AK" decorative />
                 </Link>
                 <div>
                   <Link to="/profile" className="fw-semibold small text-dark text-decoration-none">
@@ -153,7 +154,7 @@ export function HomePage() {
             </p>
             <div className="d-flex justify-content-between align-items-center pt-2 border-top small text-secondary">
               <span>Like 12 &middot; Comments 3</span>
-              <Link to="/posts/1" className="text-dark fw-medium text-decoration-none">
+              <Link to="/posts/1" className="text-primary fw-medium">
                 View post &rarr;
               </Link>
             </div>
@@ -163,8 +164,8 @@ export function HomePage() {
         <div className="card shadow-sm border-0 mb-4">
           <div className="card-body p-4">
             <div className="d-flex align-items-center gap-2 mb-2">
-              <Link to="/u/mira" className="aic-avatar">
-                MC
+              <Link to="/u/mira" className="text-decoration-none d-inline-flex">
+                <Avatar name="Mira Chen" initials="MC" decorative />
               </Link>
               <div>
                 <Link to="/u/mira" className="fw-semibold small text-dark text-decoration-none">
@@ -179,7 +180,7 @@ export function HomePage() {
             </p>
             <div className="d-flex justify-content-between align-items-center pt-2 border-top small text-secondary">
               <span>Like 12 &middot; Comments 3</span>
-              <Link to="/posts/2" className="text-dark fw-medium text-decoration-none">
+              <Link to="/posts/2" className="text-primary fw-medium">
                 View post &rarr;
               </Link>
             </div>
@@ -204,7 +205,17 @@ export function HomePage() {
                 onClick={() => void refetch()}
                 disabled={isFetching}
               >
-                {isFetching ? 'Checking...' : 'Check GET /health'}
+                {isFetching ? (
+                  <LoadingSpinner
+                    size="sm"
+                    variant="secondary"
+                    label="Checking..."
+                    showLabel
+                    inline
+                  />
+                ) : (
+                  'Check GET /health'
+                )}
               </button>
             </div>
 
@@ -215,13 +226,13 @@ export function HomePage() {
             ) : null}
 
             {healthError ? (
-              <div className="alert alert-warning py-2 px-3 mb-0 small" role="alert">
-                <strong>{healthError instanceof ApiError ? 'ApiError thrown' : 'Error'}:</strong>{' '}
-                <code>
-                  [{healthError.code} / status {healthError.status}]
-                </code>{' '}
-                {healthError.message}
-              </div>
+              <ErrorAlert
+                variant="warning"
+                title={healthError instanceof ApiError ? 'ApiError thrown' : 'Error'}
+                message={`[${healthError.code} / status ${healthError.status}] ${healthError.message}`}
+                onRetry={() => void refetch()}
+                isRetrying={isFetching}
+              />
             ) : null}
           </div>
         </div>

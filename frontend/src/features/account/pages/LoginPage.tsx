@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { FormField } from '@/components/ui';
 import { useAuth } from '../hooks/useAuth';
 
 interface LocationRedirectState {
@@ -17,7 +18,6 @@ export function LoginPage() {
 
   const [email, setEmail] = useState('alperen@example.com');
   const [password, setPassword] = useState('placeholder-password');
-  const [showPassword, setShowPassword] = useState(false);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -49,49 +49,32 @@ export function LoginPage() {
       ) : null}
 
       <form onSubmit={handleSubmit} noValidate>
-        <div className="mb-3">
-          <label htmlFor="login-email" className="form-label small fw-medium">
-            Email
-          </label>
-          <input
-            id="login-email"
-            type="email"
-            className="form-control"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="alperen@example.com"
-            autoComplete="email"
-            required
-          />
-        </div>
+        <FormField
+          id="login-email"
+          label="Email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="alperen@example.com"
+          autoComplete="email"
+          required
+        />
 
-        <div className="mb-4">
-          <label htmlFor="login-password" className="form-label small fw-medium">
-            Password
-          </label>
-          <div className="input-group">
-            <input
-              id="login-password"
-              type={showPassword ? 'text' : 'password'}
-              className="form-control"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-            />
-            <button
-              type="button"
-              className="btn btn-outline-secondary"
-              onClick={() => setShowPassword((prev) => !prev)}
-            >
-              {showPassword ? 'Hide' : 'Show'}
-            </button>
-          </div>
-        </div>
+        <FormField
+          id="login-password"
+          label="Password"
+          type="password"
+          enablePasswordToggle
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+          wrapperClassName="mb-4"
+          required
+        />
 
         <button
           type="submit"
-          className="btn btn-dark w-100 mb-3"
+          className="btn btn-primary w-100 mb-3"
           disabled={!email.trim() || !password.trim()}
         >
           Log in (Stub Session)
@@ -100,7 +83,7 @@ export function LoginPage() {
 
       <p className="small text-secondary mb-0">
         New to AI Connect?{' '}
-        <Link to="/register" className="fw-medium text-dark text-decoration-none">
+        <Link to="/register" className="fw-medium text-primary">
           Sign up &rarr;
         </Link>
       </p>

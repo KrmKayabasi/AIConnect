@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Avatar } from '@/components/ui';
+import { env } from '@/config/env';
 import { useAuth } from '@features/account';
 
 interface NavItem {
@@ -35,11 +37,11 @@ export function MainLayout() {
 
   return (
     <div className="min-vh-100 d-flex flex-column">
-      <header className="navbar navbar-expand-xl bg-white border-bottom sticky-top py-2">
+      <header className="navbar navbar-expand-xxl bg-white border-bottom sticky-top py-2">
         <div className="container">
           <Link
             to="/"
-            className="navbar-brand d-inline-flex align-items-center gap-2 fw-semibold text-dark me-3"
+            className="navbar-brand d-inline-flex align-items-center gap-2 fw-semibold text-dark me-2 text-decoration-none"
             onClick={closeMenu}
           >
             <span className="aic-brand-mark" aria-hidden="true">
@@ -63,7 +65,7 @@ export function MainLayout() {
             id="aic-main-navbar"
             className={`collapse navbar-collapse ${menuOpen ? 'show' : ''}`}
           >
-            <ul className="navbar-nav me-auto mb-2 mb-xl-0 gap-xl-1">
+            <ul className="navbar-nav me-auto mb-2 mb-xxl-0">
               {NAV_ITEMS.map((item) => (
                 <li key={item.to} className="nav-item">
                   <NavLink
@@ -71,7 +73,9 @@ export function MainLayout() {
                     end={item.end}
                     onClick={closeMenu}
                     className={({ isActive }) =>
-                      `nav-link aic-nav-link small px-2 ${isActive ? 'active' : 'text-secondary'}`
+                      `nav-link aic-nav-link small px-2 text-nowrap text-decoration-none ${
+                        isActive ? 'active' : 'text-secondary'
+                      }`
                     }
                   >
                     {item.label}
@@ -80,7 +84,7 @@ export function MainLayout() {
               ))}
             </ul>
 
-            <div className="d-flex flex-wrap align-items-center gap-2 pt-2 pt-xl-0">
+            <div className="d-flex flex-wrap align-items-center gap-2 pt-2 pt-xxl-0 flex-shrink-0">
               {isAuthenticated && user ? (
                 <>
                   <button
@@ -93,11 +97,11 @@ export function MainLayout() {
                   <Link
                     to="/profile"
                     onClick={closeMenu}
-                    className="aic-avatar"
+                    className="text-decoration-none d-inline-flex"
                     title={`${user.displayName} (@${user.username})`}
                     aria-label="My profile"
                   >
-                    {user.initials}
+                    <Avatar name={user.displayName} initials={user.initials} decorative />
                   </Link>
                 </>
               ) : (
@@ -119,7 +123,11 @@ export function MainLayout() {
                   >
                     Log in
                   </NavLink>
-                  <NavLink to="/register" onClick={closeMenu} className="btn btn-dark btn-sm px-3">
+                  <NavLink
+                    to="/register"
+                    onClick={closeMenu}
+                    className="btn btn-primary btn-sm px-3"
+                  >
                     Sign up
                   </NavLink>
                 </>
@@ -136,7 +144,17 @@ export function MainLayout() {
       <footer className="bg-white border-top py-3 mt-auto">
         <div className="container d-flex flex-wrap justify-content-between align-items-center gap-2 small text-secondary">
           <span>AI Connect &middot; BLG 411E Software Engineering</span>
-          <span>Frontend Skeleton (WBS-2.4)</span>
+          <div className="d-flex align-items-center gap-2">
+            {env.isDev ? (
+              <Link
+                to="/style-guide"
+                className="badge bg-primary-subtle text-primary-emphasis text-decoration-none"
+              >
+                Dev: Style guide
+              </Link>
+            ) : null}
+            <span>Design System (WBS-3.1a)</span>
+          </div>
         </div>
       </footer>
     </div>

@@ -1,0 +1,71 @@
+// =============================================================================
+// Buttons — Bootstrap `.btn` (pill, 600, 40px) plus theme-aware variants.
+//   .btn-ink     main content action (Post, Follow). Ink on light, light on dark.
+//   .btn-primary cobalt (Join, non-destructive confirm). Brighter in dark mode.
+//   .btn-quiet   neutral outline (Cancel, Following, Show).
+//   .btn-ai      soft cobalt entry point to AI suggestions.
+// =============================================================================
+
+.btn-ink {
+  --bs-btn-color: var(--aic-bg);
+  --bs-btn-bg: var(--aic-text);
+  --bs-btn-border-color: var(--aic-text);
+  --bs-btn-hover-color: var(--aic-bg);
+  --bs-btn-hover-bg: var(--aic-ink-hover);
+  --bs-btn-hover-border-color: var(--aic-ink-hover);
+  --bs-btn-active-color: var(--aic-bg);
+  --bs-btn-active-bg: var(--aic-ink-hover);
+  --bs-btn-active-border-color: var(--aic-ink-hover);
+  --bs-btn-disabled-color: var(--aic-bg);
+  --bs-btn-disabled-bg: var(--aic-text);
+  --bs-btn-disabled-border-color: var(--aic-text);
+  --bs-btn-disabled-opacity: 0.4;
+  --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
+}
+
+.btn-quiet {
+  --bs-btn-color: var(--aic-text);
+  --bs-btn-bg: transparent;
+  --bs-btn-border-color: var(--aic-control-line);
+  --bs-btn-hover-color: var(--aic-text);
+  --bs-btn-hover-bg: var(--aic-wash);
+  --bs-btn-hover-border-color: var(--aic-control-line);
+  --bs-btn-active-color: var(--aic-text);
+  --bs-btn-active-bg: var(--aic-wash);
+  --bs-btn-active-border-color: var(--aic-control-line);
+  --bs-btn-disabled-color: var(--aic-muted);
+  --bs-btn-disabled-bg: transparent;
+  --bs-btn-disabled-border-color: var(--aic-control-line);
+  --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
+}
+
+.btn-ai {
+  --bs-btn-color: var(--aic-accent-on-soft);
+  --bs-btn-bg: var(--aic-accent-soft);
+  --bs-btn-border-color: transparent;
+  --bs-btn-hover-color: var(--aic-accent-on-soft);
+  --bs-btn-hover-bg: var(--aic-accent-soft-strong);
+  --bs-btn-hover-border-color: transparent;
+  --bs-btn-active-color: var(--aic-accent-on-soft);
+  --bs-btn-active-bg: var(--aic-accent-soft-strong);
+  --bs-btn-active-border-color: transparent;
+  --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+// Bootstrap compiles .btn-primary from the light $primary only; in dark mode the
+// fill follows the palette's brighter accent (white text ≥ 4.8:1; hover darkens so contrast only rises).
+@include color-mode(dark) {
+  .btn-primary {
+    --bs-btn-bg: var(--aic-accent);
+    --bs-btn-border-color: var(--aic-accent);
+    --bs-btn-hover-bg: color-mix(in srgb, var(--aic-accent) 88%, #000000);
+    --bs-btn-hover-border-color: color-mix(in srgb, var(--aic-accent) 88%, #000000);
+    --bs-btn-active-bg: color-mix(in srgb, var(--aic-accent) 78%, #000000);
+    --bs-btn-active-border-color: color-mix(in srgb, var(--aic-accent) 78%, #000000);
+    --bs-btn-disabled-bg: var(--aic-accent);
+    --bs-btn-disabled-border-color: var(--aic-accent);
+  }
+}
