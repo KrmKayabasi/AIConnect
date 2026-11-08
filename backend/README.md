@@ -13,10 +13,10 @@ backend/
 │   │   ├── database.py          # engine, SessionLocal, Base with naming convention, get_db
 │   │   ├── models.py            # UUIDPrimaryKeyMixin, CreatedAtMixin, TimestampMixin
 │   │   ├── schemas.py           # ORMModel base, TimestampedResponse
-│   │   ├── errors.py            # AppException (+ NotFound/Conflict/Forbidden/Unauthorized), handlers
+│   │   ├── errors.py            # AppException subclasses and handlers (codes: docs/api/README.md)
 │   │   ├── logging.py           # JSON logging config, request-id context variable
 │   │   ├── middleware.py        # X-Request-ID propagation + HTTP access log
-│   │   ├── pagination.py        # CursorPage[T] (feed) and Page[T] (lists)
+│   │   ├── pagination.py        # CursorPage[T] (newest-first lists), Page[T] (search, admin)
 │   │   └── deps.py              # DbSession = Annotated[Session, Depends(get_db)]
 │   └── modules/                 # One package per backend deliverable
 │       ├── __init__.py          # MODULES registry: name, tag, router, models import
@@ -158,6 +158,8 @@ python backend/scripts/export_openapi.py
 # Or write to a custom path
 python backend/scripts/export_openapi.py --output docs/api/openapi.json
 ```
+
+The file is committed. Re-export it in every PR that changes a route or a schema: the `backend-test` CI job fails when the committed file differs from a fresh export. The conventions every endpoint follows are in [docs/api/README.md](../docs/api/README.md).
 
 ## Adding a New Module from `_template/`
 
