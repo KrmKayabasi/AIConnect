@@ -1,17 +1,17 @@
-"""Shared pagination response envelopes for cursor feeds and offset lists."""
+"""Shared pagination response envelopes. The rules are in docs/api/README.md (Pagination)."""
 
 from pydantic import BaseModel, Field
 
 
 class CursorPage[T](BaseModel):
-    """Cursor-paginated response envelope used by chronological feeds."""
+    """Cursor-paginated envelope for every newest-first list (feeds, profile lists, comments)."""
 
     items: list[T]
     next_cursor: str | None = None
 
 
 class Page[T](BaseModel):
-    """Offset-paginated response envelope used by standard resource listings."""
+    """Offset-paginated envelope, used only for search results and administrator queues."""
 
     items: list[T]
     total: int = Field(ge=0)

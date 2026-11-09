@@ -24,7 +24,7 @@ Module tests live under `tests/modules/<module>/`.
 
 1. **Strict Layering (`router -> service -> repository`)**
    - **`router.py`**: Handles HTTP concerns only (path/query/body parsing, status codes, response models). Injects `db: DbSession` from `app.core.deps` solely to pass into `service` functions. Never imports `repository` or `models`, and never executes queries or commits directly.
-   - **`service.py`**: Implements domain validation, authorization checks, and multi-step workflows. Raises subclasses of `AppException` (`NotFoundError`, `ConflictError`, `ForbiddenError`, `UnauthorizedError`, `BadRequestError`) from `app.core.errors`.
+   - **`service.py`**: Implements domain validation, authorization checks, and multi-step workflows. Raises subclasses of `AppException` (`NotFoundError`, `ConflictError`, `ForbiddenError`, `InvalidCredentialsError`, `TokenExpiredError`, `TokenInvalidError`, `RateLimitedError`, `ServiceUnavailableError`, `BadRequestError`) from `app.core.errors`.
    - **`repository.py`**: Executes SQLAlchemy 2.x statements (`select()`, `insert()`, `delete()`) and returns ORM entities or scalar results. Contains zero business rules or HTTP concepts.
 
 2. **Transaction Ownership**
@@ -45,8 +45,9 @@ Module tests live under `tests/modules/<module>/`.
    - Query exclusively with `select(...)` + `db.scalars(...)` / `db.execute(...)`. Never use legacy `db.query(...)`.
 
 6. **Shared Pagination & Error Conventions**
-   - Use `CursorPage[T]` (`app.core.pagination`) for chronological feeds and `Page[T]` for standard list endpoints.
-   - Raise `AppException` subclasses from `app.core.errors` so responses always follow `{"error", "code", "detail", "errors"?, "request_id"}`.
+   - The API conventions in [`docs/api/README.md`](../../../docs/api/README.md) are binding for every endpoint.
+   - Use `CursorPage[T]` (`app.core.pagination`) for every newest-first list. Use `Page[T]` only for search results and administrator queues.
+   - Raise `AppException` subclasses from `app.core.errors` so responses always follow `{"error", "code", "detail", "errors"?, "request_id"}`. Add a new code to the table in `docs/api/README.md` in the same PR; a test fails otherwise.
 
 ## How to Add a New Module from `_template/`
 
