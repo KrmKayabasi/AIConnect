@@ -6,9 +6,9 @@ export function NotificationsPage() {
       deliverableId="D-13 · Notification Module (Optional)"
       wbsRef="WBS-11.2 Placeholder"
       title="Notifications"
-      subtitle="Real-time updates for followed members, groups, and community activity."
+      subtitle="Real-time updates for followed members and community activity."
       plannedCapabilities={[
-        'Stored notifications produced from follow, like, comment, and group Kafka events.',
+        'Stored notifications produced from follow, like, comment, and community Kafka events.',
         'Live WebSocket delivery and unread badge counters.',
         'Mark-as-read controls and direct links to referenced content.',
       ]}

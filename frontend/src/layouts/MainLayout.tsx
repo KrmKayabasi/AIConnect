@@ -14,7 +14,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Home', to: '/', end: true },
   { label: 'Articles', to: '/articles' },
   { label: 'Issues', to: '/issues' },
-  { label: 'Groups', to: '/groups' },
+  { label: 'Communities', to: '/communities' },
   { label: 'Search', to: '/search' },
   { label: 'Recommendations', to: '/recommendations' },
   { label: 'AI Assistant', to: '/ai-assistant' },

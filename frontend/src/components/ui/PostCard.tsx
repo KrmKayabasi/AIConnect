@@ -16,8 +16,8 @@ export interface PostCardProps {
   timestamp: string;
   /** Machine-readable time for the <time> element (ISO 8601). */
   dateTime?: string;
-  /** Group the post was shared in, rendered as "in Vision Lab". */
-  group?: string;
+  /** Community the post was shared in, rendered as "in Vision Lab". */
+  community?: string;
   /** Post text. */
   children: ReactNode;
   /** Media, ResultDelta, ArtifactChip list, code blocks… rendered below the text. */
@@ -38,7 +38,7 @@ export function PostCard({
   author,
   timestamp,
   dateTime,
-  group,
+  community,
   children,
   attachments,
   actions,
@@ -69,7 +69,7 @@ export function PostCard({
               <time className="aic-post-time" dateTime={dateTime}>
                 {timestamp}
               </time>
-              {group ? <span className="aic-post-group">in {group}</span> : null}
+              {community ? <span className="aic-post-community">in {community}</span> : null}
             </div>
 
             {onMore ? (
