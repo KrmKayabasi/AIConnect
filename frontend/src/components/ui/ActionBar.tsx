@@ -13,7 +13,7 @@ export interface ActionBarProps {
   onRepost?: () => void;
   onLike?: () => void;
   onBookmark?: () => void;
-  /** Label of the share/repost action. AI Connect shares posts into groups. */
+  /** Label of the share/repost action. AI Connect shares posts into communities. */
   repostLabel?: string;
   className?: string;
 }
@@ -23,7 +23,7 @@ function pluralize(count: number, singular: string, plural = `${singular}s`) {
 }
 
 /**
- * Post interaction row: reply · share to group · like · views · save.
+ * Post interaction row: reply · share to community · like · views · save.
  * Evenly spread icons with counts, like the X post footer. Toggle actions expose
  * their state through `aria-pressed`.
  */
@@ -39,7 +39,7 @@ export function ActionBar({
   onRepost,
   onLike,
   onBookmark,
-  repostLabel = 'Share to group',
+  repostLabel = 'Share to community',
   className,
 }: ActionBarProps) {
   return (

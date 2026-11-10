@@ -362,7 +362,7 @@ export function StyleGuidePage() {
                 Post
               </button>
               <button type="button" className="btn btn-primary">
-                Join group
+                Join community
               </button>
               <button type="button" className="btn btn-quiet">
                 Cancel
@@ -446,7 +446,7 @@ export function StyleGuidePage() {
                 author={{ name: 'Mira Chen', handle: 'mira', initials: 'MC', avatarTone: 'ink' }}
                 timestamp="2h"
                 dateTime="2026-11-04T12:32:00Z"
-                group="LLM Builders"
+                community="LLM Builders"
                 onMore={() => setLastAction('Opened post menu.')}
                 attachments={
                   <>
@@ -487,7 +487,7 @@ export function StyleGuidePage() {
                     onReply={() => setLastAction('Reply composer opened.')}
                     onRepost={() => {
                       setReposted((prev) => !prev);
-                      setLastAction(reposted ? 'Removed group share.' : 'Shared to group.');
+                      setLastAction(reposted ? 'Removed community share.' : 'Shared to community.');
                     }}
                     onLike={() => {
                       setLiked((prev) => !prev);
@@ -534,7 +534,7 @@ export function StyleGuidePage() {
               </li>
               <li>
                 <strong className="text-body">Meta row</strong> — name (600), @handle and{' '}
-                <code>&lt;time&gt;</code> in muted text, optional “in Group”, “···” menu at the
+                <code>&lt;time&gt;</code> in muted text, optional “in Community”, “···” menu at the
                 right edge.
               </li>
               <li>
@@ -546,8 +546,8 @@ export function StyleGuidePage() {
                 ArtifactList, code blocks. 12px gap.
               </li>
               <li>
-                <strong className="text-body">ActionBar</strong> — reply · share to group · like ·
-                views · save, evenly spread.
+                <strong className="text-body">ActionBar</strong> — reply · share to community · like
+                · views · save, evenly spread.
               </li>
             </ol>
           </div>
@@ -557,8 +557,8 @@ export function StyleGuidePage() {
       {/* 05 Feed parts */}
       <section id="feed-parts" className="mb-5 pb-4">
         <SectionHeading index="05" title="ActionBar · ResultDelta · ArtifactChip">
-          The building blocks of a post. They also work on their own in group feeds, profiles and
-          the post detail page.
+          The building blocks of a post. They also work on their own in community feeds, profiles
+          and the post detail page.
         </SectionHeading>
 
         <div className="row g-5">
@@ -579,8 +579,8 @@ export function StyleGuidePage() {
             </div>
             <p className="small text-body-secondary mb-0">
               Toggles expose <code>aria-pressed</code>; counts are compacted with{' '}
-              <code>formatCompactCount</code> (4210 → 4.2k). Like turns red, share-to-group turns
-              green, everything else turns cobalt.
+              <code>formatCompactCount</code> (4210 → 4.2k). Like turns red, share-to-community
+              turns green, everything else turns cobalt.
             </p>
           </div>
 

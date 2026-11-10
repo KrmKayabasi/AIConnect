@@ -5,7 +5,7 @@ export interface EmptyStateProps {
   description?: ReactNode;
   icon?: ReactNode;
   action?: ReactNode;
-  /** Inline section variant on a panel surface (no comments yet, empty group list…). */
+  /** Inline section variant on a panel surface (no comments yet, empty community list…). */
   compact?: boolean;
   className?: string;
 }
