@@ -6,6 +6,7 @@ from enum import StrEnum
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -15,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -40,6 +42,7 @@ class Post(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("communities.id", ondelete="CASCADE"),
     )
     body: Mapped[str | None] = mapped_column(Text)
+    ai_assisted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     media: Mapped[list["Media"]] = relationship(

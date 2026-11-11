@@ -95,6 +95,7 @@ erDiagram
         uuid author_id FK
         uuid community_id FK "nullable, set for community posts"
         text body "nullable when media is attached"
+        boolean ai_assisted "default false"
         timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz created_at
         timestamptz updated_at
@@ -311,6 +312,7 @@ Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table
 | `posts` | `community_id → communities.id`, nullable | `NULL` is a home-feed post; a value is a community post. |
 | `posts` | `INDEX (author_id, created_at DESC, id DESC)` | Home feed and profile post list (see [Feed query](#feed-query)). |
 | `posts` | `INDEX (community_id, created_at DESC, id DESC) WHERE community_id IS NOT NULL` | Community feed. |
+| `posts` | `ai_assisted boolean NOT NULL DEFAULT false` | Drives the "AI-assisted" label (FR-68) without a query into the AI module for every post in the feed (NFR-26). |
 | `posts` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-13). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 | `media` | `owner_id → users.id`; `post_id → posts.id`, nullable | Media is uploaded before the post is published, then attached. |
 | `media` | `UNIQUE (object_key)`; `UNIQUE (post_id, position)` | One row per MinIO object; ordered attachments per post. |
@@ -443,6 +445,7 @@ These rules depend on application state or on several tables, so the services en
 - Only the issue author accepts a solution or closes and reopens the issue. Accepting a new solution unaccepts the previous one in the same transaction.
 - Only the article author edits, publishes or unpublishes an article; drafts are visible only to their author.
 - An AI suggestion becomes a post only through an explicit user action that sets its status to `accepted` or `edited`.
+- The post service sets `posts.ai_assisted` when a post is created or edited from an accepted or edited suggestion (FR-68).
 - The AI service accepts a request only from a user whose `ai_notice_acknowledged_at` is set (FR-69).
 - Only a `pending` or `running` AI request can be cancelled. A cancelled request is not changed again: a provider answer that arrives later is discarded and creates no suggestion (FR-63).
 - Markdown in `articles.body_md`, `issues.body_md` and `issue_solutions.body_md` is sanitized before it is stored.

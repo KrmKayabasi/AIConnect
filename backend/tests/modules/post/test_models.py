@@ -129,3 +129,14 @@ def test_new_posts_and_comments_are_not_marked_as_edited(session: Session) -> No
         {"id": comment.id},
     ).one()
     assert tuple(edited) == (None, None)
+
+
+def test_new_post_is_not_ai_assisted_by_default(session: Session) -> None:
+    author = make_user(session)
+
+    ai_assisted = session.scalar(
+        text("INSERT INTO posts (author_id, body) VALUES (:id, 'Hello') RETURNING ai_assisted"),
+        {"id": author.id},
+    )
+
+    assert ai_assisted is False
