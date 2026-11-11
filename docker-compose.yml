@@ -158,6 +158,15 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_MOCK_MODE: ${AI_MOCK_MODE:-succeed}
+      AI_MOCK_DELAY_SECONDS: ${AI_MOCK_DELAY_SECONDS:-0.0}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-60.0}
+      AI_MAX_RETRIES: ${AI_MAX_RETRIES:-2}
+      AI_REQUESTS_PER_MINUTE: ${AI_REQUESTS_PER_MINUTE:-40}
+      AI_MODEL_NAME: ${AI_MODEL_NAME:-nvidia/nemotron-3.5-super-vl-120b-a12b}
+      AI_BASE_URL: ${AI_BASE_URL:-https://integrate.api.nvidia.com/v1}
+      AI_API_KEY: ${AI_API_KEY:-}
     ports:
       - "8000:8000"
     volumes:

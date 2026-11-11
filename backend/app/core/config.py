@@ -62,6 +62,31 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str = PLACEHOLDER_SECRET
     POSTGRES_DB: str = "aiconnect"
 
+    # External model provider settings (WBS-10.1a)
+    AI_PROVIDER: Literal["mock", "openai", "nvidia", "anthropic", "google", "gemini"] = "mock"
+    AI_MOCK_MODE: Literal["succeed", "fail", "slow"] = "succeed"
+    AI_MOCK_DELAY_SECONDS: float = Field(default=0.0, ge=0.0)
+    AI_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0.0)
+    AI_MAX_RETRIES: int = Field(default=2, ge=0, le=10)
+    AI_REQUESTS_PER_MINUTE: int = Field(default=40, ge=1)
+    AI_MODEL_NAME: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    AI_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
+    AI_API_KEY: str = ""
+
+    @field_validator("AI_PROVIDER", mode="before")
+    @classmethod
+    def _normalize_ai_provider(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @field_validator("AI_MOCK_MODE", mode="before")
+    @classmethod
+    def _normalize_ai_mock_mode(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
     @field_validator("ENVIRONMENT", mode="before")
     @classmethod
     def _normalize_environment(cls, value: Any) -> Any:
