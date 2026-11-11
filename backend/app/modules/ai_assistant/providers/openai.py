@@ -1,4 +1,4 @@
-"""OpenAI-compatible model provider adapter (supports OpenAI, NVIDIA NIM, Groq, OpenRouter).
+"""OpenAI model provider adapter (supports OpenAI, NVIDIA NIM, Groq, OpenRouter).
 
 Pre-configured to work out of the box with NVIDIA NIM endpoints:
 - Base URL: https://integrate.api.nvidia.com/v1
@@ -11,18 +11,19 @@ from typing import Any
 import httpx
 
 from app.modules.ai_assistant.prompts import render_prompt
+from app.modules.ai_assistant.registry import find_model
 
 from ._http import execute_http_request
 from .base import ModelProvider, ProviderRequest, ProviderResult, SlidingWindowThrottle
 from .errors import ProviderBadResponse
 
 
-class OpenAICompatibleProvider(ModelProvider):
+class OpenAIProvider(ModelProvider):
     """Adapter for OpenAI-compatible chat completion APIs, including NVIDIA NIM."""
 
     def __init__(
         self,
-        base_url: str = "https://integrate.api.nvidia.com/v1",
+        base_url: str | None = None,
         api_key: str = "",
         model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b",
         timeout_seconds: float = 60.0,
@@ -32,9 +33,15 @@ class OpenAICompatibleProvider(ModelProvider):
         client: httpx.AsyncClient | None = None,
     ) -> None:
         super().__init__(throttle=throttle, timeout_seconds=timeout_seconds)
-        self.base_url = base_url.rstrip("/")
+        spec = find_model(model)
+        self.model = spec.id if spec else model.strip()
+        if base_url is not None:
+            self.base_url = base_url.rstrip("/")
+        elif spec and spec.provider == "openai":
+            self.base_url = "https://api.openai.com/v1"
+        else:
+            self.base_url = "https://integrate.api.nvidia.com/v1"
         self.api_key = api_key
-        self.model = model
         self.max_retries = max_retries
         self.base_backoff = base_backoff
         self._client = client
@@ -58,8 +65,11 @@ class OpenAICompatibleProvider(ModelProvider):
                 )
             messages = [{"role": "user", "content": content}]
 
+        spec = find_model(self.model)
+        model_id = spec.id if spec else self.model.strip()
+
         return {
-            "model": self.model,
+            "model": model_id,
             "messages": messages,
         }
 
@@ -93,18 +103,18 @@ class OpenAICompatibleProvider(ModelProvider):
 
         choices = data.get("choices")
         if not choices or not isinstance(choices, list):
-            msg = "OpenAI-compatible response missing choices array"
+            msg = "OpenAI response missing choices array"
             raise ProviderBadResponse(msg, status_code=200)
 
         first_choice = choices[0]
         if not isinstance(first_choice, dict):
-            msg = "OpenAI-compatible choice element is not a dictionary"
+            msg = "OpenAI choice element is not a dictionary"
             raise ProviderBadResponse(msg, status_code=200)
 
         message = first_choice.get("message")
         if isinstance(message, dict):
             content = message.get("content")
-            if content is not None:
+            if content is not None and (not isinstance(content, str) or content.strip()):
                 if isinstance(content, str):
                     response_text = content
                 elif isinstance(content, list):
@@ -115,20 +125,26 @@ class OpenAICompatibleProvider(ModelProvider):
                     )
                 else:
                     response_text = str(content)
+            elif message.get("reasoning_content"):
+                response_text = str(message.get("reasoning_content"))
             elif message.get("refusal"):
                 response_text = str(message.get("refusal"))
+            elif content is not None and isinstance(content, str):
+                response_text = content
             else:
                 response_text = ""
         elif "text" in first_choice and isinstance(first_choice["text"], str):
             response_text = first_choice["text"]
         else:
-            msg = "OpenAI-compatible choice missing valid message or text payload"
+            msg = "OpenAI choice missing valid message or text payload"
             raise ProviderBadResponse(msg, status_code=200)
 
         usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
         input_tokens = int(usage.get("prompt_tokens") or 0)
         output_tokens = int(usage.get("completion_tokens") or 0)
-        returned_model = str(data.get("model") or self.model)
+        spec = find_model(self.model)
+        model_id = spec.id if spec else self.model.strip()
+        returned_model = str(data.get("model") or model_id)
 
         return ProviderResult(
             text=response_text,
@@ -136,3 +152,7 @@ class OpenAICompatibleProvider(ModelProvider):
             input_tokens=input_tokens,
             output_tokens=output_tokens,
         )
+
+
+# Backward-compatible alias
+OpenAICompatibleProvider = OpenAIProvider

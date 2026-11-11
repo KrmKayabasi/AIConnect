@@ -69,9 +69,20 @@ class Settings(BaseSettings):
     AI_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0.0)
     AI_MAX_RETRIES: int = Field(default=2, ge=0, le=10)
     AI_REQUESTS_PER_MINUTE: int = Field(default=40, ge=1)
-    AI_MODEL_NAME: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    AI_MODEL_NAME: str = "nvidia/nemotron-3-ultra-550b-a55b"
     AI_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
     AI_API_KEY: str = ""
+    AI_OPENAI_DEFAULT_MODEL: str = "gpt-6-luna"
+    AI_ANTHROPIC_DEFAULT_MODEL: str = "claude-haiku-5-5"
+    AI_GOOGLE_DEFAULT_MODEL: str = "gemini-3.5-flash-lite"
+    AI_OPENAI_DEFAULT_IMAGE_MODEL: str = "gpt-image-2.5-flare-2026-09-08"
+    AI_GOOGLE_DEFAULT_IMAGE_MODEL: str = "gemini-3.1-flash-lite-image"
+    AI_DEFAULT_VIDEO_MODEL: str = "gemini-omni-1.2-flash"
+    AI_MODELS_CONFIG_PATH: str = ""
+    OPENAI_API_KEY: str = ""
+    AI_OPENAI_API_KEY: str = ""
+    GOOGLE_API_KEY: str = ""
+    AI_GOOGLE_API_KEY: str = ""
 
     @field_validator("AI_PROVIDER", mode="before")
     @classmethod

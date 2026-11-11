@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from app.modules.ai_assistant.prompts import render_prompt
+from app.modules.ai_assistant.registry import find_model
 
 from ._http import execute_http_request
 from .base import ModelProvider, ProviderRequest, ProviderResult, SlidingWindowThrottle
@@ -25,7 +26,7 @@ class GoogleGeminiProvider(ModelProvider):
         self,
         base_url: str = "https://generativelanguage.googleapis.com/v1beta",
         api_key: str = "",
-        model: str = "gemini-1.5-flash",
+        model: str = "gemini-3.5-flash-lite",
         timeout_seconds: float = 60.0,
         max_retries: int = 2,
         base_backoff: float = 0.5,
@@ -35,7 +36,8 @@ class GoogleGeminiProvider(ModelProvider):
         super().__init__(throttle=throttle, timeout_seconds=timeout_seconds)
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
-        self.model = model
+        spec = find_model(model)
+        self.model = spec.id if spec else model.strip()
         self.max_retries = max_retries
         self.base_backoff = base_backoff
         self._client = client
@@ -66,7 +68,9 @@ class GoogleGeminiProvider(ModelProvider):
         }
 
     async def _generate(self, request: ProviderRequest) -> ProviderResult:
-        endpoint = f"{self.base_url}/models/{self.model}:generateContent"
+        spec = find_model(self.model)
+        model_slug = spec.id if spec else self.model.strip().replace(" ", "-")
+        endpoint = f"{self.base_url}/models/{model_slug}:generateContent"
         headers = {
             "Content-Type": "application/json",
         }
@@ -126,9 +130,11 @@ class GoogleGeminiProvider(ModelProvider):
         input_tokens = int(usage.get("promptTokenCount") or 0)
         output_tokens = int(usage.get("candidatesTokenCount") or 0)
 
+        returned_model = str(data.get("modelVersion") or model_slug)
+
         return ProviderResult(
             text=response_text,
-            model=self.model,
+            model=returned_model,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
         )

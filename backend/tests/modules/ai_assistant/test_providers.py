@@ -40,7 +40,7 @@ from app.modules.ai_assistant.providers import (
 from app.modules.ai_assistant.providers.anthropic import AnthropicProvider
 from app.modules.ai_assistant.providers.google import GoogleGeminiProvider
 from app.modules.ai_assistant.providers.mock import MockProvider
-from app.modules.ai_assistant.providers.openai_compat import OpenAICompatibleProvider
+from app.modules.ai_assistant.providers.openai import OpenAICompatibleProvider, OpenAIProvider
 
 # ---------------------------------------------------------------------------
 # 1. MockProvider Tests
@@ -243,6 +243,20 @@ def test_prompt_templates_includes_source_text_for_drafting() -> None:
 # ---------------------------------------------------------------------------
 
 
+def test_openai_provider_alias_compatibility() -> None:
+    """OpenAICompatibleProvider is an alias of OpenAIProvider (R3)."""
+    assert OpenAICompatibleProvider is OpenAIProvider
+    provider = OpenAIProvider(api_key="test-key")
+    assert isinstance(provider, OpenAICompatibleProvider)
+    assert provider.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    assert provider.base_url == "https://integrate.api.nvidia.com/v1"
+
+    # OpenAI-native models automatically route to api.openai.com
+    openai_native = OpenAIProvider(model="gpt-6-astra", api_key="test-key")
+    assert openai_native.base_url == "https://api.openai.com/v1"
+    assert openai_native.model == "gpt-6-astra"
+
+
 @pytest.mark.anyio
 async def test_openai_compatible_provider_success_and_multimodal() -> None:
     """OpenAICompatibleProvider formats multimodal payload and parses response tokens."""
@@ -253,7 +267,7 @@ async def test_openai_compatible_provider_success_and_multimodal() -> None:
         captured_requests.append(data)
         response_body = {
             "id": "chatcmpl-123",
-            "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b",
             "choices": [
                 {
                     "index": 0,
@@ -276,7 +290,7 @@ async def test_openai_compatible_provider_success_and_multimodal() -> None:
     provider = OpenAICompatibleProvider(
         base_url="https://integrate.api.nvidia.com/v1",
         api_key="mock-key",
-        model="nvidia/nemotron-3.5-super-vl-120b-a12b",
+        model="nvidia/nemotron-3-ultra-550b-a55b",
         client=client,
     )
 
@@ -289,7 +303,7 @@ async def test_openai_compatible_provider_success_and_multimodal() -> None:
     result = await provider.generate(req)
 
     assert result.text == "Architectural overview: the pipeline is decoupled."
-    assert result.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    assert result.model == "nvidia/nemotron-3-ultra-550b-a55b"
     assert result.input_tokens == 142
     assert result.output_tokens == 28
     assert result.latency_ms >= 0
@@ -297,12 +311,41 @@ async def test_openai_compatible_provider_success_and_multimodal() -> None:
     # Verify request payload
     assert len(captured_requests) == 1
     sent_payload = captured_requests[0]
-    assert sent_payload["model"] == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    assert sent_payload["model"] == "nvidia/nemotron-3-ultra-550b-a55b"
     message_content = sent_payload["messages"][0]["content"]
     assert isinstance(message_content, list)
     assert message_content[0]["type"] == "text"
     assert message_content[1]["type"] == "image_url"
     assert message_content[1]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+@pytest.mark.anyio
+async def test_openai_provider_resolves_image_model_name() -> None:
+    """OpenAIProvider resolves official image model ID 'gpt-image-2.6-flare'."""
+    captured: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        data = json.loads(request.read())
+        captured.append(data)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"role": "assistant", "content": "img_ok"}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 10},
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    # Pass display name "gpt image 2.6 flare"
+    provider = OpenAIProvider(model="gpt image 2.6 flare", client=client)
+    assert provider.model == "gpt-image-2.6-flare"
+    req = ProviderRequest(kind="media_inference", prompt="generate image")
+    result = await provider.generate(req)
+
+    assert len(captured) == 1
+    # Must resolve to official canonical API ID "gpt-image-2.6-flare" in outbound payload and result
+    assert captured[0]["model"] == "gpt-image-2.6-flare"
+    assert result.model == "gpt-image-2.6-flare"
 
 
 @pytest.mark.anyio
@@ -569,13 +612,13 @@ async def test_anthropic_provider_success_and_multimodal() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         data = json.loads(request.read())
         captured_requests.append(data)
-        assert request.headers.get("anthropic-version") == "2023-06-01"
+        assert request.headers.get("anthropic-version") == "2026-10-21"
         assert request.headers.get("x-api-key") == "anthropic-key"
         return httpx.Response(
             200,
             json={
                 "id": "msg_01",
-                "model": "claude-3-5-sonnet-20241022",
+                "model": "claude-haiku-5-5",
                 "content": [{"type": "text", "text": "Anthropic draft: Clean modular boundaries."}],
                 "usage": {
                     "input_tokens": 110,
@@ -587,7 +630,7 @@ async def test_anthropic_provider_success_and_multimodal() -> None:
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     provider = AnthropicProvider(
         api_key="anthropic-key",
-        model="claude-3-5-sonnet-20241022",
+        model="claude-haiku-5-5",
         client=client,
     )
 
@@ -600,15 +643,67 @@ async def test_anthropic_provider_success_and_multimodal() -> None:
     result = await provider.generate(req)
 
     assert result.text == "Anthropic draft: Clean modular boundaries."
-    assert result.model == "claude-3-5-sonnet-20241022"
+    assert result.model == "claude-haiku-5-5"
     assert result.input_tokens == 110
     assert result.output_tokens == 35
 
     assert len(captured_requests) == 1
+    assert captured_requests[0]["model"] == "claude-haiku-5-5"
     content_list = captured_requests[0]["messages"][0]["content"]
     assert content_list[0]["type"] == "image"
     assert content_list[0]["source"]["media_type"] == "image/jpeg"
     assert content_list[1]["type"] == "text"
+
+
+@pytest.mark.anyio
+async def test_anthropic_provider_resolves_display_name_to_official_id() -> None:
+    """AnthropicProvider automatically maps human display names to official API model IDs."""
+    captured_requests: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        data = json.loads(request.read())
+        captured_requests.append(data)
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_02",
+                "model": "claude-haiku-5-5",
+                "content": [{"type": "text", "text": "Resolved model"}],
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    # Pass informal display name "haiku 5.5"
+    provider = AnthropicProvider(
+        api_key="anthropic-key",
+        model="haiku 5.5",
+        client=client,
+    )
+    assert provider.model == "claude-haiku-5-5"
+
+    req = ProviderRequest(kind="post_draft", prompt="Draft a post")
+    result = await provider.generate(req)
+
+    assert result.text == "Resolved model"
+    assert len(captured_requests) == 1
+    # Payload sent to Anthropic Messages API must be canonical official ID "claude-haiku-5-5"
+    assert captured_requests[0]["model"] == "claude-haiku-5-5"
+    assert result.model == "claude-haiku-5-5"
+
+    # Also verify fallback when upstream API response payload omits 'model' field
+    def handler_no_model(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "id": "msg_03",
+                "content": [{"type": "text", "text": "No model in response"}],
+            },
+        )
+
+    client_no_model = httpx.AsyncClient(transport=httpx.MockTransport(handler_no_model))
+    p_fallback = AnthropicProvider(api_key="k", model="haiku 5.5", client=client_no_model)
+    res_fallback = await p_fallback.generate(req)
+    assert res_fallback.model == "claude-haiku-5-5"
 
 
 @pytest.mark.anyio
@@ -792,12 +887,14 @@ async def test_anthropic_provider_error_payload_raises_bad_response() -> None:
 
 @pytest.mark.anyio
 async def test_google_gemini_provider_success_and_multimodal() -> None:
-    """GoogleGeminiProvider formats inline_data and parses candidate content."""
+    """GoogleGeminiProvider formats inline_data and hits official model endpoint."""
     captured_requests: list[dict[str, Any]] = []
+    captured_urls: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         data = json.loads(request.read())
         captured_requests.append(data)
+        captured_urls.append(str(request.url))
         assert request.headers.get("x-goog-api-key") == "gemini-key"
         return httpx.Response(
             200,
@@ -821,7 +918,7 @@ async def test_google_gemini_provider_success_and_multimodal() -> None:
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     provider = GoogleGeminiProvider(
         api_key="gemini-key",
-        model="gemini-1.5-flash",
+        model="gemini-3.5-flash-lite",
         client=client,
     )
 
@@ -834,15 +931,60 @@ async def test_google_gemini_provider_success_and_multimodal() -> None:
     result = await provider.generate(req)
 
     assert result.text == "Gemini response: Highly scalable distributed design."
-    assert result.model == "gemini-1.5-flash"
+    assert result.model == "gemini-3.5-flash-lite"
     assert result.input_tokens == 90
     assert result.output_tokens == 40
 
     assert len(captured_requests) == 1
+    assert captured_urls[0].endswith("/models/gemini-3.5-flash-lite:generateContent")
     parts = captured_requests[0]["contents"][0]["parts"]
     assert "inline_data" in parts[0]
     assert parts[0]["inline_data"]["mime_type"] == "image/webp"
     assert parts[1]["text"] != ""
+
+
+@pytest.mark.anyio
+async def test_google_gemini_provider_resolves_model_endpoints() -> None:
+    """GoogleGeminiProvider resolves official model IDs for text, image, and video."""
+    captured_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_urls.append(str(request.url))
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [{"text": "Processed"}]
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+    # 1. Text model by display name -> resolves to gemini-3.5-flash-lite
+    p_text = GoogleGeminiProvider(api_key="k", model="gemini 3.5 flash lite", client=client)
+    assert p_text.model == "gemini-3.5-flash-lite"
+    res_text = await p_text.generate(ProviderRequest(kind="post_draft", prompt="test text"))
+    assert captured_urls[-1].endswith("/models/gemini-3.5-flash-lite:generateContent")
+    assert res_text.model == "gemini-3.5-flash-lite"
+
+    # 2. Image model by display name -> resolves to gemini-3.1-flash-lite-image
+    p_img = GoogleGeminiProvider(api_key="k", model="nano banana 2 lite", client=client)
+    assert p_img.model == "gemini-3.1-flash-lite-image"
+    res_img = await p_img.generate(ProviderRequest(kind="media_inference", prompt="test image"))
+    assert captured_urls[-1].endswith("/models/gemini-3.1-flash-lite-image:generateContent")
+    assert res_img.model == "gemini-3.1-flash-lite-image"
+
+    # 3. Video model by display name -> resolves to gemini-omni-1.2-flash
+    p_vid = GoogleGeminiProvider(api_key="k", model="gemini omni flash", client=client)
+    assert p_vid.model == "gemini-omni-1.2-flash"
+    res_vid = await p_vid.generate(ProviderRequest(kind="media_inference", prompt="test video"))
+    assert captured_urls[-1].endswith("/models/gemini-omni-1.2-flash:generateContent")
+    assert res_vid.model == "gemini-omni-1.2-flash"
 
 
 @pytest.mark.anyio
@@ -1046,33 +1188,49 @@ def test_factory_selects_correct_provider() -> None:
     assert p_mock.mode == "succeed"
 
     # 2. openai / nvidia
-    s_openai = Settings(
-        _env_file=None,
-        AI_PROVIDER="openai",
-        AI_BASE_URL="https://integrate.api.nvidia.com/v1",
-        AI_MODEL_NAME="nvidia/nemotron-3.5-super-vl-120b-a12b",
-    )
+    s_openai = Settings(_env_file=None, AI_PROVIDER="openai")
     p_openai = get_provider(s_openai)
     assert isinstance(p_openai, OpenAICompatibleProvider)
-    assert p_openai.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    assert p_openai.base_url == "https://api.openai.com/v1"
+    assert p_openai.model == "gpt-6-luna"
 
     s_nvidia = Settings(_env_file=None, AI_PROVIDER="nvidia")
     p_nvidia = get_provider(s_nvidia)
     assert isinstance(p_nvidia, OpenAICompatibleProvider)
+    assert p_nvidia.base_url == "https://integrate.api.nvidia.com/v1"
+    assert p_nvidia.model == "nvidia/nemotron-3-ultra-550b-a55b"
+
+    s_nvidia_fallback = Settings(_env_file=None, AI_PROVIDER="nvidia", AI_MODEL_NAME="")
+    p_nvidia_fallback = get_provider(s_nvidia_fallback)
+    assert p_nvidia_fallback.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
+
+    # Explicit custom parameters override defaults
+    s_custom_openai = Settings(
+        _env_file=None,
+        AI_PROVIDER="openai",
+        AI_BASE_URL="https://custom.openai.local/v1",
+        AI_MODEL_NAME="gpt-6.1-sol",
+    )
+    p_custom = get_provider(s_custom_openai)
+    assert p_custom.base_url == "https://custom.openai.local/v1"
+    assert p_custom.model == "gpt-6.1-sol"
 
     # 3. anthropic
     s_anthropic = Settings(_env_file=None, AI_PROVIDER="anthropic")
     p_anthropic = get_provider(s_anthropic)
     assert isinstance(p_anthropic, AnthropicProvider)
+    assert p_anthropic.model == "claude-haiku-5-5"
 
     # 4. google / gemini
     s_google = Settings(_env_file=None, AI_PROVIDER="google")
     p_google = get_provider(s_google)
     assert isinstance(p_google, GoogleGeminiProvider)
+    assert p_google.model == "gemini-3.5-flash-lite"
 
     s_gemini = Settings(_env_file=None, AI_PROVIDER="gemini")
     p_gemini = get_provider(s_gemini)
     assert isinstance(p_gemini, GoogleGeminiProvider)
+    assert p_gemini.model == "gemini-3.5-flash-lite"
 
 
 def test_factory_unsupported_provider_raises_value_error() -> None:
@@ -1112,7 +1270,7 @@ def test_boundary_code_outside_providers_uses_only_base_errors_factory() -> None
     """All code in app/modules/ outside providers/ imports only approved entrypoints."""
     modules_dir = Path(__file__).resolve().parents[3] / "app" / "modules"
     allowed_targets = {"base", "errors", "factory"}
-    disallowed_private = {"_http", "mock", "openai_compat", "anthropic", "google"}
+    disallowed_private = {"_http", "mock", "openai", "openai_compat", "anthropic", "google"}
 
     for py_file in modules_dir.rglob("*.py"):
         if "providers" in py_file.parts:
@@ -1150,10 +1308,15 @@ async def test_live_nvidia_nim_smoke_test() -> None:
     if not settings.AI_API_KEY or settings.AI_API_KEY.startswith("your_"):
         pytest.skip("Valid AI_API_KEY not found in environment; skipping live NIM smoke test.")
 
+    model = (
+        settings.AI_MODEL_NAME
+        if "nemotron-3.5-super-vl" in settings.AI_MODEL_NAME
+        else "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    )
     provider = OpenAICompatibleProvider(
         base_url=settings.AI_BASE_URL,
         api_key=settings.AI_API_KEY,
-        model=settings.AI_MODEL_NAME,
+        model=model,
         timeout_seconds=30.0,
     )
 
@@ -1169,3 +1332,50 @@ async def test_live_nvidia_nim_smoke_test() -> None:
     assert result.output_tokens > 0
     assert result.latency_ms > 0
     assert "nvidia" in result.model.lower() or "nemotron" in result.model.lower()
+
+
+# ---------------------------------------------------------------------------
+# 8. Live Google Gemini Smoke Test (@pytest.mark.real_provider)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.real_provider
+@pytest.mark.anyio
+async def test_live_google_gemini_smoke_test() -> None:
+    """Smoke test against live Google Gemini endpoint using the API key from local environment."""
+    settings = Settings()
+    api_key = settings.AI_GOOGLE_API_KEY or settings.GOOGLE_API_KEY
+
+    if not api_key or api_key.startswith("your_"):
+        pytest.skip(
+            "Valid GOOGLE_API_KEY not found in environment; skipping live Gemini smoke test."
+        )
+
+    provider = GoogleGeminiProvider(
+        api_key=api_key,
+        model=settings.AI_GOOGLE_DEFAULT_MODEL,
+        timeout_seconds=30.0,
+    )
+
+    req = ProviderRequest(
+        kind="post_draft",
+        prompt="State in one short sentence what AI Connect is.",
+    )
+
+    result = await provider.generate(req)
+
+    assert result.text != ""
+    assert result.input_tokens > 0
+    assert result.output_tokens > 0
+    assert result.latency_ms is not None and result.latency_ms > 0
+    assert result.model == "gemini-3.5-flash-lite"
+
+    # Also verify that initializing with human display name resolves live model ID canonically
+    provider_informal = GoogleGeminiProvider(
+        api_key=api_key,
+        model="gemini 3.5 flash lite",
+        timeout_seconds=30.0,
+    )
+    assert provider_informal.model == "gemini-3.5-flash-lite"
+    result_informal = await provider_informal.generate(req)
+    assert result_informal.model == "gemini-3.5-flash-lite"

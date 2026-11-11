@@ -2,7 +2,7 @@
 
 Targets the Anthropic Messages API:
 - Endpoint: POST https://api.anthropic.com/v1/messages
-- Headers: x-api-key, anthropic-version: 2023-06-01
+- Headers: x-api-key, anthropic-version: 2026-10-21
 - Multimodal: image content blocks with base64 data
 """
 
@@ -12,6 +12,7 @@ from typing import Any
 import httpx
 
 from app.modules.ai_assistant.prompts import render_prompt
+from app.modules.ai_assistant.registry import find_model
 
 from ._http import execute_http_request
 from .base import ModelProvider, ProviderRequest, ProviderResult, SlidingWindowThrottle
@@ -25,7 +26,7 @@ class AnthropicProvider(ModelProvider):
         self,
         base_url: str = "https://api.anthropic.com/v1",
         api_key: str = "",
-        model: str = "claude-3-5-sonnet-20241022",
+        model: str = "claude-haiku-5-5",
         timeout_seconds: float = 60.0,
         max_retries: int = 2,
         base_backoff: float = 0.5,
@@ -36,7 +37,8 @@ class AnthropicProvider(ModelProvider):
         super().__init__(throttle=throttle, timeout_seconds=timeout_seconds)
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
-        self.model = model
+        spec = find_model(model)
+        self.model = spec.id if spec else model.strip()
         self.max_retries = max_retries
         self.base_backoff = base_backoff
         self.max_tokens = max_tokens
@@ -64,8 +66,11 @@ class AnthropicProvider(ModelProvider):
             content.append({"type": "text", "text": prompt_text})
             messages = [{"role": "user", "content": content}]
 
+        spec = find_model(self.model)
+        model_id = spec.id if spec else self.model.strip()
+
         return {
-            "model": self.model,
+            "model": model_id,
             "max_tokens": self.max_tokens,
             "messages": messages,
         }
@@ -76,7 +81,7 @@ class AnthropicProvider(ModelProvider):
         )
         headers = {
             "Content-Type": "application/json",
-            "anthropic-version": "2023-06-01",
+            "anthropic-version": "2026-10-21",
         }
         if self.api_key:
             headers["x-api-key"] = self.api_key
@@ -121,7 +126,9 @@ class AnthropicProvider(ModelProvider):
         usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
         input_tokens = int(usage.get("input_tokens") or 0)
         output_tokens = int(usage.get("output_tokens") or 0)
-        returned_model = str(data.get("model") or self.model)
+        spec = find_model(self.model)
+        model_id = spec.id if spec else self.model.strip()
+        returned_model = str(data.get("model") or model_id)
 
         return ProviderResult(
             text=response_text,

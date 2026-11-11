@@ -8,7 +8,18 @@ from .anthropic import AnthropicProvider
 from .base import ModelProvider, SlidingWindowThrottle
 from .google import GoogleGeminiProvider
 from .mock import MockProvider
-from .openai_compat import OpenAICompatibleProvider
+from .openai import OpenAICompatibleProvider, OpenAIProvider
+
+__all__ = [
+    "AnthropicProvider",
+    "GoogleGeminiProvider",
+    "MockProvider",
+    "OpenAICompatibleProvider",
+    "OpenAIProvider",
+    "get_provider",
+    "get_shared_throttle",
+    "reset_shared_throttle",
+]
 
 _shared_throttle: SlidingWindowThrottle | None = None
 
@@ -51,11 +62,37 @@ def get_provider(
             throttle=active_throttle,
         )
 
-    if provider_name in {"openai", "nvidia"}:
-        return OpenAICompatibleProvider(
+    if provider_name == "openai":
+        base_url = (
+            cfg.AI_BASE_URL
+            if "integrate.api.nvidia.com" not in cfg.AI_BASE_URL
+            else "https://api.openai.com/v1"
+        )
+        model = (
+            cfg.AI_MODEL_NAME
+            if "nvidia/" not in cfg.AI_MODEL_NAME
+            else getattr(cfg, "AI_OPENAI_DEFAULT_MODEL", "gpt-6-luna")
+        )
+        api_key = (
+            getattr(cfg, "AI_OPENAI_API_KEY", "")
+            or getattr(cfg, "OPENAI_API_KEY", "")
+            or cfg.AI_API_KEY
+        )
+        return OpenAIProvider(
+            base_url=base_url,
+            api_key=api_key,
+            model=model,
+            timeout_seconds=cfg.AI_TIMEOUT_SECONDS,
+            max_retries=cfg.AI_MAX_RETRIES,
+            throttle=active_throttle,
+            client=http_client,
+        )
+
+    if provider_name == "nvidia":
+        return OpenAIProvider(
             base_url=cfg.AI_BASE_URL,
             api_key=cfg.AI_API_KEY,
-            model=cfg.AI_MODEL_NAME,
+            model=cfg.AI_MODEL_NAME or "nvidia/nemotron-3.5-super-vl-120b-a12b",
             timeout_seconds=cfg.AI_TIMEOUT_SECONDS,
             max_retries=cfg.AI_MAX_RETRIES,
             throttle=active_throttle,
@@ -71,7 +108,7 @@ def get_provider(
         model = (
             cfg.AI_MODEL_NAME
             if "nvidia/" not in cfg.AI_MODEL_NAME
-            else "claude-3-5-sonnet-20241022"
+            else getattr(cfg, "AI_ANTHROPIC_DEFAULT_MODEL", "claude-haiku-5-5")
         )
         return AnthropicProvider(
             base_url=base_url,
@@ -89,10 +126,19 @@ def get_provider(
             if "integrate.api.nvidia.com" not in cfg.AI_BASE_URL
             else "https://generativelanguage.googleapis.com/v1beta"
         )
-        model = cfg.AI_MODEL_NAME if "nvidia/" not in cfg.AI_MODEL_NAME else "gemini-1.5-flash"
+        model = (
+            cfg.AI_MODEL_NAME
+            if "nvidia/" not in cfg.AI_MODEL_NAME
+            else getattr(cfg, "AI_GOOGLE_DEFAULT_MODEL", "gemini-3.5-flash-lite")
+        )
+        api_key = (
+            getattr(cfg, "AI_GOOGLE_API_KEY", "")
+            or getattr(cfg, "GOOGLE_API_KEY", "")
+            or cfg.AI_API_KEY
+        )
         return GoogleGeminiProvider(
             base_url=base_url,
-            api_key=cfg.AI_API_KEY,
+            api_key=api_key,
             model=model,
             timeout_seconds=cfg.AI_TIMEOUT_SECONDS,
             max_retries=cfg.AI_MAX_RETRIES,
