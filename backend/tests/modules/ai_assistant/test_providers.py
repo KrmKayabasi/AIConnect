@@ -952,15 +952,7 @@ async def test_google_gemini_provider_resolves_model_endpoints() -> None:
         captured_urls.append(str(request.url))
         return httpx.Response(
             200,
-            json={
-                "candidates": [
-                    {
-                        "content": {
-                            "parts": [{"text": "Processed"}]
-                        }
-                    }
-                ]
-            },
+            json={"candidates": [{"content": {"parts": [{"text": "Processed"}]}}]},
         )
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))

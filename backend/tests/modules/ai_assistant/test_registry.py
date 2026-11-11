@@ -268,7 +268,7 @@ def test_models_configurable_from_external_config_file(tmp_path: Path) -> None:
             "modality": "text",
             "is_default": True,
             "description": "Custom model loaded from file",
-        }
+        },
     ]
     config_file = tmp_path / "custom_models.json"
     config_file.write_text(json.dumps(custom_config), encoding="utf-8")
@@ -445,9 +445,9 @@ def test_find_model_resolves_official_ids_and_display_names() -> None:
     for identifier, expected_id in test_cases:
         spec = find_model(identifier)
         assert spec is not None, f"Failed to find model for identifier: {identifier}"
-        assert spec.id == expected_id, (
-            f"Identifier '{identifier}' resolved to '{spec.id}', expected '{expected_id}'"
-        )
+        assert (
+            spec.id == expected_id
+        ), f"Identifier '{identifier}' resolved to '{spec.id}', expected '{expected_id}'"
 
 
 def test_get_models_by_modality_filters() -> None:

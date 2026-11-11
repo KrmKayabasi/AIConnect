@@ -1,0 +1,450 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AI Connect API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health Check",
+        "description": "Check required infrastructure dependencies (PostgreSQL).",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "One or more required dependencies are unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ping": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Ping",
+        "description": "Return a plain-text liveness response independent of external services.",
+        "operationId": "ping_ping_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/models": {
+      "get": {
+        "tags": [
+          "ai_assistant"
+        ],
+        "summary": "List selectable AI models categorized by modality",
+        "description": "Return selectable AI models categorized by modality (text, image, video).",
+        "operationId": "list_models_api_v1_ai_models_get",
+        "parameters": [
+          {
+            "name": "modality",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AIModality"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by modality",
+              "title": "Modality"
+            },
+            "description": "Filter by modality"
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by provider",
+              "title": "Provider"
+            },
+            "description": "Filter by provider"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModalityModelsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/models/validate": {
+      "post": {
+        "tags": [
+          "ai_assistant"
+        ],
+        "summary": "Validate model compatibility for a given modality",
+        "description": "Validate whether an AI model can be selected for the requested modality.",
+        "operationId": "validate_model_api_v1_ai_models_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelValidateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AIModality": {
+        "type": "string",
+        "enum": [
+          "text",
+          "image",
+          "video"
+        ],
+        "title": "AIModality",
+        "description": "Supported AI inference modalities."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unhealthy"
+            ],
+            "title": "Status"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "dependencies": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Dependencies"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "timestamp",
+          "dependencies"
+        ],
+        "title": "HealthResponse",
+        "description": "Dependency status payload returned by GET /health."
+      },
+      "ModalityModelsResponse": {
+        "properties": {
+          "text": {
+            "items": {
+              "$ref": "#/components/schemas/ModelSpecResponse"
+            },
+            "type": "array",
+            "title": "Text",
+            "description": "Text editing/drafting models"
+          },
+          "image": {
+            "items": {
+              "$ref": "#/components/schemas/ModelSpecResponse"
+            },
+            "type": "array",
+            "title": "Image",
+            "description": "Image generation models"
+          },
+          "video": {
+            "items": {
+              "$ref": "#/components/schemas/ModelSpecResponse"
+            },
+            "type": "array",
+            "title": "Video",
+            "description": "Video generation models"
+          }
+        },
+        "type": "object",
+        "title": "ModalityModelsResponse",
+        "description": "Categorized selectable AI models grouped by modality."
+      },
+      "ModelSpecResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "Unique model identifier or slug"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Display name of the model"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider",
+            "description": "Provider name (anthropic, openai, google, nvidia)"
+          },
+          "modality": {
+            "$ref": "#/components/schemas/AIModality",
+            "description": "Supported inference modality (text, image, video)"
+          },
+          "is_default": {
+            "type": "boolean",
+            "title": "Is Default",
+            "description": "Whether this is the default model for the modality",
+            "default": false
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "Brief description of the model capability",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "modality"
+        ],
+        "title": "ModelSpecResponse",
+        "description": "Information about an AI model."
+      },
+      "ModelValidateRequest": {
+        "properties": {
+          "model_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Model Id",
+            "description": "Model ID or name to validate"
+          },
+          "expected_modality": {
+            "$ref": "#/components/schemas/AIModality",
+            "description": "Requested inference modality"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider",
+            "description": "Optional expected provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_id",
+          "expected_modality"
+        ],
+        "title": "ModelValidateRequest",
+        "description": "Request payload to validate model compatibility with a given modality."
+      },
+      "ModelValidateResponse": {
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "title": "Valid",
+            "description": "True if model supports requested modality"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelSpecResponse",
+            "description": "Validated model specification"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "Validation message",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "valid",
+          "model"
+        ],
+        "title": "ModelValidateResponse",
+        "description": "Validation response indicating whether model is compatible with modality."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Service readiness and liveness probes."
+    },
+    {
+      "name": "account",
+      "description": "Accounts, authentication, authorization roles, and user profiles (D-05)."
+    },
+    {
+      "name": "post",
+      "description": "Posts, media uploads, follows, likes, comments, and feed (D-06)."
+    },
+    {
+      "name": "article",
+      "description": "Long-form Markdown articles, topics, and tag taxonomy (D-07)."
+    },
+    {
+      "name": "issue",
+      "description": "Technical AI discussions, replies, and accepted solutions (D-08)."
+    },
+    {
+      "name": "community",
+      "description": "Admin-approved public communities, memberships, and community feeds (D-09)."
+    },
+    {
+      "name": "search",
+      "description": "Full-text search indexing and query endpoints (D-10)."
+    },
+    {
+      "name": "recommendation",
+      "description": "Rule-based content and user recommendations (D-11)."
+    },
+    {
+      "name": "ai_assistant",
+      "description": "Human-reviewed AI inference and drafting suggestions (D-12)."
+    },
+    {
+      "name": "notification",
+      "description": "Event-driven notifications, WebSocket delivery, and unread counts (D-13)."
+    }
+  ]
+}
