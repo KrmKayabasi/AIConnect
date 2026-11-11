@@ -1,5 +1,7 @@
 """Database constraints of the account models (PostgreSQL only)."""
 
+from datetime import UTC, datetime
+
 import pytest
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
@@ -50,3 +52,17 @@ def test_user_interest_is_unique_per_user_and_tag(session: Session) -> None:
 
     with violates(session, "pk_user_interests"):
         session.add(UserInterest(user_id=user.id, tag_id=tag.id))
+
+
+def test_new_user_has_not_acknowledged_the_ai_notice(session: Session) -> None:
+    user = make_user(session)
+    session.refresh(user)
+
+    assert user.ai_notice_acknowledged_at is None
+
+    acknowledged = datetime.now(UTC)
+    user.ai_notice_acknowledged_at = acknowledged
+    session.flush()
+    session.refresh(user)
+
+    assert user.ai_notice_acknowledged_at == acknowledged

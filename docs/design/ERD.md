@@ -80,6 +80,7 @@ erDiagram
         varchar display_name
         text bio "nullable"
         varchar avatar_key "nullable, MinIO object key"
+        timestamptz ai_notice_acknowledged_at "nullable, FR-69"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -292,6 +293,7 @@ Foreign keys are `ON DELETE CASCADE` unless the table says otherwise. Composite 
 | `users` | `UNIQUE INDEX (lower(username))`, `UNIQUE INDEX (lower(email))` | Case-insensitive uniqueness for sign-up. |
 | `users` | `username varchar(30)`, `email varchar(254)`, `display_name varchar(50)`, `password_hash varchar(255)`, `avatar_key varchar(255)` | Column lengths. |
 | `users` | `CHECK (username ~ '^[A-Za-z0-9_]{3,30}$')` | Handles are safe in profile URLs (`/u/<username>`). |
+| `users` | `ai_notice_acknowledged_at timestamptz`, nullable | When the member acknowledged that AI requests send their prompt and media to an external provider (FR-69). `NULL` until then. |
 | `user_interests` | `PRIMARY KEY (user_id, tag_id)`; `INDEX (tag_id)` | One row per interest; the index finds users with shared interests for recommendations. |
 
 Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table.
@@ -427,6 +429,7 @@ These rules depend on application state or on several tables, so the services en
 - Only the issue author accepts a solution or closes and reopens the issue. Accepting a new solution unaccepts the previous one in the same transaction.
 - Only the article author edits, publishes or unpublishes an article; drafts are visible only to their author.
 - An AI suggestion becomes a post only through an explicit user action that sets its status to `accepted` or `edited`.
+- The AI service accepts a request only from a user whose `ai_notice_acknowledged_at` is set (FR-69).
 - Only a `pending` or `running` AI request can be cancelled. A cancelled request is not changed again: a provider answer that arrives later is discarded and creates no suggestion (FR-63).
 - Markdown in `articles.body_md`, `issues.body_md` and `issue_solutions.body_md` is sanitized before it is stored.
 
