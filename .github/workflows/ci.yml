@@ -90,8 +90,28 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
+      # docs/api/openapi.json is the API contract (docs/api/README.md, section 6).
+      # It must match the routes and schemas in this commit.
+      - name: Check OpenAPI file is up to date
+        run: |
+          python scripts/export_openapi.py --output "$RUNNER_TEMP/openapi.json"
+          if ! diff -u ../docs/api/openapi.json "$RUNNER_TEMP/openapi.json"; then
+            echo "::error file=docs/api/openapi.json::docs/api/openapi.json is out of date. Run 'python backend/scripts/export_openapi.py' and commit the result."
+            exit 1
+          fi
+
       - name: Apply migrations
         run: alembic upgrade head
+
+      # Fails when a model changed without a migration (NFR-25).
+      - name: Check models match migrations
+        run: alembic check
+
+      # Every migration must be reversible and re-appliable on the same database.
+      - name: Downgrade and upgrade again
+        run: |
+          alembic downgrade base
+          alembic upgrade head
 
       # conftest.py creates and uses the <POSTGRES_DB>_test database.
       - name: Run tests with coverage

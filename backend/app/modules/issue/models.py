@@ -55,6 +55,7 @@ class Issue(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         server_default=IssueStatus.OPEN.value,
     )
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     replies: Mapped[list["IssueReply"]] = relationship(
         back_populates="issue",
@@ -113,6 +114,7 @@ class IssueReply(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     parent_id: Mapped[uuid.UUID | None]
     body: Mapped[str | None] = mapped_column(Text)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     issue: Mapped[Issue] = relationship(back_populates="replies")
@@ -158,5 +160,6 @@ class IssueSolution(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     body_md: Mapped[str] = mapped_column(Text)
     is_accepted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     issue: Mapped[Issue] = relationship(back_populates="solutions")

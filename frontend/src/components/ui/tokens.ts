@@ -47,7 +47,7 @@ export const SEMANTIC_COLOR_TOKENS: ColorToken[] = [
     scssVar: '$success',
     hex: '#127a47',
     bootstrapUtility: 'success',
-    usage: 'Shared to group, solved issues, improving metrics. 5.38:1.',
+    usage: 'Shared to community, solved issues, improving metrics. 5.38:1.',
     textClass: 'text-white',
   },
   {

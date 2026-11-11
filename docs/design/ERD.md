@@ -80,6 +80,7 @@ erDiagram
         varchar display_name
         text bio "nullable"
         varchar avatar_key "nullable, MinIO object key"
+        timestamptz ai_notice_acknowledged_at "nullable, FR-69"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -94,6 +95,8 @@ erDiagram
         uuid author_id FK
         uuid community_id FK "nullable, set for community posts"
         text body "nullable when media is attached"
+        boolean ai_assisted "default false"
+        timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -125,6 +128,7 @@ erDiagram
         uuid author_id FK "nullable once deleted"
         uuid parent_id FK "nullable, same post"
         text body "nullable once deleted"
+        timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz deleted_at "nullable"
         timestamptz created_at
         timestamptz updated_at
@@ -168,6 +172,7 @@ erDiagram
         text body_md "sanitized Markdown"
         varchar status "open | closed"
         timestamptz closed_at "nullable"
+        timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -182,6 +187,7 @@ erDiagram
         uuid author_id FK "nullable once deleted"
         uuid parent_id FK "nullable, same issue"
         text body "nullable once deleted"
+        timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz deleted_at "nullable"
         timestamptz created_at
         timestamptz updated_at
@@ -193,20 +199,22 @@ erDiagram
         text body_md "sanitized Markdown"
         boolean is_accepted
         timestamptz accepted_at "nullable"
+        timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz created_at
         timestamptz updated_at
     }
 
     communities {
         uuid id PK
-        varchar name "unique on lower() unless rejected"
-        varchar slug "unique unless rejected"
+        varchar name "unique on lower() among pending and approved"
+        varchar slug "unique among pending and approved"
         text description "nullable"
-        varchar status "pending | approved | rejected"
+        varchar status "pending | approved | rejected | archived"
         uuid requested_by FK "nullable after account deletion"
         uuid reviewed_by FK "nullable, admin"
         timestamptz reviewed_at "nullable"
         text rejection_reason "nullable"
+        timestamptz archived_at "nullable"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -232,7 +240,7 @@ erDiagram
         uuid id PK
         uuid user_id FK
         varchar kind "media_inference | post_draft | post_edit"
-        varchar status "pending | running | succeeded | failed"
+        varchar status "pending | running | completed | failed | cancelled"
         text prompt
         text source_text "nullable, draft to edit"
         varchar provider
@@ -292,6 +300,7 @@ Foreign keys are `ON DELETE CASCADE` unless the table says otherwise. Composite 
 | `users` | `UNIQUE INDEX (lower(username))`, `UNIQUE INDEX (lower(email))` | Case-insensitive uniqueness for sign-up. |
 | `users` | `username varchar(30)`, `email varchar(254)`, `display_name varchar(50)`, `password_hash varchar(255)`, `avatar_key varchar(255)` | Column lengths. |
 | `users` | `CHECK (username ~ '^[A-Za-z0-9_]{3,30}$')` | Handles are safe in profile URLs (`/u/<username>`). |
+| `users` | `ai_notice_acknowledged_at timestamptz`, nullable | When the member acknowledged that AI requests send their prompt and media to an external provider (FR-69). `NULL` until then. |
 | `user_interests` | `PRIMARY KEY (user_id, tag_id)`; `INDEX (tag_id)` | One row per interest; the index finds users with shared interests for recommendations. |
 
 Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table.
@@ -303,6 +312,8 @@ Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table
 | `posts` | `community_id → communities.id`, nullable | `NULL` is a home-feed post; a value is a community post. |
 | `posts` | `INDEX (author_id, created_at DESC, id DESC)` | Home feed and profile post list (see [Feed query](#feed-query)). |
 | `posts` | `INDEX (community_id, created_at DESC, id DESC) WHERE community_id IS NOT NULL` | Community feed. |
+| `posts` | `ai_assisted boolean NOT NULL DEFAULT false` | Drives the "AI-assisted" label (FR-68) without a query into the AI module for every post in the feed (NFR-26). |
+| `posts` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-13). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 | `media` | `owner_id → users.id`; `post_id → posts.id`, nullable | Media is uploaded before the post is published, then attached. |
 | `media` | `UNIQUE (object_key)`; `UNIQUE (post_id, position)` | One row per MinIO object; ordered attachments per post. |
 | `media` | `CHECK ((post_id IS NULL) = (position IS NULL))`; `CHECK (position >= 0)`; `CHECK (kind IN ('image', 'video'))`; `CHECK (size_bytes > 0)` | An attached item always has a position. |
@@ -318,6 +329,7 @@ Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table
 | `comments` | `author_id → users.id ON DELETE SET NULL`, nullable | A placeholder outlives its author's account. |
 | `comments` | `CHECK ((deleted_at IS NULL) = (body IS NOT NULL))`; `CHECK (deleted_at IS NOT NULL OR author_id IS NOT NULL)` | A deleted comment keeps no text; a live comment always has an author. |
 | `comments` | `INDEX (post_id, created_at, id)`; `INDEX (parent_id, created_at, id)`; `INDEX (author_id)` | Top-level comments and comment count per post; replies of one comment; account deletion. |
+| `comments` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-19). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 
 Like and comment counts are computed with `COUNT ... GROUP BY post_id` over the posts of one feed page; the comment count skips placeholders (`deleted_at IS NULL`). There are no counter columns; counters are added only if the load tests (WBS-12.3) show they are needed.
 
@@ -338,22 +350,26 @@ Like and comment counts are computed with `COUNT ... GROUP BY post_id` over the 
 |---|---|---|
 | `issues` | `CHECK (status IN ('open', 'closed'))`; `CHECK ((status = 'closed') = (closed_at IS NOT NULL))`; `title varchar(200)`, `status varchar(20)` | Reopening clears `closed_at`. |
 | `issues` | `INDEX (status, created_at DESC, id DESC)`; `INDEX (author_id)` | Issue list filtered by status; author deletes. |
+| `issues` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-36). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 | `issue_tags` | `PRIMARY KEY (issue_id, tag_id)`; `INDEX (tag_id)` | Filter issues by tag. |
 | `issue_replies` | `UNIQUE (id, issue_id)`; `FOREIGN KEY (parent_id, issue_id) → issue_replies (id, issue_id)`; `CHECK (parent_id <> id)` | Same nested structure as `comments`. |
 | `issue_replies` | `author_id → users.id ON DELETE SET NULL`, nullable; `CHECK ((deleted_at IS NULL) = (body IS NOT NULL))`; `CHECK (deleted_at IS NOT NULL OR author_id IS NOT NULL)` | Same "[deleted]" placeholder as `comments`. |
 | `issue_replies` | `INDEX (issue_id, created_at, id)`; `INDEX (parent_id, created_at, id)`; `INDEX (author_id)` | Top-level replies, child replies, author deletes. |
+| `issue_replies` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-36). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 | `issue_solutions` | `UNIQUE INDEX (issue_id) WHERE is_accepted` | At most one accepted solution per issue. |
 | `issue_solutions` | `CHECK (is_accepted = (accepted_at IS NOT NULL))`; `is_accepted` defaults to `false` | |
 | `issue_solutions` | `INDEX (issue_id, created_at)`; `INDEX (author_id)` | Solutions of an issue; author deletes. |
+| `issue_solutions` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-36). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 
 ### Community
 
 | Table | Constraint / index | Purpose |
 |---|---|---|
-| `communities` | `CHECK (status IN ('pending', 'approved', 'rejected'))`; `status varchar(20)` | A row starts as a member's creation request (`pending`); an administrator approves or rejects it. Only `approved` communities are listed, joinable and open for posts. |
-| `communities` | `UNIQUE INDEX (lower(name)) WHERE status <> 'rejected'`; `UNIQUE INDEX (slug) WHERE status <> 'rejected'`; `name varchar(80)`, `slug varchar(90)` | No two pending or approved communities share a name; a rejected request frees its name. |
+| `communities` | `CHECK (status IN ('pending', 'approved', 'rejected', 'archived'))`; `status varchar(20)` | A row starts as a member's creation request (`pending`); an administrator approves or rejects it, and can later archive an approved community. Only `approved` communities are listed, joinable and open for posts. |
+| `communities` | `UNIQUE INDEX (lower(name)) WHERE status IN ('pending', 'approved')`; `UNIQUE INDEX (slug) WHERE status IN ('pending', 'approved')`; `name varchar(80)`, `slug varchar(90)` | No two pending or approved communities share a name; a rejected request or an archived community frees its name. |
 | `communities` | `requested_by → users.id ON DELETE SET NULL`; `reviewed_by → users.id ON DELETE SET NULL` | The community survives the deletion of the requester's or the reviewing administrator's account. |
 | `communities` | `CHECK ((status = 'pending') = (reviewed_at IS NULL))`; `CHECK (status = 'rejected' OR rejection_reason IS NULL)` | Every decision has a time; only rejections carry a reason. |
+| `communities` | `CHECK ((status = 'archived') = (archived_at IS NOT NULL))` | An administrator can archive an approved community (FR-50); `archived_at` records when. |
 | `communities` | `INDEX (status, created_at)`; `INDEX (requested_by)` | Administrators' review queue and the community directory; a member's own requests. |
 | `community_memberships` | `PRIMARY KEY (community_id, user_id)`; `INDEX (user_id)` | One membership per user and community; a user's communities. Communities are public: any member joins or leaves without approval, and all members have the same rights. |
 
@@ -373,8 +389,8 @@ Two changes to Project Plan v1.1 (D-09, WBS-8.1, WBS-4.2), to be carried into it
 
 | Table | Constraint / index | Purpose |
 |---|---|---|
-| `ai_requests` | `CHECK (kind IN ('media_inference', 'post_draft', 'post_edit'))`; `CHECK (status IN ('pending', 'running', 'succeeded', 'failed'))` | One row per asynchronous model call; also the cost log (tokens, cost, latency). |
-| `ai_requests` | `CHECK ((status IN ('succeeded', 'failed')) = (completed_at IS NOT NULL))`; `cost_usd numeric(10, 6)`; `provider varchar(50)`, `model varchar(100)`, `error_code varchar(50)`, `kind varchar(20)`, `status varchar(20)` | |
+| `ai_requests` | `CHECK (kind IN ('media_inference', 'post_draft', 'post_edit'))`; `CHECK (status IN ('pending', 'running', 'completed', 'failed', 'cancelled'))` | One row per asynchronous model call; also the cost log (tokens, cost, latency). |
+| `ai_requests` | `CHECK ((status IN ('completed', 'failed', 'cancelled')) = (completed_at IS NOT NULL))`; `cost_usd numeric(10, 6)`; `provider varchar(50)`, `model varchar(100)`, `error_code varchar(50)`, `kind varchar(20)`, `status varchar(20)` | |
 | `ai_requests` | `INDEX (user_id, created_at DESC)`; `INDEX (created_at) WHERE status IN ('pending', 'running')` | A user's requests; picking up and timing out unfinished jobs. |
 | `ai_request_media` | `PRIMARY KEY (request_id, media_id)`; `INDEX (media_id)` | Input images/videos of an inference request. Deleting the media removes the link; the request and its cost record stay. |
 | `ai_suggestions` | `CHECK (status IN ('pending', 'accepted', 'edited', 'rejected'))`; `CHECK ((status = 'pending') = (decided_at IS NULL))`; `status varchar(20)` | Suggestions are only stored; nothing is published without a user decision. |
@@ -420,13 +436,18 @@ Redis caching of feed pages (WBS-5.4) sits on top of this query and does not cha
 
 These rules depend on application state or on several tables, so the services enforce them and their tests cover them. The schema does not.
 
+- Only an edit of the text by its author sets `edited_at` on a post, comment, issue, issue reply or solution (FR-13, FR-19, FR-36). Status changes, accepting a solution or turning a row into a placeholder leave it unchanged.
 - Deleting a comment or issue reply removes the row when it has no replies and turns it into a "[deleted]" placeholder otherwise. A placeholder cannot be edited, deleted again or replied to.
-- Any member can request a new community; only administrators approve, reject, edit or delete communities. On approval the requester becomes the community's first member.
+- Any member can request a new community; only administrators approve, reject, edit, archive or delete communities. On approval the requester becomes the community's first member.
+- Only an approved community can be archived. An archived community and its posts are hidden from the directory, search and feeds and accept no new members or posts; the rows are kept (FR-50).
 - Only members of an approved community can post in it; leaving a community keeps the user's earlier community posts.
 - A post has at most 4 media items (limit to be confirmed in WBS-3.3); media can be attached only by its owner, and only to their own posts.
 - Only the issue author accepts a solution or closes and reopens the issue. Accepting a new solution unaccepts the previous one in the same transaction.
 - Only the article author edits, publishes or unpublishes an article; drafts are visible only to their author.
 - An AI suggestion becomes a post only through an explicit user action that sets its status to `accepted` or `edited`.
+- The post service sets `posts.ai_assisted` when a post is created or edited from an accepted or edited suggestion (FR-68).
+- The AI service accepts a request only from a user whose `ai_notice_acknowledged_at` is set (FR-69).
+- Only a `pending` or `running` AI request can be cancelled. A cancelled request is not changed again: a provider answer that arrives later is discarded and creates no suggestion (FR-63).
 - Markdown in `articles.body_md`, `issues.body_md` and `issue_solutions.body_md` is sanitized before it is stored.
 
 ## Review checklist

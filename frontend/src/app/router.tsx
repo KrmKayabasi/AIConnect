@@ -9,7 +9,7 @@ import { EditProfilePage, LoginPage, ProfilePage, RegisterPage } from '@features
 import { AiAssistantPage } from '@features/ai-assistant';
 import { ArticlesPage } from '@features/article';
 import { HomePage, PostComposerPage, PostDetailPage } from '@features/feed';
-import { GroupsPage } from '@features/group';
+import { CommunitiesPage } from '@features/community';
 import { IssuesPage } from '@features/issue';
 import { NotificationsPage } from '@features/notification';
 import { RecommendationsPage } from '@features/recommendation';
@@ -38,7 +38,7 @@ export const appRoutes: RouteObject[] = [
       { path: '/posts/:postId', element: <PostDetailPage /> },
       { path: '/articles', element: <ArticlesPage /> },
       { path: '/issues', element: <IssuesPage /> },
-      { path: '/groups', element: <GroupsPage /> },
+      { path: '/communities', element: <CommunitiesPage /> },
       { path: '/search', element: <SearchPage /> },
       { path: '/recommendations', element: <RecommendationsPage /> },
       ...devOnlyRoutes,

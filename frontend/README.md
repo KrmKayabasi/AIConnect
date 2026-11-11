@@ -93,7 +93,7 @@ frontend/
 │   │   ├── feed/                # D-06: HomePage (feed), PostComposer, PostDetail
 │   │   ├── article/             # D-07: Technical Markdown articles
 │   │   ├── issue/               # D-08: Technical Q&A issues and solutions
-│   │   ├── group/               # D-09: Community groups and group feed
+│   │   ├── community/           # D-09: Communities and community feed
 │   │   ├── search/              # D-10: Unified keyword search
 │   │   ├── recommendation/      # D-11: Content & user recommendations
 │   │   ├── ai-assistant/        # D-12: Inference & draft suggestion review

@@ -6,7 +6,7 @@ export function SearchPage() {
       deliverableId="D-10 · Search Module"
       wbsRef="WBS-9.2 Placeholder"
       title="Community Search"
-      subtitle="Unified keyword search across posts, articles, issues, groups, and members."
+      subtitle="Unified keyword search across posts, articles, issues, communities, and members."
       plannedCapabilities={[
         'Elasticsearch-backed keyword query with content-type and tag filters.',
         'Highlighted snippets and paginated results across all community entities.',

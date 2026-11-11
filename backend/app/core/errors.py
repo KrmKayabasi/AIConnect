@@ -1,4 +1,8 @@
-"""Standardized application exceptions and FastAPI exception handlers."""
+"""Standardized application exceptions and FastAPI exception handlers.
+
+The error body and the list of codes are documented in docs/api/README.md; keep the two in sync.
+Codes are lowercase snake_case.
+"""
 
 import http
 import logging
@@ -24,16 +28,16 @@ logger = logging.getLogger("app.errors")
 _LOCATION_PREFIXES = frozenset({"body", "query", "path", "header", "cookie"})
 
 _HTTP_STATUS_CODES: dict[int, tuple[str, str]] = {
-    status.HTTP_400_BAD_REQUEST: ("Bad Request", "BAD_REQUEST"),
-    status.HTTP_401_UNAUTHORIZED: ("Unauthorized", "UNAUTHORIZED"),
-    status.HTTP_403_FORBIDDEN: ("Forbidden", "FORBIDDEN"),
-    status.HTTP_404_NOT_FOUND: ("Not Found", "NOT_FOUND"),
-    status.HTTP_405_METHOD_NOT_ALLOWED: ("Method Not Allowed", "METHOD_NOT_ALLOWED"),
-    status.HTTP_409_CONFLICT: ("Conflict", "CONFLICT"),
-    status.HTTP_422_UNPROCESSABLE_CONTENT: ("Validation Error", "VALIDATION_ERROR"),
-    status.HTTP_429_TOO_MANY_REQUESTS: ("Too Many Requests", "RATE_LIMITED"),
-    status.HTTP_500_INTERNAL_SERVER_ERROR: ("Internal Server Error", "INTERNAL_ERROR"),
-    status.HTTP_503_SERVICE_UNAVAILABLE: ("Service Unavailable", "SERVICE_UNAVAILABLE"),
+    status.HTTP_400_BAD_REQUEST: ("Bad Request", "bad_request"),
+    status.HTTP_401_UNAUTHORIZED: ("Unauthorized", "unauthorized"),
+    status.HTTP_403_FORBIDDEN: ("Forbidden", "forbidden"),
+    status.HTTP_404_NOT_FOUND: ("Not Found", "not_found"),
+    status.HTTP_405_METHOD_NOT_ALLOWED: ("Method Not Allowed", "method_not_allowed"),
+    status.HTTP_409_CONFLICT: ("Conflict", "conflict"),
+    status.HTTP_422_UNPROCESSABLE_CONTENT: ("Validation Error", "validation_error"),
+    status.HTTP_429_TOO_MANY_REQUESTS: ("Too Many Requests", "rate_limited"),
+    status.HTTP_500_INTERNAL_SERVER_ERROR: ("Internal Server Error", "internal_error"),
+    status.HTTP_503_SERVICE_UNAVAILABLE: ("Service Unavailable", "service_unavailable"),
 }
 
 
@@ -59,7 +63,7 @@ class AppException(Exception):
 
     status_code: int = status.HTTP_400_BAD_REQUEST
     error: str = "Application Error"
-    code: str = "APP_ERROR"
+    code: str = "app_error"
 
     def __init__(
         self,
@@ -88,7 +92,7 @@ class BadRequestError(AppException):
 
     status_code = status.HTTP_400_BAD_REQUEST
     error = "Bad Request"
-    code = "BAD_REQUEST"
+    code = "bad_request"
 
 
 class UnauthorizedError(AppException):
@@ -96,7 +100,7 @@ class UnauthorizedError(AppException):
 
     status_code = status.HTTP_401_UNAUTHORIZED
     error = "Unauthorized"
-    code = "UNAUTHORIZED"
+    code = "unauthorized"
 
 
 class ForbiddenError(AppException):
@@ -104,7 +108,7 @@ class ForbiddenError(AppException):
 
     status_code = status.HTTP_403_FORBIDDEN
     error = "Forbidden"
-    code = "FORBIDDEN"
+    code = "forbidden"
 
 
 class NotFoundError(AppException):
@@ -112,7 +116,7 @@ class NotFoundError(AppException):
 
     status_code = status.HTTP_404_NOT_FOUND
     error = "Not Found"
-    code = "NOT_FOUND"
+    code = "not_found"
 
 
 class ConflictError(AppException):
@@ -120,7 +124,54 @@ class ConflictError(AppException):
 
     status_code = status.HTTP_409_CONFLICT
     error = "Conflict"
-    code = "CONFLICT"
+    code = "conflict"
+
+
+class InvalidCredentialsError(UnauthorizedError):
+    """Raised when sign-in fails because the email or password is wrong (HTTP 401)."""
+
+    code = "invalid_credentials"
+
+
+class TokenExpiredError(UnauthorizedError):
+    """Raised when a well-formed token is past its expiry time (HTTP 401)."""
+
+    code = "token_expired"
+
+
+class TokenInvalidError(UnauthorizedError):
+    """Raised when a token is missing, malformed, badly signed or revoked (HTTP 401)."""
+
+    code = "token_invalid"
+
+
+class RateLimitedError(AppException):
+    """Raised when the caller exceeds a rate limit (HTTP 429, with a Retry-After header)."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    error = "Too Many Requests"
+    code = "rate_limited"
+
+    def __init__(
+        self,
+        detail: str,
+        *,
+        retry_after: int,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(
+            detail,
+            headers={**(headers or {}), "Retry-After": str(max(retry_after, 0))},
+        )
+        self.retry_after = retry_after
+
+
+class ServiceUnavailableError(AppException):
+    """Raised when a required dependency (database, storage, AI provider) is down (HTTP 503)."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    error = "Service Unavailable"
+    code = "service_unavailable"
 
 
 # Short aliases matching concise class names used in task docs.
@@ -185,7 +236,7 @@ def _status_metadata(status_code: int) -> tuple[str, str]:
         phrase = http.HTTPStatus(status_code).phrase
     except ValueError:
         phrase = "HTTP Error"
-    code = phrase.upper().replace(" ", "_").replace("-", "_")
+    code = phrase.lower().replace(" ", "_").replace("-", "_")
     return phrase, code
 
 
@@ -238,7 +289,7 @@ async def validation_exception_handler(
     return _build_error_response(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         error="Validation Error",
-        code="VALIDATION_ERROR",
+        code="validation_error",
         detail="Request validation failed.",
         errors=field_errors,
         request_id=request_id,
@@ -261,7 +312,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     return _build_error_response(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         error="Internal Server Error",
-        code="INTERNAL_ERROR",
+        code="internal_error",
         detail="An unexpected internal error occurred.",
         request_id=request_id,
     )

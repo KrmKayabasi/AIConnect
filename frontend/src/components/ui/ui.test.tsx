@@ -63,7 +63,7 @@ describe('PostCard', () => {
         author={{ name: 'Mira Chen', handle: '@mira' }}
         timestamp="2h"
         dateTime="2026-11-04T12:32:00Z"
-        group="LLM Builders"
+        community="LLM Builders"
         onMore={() => undefined}
       >
         Hybrid retrieval beat dense-only.
