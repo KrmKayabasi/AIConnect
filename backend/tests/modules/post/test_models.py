@@ -114,3 +114,29 @@ def test_deleted_comment_placeholder_keeps_no_text(session: Session) -> None:
     comment.author_id = None
     session.flush()
     assert session.scalar(select(Comment.deleted_at).where(Comment.id == comment.id)) is not None
+
+
+def test_new_posts_and_comments_are_not_marked_as_edited(session: Session) -> None:
+    author = make_user(session)
+    post = make_post(session, author)
+    comment = make_comment(session, post, author)
+
+    edited = session.execute(
+        text(
+            "SELECT p.edited_at, c.edited_at FROM posts p "
+            "JOIN comments c ON c.post_id = p.id WHERE c.id = :id",
+        ),
+        {"id": comment.id},
+    ).one()
+    assert tuple(edited) == (None, None)
+
+
+def test_new_post_is_not_ai_assisted_by_default(session: Session) -> None:
+    author = make_user(session)
+
+    ai_assisted = session.scalar(
+        text("INSERT INTO posts (author_id, body) VALUES (:id, 'Hello') RETURNING ai_assisted"),
+        {"id": author.id},
+    )
+
+    assert ai_assisted is False

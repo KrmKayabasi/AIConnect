@@ -45,6 +45,34 @@ def test_rejected_request_frees_its_name(session: Session) -> None:
     assert retry.status == CommunityStatus.PENDING
 
 
+def _archived() -> dict[str, object]:
+    return {**_reviewed(CommunityStatus.ARCHIVED), "archived_at": datetime.now(UTC)}
+
+
+def test_archived_community_frees_its_name(session: Session) -> None:
+    archived = make_community(session, name="Generative Art", **_archived())
+
+    successor = make_community(session, name="generative art")
+
+    assert successor.id != archived.id
+    assert successor.status == CommunityStatus.PENDING
+
+
+def test_archived_community_needs_an_archive_time(session: Session) -> None:
+    with violates(session, "ck_communities_archived_iff_archived_at"):
+        make_community(session, name="Robotics", **_reviewed(CommunityStatus.ARCHIVED))
+
+
+def test_only_archived_communities_carry_an_archive_time(session: Session) -> None:
+    with violates(session, "ck_communities_archived_iff_archived_at"):
+        make_community(
+            session,
+            name="Robotics",
+            archived_at=datetime.now(UTC),
+            **_reviewed(CommunityStatus.APPROVED),
+        )
+
+
 def test_decision_needs_a_review_time(session: Session) -> None:
     with violates(session, "ck_communities_reviewed_iff_decided"):
         session.add(Community(name="NLP", slug="nlp", status=CommunityStatus.APPROVED))

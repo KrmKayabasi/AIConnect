@@ -12,11 +12,12 @@ from app.core.models import CreatedAtMixin, TimestampMixin, UUIDPrimaryKeyMixin,
 
 
 class CommunityStatus(StrEnum):
-    """Review state of a community creation request."""
+    """Review state of a community request, and whether an approved community is archived."""
 
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
+    ARCHIVED = "archived"
 
 
 class Community(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -31,17 +32,21 @@ class Community(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "status = 'rejected' OR rejection_reason IS NULL",
             name="reason_only_if_rejected",
         ),
+        CheckConstraint(
+            "(status = 'archived') = (archived_at IS NOT NULL)",
+            name="archived_iff_archived_at",
+        ),
         Index(
             "ix_communities_name_lower_active",
             func.lower(text("name")),
             unique=True,
-            postgresql_where=text("status <> 'rejected'"),
+            postgresql_where=text("status IN ('pending', 'approved')"),
         ),
         Index(
             "ix_communities_slug_active",
             "slug",
             unique=True,
-            postgresql_where=text("status <> 'rejected'"),
+            postgresql_where=text("status IN ('pending', 'approved')"),
         ),
         Index("ix_communities_status_created", "status", "created_at"),
     )
@@ -63,6 +68,7 @@ class Community(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     rejection_reason: Mapped[str | None] = mapped_column(Text)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     memberships: Mapped[list["CommunityMembership"]] = relationship(
         back_populates="community",

@@ -203,7 +203,7 @@ def test_test_session_rolls_back_committed_rows_and_isolates_dev_db(
 def test_alembic_configuration_has_date_template_and_no_hardcoded_url(
     test_engine: Engine,
 ) -> None:
-    """alembic.ini omits credentials, prefixes migration files with date, and loads cleanly."""
+    """alembic.ini omits credentials, dates migration files and has one linear history."""
     backend_dir = Path(__file__).resolve().parents[2]
     alembic_ini = backend_dir / "alembic.ini"
     alembic_cfg = Config(str(alembic_ini))
@@ -215,7 +215,7 @@ def test_alembic_configuration_has_date_template_and_no_hardcoded_url(
     assert file_template.startswith("%(year)d_%(month).2d_%(day).2d")
 
     script_dir = ScriptDirectory.from_config(alembic_cfg)
-    assert script_dir.get_heads() == []
+    assert len(script_dir.get_heads()) == 1
 
     with test_engine.connect() as connection:
         migration_ctx = MigrationContext.configure(connection)

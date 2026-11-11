@@ -103,6 +103,16 @@ jobs:
       - name: Apply migrations
         run: alembic upgrade head
 
+      # Fails when a model changed without a migration (NFR-25).
+      - name: Check models match migrations
+        run: alembic check
+
+      # Every migration must be reversible and re-appliable on the same database.
+      - name: Downgrade and upgrade again
+        run: |
+          alembic downgrade base
+          alembic upgrade head
+
       # conftest.py creates and uses the <POSTGRES_DB>_test database.
       - name: Run tests with coverage
         run: >-
