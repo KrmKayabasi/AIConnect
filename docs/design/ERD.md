@@ -232,7 +232,7 @@ erDiagram
         uuid id PK
         uuid user_id FK
         varchar kind "media_inference | post_draft | post_edit"
-        varchar status "pending | running | succeeded | failed"
+        varchar status "pending | running | completed | failed | cancelled"
         text prompt
         text source_text "nullable, draft to edit"
         varchar provider
@@ -373,8 +373,8 @@ Two changes to Project Plan v1.1 (D-09, WBS-8.1, WBS-4.2), to be carried into it
 
 | Table | Constraint / index | Purpose |
 |---|---|---|
-| `ai_requests` | `CHECK (kind IN ('media_inference', 'post_draft', 'post_edit'))`; `CHECK (status IN ('pending', 'running', 'succeeded', 'failed'))` | One row per asynchronous model call; also the cost log (tokens, cost, latency). |
-| `ai_requests` | `CHECK ((status IN ('succeeded', 'failed')) = (completed_at IS NOT NULL))`; `cost_usd numeric(10, 6)`; `provider varchar(50)`, `model varchar(100)`, `error_code varchar(50)`, `kind varchar(20)`, `status varchar(20)` | |
+| `ai_requests` | `CHECK (kind IN ('media_inference', 'post_draft', 'post_edit'))`; `CHECK (status IN ('pending', 'running', 'completed', 'failed', 'cancelled'))` | One row per asynchronous model call; also the cost log (tokens, cost, latency). |
+| `ai_requests` | `CHECK ((status IN ('completed', 'failed', 'cancelled')) = (completed_at IS NOT NULL))`; `cost_usd numeric(10, 6)`; `provider varchar(50)`, `model varchar(100)`, `error_code varchar(50)`, `kind varchar(20)`, `status varchar(20)` | |
 | `ai_requests` | `INDEX (user_id, created_at DESC)`; `INDEX (created_at) WHERE status IN ('pending', 'running')` | A user's requests; picking up and timing out unfinished jobs. |
 | `ai_request_media` | `PRIMARY KEY (request_id, media_id)`; `INDEX (media_id)` | Input images/videos of an inference request. Deleting the media removes the link; the request and its cost record stay. |
 | `ai_suggestions` | `CHECK (status IN ('pending', 'accepted', 'edited', 'rejected'))`; `CHECK ((status = 'pending') = (decided_at IS NULL))`; `status varchar(20)` | Suggestions are only stored; nothing is published without a user decision. |
@@ -427,6 +427,7 @@ These rules depend on application state or on several tables, so the services en
 - Only the issue author accepts a solution or closes and reopens the issue. Accepting a new solution unaccepts the previous one in the same transaction.
 - Only the article author edits, publishes or unpublishes an article; drafts are visible only to their author.
 - An AI suggestion becomes a post only through an explicit user action that sets its status to `accepted` or `edited`.
+- Only a `pending` or `running` AI request can be cancelled. A cancelled request is not changed again: a provider answer that arrives later is discarded and creates no suggestion (FR-63).
 - Markdown in `articles.body_md`, `issues.body_md` and `issue_solutions.body_md` is sanitized before it is stored.
 
 ## Review checklist

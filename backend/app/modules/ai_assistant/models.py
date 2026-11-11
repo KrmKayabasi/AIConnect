@@ -38,8 +38,9 @@ class AIRequestStatus(StrEnum):
 
     PENDING = "pending"
     RUNNING = "running"
-    SUCCEEDED = "succeeded"
+    COMPLETED = "completed"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 class AISuggestionStatus(StrEnum):
@@ -57,7 +58,7 @@ class AIRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "ai_requests"
     __table_args__ = (
         CheckConstraint(
-            "(status IN ('succeeded', 'failed')) = (completed_at IS NOT NULL)",
+            "(status IN ('completed', 'failed', 'cancelled')) = (completed_at IS NOT NULL)",
             name="completed_iff_finished",
         ),
         Index(

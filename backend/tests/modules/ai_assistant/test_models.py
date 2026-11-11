@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+import pytest
 from sqlalchemy.orm import Session
 
 from app.modules.ai_assistant.models import (
@@ -56,9 +57,35 @@ def test_accepted_suggestion_can_point_at_its_post(session: Session) -> None:
     assert [s.id for s in request.suggestions] == [suggestion.id]
 
 
-def test_finished_request_needs_completed_at(session: Session) -> None:
+@pytest.mark.parametrize(
+    "status",
+    [AIRequestStatus.COMPLETED, AIRequestStatus.FAILED, AIRequestStatus.CANCELLED],
+)
+def test_finished_request_needs_completed_at(session: Session, status: AIRequestStatus) -> None:
     user = make_user(session)
     request = _request(session, user.id)
 
     with violates(session, "ck_ai_requests_completed_iff_finished"):
-        request.status = AIRequestStatus.SUCCEEDED
+        request.status = status
+
+
+@pytest.mark.parametrize("status", [AIRequestStatus.PENDING, AIRequestStatus.RUNNING])
+def test_unfinished_request_has_no_completed_at(session: Session, status: AIRequestStatus) -> None:
+    user = make_user(session)
+    request = _request(session, user.id)
+    request.status = status
+
+    with violates(session, "ck_ai_requests_completed_iff_finished"):
+        request.completed_at = datetime.now(UTC)
+
+
+def test_cancelled_request_is_stored_with_its_completion_time(session: Session) -> None:
+    user = make_user(session)
+    request = _request(session, user.id)
+
+    request.status = AIRequestStatus.CANCELLED
+    request.completed_at = datetime.now(UTC)
+    session.flush()
+    session.refresh(request)
+
+    assert request.status == AIRequestStatus.CANCELLED
