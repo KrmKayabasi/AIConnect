@@ -205,14 +205,15 @@ erDiagram
 
     communities {
         uuid id PK
-        varchar name "unique on lower() unless rejected"
-        varchar slug "unique unless rejected"
+        varchar name "unique on lower() among pending and approved"
+        varchar slug "unique among pending and approved"
         text description "nullable"
-        varchar status "pending | approved | rejected"
+        varchar status "pending | approved | rejected | archived"
         uuid requested_by FK "nullable after account deletion"
         uuid reviewed_by FK "nullable, admin"
         timestamptz reviewed_at "nullable"
         text rejection_reason "nullable"
+        timestamptz archived_at "nullable"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -362,10 +363,11 @@ Like and comment counts are computed with `COUNT ... GROUP BY post_id` over the 
 
 | Table | Constraint / index | Purpose |
 |---|---|---|
-| `communities` | `CHECK (status IN ('pending', 'approved', 'rejected'))`; `status varchar(20)` | A row starts as a member's creation request (`pending`); an administrator approves or rejects it. Only `approved` communities are listed, joinable and open for posts. |
-| `communities` | `UNIQUE INDEX (lower(name)) WHERE status <> 'rejected'`; `UNIQUE INDEX (slug) WHERE status <> 'rejected'`; `name varchar(80)`, `slug varchar(90)` | No two pending or approved communities share a name; a rejected request frees its name. |
+| `communities` | `CHECK (status IN ('pending', 'approved', 'rejected', 'archived'))`; `status varchar(20)` | A row starts as a member's creation request (`pending`); an administrator approves or rejects it, and can later archive an approved community. Only `approved` communities are listed, joinable and open for posts. |
+| `communities` | `UNIQUE INDEX (lower(name)) WHERE status IN ('pending', 'approved')`; `UNIQUE INDEX (slug) WHERE status IN ('pending', 'approved')`; `name varchar(80)`, `slug varchar(90)` | No two pending or approved communities share a name; a rejected request or an archived community frees its name. |
 | `communities` | `requested_by → users.id ON DELETE SET NULL`; `reviewed_by → users.id ON DELETE SET NULL` | The community survives the deletion of the requester's or the reviewing administrator's account. |
 | `communities` | `CHECK ((status = 'pending') = (reviewed_at IS NULL))`; `CHECK (status = 'rejected' OR rejection_reason IS NULL)` | Every decision has a time; only rejections carry a reason. |
+| `communities` | `CHECK ((status = 'archived') = (archived_at IS NOT NULL))` | An administrator can archive an approved community (FR-50); `archived_at` records when. |
 | `communities` | `INDEX (status, created_at)`; `INDEX (requested_by)` | Administrators' review queue and the community directory; a member's own requests. |
 | `community_memberships` | `PRIMARY KEY (community_id, user_id)`; `INDEX (user_id)` | One membership per user and community; a user's communities. Communities are public: any member joins or leaves without approval, and all members have the same rights. |
 
@@ -434,7 +436,8 @@ These rules depend on application state or on several tables, so the services en
 
 - Only an edit of the text by its author sets `edited_at` on a post, comment, issue, issue reply or solution (FR-13, FR-19, FR-36). Status changes, accepting a solution or turning a row into a placeholder leave it unchanged.
 - Deleting a comment or issue reply removes the row when it has no replies and turns it into a "[deleted]" placeholder otherwise. A placeholder cannot be edited, deleted again or replied to.
-- Any member can request a new community; only administrators approve, reject, edit or delete communities. On approval the requester becomes the community's first member.
+- Any member can request a new community; only administrators approve, reject, edit, archive or delete communities. On approval the requester becomes the community's first member.
+- Only an approved community can be archived. An archived community and its posts are hidden from the directory, search and feeds and accept no new members or posts; the rows are kept (FR-50).
 - Only members of an approved community can post in it; leaving a community keeps the user's earlier community posts.
 - A post has at most 4 media items (limit to be confirmed in WBS-3.3); media can be attached only by its owner, and only to their own posts.
 - Only the issue author accepts a solution or closes and reopens the issue. Accepting a new solution unaccepts the previous one in the same transaction.
