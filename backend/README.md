@@ -149,6 +149,12 @@ docker compose exec backend alembic revision --autogenerate -m "create users tab
 
 ## Exporting the OpenAPI Specification
 
+The [Account authentication contract](../docs/api/account.md) documents registration,
+username/email sign-in, JWT refresh, the `CurrentUser` dependency and a Swagger
+walkthrough. Set the JWT variables in `.env.example` before deployment; production
+refuses a placeholder signing key. Shared account test factories live in
+`tests/conftest.py`.
+
 Generate `docs/api/openapi.json` from the FastAPI app without starting a server:
 
 ```bash
