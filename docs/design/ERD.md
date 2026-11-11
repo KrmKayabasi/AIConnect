@@ -95,6 +95,7 @@ erDiagram
         uuid author_id FK
         uuid community_id FK "nullable, set for community posts"
         text body "nullable when media is attached"
+        timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -126,6 +127,7 @@ erDiagram
         uuid author_id FK "nullable once deleted"
         uuid parent_id FK "nullable, same post"
         text body "nullable once deleted"
+        timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz deleted_at "nullable"
         timestamptz created_at
         timestamptz updated_at
@@ -169,6 +171,7 @@ erDiagram
         text body_md "sanitized Markdown"
         varchar status "open | closed"
         timestamptz closed_at "nullable"
+        timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -183,6 +186,7 @@ erDiagram
         uuid author_id FK "nullable once deleted"
         uuid parent_id FK "nullable, same issue"
         text body "nullable once deleted"
+        timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz deleted_at "nullable"
         timestamptz created_at
         timestamptz updated_at
@@ -194,6 +198,7 @@ erDiagram
         text body_md "sanitized Markdown"
         boolean is_accepted
         timestamptz accepted_at "nullable"
+        timestamptz edited_at "nullable, set when the author edits the text"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -305,6 +310,7 @@ Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table
 | `posts` | `community_id → communities.id`, nullable | `NULL` is a home-feed post; a value is a community post. |
 | `posts` | `INDEX (author_id, created_at DESC, id DESC)` | Home feed and profile post list (see [Feed query](#feed-query)). |
 | `posts` | `INDEX (community_id, created_at DESC, id DESC) WHERE community_id IS NOT NULL` | Community feed. |
+| `posts` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-13). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 | `media` | `owner_id → users.id`; `post_id → posts.id`, nullable | Media is uploaded before the post is published, then attached. |
 | `media` | `UNIQUE (object_key)`; `UNIQUE (post_id, position)` | One row per MinIO object; ordered attachments per post. |
 | `media` | `CHECK ((post_id IS NULL) = (position IS NULL))`; `CHECK (position >= 0)`; `CHECK (kind IN ('image', 'video'))`; `CHECK (size_bytes > 0)` | An attached item always has a position. |
@@ -320,6 +326,7 @@ Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table
 | `comments` | `author_id → users.id ON DELETE SET NULL`, nullable | A placeholder outlives its author's account. |
 | `comments` | `CHECK ((deleted_at IS NULL) = (body IS NOT NULL))`; `CHECK (deleted_at IS NOT NULL OR author_id IS NOT NULL)` | A deleted comment keeps no text; a live comment always has an author. |
 | `comments` | `INDEX (post_id, created_at, id)`; `INDEX (parent_id, created_at, id)`; `INDEX (author_id)` | Top-level comments and comment count per post; replies of one comment; account deletion. |
+| `comments` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-19). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 
 Like and comment counts are computed with `COUNT ... GROUP BY post_id` over the posts of one feed page; the comment count skips placeholders (`deleted_at IS NULL`). There are no counter columns; counters are added only if the load tests (WBS-12.3) show they are needed.
 
@@ -340,13 +347,16 @@ Like and comment counts are computed with `COUNT ... GROUP BY post_id` over the 
 |---|---|---|
 | `issues` | `CHECK (status IN ('open', 'closed'))`; `CHECK ((status = 'closed') = (closed_at IS NOT NULL))`; `title varchar(200)`, `status varchar(20)` | Reopening clears `closed_at`. |
 | `issues` | `INDEX (status, created_at DESC, id DESC)`; `INDEX (author_id)` | Issue list filtered by status; author deletes. |
+| `issues` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-36). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 | `issue_tags` | `PRIMARY KEY (issue_id, tag_id)`; `INDEX (tag_id)` | Filter issues by tag. |
 | `issue_replies` | `UNIQUE (id, issue_id)`; `FOREIGN KEY (parent_id, issue_id) → issue_replies (id, issue_id)`; `CHECK (parent_id <> id)` | Same nested structure as `comments`. |
 | `issue_replies` | `author_id → users.id ON DELETE SET NULL`, nullable; `CHECK ((deleted_at IS NULL) = (body IS NOT NULL))`; `CHECK (deleted_at IS NOT NULL OR author_id IS NOT NULL)` | Same "[deleted]" placeholder as `comments`. |
 | `issue_replies` | `INDEX (issue_id, created_at, id)`; `INDEX (parent_id, created_at, id)`; `INDEX (author_id)` | Top-level replies, child replies, author deletes. |
+| `issue_replies` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-36). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 | `issue_solutions` | `UNIQUE INDEX (issue_id) WHERE is_accepted` | At most one accepted solution per issue. |
 | `issue_solutions` | `CHECK (is_accepted = (accepted_at IS NOT NULL))`; `is_accepted` defaults to `false` | |
 | `issue_solutions` | `INDEX (issue_id, created_at)`; `INDEX (author_id)` | Solutions of an issue; author deletes. |
+| `issue_solutions` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-36). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 
 ### Community
 
@@ -422,6 +432,7 @@ Redis caching of feed pages (WBS-5.4) sits on top of this query and does not cha
 
 These rules depend on application state or on several tables, so the services enforce them and their tests cover them. The schema does not.
 
+- Only an edit of the text by its author sets `edited_at` on a post, comment, issue, issue reply or solution (FR-13, FR-19, FR-36). Status changes, accepting a solution or turning a row into a placeholder leave it unchanged.
 - Deleting a comment or issue reply removes the row when it has no replies and turns it into a "[deleted]" placeholder otherwise. A placeholder cannot be edited, deleted again or replied to.
 - Any member can request a new community; only administrators approve, reject, edit or delete communities. On approval the requester becomes the community's first member.
 - Only members of an approved community can post in it; leaving a community keeps the user's earlier community posts.

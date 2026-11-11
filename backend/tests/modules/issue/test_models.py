@@ -80,3 +80,28 @@ def test_reply_must_be_on_the_same_issue_as_its_parent(session: Session) -> None
                 body="Wrong thread",
             ),
         )
+
+
+def test_closing_an_issue_and_accepting_a_solution_do_not_mark_edits(session: Session) -> None:
+    author = make_user(session)
+    issue = make_issue(session, author)
+    reply = IssueReply(issue_id=issue.id, author_id=author.id, body="Which GPU?")
+    solution = IssueSolution(issue_id=issue.id, author_id=author.id, body_md="Quantize it.")
+    session.add_all([reply, solution])
+    session.flush()
+
+    solution.is_accepted = True
+    solution.accepted_at = datetime.now(UTC)
+    issue.status = IssueStatus.CLOSED
+    issue.closed_at = datetime.now(UTC)
+    session.flush()
+
+    edited = session.execute(
+        text(
+            "SELECT i.edited_at, r.edited_at, s.edited_at FROM issues i "
+            "JOIN issue_replies r ON r.issue_id = i.id "
+            "JOIN issue_solutions s ON s.issue_id = i.id WHERE i.id = :id",
+        ),
+        {"id": issue.id},
+    ).one()
+    assert tuple(edited) == (None, None, None)

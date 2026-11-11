@@ -40,6 +40,7 @@ class Post(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("communities.id", ondelete="CASCADE"),
     )
     body: Mapped[str | None] = mapped_column(Text)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     media: Mapped[list["Media"]] = relationship(
         back_populates="post",
@@ -153,6 +154,7 @@ class Comment(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     parent_id: Mapped[uuid.UUID | None]
     body: Mapped[str | None] = mapped_column(Text)
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # Joined on parent_id only: post_id is written through Post/the service, and the
