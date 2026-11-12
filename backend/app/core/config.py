@@ -75,6 +75,54 @@ class Settings(BaseSettings):
             raise ValueError("Access tokens must expire before refresh tokens.")
         return self
 
+    # External model provider settings (WBS-10.1a)
+    AI_PROVIDER: Literal["mock", "openai", "nvidia", "anthropic", "google", "gemini"] = "mock"
+    AI_MOCK_MODE: Literal["succeed", "fail", "slow"] = "succeed"
+    AI_MOCK_DELAY_SECONDS: float = Field(default=0.0, ge=0.0)
+    AI_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0.0)
+    AI_MAX_RETRIES: int = Field(default=2, ge=0, le=10)
+    AI_REQUESTS_PER_MINUTE: int = Field(default=40, ge=1)
+    AI_MODEL_NAME: str = "nvidia/nemotron-3-ultra-550b-a55b"
+    AI_BASE_URL: str = "https://integrate.api.nvidia.com/v1"
+    AI_OPENAI_DEFAULT_MODEL: str = "gpt-6-luna"
+    AI_ANTHROPIC_DEFAULT_MODEL: str = "claude-haiku-5-5"
+    AI_GOOGLE_DEFAULT_MODEL: str = "gemini-3.5-flash-lite"
+    AI_OPENAI_DEFAULT_IMAGE_MODEL: str = "gpt-image-2.5-flare-2026-09-08"
+    AI_GOOGLE_DEFAULT_IMAGE_MODEL: str = "gemini-3.1-flash-lite-image"
+    AI_DEFAULT_VIDEO_MODEL: str = "gemini-omni-1.2-flash"
+    AI_MODELS_CONFIG_PATH: str = ""
+    AI_API_KEY: str = ""
+    AI_OPENAI_API_KEY: str = ""
+    AI_ANTHROPIC_API_KEY: str = ""
+    AI_GOOGLE_API_KEY: str = ""
+
+    @field_validator(
+        "AI_API_KEY",
+        "AI_OPENAI_API_KEY",
+        "AI_ANTHROPIC_API_KEY",
+        "AI_GOOGLE_API_KEY",
+        mode="before",
+    )
+    @classmethod
+    def _normalize_ai_api_keys(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("AI_PROVIDER", mode="before")
+    @classmethod
+    def _normalize_ai_provider(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @field_validator("AI_MOCK_MODE", mode="before")
+    @classmethod
+    def _normalize_ai_mock_mode(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
     @field_validator("ENVIRONMENT", mode="before")
     @classmethod
     def _normalize_environment(cls, value: Any) -> Any:

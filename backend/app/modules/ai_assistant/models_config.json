@@ -1,0 +1,226 @@
+[
+  {
+    "id": "claude-fable-5-2",
+    "name": "claude fable 5.2",
+    "provider": "anthropic",
+    "modality": "text",
+    "is_default": false,
+    "description": "Anthropic's high-efficiency reasoning model"
+  },
+  {
+    "id": "claude-opus-5-5",
+    "name": "claude opus 5.5",
+    "provider": "anthropic",
+    "modality": "text",
+    "is_default": false,
+    "description": "Anthropic's flagship deep reasoning and analysis model"
+  },
+  {
+    "id": "claude-sonnet-5-5",
+    "name": "claude sonnet 5.5",
+    "provider": "anthropic",
+    "modality": "text",
+    "is_default": false,
+    "description": "Anthropic's balanced reasoning, coding, and analysis model"
+  },
+  {
+    "id": "claude-haiku-5-5",
+    "name": "claude haiku 5.5",
+    "provider": "anthropic",
+    "modality": "text",
+    "is_default": true,
+    "description": "Anthropic's high-throughput, low-latency text model"
+  },
+  {
+    "id": "gpt-6-astra",
+    "name": "gpt 6 astra",
+    "provider": "openai",
+    "modality": "text",
+    "is_default": false,
+    "description": "OpenAI's flagship multimodal intelligence model"
+  },
+  {
+    "id": "gpt-6.1-sol",
+    "name": "gpt 6.1 sol",
+    "provider": "openai",
+    "modality": "text",
+    "is_default": false,
+    "description": "OpenAI's high-speed reasoning model"
+  },
+  {
+    "id": "gpt-6.1-terra",
+    "name": "gpt 6.1 terra",
+    "provider": "openai",
+    "modality": "text",
+    "is_default": false,
+    "description": "OpenAI's grounded domain-knowledge and coding model"
+  },
+  {
+    "id": "gpt-6-luna",
+    "name": "gpt 6 luna",
+    "provider": "openai",
+    "modality": "text",
+    "is_default": true,
+    "description": "OpenAI's lightweight high-throughput text model"
+  },
+  {
+    "id": "gpt-image-2.6-flare",
+    "name": "gpt image 2.6 flare",
+    "provider": "openai",
+    "modality": "image",
+    "is_default": false,
+    "description": "OpenAI's high-resolution visual generation model"
+  },
+  {
+    "id": "gpt-image-2.5-flare-2026-09-08",
+    "name": "gpt image 2.5 flare (2026-09-08)",
+    "provider": "openai",
+    "modality": "image",
+    "is_default": true,
+    "description": "OpenAI's high-speed image generation snapshot"
+  },
+  {
+    "id": "gpt-image-2.5-sunburst-2026-09-08",
+    "name": "gpt image 2.5 sunburst (2026-09-08)",
+    "provider": "openai",
+    "modality": "image",
+    "is_default": false,
+    "description": "OpenAI's stylistic creative image generation snapshot"
+  },
+  {
+    "id": "gpt-image-2.6-sunburst",
+    "name": "gpt image 2.6 sunburst",
+    "provider": "openai",
+    "modality": "image",
+    "is_default": false,
+    "description": "OpenAI's advanced stylistic visual generation model"
+  },
+  {
+    "id": "gemini-4-carbon",
+    "name": "gemini 4 carbon",
+    "provider": "google",
+    "modality": "text",
+    "is_default": false,
+    "description": "Google's ultra-scale multimodal foundation model"
+  },
+  {
+    "id": "gemini-4-argon",
+    "name": "gemini 4 argon",
+    "provider": "google",
+    "modality": "text",
+    "is_default": false,
+    "description": "Google's balanced frontier reasoning model"
+  },
+  {
+    "id": "gemini-3.8-flash",
+    "name": "gemini 3.8 flash",
+    "provider": "google",
+    "modality": "text",
+    "is_default": false,
+    "description": "Google's low-latency high-throughput text model"
+  },
+  {
+    "id": "gemini-3.5-flash-lite",
+    "name": "gemini 3.5 flash lite",
+    "provider": "google",
+    "modality": "text",
+    "is_default": true,
+    "description": "Google's high-efficiency text and multimodal model"
+  },
+  {
+    "id": "gemini-3.1-pro-preview",
+    "name": "gemini 3.1 pro preview",
+    "provider": "google",
+    "modality": "text",
+    "is_default": false,
+    "description": "Google's advanced reasoning developer preview model"
+  },
+  {
+    "id": "gemini-nano-banana-2.1",
+    "name": "gemini nano banana 2.1",
+    "provider": "google",
+    "modality": "image",
+    "is_default": false,
+    "description": "Google's efficient edge image generation model"
+  },
+  {
+    "id": "gemini-3.1-flash-image",
+    "name": "gemini 3.1 flash image",
+    "provider": "google",
+    "modality": "image",
+    "is_default": false,
+    "description": "Google's rapid visual synthesis model"
+  },
+  {
+    "id": "gemini-3.1-flash-lite-image",
+    "name": "gemini 3.1 flash lite image",
+    "provider": "google",
+    "modality": "image",
+    "is_default": true,
+    "description": "Google's lightweight efficient image generation model"
+  },
+  {
+    "id": "gemini-3-pro-image",
+    "name": "gemini 3 pro image",
+    "provider": "google",
+    "modality": "image",
+    "is_default": false,
+    "description": "Google's high-fidelity professional image synthesis model"
+  },
+  {
+    "id": "gemini-omni-1.2-flash",
+    "name": "gemini omni 1.2 flash",
+    "provider": "google",
+    "modality": "video",
+    "is_default": true,
+    "description": "Google's any-input-to-video generation model"
+  },
+  {
+    "id": "gemini-omni-1.1-flash",
+    "name": "gemini omni 1.1 flash",
+    "provider": "google",
+    "modality": "video",
+    "is_default": false,
+    "description": "Google's low-latency video generation model"
+  },
+  {
+    "id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "name": "nemotron-3.5-super-vl",
+    "provider": "nvidia",
+    "modality": "text",
+    "is_default": true,
+    "description": "NVIDIA NIM high-throughput reasoning and vision-language model"
+  },
+  {
+    "id": "nvidia/nemotron-3-ultra-550b-a55b",
+    "name": "nemotron-3-ultra-550b",
+    "provider": "nvidia",
+    "modality": "text",
+    "is_default": false,
+    "description": "NVIDIA NIM ultra-scale 550B reasoning model"
+  },
+  {
+    "id": "z-ai/glm-5.3-flash",
+    "name": "glm-5.3-flash",
+    "provider": "nvidia",
+    "modality": "text",
+    "is_default": false,
+    "description": "NVIDIA NIM hosted GLM-5.3 low-latency reasoning model"
+  },
+  {
+    "id": "deepseek-ai/deepseek-v4.1-flash",
+    "name": "deepseek-v4.1-flash",
+    "provider": "nvidia",
+    "modality": "text",
+    "is_default": false,
+    "description": "NVIDIA NIM hosted DeepSeek V4.1 high-efficiency reasoning model"
+  },
+  {
+    "id": "openai/gpt-oss-20b",
+    "name": "gpt-oss-20b",
+    "provider": "nvidia",
+    "modality": "text",
+    "is_default": false,
+    "description": "NVIDIA NIM hosted open-weights 20B reasoning model"
+  }
+]
