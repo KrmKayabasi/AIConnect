@@ -65,7 +65,7 @@ A request without a valid token gets `401` (see [section 3](#3-error-format)). A
 | Endpoint | Token | Purpose | Success |
 | --- | --- | --- | --- |
 | `POST /api/v1/auth/register` | none | Create a member account. | `201` |
-| `POST /api/v1/auth/login` | none | Sign in with email and password. Sets the refresh cookie and returns an access token. | `200` |
+| `POST /api/v1/auth/login` | none | Sign in with username or email and password. Sets the refresh cookie and returns an access token. | `200` |
 | `POST /api/v1/auth/refresh` | cookie | Exchange the refresh cookie for a new access token. | `200` |
 | `POST /api/v1/auth/logout` | bearer | Revoke the refresh token on the server and clear the cookie. | `204` |
 | `GET /api/v1/users/me` | bearer | Return the signed-in user. | `200` |
@@ -80,7 +80,10 @@ A request without a valid token gets `401` (see [section 3](#3-error-format)). A
 }
 ```
 
-`expires_in` is in seconds. Request and response bodies beyond this are defined in the endpoint catalogue.
+`expires_in` is in seconds. The implemented registration, login, refresh and
+current-user request/response bodies are in the [Account contract](account.md).
+Login and refresh also return `user`; refresh tokens never appear in the body.
+The endpoint catalogue governs the remaining planned endpoints.
 
 ### Client flow
 

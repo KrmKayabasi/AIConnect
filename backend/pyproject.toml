@@ -33,6 +33,9 @@ indent-style = "space"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = ["-ra", "--strict-markers"]
+markers = [
+    "real_provider: Live external model provider tests requiring a valid API key.",
+]
 
 [tool.coverage.run]
 source = ["app"]
