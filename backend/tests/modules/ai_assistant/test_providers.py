@@ -1225,6 +1225,110 @@ def test_factory_selects_correct_provider() -> None:
     assert p_gemini.model == "gemini-3.5-flash-lite"
 
 
+def test_factory_api_key_resolution() -> None:
+    """Factory selects expected API key according to provider key precedence."""
+    # 1. OpenAI: AI_OPENAI_API_KEY precedes AI_API_KEY
+    s_openai_specific = Settings(
+        _env_file=None,
+        AI_PROVIDER="openai",
+        AI_OPENAI_API_KEY="sk-openai-specific",
+        AI_API_KEY="generic-fallback-key",
+    )
+    assert getattr(get_provider(s_openai_specific), "api_key", None) == "sk-openai-specific"
+
+    s_openai_generic = Settings(
+        _env_file=None,
+        AI_PROVIDER="openai",
+        AI_OPENAI_API_KEY="",
+        AI_API_KEY="generic-fallback-key",
+    )
+    assert getattr(get_provider(s_openai_generic), "api_key", None) == "generic-fallback-key"
+
+    # 2. NVIDIA: AI_OPENAI_API_KEY precedes AI_API_KEY
+    s_nvidia_specific = Settings(
+        _env_file=None,
+        AI_PROVIDER="nvidia",
+        AI_OPENAI_API_KEY="nvapi-openai-key",
+        AI_API_KEY="nvapi-generic-key",
+    )
+    assert getattr(get_provider(s_nvidia_specific), "api_key", None) == "nvapi-openai-key"
+
+    s_nvidia_generic = Settings(
+        _env_file=None,
+        AI_PROVIDER="nvidia",
+        AI_OPENAI_API_KEY="",
+        AI_API_KEY="nvapi-generic-key",
+    )
+    assert getattr(get_provider(s_nvidia_generic), "api_key", None) == "nvapi-generic-key"
+
+    # 3. Anthropic: AI_ANTHROPIC_API_KEY precedes AI_API_KEY
+    s_anthropic_specific = Settings(
+        _env_file=None,
+        AI_PROVIDER="anthropic",
+        AI_ANTHROPIC_API_KEY="sk-ant-specific",
+        AI_API_KEY="generic-fallback-key",
+    )
+    assert getattr(get_provider(s_anthropic_specific), "api_key", None) == "sk-ant-specific"
+
+    s_anthropic_generic = Settings(
+        _env_file=None,
+        AI_PROVIDER="anthropic",
+        AI_ANTHROPIC_API_KEY="",
+        AI_API_KEY="generic-fallback-key",
+    )
+    assert getattr(get_provider(s_anthropic_generic), "api_key", None) == "generic-fallback-key"
+
+    # 4. Google: AI_GOOGLE_API_KEY precedes AI_API_KEY
+    s_google_specific = Settings(
+        _env_file=None,
+        AI_PROVIDER="google",
+        AI_GOOGLE_API_KEY="aiza-google-specific",
+        AI_API_KEY="generic-fallback-key",
+    )
+    assert getattr(get_provider(s_google_specific), "api_key", None) == "aiza-google-specific"
+
+    s_google_generic = Settings(
+        _env_file=None,
+        AI_PROVIDER="gemini",
+        AI_GOOGLE_API_KEY="",
+        AI_API_KEY="generic-fallback-key",
+    )
+    assert getattr(get_provider(s_google_generic), "api_key", None) == "generic-fallback-key"
+
+    # 5. Whitespace-only specific key falls back to generic key
+    s_whitespace_specific = Settings.model_construct(
+        AI_PROVIDER="openai",
+        AI_OPENAI_API_KEY="   ",
+        AI_API_KEY="generic-fallback-key",
+    )
+    assert getattr(get_provider(s_whitespace_specific), "api_key", None) == "generic-fallback-key"
+
+    # 6. Padded key is trimmed
+    s_padded_key = Settings.model_construct(
+        AI_PROVIDER="openai",
+        AI_OPENAI_API_KEY="  sk-padded-key  ",
+        AI_API_KEY="",
+    )
+    assert getattr(get_provider(s_padded_key), "api_key", None) == "sk-padded-key"
+
+    # 7. Placeholder 'your_...' specific key falls back to real generic key
+    s_placeholder_specific = Settings.model_construct(
+        AI_PROVIDER="nvidia",
+        AI_OPENAI_API_KEY="your_openai_api_key_here",
+        AI_API_KEY="nvapi-real-key",
+    )
+    assert getattr(get_provider(s_placeholder_specific), "api_key", None) == "nvapi-real-key"
+
+    # 8. Both specific and generic keys empty returns empty string
+    s_both_empty = Settings(
+        _env_file=None,
+        AI_PROVIDER="anthropic",
+        AI_ANTHROPIC_API_KEY="",
+        AI_API_KEY="",
+    )
+    assert getattr(get_provider(s_both_empty), "api_key", None) == ""
+
+
 def test_factory_unsupported_provider_raises_value_error() -> None:
     """Factory raises ValueError when given an unsupported AI_PROVIDER."""
     s_invalid = Settings.model_construct(AI_PROVIDER="unsupported_vendor")
@@ -1296,9 +1400,12 @@ def test_boundary_code_outside_providers_uses_only_base_errors_factory() -> None
 async def test_live_nvidia_nim_smoke_test() -> None:
     """Smoke test against live NVIDIA NIM endpoint using the API key from local environment."""
     settings = Settings()
+    api_key = settings.AI_OPENAI_API_KEY or settings.AI_API_KEY
 
-    if not settings.AI_API_KEY or settings.AI_API_KEY.startswith("your_"):
-        pytest.skip("Valid AI_API_KEY not found in environment; skipping live NIM smoke test.")
+    if not api_key or api_key.startswith("your_"):
+        pytest.skip(
+            "Valid AI_OPENAI_API_KEY or AI_API_KEY not found; skipping live NIM smoke test."
+        )
 
     model = (
         settings.AI_MODEL_NAME
@@ -1307,7 +1414,7 @@ async def test_live_nvidia_nim_smoke_test() -> None:
     )
     provider = OpenAICompatibleProvider(
         base_url=settings.AI_BASE_URL,
-        api_key=settings.AI_API_KEY,
+        api_key=api_key,
         model=model,
         timeout_seconds=30.0,
     )
@@ -1336,11 +1443,11 @@ async def test_live_nvidia_nim_smoke_test() -> None:
 async def test_live_google_gemini_smoke_test() -> None:
     """Smoke test against live Google Gemini endpoint using the API key from local environment."""
     settings = Settings()
-    api_key = settings.AI_GOOGLE_API_KEY or settings.GOOGLE_API_KEY
+    api_key = settings.AI_GOOGLE_API_KEY or settings.AI_API_KEY
 
     if not api_key or api_key.startswith("your_"):
         pytest.skip(
-            "Valid GOOGLE_API_KEY not found in environment; skipping live Gemini smoke test."
+            "Valid AI_GOOGLE_API_KEY or AI_API_KEY not found; skipping live Gemini smoke test."
         )
 
     provider = GoogleGeminiProvider(
@@ -1371,3 +1478,40 @@ async def test_live_google_gemini_smoke_test() -> None:
     assert provider_informal.model == "gemini-3.5-flash-lite"
     result_informal = await provider_informal.generate(req)
     assert result_informal.model == "gemini-3.5-flash-lite"
+
+
+# ---------------------------------------------------------------------------
+# 9. Live Anthropic Smoke Test (@pytest.mark.real_provider)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.real_provider
+@pytest.mark.anyio
+async def test_live_anthropic_smoke_test() -> None:
+    """Smoke test against live Anthropic endpoint using the API key from local environment."""
+    settings = Settings()
+    api_key = settings.AI_ANTHROPIC_API_KEY or (
+        settings.AI_API_KEY if settings.AI_API_KEY.startswith("sk-ant-") else ""
+    )
+
+    if not api_key or api_key.startswith("your_"):
+        pytest.skip("Valid AI_ANTHROPIC_API_KEY not found; skipping live Anthropic smoke test.")
+
+    provider = AnthropicProvider(
+        api_key=api_key,
+        model=settings.AI_ANTHROPIC_DEFAULT_MODEL,
+        timeout_seconds=30.0,
+    )
+
+    req = ProviderRequest(
+        kind="post_draft",
+        prompt="State in one short sentence what AI Connect is.",
+    )
+
+    result = await provider.generate(req)
+
+    assert result.text != ""
+    assert result.input_tokens > 0
+    assert result.output_tokens > 0
+    assert result.latency_ms is not None and result.latency_ms > 0
+    assert "claude" in result.model.lower()

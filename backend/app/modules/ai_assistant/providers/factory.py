@@ -24,6 +24,17 @@ __all__ = [
 _shared_throttle: SlidingWindowThrottle | None = None
 
 
+def _resolve_api_key(primary_key: str | None, fallback_key: str | None) -> str:
+    """Resolve active API key, stripping whitespace and falling back to generic key."""
+    primary = (primary_key or "").strip()
+    if primary and not primary.startswith("your_"):
+        return primary
+    fallback = (fallback_key or "").strip()
+    if fallback and not fallback.startswith("your_"):
+        return fallback
+    return primary or fallback
+
+
 def get_shared_throttle(requests_per_minute: int = 40) -> SlidingWindowThrottle:
     """Return the singleton process-level rate limiting throttle."""
     global _shared_throttle
@@ -73,11 +84,7 @@ def get_provider(
             if "nvidia/" not in cfg.AI_MODEL_NAME
             else getattr(cfg, "AI_OPENAI_DEFAULT_MODEL", "gpt-6-luna")
         )
-        api_key = (
-            getattr(cfg, "AI_OPENAI_API_KEY", "")
-            or getattr(cfg, "OPENAI_API_KEY", "")
-            or cfg.AI_API_KEY
-        )
+        api_key = _resolve_api_key(cfg.AI_OPENAI_API_KEY, cfg.AI_API_KEY)
         return OpenAIProvider(
             base_url=base_url,
             api_key=api_key,
@@ -89,9 +96,10 @@ def get_provider(
         )
 
     if provider_name == "nvidia":
+        api_key = _resolve_api_key(cfg.AI_OPENAI_API_KEY, cfg.AI_API_KEY)
         return OpenAIProvider(
             base_url=cfg.AI_BASE_URL,
-            api_key=cfg.AI_API_KEY,
+            api_key=api_key,
             model=cfg.AI_MODEL_NAME or "nvidia/nemotron-3.5-super-vl-120b-a12b",
             timeout_seconds=cfg.AI_TIMEOUT_SECONDS,
             max_retries=cfg.AI_MAX_RETRIES,
@@ -110,9 +118,10 @@ def get_provider(
             if "nvidia/" not in cfg.AI_MODEL_NAME
             else getattr(cfg, "AI_ANTHROPIC_DEFAULT_MODEL", "claude-haiku-5-5")
         )
+        api_key = _resolve_api_key(cfg.AI_ANTHROPIC_API_KEY, cfg.AI_API_KEY)
         return AnthropicProvider(
             base_url=base_url,
-            api_key=cfg.AI_API_KEY,
+            api_key=api_key,
             model=model,
             timeout_seconds=cfg.AI_TIMEOUT_SECONDS,
             max_retries=cfg.AI_MAX_RETRIES,
@@ -131,11 +140,7 @@ def get_provider(
             if "nvidia/" not in cfg.AI_MODEL_NAME
             else getattr(cfg, "AI_GOOGLE_DEFAULT_MODEL", "gemini-3.5-flash-lite")
         )
-        api_key = (
-            getattr(cfg, "AI_GOOGLE_API_KEY", "")
-            or getattr(cfg, "GOOGLE_API_KEY", "")
-            or cfg.AI_API_KEY
-        )
+        api_key = _resolve_api_key(cfg.AI_GOOGLE_API_KEY, cfg.AI_API_KEY)
         return GoogleGeminiProvider(
             base_url=base_url,
             api_key=api_key,
