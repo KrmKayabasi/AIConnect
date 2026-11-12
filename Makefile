@@ -110,11 +110,11 @@ shell-db: ## Open interactive psql shell connected to PostgreSQL database
 shell-redis: ## Open interactive redis-cli shell
 	$(COMPOSE) exec redis redis-cli
 
-migrate: ## Run Alembic database migrations in the backend container
-	$(COMPOSE) exec backend alembic upgrade head
+migrate: ## Run Alembic database migrations (one-shot migrator; no running backend needed)
+	$(COMPOSE) run --rm migrator
 
 migrate-status: ## Show current database migration revision
-	$(COMPOSE) exec backend alembic current
+	$(COMPOSE) run --rm migrator alembic current
 
 test: test-backend test-frontend ## Run backend and frontend test suites
 

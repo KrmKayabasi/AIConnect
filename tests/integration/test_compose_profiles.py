@@ -51,8 +51,22 @@ class ComposeProfiles(unittest.TestCase):
         self.assertEqual(len([s for s in services.values() if s.get('healthcheck')]), 5)
 
     def test_app_is_independently_opt_in(self):
-        self.assertEqual(set(config('app')['services']), CORE | {'backend', 'frontend'})
-        self.assertEqual(set(config('full', 'app')['services']), FULL | {'backend', 'frontend'})
+        app = CORE | {'migrator', 'backend', 'frontend'}
+        self.assertEqual(set(config('app')['services']), app)
+        self.assertEqual(set(config('full', 'app')['services']), FULL | {'migrator', 'backend', 'frontend'})
+
+    def test_migrator_runs_once_before_the_backend(self):
+        services = config('app')['services']
+        self.assertEqual(services['migrator']['restart'], 'no')
+        self.assertEqual(services['migrator']['command'], ['alembic', 'upgrade', 'head'])
+        self.assertTrue(services['migrator']['healthcheck']['disable'])
+        self.assertEqual(
+            services['backend']['depends_on']['migrator']['condition'],
+            'service_completed_successfully',
+        )
+        self.assertEqual(
+            services['migrator']['environment'], services['backend']['environment']
+        )
 
     def test_local_full_services_have_memory_headroom_and_persistent_data(self):
         services = config('full')['services']

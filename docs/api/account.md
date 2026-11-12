@@ -139,7 +139,7 @@ Kerem's security review is a required human PR review and is not pre-approved.
 ## Verification and Swagger walkthrough
 
 With `.env` configured, start `docker compose --profile app up -d --build backend`.
-The existing entrypoint applies the baseline migration and seeds the roles.
+The `migrator` service runs first (the backend waits for it) and applies the baseline migration, which seeds the roles.
 Open `http://localhost:8000/docs`:
 
 1. Execute **account → POST /auth/register** using the registration JSON above;
