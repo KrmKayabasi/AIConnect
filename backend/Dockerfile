@@ -19,7 +19,6 @@ RUN if [ "$INSTALL_DEV" = "true" ]; then \
     fi
 
 COPY --chown=appuser:appuser . .
-RUN chmod +x /app/scripts/entrypoint.sh
 
 USER appuser
 
@@ -28,4 +27,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ping', timeout=3)"]
 
-ENTRYPOINT ["sh", "/app/scripts/entrypoint.sh"]
+# Production start. docker-compose.yml overrides this with a --reload command for local dev,
+# and the migrator service overrides it with "alembic upgrade head".
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,117 @@
+diff --git a/Makefile b/Makefile
+index 31e7b72..a45bf27 100644
+--- a/Makefile
++++ b/Makefile
+@@ -110,11 +110,11 @@ shell-db: ## Open interactive psql shell connected to PostgreSQL database
+ shell-redis: ## Open interactive redis-cli shell
+ 	$(COMPOSE) exec redis redis-cli
+ 
+-migrate: ## Run Alembic database migrations in the backend container
+-	$(COMPOSE) exec backend alembic upgrade head
++migrate: ## Run Alembic database migrations (one-shot migrator; no running backend needed)
++	$(COMPOSE) run --rm migrator
+ 
+ migrate-status: ## Show current database migration revision
+-	$(COMPOSE) exec backend alembic current
++	$(COMPOSE) run --rm migrator alembic current
+ 
+ test: test-backend test-frontend ## Run backend and frontend test suites
+ 
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 431647e..377e813 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -1,3 +1,15 @@
++# Backend and migrator share one environment so the two cannot drift apart.
++x-backend-env: &backend-env
++  ENVIRONMENT: ${ENVIRONMENT:-local}
++  LOG_LEVEL: ${LOG_LEVEL:-INFO}
++  APP_TITLE: ${APP_TITLE:-AI Connect API}
++  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
++  POSTGRES_HOST: postgres
++  POSTGRES_PORT: 5432
++  POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
++  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
++  POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
++
+ services:
+   postgres:
+     image: postgres:16.4-alpine
+@@ -138,6 +150,26 @@ services:
+       retries: 12
+       start_period: 45s
+ 
++  # One-shot migrations: runs to completion before the backend starts, so a bad
++  # migration fails here (Exited non-zero) instead of crash-looping the backend.
++  migrator:
++    profiles: ["app"]
++    build:
++      context: ./backend
++      args:
++        INSTALL_DEV: "true"
++    restart: "no"
++    depends_on:
++      postgres:
++        condition: service_healthy
++    environment: *backend-env
++    command: ["alembic", "upgrade", "head"]
++    # The image HEALTHCHECK probes port 8000, which this one-shot job never opens.
++    healthcheck:
++      disable: true
++    volumes:
++      - ./backend:/app
++
+   backend:
+     profiles: ["app"]
+     build:
+@@ -148,16 +180,11 @@ services:
+     depends_on:
+       postgres:
+         condition: service_healthy
+-    environment:
+-      ENVIRONMENT: ${ENVIRONMENT:-local}
+-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+-      APP_TITLE: ${APP_TITLE:-AI Connect API}
+-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
+-      POSTGRES_HOST: postgres
+-      POSTGRES_PORT: 5432
+-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
++      migrator:
++        condition: service_completed_successfully
++    environment: *backend-env
++    command:
++      ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "app"]
+     ports:
+       - "8000:8000"
+     volumes:
+diff --git a/tests/integration/test_compose_profiles.py b/tests/integration/test_compose_profiles.py
+index b3b6925..fa9bd93 100644
+--- a/tests/integration/test_compose_profiles.py
++++ b/tests/integration/test_compose_profiles.py
+@@ -51,8 +51,22 @@ class ComposeProfiles(unittest.TestCase):
+         self.assertEqual(len([s for s in services.values() if s.get('healthcheck')]), 5)
+ 
+     def test_app_is_independently_opt_in(self):
+-        self.assertEqual(set(config('app')['services']), CORE | {'backend', 'frontend'})
+-        self.assertEqual(set(config('full', 'app')['services']), FULL | {'backend', 'frontend'})
++        app = CORE | {'migrator', 'backend', 'frontend'}
++        self.assertEqual(set(config('app')['services']), app)
++        self.assertEqual(set(config('full', 'app')['services']), FULL | {'migrator', 'backend', 'frontend'})
++
++    def test_migrator_runs_once_before_the_backend(self):
++        services = config('app')['services']
++        self.assertEqual(services['migrator']['restart'], 'no')
++        self.assertEqual(services['migrator']['command'], ['alembic', 'upgrade', 'head'])
++        self.assertTrue(services['migrator']['healthcheck']['disable'])
++        self.assertEqual(
++            services['backend']['depends_on']['migrator']['condition'],
++            'service_completed_successfully',
++        )
++        self.assertEqual(
++            services['migrator']['environment'], services['backend']['environment']
++        )
+ 
+     def test_local_full_services_have_memory_headroom_and_persistent_data(self):
+         services = config('full')['services']

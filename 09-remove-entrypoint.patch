@@ -1,0 +1,104 @@
+diff --git a/README.md b/README.md
+index 8fb6d6c..d9d9bfc 100644
+--- a/README.md
++++ b/README.md
+@@ -47,6 +47,11 @@ starts only the three core services. The existing `minio-init` helper runs once
+ to create the media bucket and should finish with **Exited (0)**; it is not a
+ sixth long-running service and does not need a health check.
+ 
++The `app` profile also includes a one-shot `migrator` service. It runs
++`alembic upgrade head` and must finish with **Exited (0)** before the backend
++starts, so a failing migration stops the backend instead of crash-looping it.
++Run migrations on their own with `make migrate` (no running backend needed).
++
+ Start the core stack and inspect it:
+ 
+ ```bash
+diff --git a/backend/Dockerfile b/backend/Dockerfile
+index c8ed84e..c395bba 100644
+--- a/backend/Dockerfile
++++ b/backend/Dockerfile
+@@ -19,7 +19,6 @@ RUN if [ "$INSTALL_DEV" = "true" ]; then \
+     fi
+ 
+ COPY --chown=appuser:appuser . .
+-RUN chmod +x /app/scripts/entrypoint.sh
+ 
+ USER appuser
+ 
+@@ -28,4 +27,6 @@ EXPOSE 8000
+ HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=3 \
+     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ping', timeout=3)"]
+ 
+-ENTRYPOINT ["sh", "/app/scripts/entrypoint.sh"]
++# Production start. docker-compose.yml overrides this with a --reload command for local dev,
++# and the migrator service overrides it with "alembic upgrade head".
++CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+diff --git a/backend/README.md b/backend/README.md
+index 1776b41..2a13ecb 100644
+--- a/backend/README.md
++++ b/backend/README.md
+@@ -37,7 +37,6 @@ backend/
+ │   ├── script.py.mako
+ │   └── versions/                # Migration files (date-prefixed)
+ ├── scripts/
+-│   ├── entrypoint.sh            # Validates settings, runs alembic upgrade head, starts uvicorn
+ │   └── export_openapi.py        # Writes docs/api/openapi.json
+ ├── tests/
+ │   ├── conftest.py              # <POSTGRES_DB>_test database, rolled-back session, client fixture
+@@ -61,6 +60,9 @@ cp .env.example .env
+ docker compose up -d backend
+ ```
+ 
++Migrations run automatically: the one-shot `migrator` service applies
++`alembic upgrade head` and must exit successfully before the backend starts.
++
+ Verify probes and interactive API docs:
+ 
+ - Readiness probe (checks PostgreSQL): `http://localhost:8000/health`
+@@ -91,7 +93,9 @@ docker compose logs -f backend
+    pip install -r requirements-dev.txt
+    ```
+ 
+-3. Apply database migrations and start Uvicorn with live reload:
++3. Apply database migrations first, then start Uvicorn with live reload. Outside
++   Docker there is no `migrator` service, so the migration step is manual
++   (`make migrate` does the same through Compose):
+ 
+    ```bash
+    alembic upgrade head
+diff --git a/backend/scripts/entrypoint.sh b/backend/scripts/entrypoint.sh
+deleted file mode 100755
+index c96d272..0000000
+--- a/backend/scripts/entrypoint.sh
++++ /dev/null
+@@ -1,29 +0,0 @@
+-#!/usr/bin/env sh
+-set -eu
+-
+-python3 -c '
+-import sys
+-from pydantic import ValidationError
+-from app.core.config import get_settings
+-
+-try:
+-    get_settings()
+-except ValidationError as exc:
+-    for err in exc.errors():
+-        msg = err.get("msg", exc)
+-        print(f"Configuration error: {msg}", file=sys.stderr)
+-    sys.exit(1)
+-'
+-
+-echo "Applying Alembic database migrations..."
+-alembic upgrade head
+-
+-if [ "$#" -gt 0 ]; then
+-    exec "$@"
+-fi
+-
+-if [ "${ENVIRONMENT:-local}" = "local" ]; then
+-    exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+-else
+-    exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+-fi

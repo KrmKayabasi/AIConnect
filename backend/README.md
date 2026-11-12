@@ -37,7 +37,6 @@ backend/
 │   ├── script.py.mako
 │   └── versions/                # Migration files (date-prefixed)
 ├── scripts/
-│   ├── entrypoint.sh            # Validates settings, runs alembic upgrade head, starts uvicorn
 │   └── export_openapi.py        # Writes docs/api/openapi.json
 ├── tests/
 │   ├── conftest.py              # <POSTGRES_DB>_test database, rolled-back session, client fixture
@@ -60,6 +59,9 @@ From the **repository root**:
 cp .env.example .env
 docker compose up -d backend
 ```
+
+Migrations run automatically: the one-shot `migrator` service applies
+`alembic upgrade head` and must exit successfully before the backend starts.
 
 Verify probes and interactive API docs:
 
@@ -91,7 +93,9 @@ docker compose logs -f backend
    pip install -r requirements-dev.txt
    ```
 
-3. Apply database migrations and start Uvicorn with live reload:
+3. Apply database migrations first, then start Uvicorn with live reload. Outside
+   Docker there is no `migrator` service, so the migration step is manual
+   (`make migrate` does the same through Compose):
 
    ```bash
    alembic upgrade head

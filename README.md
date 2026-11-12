@@ -47,6 +47,11 @@ starts only the three core services. The existing `minio-init` helper runs once
 to create the media bucket and should finish with **Exited (0)**; it is not a
 sixth long-running service and does not need a health check.
 
+The `app` profile also includes a one-shot `migrator` service. It runs
+`alembic upgrade head` and must finish with **Exited (0)** before the backend
+starts, so a failing migration stops the backend instead of crash-looping it.
+Run migrations on their own with `make migrate` (no running backend needed).
+
 Start the core stack and inspect it:
 
 ```bash
