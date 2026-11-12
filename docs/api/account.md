@@ -2,9 +2,9 @@
 
 Implemented by WBS-4.1a / issue #33. Base path: `/api/v1`; all bodies use JSON and
 the [shared API conventions](README.md). The generated [OpenAPI specification](openapi.json)
-is the executable contract. The WBS-3.3b endpoint catalogue is not present in this
-checkout, so catalogue alignment remains a PR review item; this page records the
-implemented request fields explicitly.
+is the executable contract. The [WBS-3.3b endpoint catalogue](endpoints.md#account)
+uses the same four implemented methods, paths, request fields and success schemas;
+it also plans profile/avatar/account deletion and WBS-4.1b session endpoints.
 
 ## Register — FR-01 / UC-01
 

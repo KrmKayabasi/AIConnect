@@ -4,6 +4,10 @@ Every REST endpoint of the AI Connect backend follows the rules in this document
 
 Values marked *provisional* are fixed in the Design Specification (WBS-1.4). Until then, use the value given here.
 
+The [endpoint catalogue](endpoints.md) lists every module's resource endpoints,
+caller permissions, payloads, errors and FR traceability. The [Account contract](account.md)
+provides the implemented authentication examples.
+
 ## Contents
 
 1. [Basics](#1-basics)
@@ -232,7 +236,8 @@ Response (`Page[T]`):
 ## 6. Contract source
 
 - **Implemented endpoints:** the source of truth is the OpenAPI file generated from the FastAPI app, [`openapi.json`](openapi.json) in this folder. If this document and the generated file disagree about an implemented endpoint, the generated file describes what the server does, and one of them must be fixed.
-- **Endpoints not built yet:** the endpoint catalogue (WBS-3.3b) is the agreed plan.
+- **Endpoints not built yet:** the [endpoint catalogue](endpoints.md) (WBS-3.3b)
+  records the plan, subject to backend/frontend PR approval.
 
 `openapi.json` is committed. Re-export it in every PR that adds or changes a route or a schema:
 

@@ -1,0 +1,534 @@
+# Endpoint catalogue — WBS-3.3b
+
+AI Connect · issue #32 · 12 November 2026 · **Review draft**
+
+This catalogue connects the [Requirements Specification](../requirement_spec_v1.0.md#21-functional-requirements)
+to resource endpoints for the nine backend modules. Read it with the
+[API conventions](README.md), [ERD](../design/ERD.md) and the implemented
+[Account contract](account.md). It specifies contracts for future module work;
+it does not claim that every endpoint is implemented.
+
+The current [OpenAPI file](openapi.json) remains the source of truth for implemented
+operations. Four Account operations are implemented by WBS-4.1a: registration,
+login, refresh and current user. The AI model-selection helpers are also already
+implemented, with the auth discrepancy recorded in [Review items](#review-items).
+All other operations below are planned. Proposed schema names describe payloads;
+they are not additional Pydantic classes introduced by this documentation PR.
+
+**Modules:** [Account](#account) · [Post & Feed](#post--feed) ·
+[Article and Taxonomy](#article-and-taxonomy) · [Issue](#issue) ·
+[Community](#community) · [Search](#search) · [Recommendation](#recommendation) ·
+[AI Assistant](#ai-assistant) · [Notification](#notification-optional).
+See also [FRs without their own endpoint](#frs-without-an-endpoint-of-their-own),
+[validation](#validation-snapshot) and [review items](#review-items).
+
+## Reading the tables
+
+- **Paths:** prepend `/api/v1` to every path below, including the WebSocket path.
+  Root `/health` and `/ping` probes are infrastructure operations, outside the FR catalogue.
+- **Roles:** `member` means any signed-in member, including an `admin`.
+  “Administrator” means global role `admin`. “Author” means the author of the
+  resource being changed; “issue author” means the parent issue's author.
+  Administrators gain no right to edit/delete another author's content or account.
+  A community member is an ordinary member who joined that community, not a third
+  global role. There is no community owner or moderator role.
+- **Authentication:** all REST operations require bearer access authentication
+  except register/login and cookie-authenticated refresh. Request bodies never
+  select the caller's user ID, role, owner or notification recipient.
+- **Common errors:** bearer operations can return `401 token_invalid` or
+  `401 token_expired`. All REST operations can return `503 service_unavailable`;
+  malformed bodies, UUIDs, enum values, cursors and query bounds return
+  `422 validation_error` when applicable. The **Error codes** column lists
+  additional/domain errors; “Common only” refers to this paragraph. Status
+  mappings and the shared `ErrorResponse` envelope are defined in WBS-3.3a:
+  `forbidden` → 403, `not_found` → 404, `conflict` → 409,
+  `rate_limited` → 429 with `Retry-After`, and `bad_request` → 400.
+- **Pagination:** `C` means `cursor?`, `limit=20` (1–50), returning
+  `CursorPage[T] {items, next_cursor}`. `P` means `page=1`, `size=20` (1–50),
+  returning `Page[T] {items, total, page, size}`. Only search and administrator
+  queues use `P`. All newest-first collections use `C`, with a stable timestamp/ID
+  order (`created_at` by default; publication/relation time where stated).
+  An empty collection returns 200 with `items: []`;
+  missing parent resources return `not_found`, not an empty success.
+- **Writes:** a successful creation returns 201, a read/update returns 200 and
+  a deletion with no representation returns 204 with no body. PUT relation
+  endpoints explicitly distinguish first creation from an idempotent repeat.
+  A 204 deletion may remove a row or preserve a thread placeholder as specified.
+- **Payloads:** bodies are JSON unless explicitly `multipart/form-data`.
+  `?` means optional; omitted PATCH fields stay unchanged. Array IDs are UUIDs;
+  timestamps use UTC `Z`. Reject unknown write fields and invalid references with
+  field-specific errors. Response URLs for media are short-lived presigned
+  URLs, never object keys or permanent storage paths. Upload limits and text
+  limits left open by the Requirements Spec remain Design Spec decisions.
+- **Shared user summary:** `UserSummary` is `{id, username, display_name,
+  avatar_url}`. It never includes email, password/hash or session data. The
+  richer `UserResponse` is restricted to authentication and the caller's own user.
+
+## Account
+
+Owning module/tag: `account`. The first four rows below match WBS-4.1a and the
+current OpenAPI operation methods, paths, request fields and success schemas.
+Login's `rate_limited` response is the planned WBS-4.1b addition; it is not
+implemented by WBS-4.1a. Logout, revocation checks and refresh rotation also belong
+to WBS-4.1b. Profile, avatar and account deletion are WBS-4.3 work.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| POST | `/auth/register` | Guest | `RegisterRequest {username, email, password}` | **201** `UserResponse`; no tokens/cookie | `conflict`; `validation_error` | FR-01 |
+| POST | `/auth/login` | Guest with a registered account | `LoginRequest {identifier, password}`; identifier is username **or** email | **200** `AccessTokenResponse`; sets refresh cookie | `invalid_credentials`; `validation_error`; `rate_limited` (WBS-4.1b) | FR-02 |
+| POST | `/auth/refresh` | Valid refresh-cookie holder; no bearer required | `refresh_token` cookie; no body | **200** `AccessTokenResponse` | `token_invalid`; `token_expired` | FR-03 |
+| GET | `/users/me` | Member | None | **200** `UserResponse` | Common only | FR-05 |
+| POST | `/auth/logout` | Member, current session only | Bearer token; refresh cookie if present; no body | **204**, no body; clears refresh cookie | Common only | FR-04 |
+| GET | `/users/{user_id}` | Member | Path user UUID | **200** `UserProfileResponse` | `not_found` | FR-05 |
+| GET | `/users/by-username/{username}` | Member | Path username; case-insensitive lookup | **200** `UserProfileResponse` | `not_found` | FR-05 |
+| PATCH | `/users/me` | Member, own account | `ProfileUpdate {display_name?, bio?, interest_tag_ids?}` | **200** `UserProfileResponse` | `validation_error` | FR-06 |
+| PUT | `/users/me/avatar` | Member, own account | Multipart `file`: image | **201** first upload / **200** replacement, `AvatarResponse` | `validation_error` | FR-07 |
+| DELETE | `/users/me/avatar` | Member, own account | None | **204**, no body | Common only | FR-07 |
+| DELETE | `/users/me` | Member, own account | `DeleteAccountRequest {confirm: true}` | **204**, no body; clears refresh cookie | `validation_error` | FR-10 |
+| GET | `/users/me/ai-notice` | Member | None | **200** `AINoticeResponse` | Common only | FR-69 |
+| PUT | `/users/me/ai-notice` | Member | `AINoticeAcknowledgement {acknowledged: true}` | **200** `AINoticeResponse` | `validation_error` | FR-69 |
+
+**Account payloads and behavior**
+
+- Implemented `UserResponse` is exactly `{id, username, email, display_name, role,
+  avatar_url}`. Registration returns this object directly, not `{user: ...}`.
+  It assigns `member` and `display_name = username`; username/email uniqueness
+  ignores case, and stored email is lowercase. The provisional password policy
+  is 8–128 characters and different from username/email. No password/hash is returned.
+- Implemented `AccessTokenResponse` is `{access_token, token_type: "bearer",
+  expires_in, user: UserResponse}`. Default `expires_in` is 900 seconds. Refresh
+  tokens travel only in the HttpOnly, SameSite=Strict cookie at `/api/v1/auth`
+  (7-day Max-Age; Secure in production). Registration ends at sign-in (UC-01).
+- `UserProfileResponse` is a **different, public-to-members** profile DTO:
+  `{id, username, display_name, bio, avatar_url, interest_tags, follower_count,
+  following_count}`. It omits email. Load its three newest-first collections from
+  `/users/{user_id}/posts`, `/users/{user_id}/articles` and `/users/{user_id}/issues`,
+  defined in their owning modules below. Static `/users/me` and
+  `/users/by-username/...` routes must be matched before `/users/{user_id}`.
+- Profile PATCH never accepts username, email or role. Interest IDs must already
+  exist in Article's shared tag taxonomy. `interest_tag_ids: []` clears interests;
+  `bio: null` clears bio. Avatar replacement publishes the new URL only on success;
+  a failed upload keeps the previous avatar. `AvatarResponse` contains `avatar_url`.
+- Account deletion revokes **all** the member's sessions, removes authored content
+  and media, and applies thread placeholder rules before removing the user.
+  Communities they requested remain with the nullable requester link; it does not
+  grant another member authority over those communities. Successful sign-out
+  revokes only the current `sid`, leaving other device sessions valid.
+- `AINoticeResponse` contains the notice text and nullable
+  `ai_notice_acknowledged_at`. It explains that the submitted prompt/media goes
+  to an external provider. Acknowledgement records a server timestamp once;
+  repeating it is idempotent. The AI service reads this state through Account's
+  public API before admitting any model request.
+
+## Post & Feed
+
+Owning module/tag: `post`. Account profile collections and Community feeds below
+belong to this module; they must not be reimplemented in Account or Community.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| POST | `/media` | Member | Multipart `file`: image or video | **201** `MediaResponse` (unattached) | `validation_error` | FR-11, FR-57 |
+| DELETE | `/media/{media_id}` | Member, media owner | Unattached media UUID | **204**, no body | `forbidden`; `not_found`; `conflict` if attached | FR-11, FR-57 |
+| POST | `/posts` | Member; also joined community member when `community_id` is supplied | `PostCreate {body?, media_ids?, community_id?, ai_suggestion_id?}` | **201** `PostResponse` | `validation_error`; `forbidden`; `not_found`; `conflict` | FR-11, FR-48, FR-68 |
+| GET | `/posts/{post_id}` | Member | Path post UUID | **200** `PostResponse` | `not_found` | FR-12 |
+| PATCH | `/posts/{post_id}` | Author | `PostUpdate {body, ai_suggestion_id?}`; text only | **200** `PostResponse` | `forbidden`; `not_found`; `validation_error`; `conflict` | FR-08, FR-13, FR-68 |
+| DELETE | `/posts/{post_id}` | Author | None | **204**, no body | `forbidden`; `not_found` | FR-08, FR-14 |
+| GET | `/users/{user_id}/posts` | Member | `C`; path author UUID | **200** `CursorPage[PostResponse]` | `not_found` | FR-05, FR-12, FR-48, FR-50 |
+| GET | `/feed` | Member | `C` | **200** `CursorPage[PostResponse]` | Common only | FR-21 |
+| POST | `/users/{user_id}/followers` | Member, following another user | None; caller becomes follower of target | **201** `FollowResponse` | `not_found`; `validation_error` for self-follow; `conflict` for duplicate | FR-15 |
+| DELETE | `/users/{user_id}/followers/me` | Member, own follow relation | None | **204**, no body; repeated unfollow has no effect | `not_found` for target user | FR-15 |
+| GET | `/users/{user_id}/followers` | Member | `C` | **200** `CursorPage[UserSummary]` | `not_found` | FR-16 |
+| GET | `/users/{user_id}/following` | Member | `C` | **200** `CursorPage[UserSummary]` | `not_found` | FR-16 |
+| PUT | `/posts/{post_id}/likes/me` | Member | None | **201** new / **200** existing `LikeResponse` | `not_found` | FR-17 |
+| DELETE | `/posts/{post_id}/likes/me` | Member, own like | None | **204**, no body; repeated unlike has no effect | `not_found` for post | FR-17 |
+| GET | `/posts/{post_id}/comments` | Member | `C`; root comments, newest first | **200** `CursorPage[CommentResponse]` | `not_found` | FR-12, FR-18, FR-20 |
+| POST | `/posts/{post_id}/comments` | Member | `CommentCreate {body, parent_id?}` | **201** `CommentResponse` | `not_found`; `validation_error`; `conflict` for placeholder parent | FR-18 |
+| GET | `/comments/{comment_id}/replies` | Member | `C`; children in chronological order | **200** `CursorPage[CommentResponse]` | `not_found` | FR-12, FR-18, FR-20 |
+| PATCH | `/comments/{comment_id}` | Author | `CommentUpdate {body}` | **200** `CommentResponse` | `forbidden`; `not_found`; `conflict` for placeholder | FR-08, FR-19 |
+| DELETE | `/comments/{comment_id}` | Author | None | **204**, no body | `forbidden`; `not_found`; `conflict` for existing placeholder | FR-08, FR-20 |
+| GET | `/communities/{community_id}/posts` | Member, including non-joined readers | `C`; approved community only | **200** `CursorPage[PostResponse]` | `not_found` | FR-46, FR-48, FR-50 |
+
+**Post payloads and behavior**
+
+- `MediaResponse` contains `{id, kind, content_type, size_bytes, url}`; the signed
+  URL expires. Uploads initially have no `post_id`. A post may attach only the
+  caller's valid media; media cannot belong to two posts. Attachment order follows
+  `media_ids`. A cleanup job can remove abandoned uploads without a user endpoint.
+- Creating a post requires nonblank text or an attachment. Attachments are images
+  **or exactly one video**, never mixed. The image count/type/size and post-length
+  limits are validated server-side, including text/attachment validity after a
+  text update. The ERD's “at most 4” note is provisional;
+  the Design Spec owns the final value, not this catalogue. PATCH cannot replace
+  attachments or move a post between community/home feeds.
+- `PostResponse` includes `{id, author: UserSummary, body, media, created_at,
+  edited_at, community_id, ai_assisted, like_count, comment_count, liked_by_me}`.
+  Load the thread from its comments/replies endpoints. Text edits set `edited_at`.
+- `/feed` contains only the caller's own and followed users' **non-community**
+  posts. Author-profile posts include posts from approved communities; a
+  community feed includes that community's posts only. Archived-community posts
+  disappear from all three, detail views, search and recommendations.
+- `FollowResponse` identifies follower/followee and the resulting counts.
+  `LikeResponse` contains `{post_id, liked_by_me, like_count}`; repeated PUT never
+  creates another like. Follower/following lists are ordered by relation creation,
+  with the user UUID as the stable tie-breaker.
+- Thread rows include `{id, parent_id, author, body, created_at, edited_at,
+  deleted_at, reply_count}`. Root pages are newest first; child replies are oldest
+  first within their parent, satisfying FR-18. Both use opaque cursor pages;
+  reply cursors advance **forward** through `(created_at, id)`, not offset pages.
+  A parent must belong to the same post. No endpoint returns an unbounded recursive
+  thread: clients load each level through the appropriate page.
+- Deleting a leaf comment removes it. Deleting one with replies retains
+  `author: null`, `body: null`, `deleted_at` and the tree; the UI renders `[deleted]`.
+  A placeholder cannot be edited, deleted again or replied to. Post deletion
+  removes its media objects, likes and complete comment tree.
+- Supplying `ai_suggestion_id` on create/edit requires a caller-owned suggestion
+  already `accepted` or `edited`. The normal Post write is the only publication
+  step; it records provenance and sets `ai_assisted`, even if the member further
+  adjusts the composer text. The service updates the suggestion's
+  `resulting_post_id` through AI's public API, without foreign model imports.
+
+## Article and Taxonomy
+
+Owning module/tag: `article`. Shared topics/tags serve articles, issue tags and
+profile interest pickers. Administrators manage the taxonomy; being an
+administrator does not confer article edit/delete rights.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| POST | `/articles` | Member | `ArticleCreate {title, body_md, topic_id, tag_ids}` | **201** `ArticleResponse`, published | `validation_error`; `not_found` for taxonomy references | FR-22 |
+| GET | `/articles/{article_id}` | Member; author only for a draft | Path article UUID | **200** `ArticleResponse` | `not_found` | FR-26 |
+| PATCH | `/articles/{article_id}` | Author | `ArticleUpdate {title?, body_md?, topic_id?, tag_ids?}` | **200** `ArticleResponse` | `forbidden`; `not_found`; `validation_error` | FR-08, FR-24 |
+| DELETE | `/articles/{article_id}` | Author | None | **204**, no body | `forbidden`; `not_found` | FR-08, FR-25 |
+| GET | `/articles` | Member | `C`, `topic_id?`, `tag_id?` | **200** `CursorPage[ArticleSummary]` | Common only | FR-27 |
+| GET | `/users/{user_id}/articles` | Member | `C`; published articles by this author | **200** `CursorPage[ArticleSummary]` | `not_found` | FR-05, FR-26 |
+| GET | `/topics` | Member | `C` | **200** `CursorPage[TopicResponse]` | Common only | FR-22, FR-28 |
+| POST | `/topics` | Administrator | `TopicCreate {name, description?}` | **201** `TopicResponse` | `forbidden`; `conflict`; `validation_error` | FR-09, FR-28 |
+| PATCH | `/topics/{topic_id}` | Administrator | `TopicUpdate {name}` | **200** `TopicResponse` | `forbidden`; `not_found`; `conflict` | FR-09, FR-28 |
+| DELETE | `/topics/{topic_id}` | Administrator | None | **204**, no body | `forbidden`; `not_found`; `conflict` if referenced | FR-09, FR-28 |
+| GET | `/tags` | Member | `C` | **200** `CursorPage[TagResponse]` | Common only | FR-06, FR-22, FR-29, FR-30 |
+| POST | `/tags` | Administrator | `TagCreate {name}` | **201** `TagResponse` | `forbidden`; `conflict`; `validation_error` | FR-09, FR-29 |
+| PATCH | `/tags/{tag_id}` | Administrator | `TagUpdate {name}` | **200** `TagResponse` | `forbidden`; `not_found`; `conflict` | FR-09, FR-29 |
+| DELETE | `/tags/{tag_id}` | Administrator | None | **204**, no body | `forbidden`; `not_found`; `conflict` if referenced | FR-09, FR-29 |
+
+**Article payloads and behavior**
+
+- Publication requires a nonblank title/body, one existing topic and at least one
+  existing tag. `ArticleResponse` includes `{id, author, title, body_md, topic,
+  tags, status, published_at, created_at, updated_at}`; the UI renders sanitized
+  Markdown. Lists contain summaries/excerpts rather than full bodies. Applying
+  both topic and tag filters means intersection. Lists are newest published first,
+  using `(published_at, id)` as their publication-order cursor key; the same
+  no-duplicate cursor principle applies as for creation-time lists.
+- ERD article statuses are `draft` and `published`. FR-22 creates a published
+  article; this issue does not invent a draft-save/unpublish workflow. If draft
+  rows exist internally, only their author can read them and they stay out of
+  profile lists, search and recommendations. FR-23 preview is frontend-only.
+- Taxonomy responses contain `{id, name, slug}`; topics also have `description`.
+  The service assigns slugs; request bodies do not select them. Names must be
+  unique under the service's normalized comparison, in addition to ERD indexes.
+- Reject deleting a referenced topic/tag before a database cascade can silently
+  erase assignments. A 409 names the affected field and reports usage in its
+  `detail`/`errors`: topic article count; tag article, issue and profile counts.
+  Empty taxonomy entries can be removed with 204.
+
+## Issue
+
+Owning module/tag: `issue`. “Author” on reply/solution rows means that reply's or
+solution's author, not automatically the parent issue author.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| POST | `/issues` | Member | `IssueCreate {title, body_md, tag_ids}` | **201** `IssueResponse`, `status=open` | `validation_error`; `not_found` for tag references | FR-30 |
+| GET | `/issues/{issue_id}` | Member | Path issue UUID | **200** `IssueResponse` | `not_found` | FR-31 |
+| GET | `/issues` | Member | `C`, `tag_id?`, `status?` (`open`, `closed`) | **200** `CursorPage[IssueSummary]` | Common only | FR-40 |
+| GET | `/users/{user_id}/issues` | Member | `C` | **200** `CursorPage[IssueSummary]` | `not_found` | FR-05, FR-31 |
+| PATCH | `/issues/{issue_id}` | Author; issue must be open | `IssueUpdate {title?, body_md?, tag_ids?}` | **200** `IssueResponse` | `forbidden`; `not_found`; `conflict` if closed; `validation_error` | FR-08, FR-36 |
+| DELETE | `/issues/{issue_id}` | Author, open or closed | None | **204**, no body | `forbidden`; `not_found` | FR-08, FR-37 |
+| PUT | `/issues/{issue_id}/status` | Issue author | `IssueStatusUpdate {status: open or closed}` | **200** `IssueResponse` | `forbidden`; `not_found`; `validation_error` | FR-35 |
+| GET | `/issues/{issue_id}/replies` | Member | `C`; root replies, newest first | **200** `CursorPage[IssueReplyResponse]` | `not_found` | FR-31, FR-32, FR-38 |
+| POST | `/issues/{issue_id}/replies` | Member; issue must be open | `IssueReplyCreate {body, parent_id?}`; body is Markdown | **201** `IssueReplyResponse` | `not_found`; `conflict` if closed/placeholder; `validation_error` | FR-32 |
+| GET | `/issue-replies/{reply_id}/replies` | Member | `C`; children in chronological order | **200** `CursorPage[IssueReplyResponse]` | `not_found` | FR-31, FR-32, FR-38 |
+| PATCH | `/issue-replies/{reply_id}` | Author; parent issue must be open | `IssueReplyUpdate {body}` | **200** `IssueReplyResponse` | `forbidden`; `not_found`; `conflict` if closed/placeholder | FR-08, FR-36 |
+| DELETE | `/issue-replies/{reply_id}` | Author, open or closed | None | **204**, no body | `forbidden`; `not_found`; `conflict` for existing placeholder | FR-08, FR-38 |
+| GET | `/issues/{issue_id}/solutions` | Member | `C`, newest first | **200** `CursorPage[SolutionResponse]` | `not_found` | FR-31, FR-33, FR-34 |
+| POST | `/issues/{issue_id}/solutions` | Member; issue must be open | `SolutionCreate {body_md}` | **201** `SolutionResponse` | `not_found`; `conflict` if closed; `validation_error` | FR-33 |
+| PATCH | `/issue-solutions/{solution_id}` | Author; parent issue must be open | `SolutionUpdate {body_md}` | **200** `SolutionResponse` | `forbidden`; `not_found`; `conflict` if closed | FR-08, FR-36 |
+| DELETE | `/issue-solutions/{solution_id}` | Author, open or closed | None | **204**, no body | `forbidden`; `not_found` | FR-08, FR-39 |
+| PUT | `/issues/{issue_id}/accepted-solution` | Issue author; issue must be open | `AcceptedSolutionUpdate {solution_id}` | **201** first acceptance / **200** replacement or repeat, `AcceptedSolutionResponse` | `forbidden`; `not_found`; `conflict` if closed; `validation_error` for wrong issue | FR-34 |
+
+**Issue payloads and behavior**
+
+- `IssueResponse` includes `{id, author, title, body_md, tags, status, created_at,
+  edited_at, closed_at, reply_count, solution_count, accepted_solution}`.
+  `accepted_solution` is a `SolutionResponse` or null and is fetched independently
+  of the current solutions page, so it can always be highlighted at the top.
+  The UI renders that ID only once if it also occurs in the normal paged list.
+- Reply nodes have the same structural fields/placeholder rules as post comments,
+  but their body is Markdown. Parents must belong to the same issue; child pages
+  advance oldest first with a cursor, not offsets. `SolutionResponse` contains
+  `{id, issue_id, author, body_md, is_accepted, accepted_at, created_at, edited_at}`.
+  `AcceptedSolutionResponse` contains the issue ID and the selected solution.
+- Closed means read-only for new replies/solutions and text edits. **Own-content
+  deletion remains allowed while closed**, including deletion of the accepted
+  solution, which leaves the issue with no accepted solution. Only the issue author
+  closes/reopens; reopening clears `closed_at` and keeps the accepted solution.
+- Acceptance is atomic: the selected solution must belong to this issue, and any
+  previous acceptance is cleared in the same transaction. Repeating the same
+  selection does not add a second acceptance. Setting status/acceptance or making
+  a placeholder must not set the text `edited_at` marker.
+
+## Community
+
+Owning module/tag: `community`. Requests and approved communities are lifecycle
+views of the **same `communities` row**, not a separate request table. A request ID
+becomes the community ID when approved. The public resource name is `community`.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| POST | `/community-requests` | Member | `CommunityRequestCreate {name, description}` | **201** `CommunityRequestResponse`, `status=pending` | `conflict` for reserved name; `validation_error` | FR-41 |
+| GET | `/users/me/community-requests` | Member, own requests | `C` | **200** `CursorPage[CommunityRequestResponse]` | Common only | FR-42 |
+| GET | `/community-requests/{request_id}` | Requester or administrator | Path request/community UUID | **200** `CommunityRequestResponse` | `not_found` when missing or not visible | FR-42 |
+| GET | `/admin/community-requests` | Administrator | `P`, `status=pending` by default; oldest first | **200** `Page[CommunityRequestResponse]` | `forbidden` | FR-09, FR-43 |
+| PATCH | `/admin/community-requests/{request_id}` | Administrator | `CommunityReview {status: approved or rejected, rejection_reason?}` | **200** `CommunityRequestResponse` | `forbidden`; `not_found`; `conflict` if no longer pending; `validation_error` | FR-09, FR-43, FR-44 |
+| GET | `/communities` | Member | `C`; approved, non-archived only | **200** `CursorPage[CommunityResponse]` | Common only | FR-45, FR-50 |
+| GET | `/communities/{community_id}` | Member, whether joined or not | Path approved community UUID | **200** `CommunityResponse` | `not_found` for pending/rejected/archived | FR-46, FR-50 |
+| PUT | `/communities/{community_id}/members/me` | Member | None | **201** new / **200** existing `MembershipResponse` | `not_found` for unavailable community | FR-47 |
+| DELETE | `/communities/{community_id}/members/me` | Member, own membership | None | **204**, no body; repeated leave has no effect | `not_found` for missing community | FR-47 |
+| PATCH | `/communities/{community_id}` | Administrator; approved community | `CommunityUpdate {name?, description?}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict`; `validation_error` | FR-09, FR-49 |
+| PUT | `/communities/{community_id}/status` | Administrator | `CommunityArchive {status: archived}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict` unless approved/already archived | FR-09, FR-50 |
+
+**Community payloads and behavior**
+
+- `CommunityResponse` contains `{id, name, slug, description, status, member_count,
+  joined_by_me, created_at}`. `CommunityRequestResponse` also includes requester,
+  reviewer, review time and nullable rejection reason, visible only to requester
+  or administrator. Own-request history may show the final `archived` state too.
+- Statuses are exactly `pending`, `approved`, `rejected`, `archived`. Names are
+  reserved by pending/approved communities under case-insensitive comparison;
+  rejected/archived rows free their names. Only pending requests can be reviewed.
+  Rejection requires a nonblank reason. Approval adds the requester as the first
+  ordinary member. If the requester was deleted, approval returns `conflict`
+  rather than assigning membership to another person; rejection remains possible.
+- Every joined member has equal rights. Anyone signed in can read an approved
+  community/feed; only joined members can create its posts through `POST /posts`
+  with `community_id`. The community feed is in the Post & Feed table.
+- Archive retains the row, memberships and posts but hides community content from
+  directory, detail, search, profiles and feeds; new joins/posts are unavailable.
+  Repeating archive on an archived row is a no-op. Leaving keeps earlier posts.
+  There is no hard-delete-community route: FR-50 requires archive/data retention,
+  despite the ERD's description of database cascade behavior on physical deletion.
+
+## Search
+
+Owning module/tag: `search`. Search uses the same visibility rules as resource
+reads; no unapproved/archived communities, their hidden posts, drafts or deleted
+content may leak through snippets or highlights.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| GET | `/search` | Member | `P`, nonblank `q`, `type?` (`post`, `article`, `issue`, `community`, `user`), `tag_id?` | **200** `Page[SearchHit]` | `validation_error` for incompatible filters | FR-51, FR-52 |
+
+`SearchHit` contains `{type, id, title_or_excerpt, author?, created_at, highlights}`
+and enough identity to open the corresponding resource. Results sort by relevance,
+then creation time descending, with ID as a deterministic tie-breaker. Highlights
+are sanitized for safe display. Tag filtering applies to articles/issues only:
+without `type`, `tag_id` restricts results to those two types; combining a tag
+with another explicit type is a field-specific validation error. An empty match
+set is a successful empty page. Index updates are driven by writes/events (FR-53),
+not a publicly callable reindex endpoint; the NFR-12 visibility target is 5 seconds.
+
+## Recommendation
+
+Owning module/tag: `recommendation`. All recommendation visibility/exclusion
+rules also apply when a fallback is used; a fallback cannot resurrect deleted,
+archived, private draft or caller-authored content.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| GET | `/recommendations/content` | Member | `C` | **200** `CursorPage[ContentRecommendation]` | Common only | FR-54, FR-56 |
+| GET | `/recommendations/users` | Member | `limit=20` (1–50); bounded suggestions, no page numbers | **200** `UserRecommendationList` | Common only | FR-55, FR-56 |
+
+`ContentRecommendation` is a discriminated article/issue summary. Match the
+member's interest tags or interaction tags, exclude their own content, and order
+newest first. Choose the normal or fallback candidate set on the first page and
+bind that choice into the opaque cursor so later pages do not silently switch
+strategies just because the current page is empty. Fall back to newest eligible
+articles/issues only when there are no eligible matching candidates.
+
+`UserRecommendationList {items: [UserSummary]}` excludes self and already-followed
+users. Candidates share an interest tag or are followed by a followed user. If no
+candidate qualifies, use eligible users with the most followers, breaking ties
+deterministically by user ID. This is a bounded ranked suggestion list, not a
+newest-first timeline or a page-number endpoint. With no eligible seeded content
+or users at all, either endpoint may return an empty list.
+
+## AI Assistant
+
+Owning module/tag: `ai_assistant`. “Request owner”/“suggestion owner” means the
+member who submitted the underlying request; other members cannot read their
+private prompts, media references or suggestions.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| GET | `/ai/models` | Member (target; current helper is unauthenticated) | `modality?` (`text`, `image`, `video`), `provider?` | **200** `ModalityModelsResponse` (implemented helper) | Common only | FR-57, FR-58, FR-59 |
+| POST | `/ai/models/validate` | Member (target; current helper is unauthenticated) | `ModelValidateRequest {model_id, expected_modality, provider?}` | **200** `ModelValidateResponse` (implemented helper) | `bad_request` for unknown/incompatible model | FR-57, FR-58, FR-59 |
+| POST | `/ai/requests` | Member who acknowledged the AI notice | `AIRequestCreate {kind, prompt, media_ids?, source_text?, source_post_id?, model_id?, provider?}` | **201** `AIRequestResponse`, `status=pending` | `forbidden` if notice not acknowledged; `validation_error`; `not_found`; `rate_limited` | FR-57, FR-58, FR-59, FR-60, FR-62, FR-69 |
+| GET | `/ai/requests` | Member, own requests only | `C`, `status?`, `kind?` | **200** `CursorPage[AIRequestResponse]` | Common only | FR-61, FR-62, FR-67 |
+| GET | `/ai/requests/{request_id}` | Request owner | Path request UUID | **200** `AIRequestResponse` | `not_found` when missing or not owned | FR-61, FR-62 |
+| PUT | `/ai/requests/{request_id}/status` | Request owner | `AIRequestCancel {status: cancelled}` | **200** `AIRequestResponse` | `not_found`; `conflict` if completed/failed | FR-63 |
+| GET | `/ai/suggestions` | Member, own suggestions only | `C`, `status=pending` by default, `request_id?` | **200** `CursorPage[AISuggestionResponse]` | Common only | FR-59, FR-67, FR-68 |
+| GET | `/ai/suggestions/{suggestion_id}` | Suggestion owner | Path suggestion UUID | **200** `AISuggestionResponse` | `not_found` when missing or not owned | FR-59, FR-67, FR-68 |
+| PATCH | `/ai/suggestions/{suggestion_id}` | Suggestion owner | `AISuggestionDecision {status: accepted, edited or rejected; content?}` | **200** `AISuggestionResponse` | `not_found`; `conflict` if already decided; `validation_error` | FR-64, FR-65, FR-66, FR-68 |
+
+**AI payloads, states and publication boundary**
+
+- Request kinds are exactly `media_inference`, `post_draft`, `post_edit`.
+  Inference requires at least one caller-owned image/video; a draft requires the
+  prompt; an edit requires an instruction in `prompt` and the composer snapshot
+  in `source_text`. If `source_post_id` is supplied, it must be the caller's post
+  being edited. It is request context, not a new ERD column or permission to
+  mutate that post. Validate model/modality/media compatibility before admission.
+- Creation stores a request and returns **201 pending** without waiting for the
+  provider. Request statuses are `pending`, `running`, `completed`, `failed`,
+  `cancelled`. The worker transitions `pending → running → completed/failed`.
+  Both `pending` and `running` may become `cancelled`. These **five** ERD/model
+  statuses are the WBS-3.2 alignment; the UI displays `running` as in-progress.
+  Terminal states are immutable. A late provider result for a cancelled request
+  creates no suggestion. Repeated cancellation of a cancelled request is a no-op.
+- `AIRequestResponse` contains `{id, kind, status, created_at, completed_at,
+  error_code, error_detail, suggestion_ids}`. Failure details are safe explanatory
+  text derived from a public error code, never a raw provider exception. Polling
+  a failed request returns 200 with `status=failed`, not an HTTP success claim
+  about the model execution. Retrying submits a **new** `POST /ai/requests` with
+  a new ID; it does not reset the failed record or require an action endpoint.
+- Suggestion statuses are exactly `pending`, `accepted`, `edited`, `rejected`.
+  `AISuggestionResponse` contains `{id, request_id, content, status, created_at,
+  decided_at, resulting_post_id, ai_generated: true, source_text?, diff?}`.
+  An edit suggestion's diff is derived against the stored source snapshot.
+  Confirming `edited` requires nonblank `content`; accept uses the stored text.
+  The decision records `decided_at` and returns the text for the composer.
+  Reject leaves the composer unchanged. Opening/cancelling the inline editor
+  alone is a client action and must not send a decision.
+- Pending suggestions of completed requests persist and reappear after navigation
+  or reload until a decision. Do not apply a cleanup TTL that silently drops these
+  undecided suggestions; the Design Spec resolves the retention policy accordingly.
+- **Accepting/editing a suggestion never creates or updates a post.** Its
+  `resulting_post_id` stays null until the member explicitly invokes the normal
+  Post create/update endpoint with `ai_suggestion_id`. The AI service never
+  publishes, even when the provider completes successfully. Rejected or undecided
+  suggestions cannot be used as publication provenance.
+- If the provider fails after admission, persist `failed` and permit retry without
+  blocking manual posting. Admission/storage failure before request creation uses
+  the shared HTTP error envelope. AI costs, model metadata and provider secrets
+  remain server-side; no client endpoint sets token counts, cost or worker status.
+
+## Notification (optional)
+
+Owning module/tag: `notification`. The optional module is server-event driven:
+members never create arbitrary notifications by POSTing a recipient or event type.
+Its core record IDs and `event_id` support idempotent processing and UI deduplication.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| GET | `/notifications` | Member, own notifications | `C`, `unread_only=false` | **200** `CursorPage[NotificationResponse]` | Common only | FR-70, FR-71, FR-72, FR-73, FR-74, FR-75, FR-76, FR-77, FR-79, FR-80, FR-81 |
+| GET | `/notifications/unread-count` | Member | None | **200** `UnreadCountResponse` | Common only | FR-79, FR-82 |
+| PUT | `/notifications/{notification_id}/read-state` | Member, recipient only | `NotificationReadState {read: true}` | **200** `NotificationResponse` | `not_found` when missing or not owned | FR-82 |
+| PUT | `/notifications/read-state` | Member, own notifications | `NotificationReadState {read: true}` | **200** `ReadAllNotificationsResponse` | Common only | FR-82 |
+| WS | `/notifications/ws` | Member after connection authentication | First frame `NotificationAuthenticate {type: authenticate, access_token}`; then receive events | **101** upgrade; `NotificationEvent` messages | Before upgrade: origin rejection 403; after upgrade: auth error frame and close 1008 | FR-78, FR-80 |
+
+**Notification payloads and delivery**
+
+- `NotificationResponse` contains `{id, type, actor: UserSummary or null,
+  entity_type, entity_id, created_at, read_at, rejection_reason?}`. The reason is
+  included for `community_rejected`. The client opens the corresponding resource;
+  if it has since been deleted/hidden, show “no longer available”. The notification
+  need not disappear when its target disappears. `UnreadCountResponse` contains
+  `unread_count`. `ReadAllNotificationsResponse` contains `updated_count`,
+  `unread_count` and the server cutoff `as_of`.
+- Mark-one/all-read is idempotent. Mark-all affects records existing at the server
+  cutoff; notifications arriving afterward stay unread. The counter is reconciled
+  with the returned/read-back count rather than assuming it must always be zero.
+- Required events and recipients: `comment_reply` → parent comment author;
+  `issue_reply` and `solution_proposed` → issue author; `solution_accepted` →
+  solution author; `community_join` → community requester;
+  `community_approved`/`community_rejected` → requester, including rejection reason.
+  Compare actor and recipient and suppress self-notifications (FR-77).
+  The ERD also permits `follow`, `post_like`, `comment`, `new_post`, `new_article`,
+  `new_issue`; their enum presence alone does not add another required FR or
+  allow a public event-generation endpoint.
+- The WebSocket is a transport contract, not a REST JSON operation. Validate the
+  Origin against allowed frontend origins. Browser clients keep access JWTs in
+  memory and send them in the **first frame**, not in a URL, cookie, subprotocol
+  or persistent browser storage. Send no user events until signature, purpose,
+  expiry and current-user/session checks succeed. Native clients may follow the
+  same frame protocol. A failed auth frame uses the standard error fields with
+  `token_invalid`/`token_expired`, then closes with 1008; it cannot send an HTTP
+  401 after the upgrade. Expired/revoked sessions close the stream.
+- Fan out newly created notifications to all authenticated sessions of the same
+  recipient. Push events carry `type: notification.created`, `notification` and
+  `unread_count`. Read-state events reconcile other open sessions' counters.
+  Store events even with no open connection. On reconnect, authenticate again,
+  buffer incoming events and page `/notifications` from newest toward the last
+  seen notification (or exhaust `next_cursor`). Merge by notification ID so
+  backfill and live delivery neither lose nor double-display items. Reconnection
+  is a client responsibility; GET history supplies recovery data.
+
+## FRs without an endpoint of their own
+
+Every FR is referenced above or explicitly below. The following describe client
+behavior, background work or shared rules, so they do not imply extra action APIs:
+
+- **FR-23:** live Markdown preview runs in the article editor, using the same
+  rendering/sanitization policy as the published view. No `/preview` endpoint.
+- **FR-53:** indexing consumes create/update/delete/archive/approval events from
+  the owning modules. No member-facing `/reindex` endpoint.
+- **FR-08, FR-09:** shared authorization rules, traced again on author/admin
+  operations. There is no public role-assignment or “check permission” endpoint.
+- **FR-60, FR-62:** AI admission/worker processing and failure transitions are
+  observed through request creation/status; retry is another resource creation.
+- **FR-64, FR-65, FR-68:** loading/editing composer text, rendering diffs and
+  displaying AI labels are frontend behavior backed by the suggestion decision
+  and Post endpoints. No AI “publish automatically” or server inline-editor API.
+- **FR-70, FR-71, FR-72, FR-73, FR-74, FR-75, FR-76, FR-77:** notification
+  generation, recipient selection and self-notification exclusion run on internal
+  events; the member reads their effects through the Notification endpoints.
+- **FR-78, FR-80:** fan-out and automatic reconnection use the WebSocket plus
+  paginated REST history; they do not require a separate `/reconnect` endpoint.
+
+## Validation snapshot
+
+Checked on 12 November 2026 against `origin/main` at `e60c2f2`:
+
+- Nine module tables, 92 unique method/path contracts (91 REST and one WebSocket).
+- **82/82 FRs covered:** 80 appear in endpoint rows; FR-23 and FR-53 appear only
+  in the explicit no-endpoint list. No unknown/out-of-range FR IDs.
+- All six implemented non-probe operations are represented. The four implemented
+  Account methods/paths, required JSON fields, success statuses and response schema
+  names match committed OpenAPI; login uses `identifier`, not an `email` field.
+- Page-number responses are confined to Search and the administrator review queue.
+- AI request/suggestion, issue, article and community enum values were compared
+  with the current ERD/model definitions. Local documentation links were checked.
+
+These checks establish documentation consistency; they do not constitute module
+implementation tests or reviewer approval.
+
+## Review items
+
+- [ ] **Backend reviewer — Kerem Kayabaş:** approve resource boundaries, error
+  behavior, lifecycle constraints and Account alignment with WBS-4.1a.
+- [ ] **Frontend reviewer — Oğuzhan Gündoğdu:** approve request/response shapes,
+  cursor usage, thread loading, AI decision flow and notification reconnect flow.
+- [ ] **AI implementation drift:** existing `/ai/models` and
+  `/ai/models/validate` helpers currently omit bearer authentication. Their target
+  access in this catalogue follows WBS-3.3a; the AI owner must add the public
+  Account dependency in the implementing PR. They are not new guest exceptions.
+  Their generated 422 schemas must also be aligned with the shared ErrorResponse
+  when that router is updated. No backend behavior is changed by this docs PR.
+- [ ] **Cross-document alignment:** the ERD still describes optional article
+  publish/unpublish and physical community deletion behaviors. They do not create
+  endpoints here: FR-22 publishes an article, and FR-50 archives a community.
+  Preserve ERD `running` and suggestion status values in the AI implementation.
+
+Before merge, record reviewer decisions in the PR and update this catalogue when
+an agreed contract changes. Re-export OpenAPI only when implementation routes or
+schemas change; do not hand-add planned endpoints to generated `openapi.json`.
