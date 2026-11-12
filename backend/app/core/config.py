@@ -45,7 +45,7 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    _SECRET_FIELDS: ClassVar[tuple[str, ...]] = ("POSTGRES_PASSWORD",)
+    _SECRET_FIELDS: ClassVar[tuple[str, ...]] = ("POSTGRES_PASSWORD", "JWT_SECRET_KEY")
 
     ENVIRONMENT: Literal["local", "test", "production"] = "local"
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
@@ -61,6 +61,19 @@ class Settings(BaseSettings):
     POSTGRES_USER: str = "aiconnect"
     POSTGRES_PASSWORD: str = PLACEHOLDER_SECRET
     POSTGRES_DB: str = "aiconnect"
+
+    JWT_SECRET_KEY: str = Field(
+        default="CHANGE_ME_use_a_random_secret_of_at_least_32_bytes", repr=False
+    )
+    JWT_ALGORITHM: Literal["HS256"] = "HS256"
+    ACCESS_TOKEN_MINUTES: int = Field(default=15, gt=0)
+    REFRESH_TOKEN_DAYS: int = Field(default=7, gt=0)
+
+    @model_validator(mode="after")
+    def _validate_token_lifetimes(self) -> Self:
+        if self.ACCESS_TOKEN_MINUTES >= self.REFRESH_TOKEN_DAYS * 24 * 60:
+            raise ValueError("Access tokens must expire before refresh tokens.")
+        return self
 
     # External model provider settings (WBS-10.1a)
     AI_PROVIDER: Literal["mock", "openai", "nvidia", "anthropic", "google", "gemini"] = "mock"
@@ -176,6 +189,8 @@ class Settings(BaseSettings):
                     f"Provide a strong secret for {field_name}."
                 )
                 raise ValueError(msg)
+        if len(self.JWT_SECRET_KEY.encode("utf-8")) < 32:
+            raise ValueError("JWT_SECRET_KEY must contain at least 32 bytes in production.")
         return self
 
     @computed_field  # type: ignore[prop-decorator]

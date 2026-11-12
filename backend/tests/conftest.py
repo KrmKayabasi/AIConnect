@@ -1,6 +1,7 @@
 """Shared pytest fixtures: isolated <POSTGRES_DB>_test database and savepoint rollback."""
 
 import re
+import uuid
 from collections.abc import Generator
 from typing import Any
 
@@ -16,6 +17,8 @@ from app.core.config import get_settings
 from app.core.database import Base, get_db
 from app.main import create_app
 from app.modules import load_all_models
+from app.modules.account.models import User
+from app.modules.account.security import create_access_token, hash_password
 from tests.factories import seed_roles
 from tests.postgres import resolve_test_database_url
 
@@ -156,3 +159,46 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
     with TestClient(application) as test_client:
         yield test_client
     application.dependency_overrides.clear()
+
+
+def _account_factory(session: Session, role_id: int):
+    """Build real password hashes and flush; test savepoints own persistence."""
+
+    def factory(*, username=None, email=None, password="Test_password_123", **fields):
+        name = username or f"user_{uuid.uuid4().hex[:8]}"
+        user = User(
+            username=name,
+            email=(email or f"{name}@example.com").lower(),
+            password_hash=hash_password(password),
+            role_id=role_id,
+            display_name=fields.pop("display_name", name),
+            **fields,
+        )
+        session.add(user)
+        session.flush()
+        return user
+
+    return factory
+
+
+@pytest.fixture
+def make_member(session: Session):
+    """Callable that creates a persisted member within the current test savepoint."""
+    return _account_factory(session, 1)
+
+
+@pytest.fixture
+def make_admin(session: Session):
+    """Callable that creates an administrator for other modules' authorization tests."""
+    return _account_factory(session, 2)
+
+
+@pytest.fixture
+def auth_headers():
+    """Callable: auth_headers(user) returns a valid bearer header for that user."""
+
+    def headers(user: User) -> dict[str, str]:
+        token = create_access_token(user.id, uuid.uuid4(), user.role.name)
+        return {"Authorization": f"Bearer {token}"}
+
+    return headers

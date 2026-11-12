@@ -54,6 +54,7 @@ def test_production_environment_accepts_strong_secret() -> None:
         _env_file=None,
         ENVIRONMENT="production",
         POSTGRES_PASSWORD="9fK!3xPq#7vLm2$zR8wN",
+        JWT_SECRET_KEY="test-only-strong-jwt-key-not-for-production-12345",
         POSTGRES_HOST="db.internal",
         POSTGRES_PORT=5432,
         POSTGRES_USER="aiconnect_prod",
