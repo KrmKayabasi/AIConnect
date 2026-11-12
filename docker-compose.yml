@@ -1,3 +1,15 @@
+# Backend and migrator share one environment so the two cannot drift apart.
+x-backend-env: &backend-env
+  ENVIRONMENT: ${ENVIRONMENT:-local}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  APP_TITLE: ${APP_TITLE:-AI Connect API}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+
 services:
   postgres:
     image: postgres:16.4-alpine
@@ -138,6 +150,26 @@ services:
       retries: 12
       start_period: 45s
 
+  # One-shot migrations: runs to completion before the backend starts, so a bad
+  # migration fails here (Exited non-zero) instead of crash-looping the backend.
+  migrator:
+    profiles: ["app"]
+    build:
+      context: ./backend
+      args:
+        INSTALL_DEV: "true"
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: *backend-env
+    command: ["alembic", "upgrade", "head"]
+    # The image HEALTHCHECK probes port 8000, which this one-shot job never opens.
+    healthcheck:
+      disable: true
+    volumes:
+      - ./backend:/app
+
   backend:
     profiles: ["app"]
     build:
@@ -148,16 +180,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
-      ENVIRONMENT: ${ENVIRONMENT:-local}
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      APP_TITLE: ${APP_TITLE:-AI Connect API}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173}
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: 5432
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+      migrator:
+        condition: service_completed_successfully
+    environment: *backend-env
+    command:
+      ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "app"]
     ports:
       - "8000:8000"
     volumes:
