@@ -90,6 +90,29 @@ def test_settings_database_url_encodes_special_chars_and_parses_cors() -> None:
     assert json_settings.test_database_name == "aiconnect_test"
 
 
+def test_settings_ai_api_keys_and_deprecated_key_removal() -> None:
+    """Settings defines AI_* keys, strips whitespace, and removes deprecated unprefixed keys."""
+    fields = set(Settings.model_fields.keys())
+    assert "OPENAI_API_KEY" not in fields
+    assert "GOOGLE_API_KEY" not in fields
+    assert "AI_API_KEY" in fields
+    assert "AI_OPENAI_API_KEY" in fields
+    assert "AI_ANTHROPIC_API_KEY" in fields
+    assert "AI_GOOGLE_API_KEY" in fields
+
+    s = Settings(
+        _env_file=None,
+        AI_API_KEY="  fallback-key  ",
+        AI_OPENAI_API_KEY="  nvapi-key  ",
+        AI_ANTHROPIC_API_KEY="  sk-ant-key  ",
+        AI_GOOGLE_API_KEY="  aiza-key  ",
+    )
+    assert s.AI_API_KEY == "fallback-key"
+    assert s.AI_OPENAI_API_KEY == "nvapi-key"
+    assert s.AI_ANTHROPIC_API_KEY == "sk-ant-key"
+    assert s.AI_GOOGLE_API_KEY == "aiza-key"
+
+
 def test_pagination_envelopes_validate_bounds() -> None:
     """CursorPage[T] and Page[T] serialize generic items and enforce positive bounds."""
     cursor_page = CursorPage[str](items=["post-1", "post-2"], next_cursor="opaque-token")
