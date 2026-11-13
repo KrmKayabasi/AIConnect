@@ -87,6 +87,11 @@ class JsonLogFormatter(logging.Formatter):
             value = getattr(record, attr, None)
             if value is not None:
                 payload[attr] = value
+        # Structured event fields: logger.info("event", extra={"log_fields": {...}}).
+        log_fields = getattr(record, "log_fields", None)
+        if isinstance(log_fields, dict):
+            for key, value in log_fields.items():
+                payload.setdefault(str(key), value)
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)
         return json.dumps(payload, default=str)

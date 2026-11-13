@@ -11,7 +11,8 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.deps import DbSession
+from app.core.deps import AppSettings, DbSession
+from app.modules.ai_assistant import service as ai_service
 
 logger = logging.getLogger("app.modules.health")
 
@@ -19,7 +20,11 @@ router = APIRouter()
 
 
 class HealthResponse(BaseModel):
-    """Dependency status payload returned by GET /health."""
+    """Dependency status payload returned by GET /health.
+
+    `database` is required: when it is down the status is "unhealthy" with HTTP 503.
+    `ai_provider` ("mock", "configured" or "unconfigured") is informational only (NFR-22).
+    """
 
     status: Literal["ok", "unhealthy"]
     timestamp: datetime
@@ -36,8 +41,8 @@ class HealthResponse(BaseModel):
         },
     },
 )
-def health_check(response: Response, db: DbSession) -> HealthResponse:
-    """Check required infrastructure dependencies (PostgreSQL)."""
+def health_check(response: Response, db: DbSession, settings: AppSettings) -> HealthResponse:
+    """Check PostgreSQL (required) and report the AI provider configuration (not required)."""
     try:
         db.execute(text("SELECT 1"))
         db_status = "ok"
@@ -53,7 +58,10 @@ def health_check(response: Response, db: DbSession) -> HealthResponse:
     return HealthResponse(
         status=overall_status,
         timestamp=datetime.now(UTC),
-        dependencies={"database": db_status},
+        dependencies={
+            "database": db_status,
+            "ai_provider": ai_service.get_provider_status(settings),
+        },
     )
 
 

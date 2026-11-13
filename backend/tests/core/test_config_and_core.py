@@ -59,6 +59,7 @@ def test_production_environment_accepts_strong_secret() -> None:
         POSTGRES_PORT=5432,
         POSTGRES_USER="aiconnect_prod",
         POSTGRES_DB="aiconnect",
+        AI_PROVIDER="mock",
     )
 
     assert settings.ENVIRONMENT == "production"
@@ -108,10 +109,14 @@ def test_settings_ai_api_keys_and_deprecated_key_removal() -> None:
         AI_ANTHROPIC_API_KEY="  sk-ant-key  ",
         AI_GOOGLE_API_KEY="  aiza-key  ",
     )
-    assert s.AI_API_KEY == "fallback-key"
-    assert s.AI_OPENAI_API_KEY == "nvapi-key"
-    assert s.AI_ANTHROPIC_API_KEY == "sk-ant-key"
-    assert s.AI_GOOGLE_API_KEY == "aiza-key"
+    assert s.AI_API_KEY.get_secret_value() == "fallback-key"
+    assert s.AI_OPENAI_API_KEY.get_secret_value() == "nvapi-key"
+    assert s.AI_ANTHROPIC_API_KEY.get_secret_value() == "sk-ant-key"
+    assert s.AI_GOOGLE_API_KEY.get_secret_value() == "aiza-key"
+    # NFR-06: the keys are masked in repr() and in serialized settings.
+    for secret in ("fallback-key", "nvapi-key", "sk-ant-key", "aiza-key"):
+        assert secret not in repr(s)
+        assert secret not in s.model_dump_json()
 
 
 def test_pagination_envelopes_validate_bounds() -> None:

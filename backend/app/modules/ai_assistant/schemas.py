@@ -1,5 +1,8 @@
 """Pydantic request and response schemas for the ai_assistant module."""
 
+from datetime import date
+from decimal import Decimal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.ai_assistant.registry import AIModality
@@ -55,3 +58,15 @@ class ModelValidateResponse(BaseModel):
     valid: bool = Field(..., description="True if model supports requested modality")
     model: ModelSpecResponse = Field(..., description="Validated model specification")
     message: str = Field(default="", description="Validation message")
+
+
+class AIUsageDay(BaseModel):
+    """Model calls of one provider on one UTC day (weekly quota check, R-10)."""
+
+    day: date
+    provider: str
+    calls: int
+    failures: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal

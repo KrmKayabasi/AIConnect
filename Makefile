@@ -13,7 +13,7 @@ NPM = npm --prefix frontend
         up-core up-full up-app up-backend up-frontend \
         logs logs-backend logs-frontend logs-db logs-redis logs-minio \
         shell-backend shell-frontend shell-db shell-redis \
-        config-check migrate migrate-status test test-backend test-backend-cov test-frontend \
+        config-check migrate migrate-status ai-usage test test-backend test-backend-cov test-frontend \
         lint format format-check typecheck build-frontend audit ci
 
 help: ## Show this help message
@@ -115,6 +115,9 @@ migrate: ## Run Alembic database migrations (one-shot migrator; no running backe
 
 migrate-status: ## Show current database migration revision
 	$(COMPOSE) run --rm migrator alembic current
+
+ai-usage: ## Print AI calls, failures, tokens and cost per day and provider (last 7 days)
+	$(BACKEND_EXEC) python scripts/ai_usage_report.py
 
 test: test-backend test-frontend ## Run backend and frontend test suites
 

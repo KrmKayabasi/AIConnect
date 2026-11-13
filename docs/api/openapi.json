@@ -11,7 +11,7 @@
           "health"
         ],
         "summary": "Health Check",
-        "description": "Check required infrastructure dependencies (PostgreSQL).",
+        "description": "Check PostgreSQL (required) and report the AI provider configuration (not required).",
         "operationId": "health_check_health_get",
         "responses": {
           "200": {
@@ -557,7 +557,7 @@
           "dependencies"
         ],
         "title": "HealthResponse",
-        "description": "Dependency status payload returned by GET /health."
+        "description": "Dependency status payload returned by GET /health.\n\n`database` is required: when it is down the status is \"unhealthy\" with HTTP 503.\n`ai_provider` (\"mock\", \"configured\" or \"unconfigured\") is informational only (NFR-22)."
       },
       "LoginRequest": {
         "properties": {
