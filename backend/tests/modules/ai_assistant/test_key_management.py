@@ -120,7 +120,9 @@ def test_health_reports_unconfigured_provider_and_rest_of_api_works(
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
-    assert health.json()["dependencies"] == {"database": "ok", "ai_provider": "unconfigured"}
+    dependencies = health.json()["dependencies"]
+    assert dependencies["database"] == "ok"
+    assert dependencies["ai_provider"] == "unconfigured"
 
     assert client.get("/ping").status_code == 200
     models = client.get("/api/v1/ai/models")

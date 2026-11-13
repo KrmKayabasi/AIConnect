@@ -66,8 +66,8 @@ A request without a valid token gets `401` (see [section 3](#3-error-format)). A
 | --- | --- | --- | --- |
 | `POST /api/v1/auth/register` | none | Create a member account. | `201` |
 | `POST /api/v1/auth/login` | none | Sign in with username or email and password. Sets the refresh cookie and returns an access token. | `200` |
-| `POST /api/v1/auth/refresh` | cookie | Exchange the refresh cookie for a new access token. | `200` |
-| `POST /api/v1/auth/logout` | bearer | Revoke the refresh token on the server and clear the cookie. | `204` |
+| `POST /api/v1/auth/refresh` | cookie | Exchange the refresh cookie for a new access token and a new refresh cookie. | `200` |
+| `POST /api/v1/auth/logout` | bearer | End the current session on the server and clear the cookie; other sessions stay signed in. | `204` |
 | `GET /api/v1/users/me` | bearer | Return the signed-in user. | `200` |
 
 `login` and `refresh` return the access token in the body:
@@ -90,7 +90,9 @@ The endpoint catalogue governs the remaining planned endpoints.
 1. **App start.** The access token is lost on every page reload, because it lives in memory. On start the frontend calls `POST /auth/refresh`. A `200` means the user is still signed in; a `401` means they must sign in.
 2. **Expired access token.** When a request returns `401` with code `token_expired`, the frontend calls `POST /auth/refresh` once and repeats the original request with the new token. If the refresh also fails, it clears the session and sends the user to sign-in.
 3. **Any other `401`** (`token_invalid`, `unauthorized`): the frontend clears the session and sends the user to sign-in without trying to refresh.
-4. **Cookies across origins.** In development the frontend (`localhost:5173`) and the API (`localhost:8000`) are different origins. Calls to `/auth/login`, `/auth/refresh` and `/auth/logout` must use `credentials: "include"` so the browser stores and sends the cookie. The backend's CORS setup already allows credentials for the configured origins.
+4. **One refresh at a time.** Each refresh replaces the refresh cookie, and a cookie that was already used ends the whole session. The frontend runs at most one `POST /auth/refresh` at a time and makes concurrent `401 token_expired` requests wait for it.
+5. **`503 service_unavailable` from sign-in, refresh or an authenticated request** means the session store is down, not that the user is signed out. The frontend keeps the session and shows a "try again" error instead of sending the user to sign-in.
+6. **Cookies across origins.** In development the frontend (`localhost:5173`) and the API (`localhost:8000`) are different origins. Calls to `/auth/login`, `/auth/refresh` and `/auth/logout` must use `credentials: "include"` so the browser stores and sends the cookie. The backend's CORS setup already allows credentials for the configured origins.
 
 ## 3. Error format
 

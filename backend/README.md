@@ -65,8 +65,9 @@ Migrations run automatically: the one-shot `migrator` service applies
 
 Verify probes and interactive API docs:
 
-- Readiness probe (checks PostgreSQL; also reports `ai_provider` as `mock`, `configured`
-  or `unconfigured`, which never fails the probe): `http://localhost:8000/health`
+- Readiness probe (checks PostgreSQL; also reports `redis` as `ok` or `down` and
+  `ai_provider` as `mock`, `configured` or `unconfigured`, which never fail the probe):
+  `http://localhost:8000/health`
 - Liveness probe (plain text `pong`): `http://localhost:8000/ping`
 - Swagger UI (one OpenAPI tag per module): `http://localhost:8000/docs`
 

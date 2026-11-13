@@ -13,6 +13,11 @@ x-backend-env: &backend-env
   POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
   POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  REDIS_DB: ${REDIS_DB:-0}
+  LOGIN_RATE_LIMIT_ATTEMPTS: ${LOGIN_RATE_LIMIT_ATTEMPTS:-5}
+  LOGIN_RATE_LIMIT_WINDOW_SECONDS: ${LOGIN_RATE_LIMIT_WINDOW_SECONDS:-900}
   AI_PROVIDER: ${AI_PROVIDER:-mock}
   AI_MOCK_MODE: ${AI_MOCK_MODE:-succeed}
   AI_MOCK_DELAY_SECONDS: ${AI_MOCK_DELAY_SECONDS:-0.0}
@@ -204,6 +209,9 @@ services:
     restart: unless-stopped
     depends_on:
       postgres:
+        condition: service_healthy
+      # Sessions and sign-in rate limits live in Redis (TC-03).
+      redis:
         condition: service_healthy
       migrator:
         condition: service_completed_successfully

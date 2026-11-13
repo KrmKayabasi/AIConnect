@@ -1,12 +1,17 @@
-"""Shared pytest fixtures: isolated <POSTGRES_DB>_test database and savepoint rollback."""
+"""Shared pytest fixtures: isolated <POSTGRES_DB>_test database and savepoint rollback,
+and a real Redis database (TEST_REDIS_DB, default 15) emptied around every test."""
 
+import os
 import re
+import socket
 import uuid
 from collections.abc import Generator
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from redis import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import OperationalError, ProgrammingError
@@ -15,10 +20,16 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.config import get_settings
 from app.core.database import Base, get_db
+from app.core.redis import build_redis, get_redis
 from app.main import create_app
 from app.modules import load_all_models
+from app.modules.account import sessions
 from app.modules.account.models import User
-from app.modules.account.security import create_access_token, hash_password
+from app.modules.account.security import (
+    create_access_token,
+    hash_password,
+    refresh_lifetime_seconds,
+)
 from tests.factories import seed_roles
 from tests.postgres import resolve_test_database_url
 
@@ -147,15 +158,66 @@ def session(db_session: Session) -> Session:
     return db_session
 
 
+@pytest.fixture(scope="session")
+def test_redis() -> Generator[Redis, None, None]:
+    """Client for the test Redis database; creating it does not connect."""
+    settings = get_settings()
+    test_db = int(os.environ.get("TEST_REDIS_DB", "15"))
+    if test_db == settings.REDIS_DB:
+        msg = f"Refusing to flush Redis database {test_db}, which REDIS_DB uses."
+        raise RuntimeError(msg)
+    client = build_redis(settings.REDIS_HOST, settings.REDIS_PORT, test_db)
+    try:
+        yield client
+    finally:
+        client.close()
+
+
 @pytest.fixture
-def client(db_session: Session) -> Generator[TestClient, None, None]:
-    """Yield a FastAPI TestClient wired to the per-test rolled-back db_session."""
+def redis_store(test_redis: Redis) -> Generator[Redis, None, None]:
+    """The test Redis, emptied before and after the test.
+
+    Without a reachable Redis the test is skipped locally and fails in CI (CI is set).
+    """
+    try:
+        test_redis.flushdb()
+    except RedisError as exc:
+        reason = f"Redis is not reachable for tests ({exc}). Start it with `make up`."
+        if os.environ.get("CI"):
+            pytest.fail(reason)
+        pytest.skip(reason)
+    try:
+        yield test_redis
+    finally:
+        test_redis.flushdb()
+
+
+@pytest.fixture
+def unreachable_redis() -> Generator[Redis, None, None]:
+    """Client for a Redis that is not running: a local port nothing listens on."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    client = build_redis("127.0.0.1", port, 0)
+    try:
+        yield client
+    finally:
+        client.close()
+
+
+@pytest.fixture
+def client(db_session: Session, test_redis: Redis) -> Generator[TestClient, None, None]:
+    """Yield a FastAPI TestClient wired to the rolled-back db_session and the test Redis.
+
+    Tests that touch Redis also request `redis_store`, which empties it around the test.
+    """
     application = create_app()
 
     def _override_get_db() -> Generator[Session, None, None]:
         yield db_session
 
     application.dependency_overrides[get_db] = _override_get_db
+    application.dependency_overrides[get_redis] = lambda: test_redis
     with TestClient(application) as test_client:
         yield test_client
     application.dependency_overrides.clear()
@@ -194,11 +256,15 @@ def make_admin(session: Session):
 
 
 @pytest.fixture
-def auth_headers():
-    """Callable: auth_headers(user) returns a valid bearer header for that user."""
+def auth_headers(redis_store: Redis):
+    """Callable: auth_headers(user) returns a bearer header for a new live session of that user."""
 
     def headers(user: User) -> dict[str, str]:
-        token = create_access_token(user.id, uuid.uuid4(), user.role.name)
+        session_id = uuid.uuid4()
+        sessions.create(
+            redis_store, session_id, user.id, str(uuid.uuid4()), refresh_lifetime_seconds()
+        )
+        token = create_access_token(user.id, session_id, user.role.name)
         return {"Authorization": f"Bearer {token}"}
 
     return headers
