@@ -17,7 +17,8 @@ from .errors import (
     ProviderTimeout,
     ProviderUnavailable,
 )
-from .factory import get_provider, get_shared_throttle, reset_shared_throttle
+from .factory import get_provider, get_shared_throttle, reset_shared_throttle, resolve_model_name
+from .unconfigured import UNCONFIGURED_ERROR_CODE, UnconfiguredProvider
 
 __all__ = [
     "MediaInput",
@@ -30,7 +31,10 @@ __all__ = [
     "ProviderTimeout",
     "ProviderUnavailable",
     "SlidingWindowThrottle",
+    "UNCONFIGURED_ERROR_CODE",
+    "UnconfiguredProvider",
     "get_provider",
     "get_shared_throttle",
     "reset_shared_throttle",
+    "resolve_model_name",
 ]

@@ -34,6 +34,7 @@ from app.modules.ai_assistant.providers import (
     ProviderTimeout,
     ProviderUnavailable,
     SlidingWindowThrottle,
+    UnconfiguredProvider,
     get_provider,
     reset_shared_throttle,
 )
@@ -1180,19 +1181,21 @@ def test_factory_selects_correct_provider() -> None:
     assert p_mock.mode == "succeed"
 
     # 2. openai / nvidia
-    s_openai = Settings(_env_file=None, AI_PROVIDER="openai")
+    s_openai = Settings(_env_file=None, AI_PROVIDER="openai", AI_API_KEY="test-key")
     p_openai = get_provider(s_openai)
     assert isinstance(p_openai, OpenAICompatibleProvider)
     assert p_openai.base_url == "https://api.openai.com/v1"
     assert p_openai.model == "gpt-6-luna"
 
-    s_nvidia = Settings(_env_file=None, AI_PROVIDER="nvidia")
+    s_nvidia = Settings(_env_file=None, AI_PROVIDER="nvidia", AI_API_KEY="test-key")
     p_nvidia = get_provider(s_nvidia)
     assert isinstance(p_nvidia, OpenAICompatibleProvider)
     assert p_nvidia.base_url == "https://integrate.api.nvidia.com/v1"
     assert p_nvidia.model == "nvidia/nemotron-3-ultra-550b-a55b"
 
-    s_nvidia_fallback = Settings(_env_file=None, AI_PROVIDER="nvidia", AI_MODEL_NAME="")
+    s_nvidia_fallback = Settings(
+        _env_file=None, AI_PROVIDER="nvidia", AI_MODEL_NAME="", AI_API_KEY="test-key"
+    )
     p_nvidia_fallback = get_provider(s_nvidia_fallback)
     assert p_nvidia_fallback.model == "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
@@ -1202,24 +1205,25 @@ def test_factory_selects_correct_provider() -> None:
         AI_PROVIDER="openai",
         AI_BASE_URL="https://custom.openai.local/v1",
         AI_MODEL_NAME="gpt-6.1-sol",
+        AI_API_KEY="test-key",
     )
     p_custom = get_provider(s_custom_openai)
     assert p_custom.base_url == "https://custom.openai.local/v1"
     assert p_custom.model == "gpt-6.1-sol"
 
     # 3. anthropic
-    s_anthropic = Settings(_env_file=None, AI_PROVIDER="anthropic")
+    s_anthropic = Settings(_env_file=None, AI_PROVIDER="anthropic", AI_API_KEY="test-key")
     p_anthropic = get_provider(s_anthropic)
     assert isinstance(p_anthropic, AnthropicProvider)
     assert p_anthropic.model == "claude-haiku-5-5"
 
     # 4. google / gemini
-    s_google = Settings(_env_file=None, AI_PROVIDER="google")
+    s_google = Settings(_env_file=None, AI_PROVIDER="google", AI_API_KEY="test-key")
     p_google = get_provider(s_google)
     assert isinstance(p_google, GoogleGeminiProvider)
     assert p_google.model == "gemini-3.5-flash-lite"
 
-    s_gemini = Settings(_env_file=None, AI_PROVIDER="gemini")
+    s_gemini = Settings(_env_file=None, AI_PROVIDER="gemini", AI_API_KEY="test-key")
     p_gemini = get_provider(s_gemini)
     assert isinstance(p_gemini, GoogleGeminiProvider)
     assert p_gemini.model == "gemini-3.5-flash-lite"
@@ -1319,14 +1323,23 @@ def test_factory_api_key_resolution() -> None:
     )
     assert getattr(get_provider(s_placeholder_specific), "api_key", None) == "nvapi-real-key"
 
-    # 8. Both specific and generic keys empty returns empty string
+    # 8. Both specific and generic keys empty: the provider is unconfigured (NFR-22)
     s_both_empty = Settings(
         _env_file=None,
         AI_PROVIDER="anthropic",
         AI_ANTHROPIC_API_KEY="",
         AI_API_KEY="",
     )
-    assert getattr(get_provider(s_both_empty), "api_key", None) == ""
+    assert isinstance(get_provider(s_both_empty), UnconfiguredProvider)
+
+    # 9. Only placeholders from .env.example: also unconfigured
+    s_placeholders = Settings(
+        _env_file=None,
+        AI_PROVIDER="google",
+        AI_GOOGLE_API_KEY="your_google_api_key_here",
+        AI_API_KEY="your_api_key_here",
+    )
+    assert isinstance(get_provider(s_placeholders), UnconfiguredProvider)
 
 
 def test_factory_unsupported_provider_raises_value_error() -> None:
@@ -1399,13 +1412,14 @@ def test_boundary_code_outside_providers_uses_only_base_errors_factory() -> None
 @pytest.mark.anyio
 async def test_live_nvidia_nim_smoke_test() -> None:
     """Smoke test against live NVIDIA NIM endpoint using the API key from local environment."""
-    settings = Settings()
-    api_key = settings.AI_OPENAI_API_KEY or settings.AI_API_KEY
+    settings = Settings(AI_PROVIDER="nvidia")
+    secret = settings.ai_api_key()
 
-    if not api_key or api_key.startswith("your_"):
+    if secret is None:
         pytest.skip(
             "Valid AI_OPENAI_API_KEY or AI_API_KEY not found; skipping live NIM smoke test."
         )
+    api_key = secret.get_secret_value()
 
     model = (
         settings.AI_MODEL_NAME
@@ -1442,13 +1456,14 @@ async def test_live_nvidia_nim_smoke_test() -> None:
 @pytest.mark.anyio
 async def test_live_google_gemini_smoke_test() -> None:
     """Smoke test against live Google Gemini endpoint using the API key from local environment."""
-    settings = Settings()
-    api_key = settings.AI_GOOGLE_API_KEY or settings.AI_API_KEY
+    settings = Settings(AI_PROVIDER="google")
+    secret = settings.ai_api_key()
 
-    if not api_key or api_key.startswith("your_"):
+    if secret is None:
         pytest.skip(
             "Valid AI_GOOGLE_API_KEY or AI_API_KEY not found; skipping live Gemini smoke test."
         )
+    api_key = secret.get_secret_value()
 
     provider = GoogleGeminiProvider(
         api_key=api_key,
@@ -1489,12 +1504,11 @@ async def test_live_google_gemini_smoke_test() -> None:
 @pytest.mark.anyio
 async def test_live_anthropic_smoke_test() -> None:
     """Smoke test against live Anthropic endpoint using the API key from local environment."""
-    settings = Settings()
-    api_key = settings.AI_ANTHROPIC_API_KEY or (
-        settings.AI_API_KEY if settings.AI_API_KEY.startswith("sk-ant-") else ""
-    )
+    settings = Settings(AI_PROVIDER="anthropic")
+    secret = settings.ai_api_key()
+    api_key = secret.get_secret_value() if secret is not None else ""
 
-    if not api_key or api_key.startswith("your_"):
+    if not api_key.startswith("sk-ant-"):
         pytest.skip("Valid AI_ANTHROPIC_API_KEY not found; skipping live Anthropic smoke test.")
 
     provider = AnthropicProvider(

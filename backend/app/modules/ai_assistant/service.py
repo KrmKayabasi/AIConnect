@@ -1,5 +1,18 @@
 """Business rules and transaction boundaries for the ai_assistant module."""
 
+import logging
+import uuid
+from datetime import UTC, datetime, time, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
+
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings, get_settings
+from app.core.errors import NotFoundError
+from app.modules.ai_assistant import repository
+from app.modules.ai_assistant.models import AIRequest
+from app.modules.ai_assistant.providers import ProviderError, ProviderResult, resolve_model_name
 from app.modules.ai_assistant.registry import (
     AIModality,
     ModelSpec,
@@ -7,6 +20,7 @@ from app.modules.ai_assistant.registry import (
     validate_model_for_modality,
 )
 from app.modules.ai_assistant.schemas import (
+    AIUsageDay,
     ModalityModelsResponse,
     ModelSpecResponse,
     ModelValidateResponse,
@@ -98,3 +112,139 @@ def validate_model_selection(
         model=_to_spec_response(spec),
         message=f"Model '{spec.name}' is valid for {spec.modality.value} inference.",
     )
+
+
+usage_logger = logging.getLogger("app.modules.ai_assistant.usage")
+
+ProviderStatus = Literal["mock", "configured", "unconfigured"]
+
+_COST_QUANTUM = Decimal("0.000001")  # ai_requests.cost_usd is numeric(10, 6)
+_ERROR_CODE_MAX_LENGTH = 50  # ai_requests.error_code is varchar(50)
+UNEXPECTED_ERROR_CODE = "UNEXPECTED_ERROR"
+
+
+def get_provider_status(settings: Settings | None = None) -> ProviderStatus:
+    """Report whether the model provider can be called, without calling it (NFR-22).
+
+    The provider is a non-required dependency: "unconfigured" never makes /health fail.
+    """
+    cfg = settings or get_settings()
+    if cfg.AI_PROVIDER == "mock":
+        return "mock"
+    return "configured" if cfg.ai_api_key() is not None else "unconfigured"
+
+
+def compute_cost_usd(input_tokens: int, output_tokens: int, settings: Settings) -> Decimal:
+    """Price a call from the configured USD prices per 1,000 tokens (0 for a free tier)."""
+    cost = (
+        Decimal(input_tokens) * settings.AI_PRICE_PER_1K_INPUT_TOKENS
+        + Decimal(output_tokens) * settings.AI_PRICE_PER_1K_OUTPUT_TOKENS
+    ) / Decimal(1000)
+    return cost.quantize(_COST_QUANTUM, rounding=ROUND_HALF_UP)
+
+
+def _error_code_for(error: BaseException) -> str:
+    code = error.error_code if isinstance(error, ProviderError) else UNEXPECTED_ERROR_CODE
+    return (code or UNEXPECTED_ERROR_CODE)[:_ERROR_CODE_MAX_LENGTH]
+
+
+class AIUsageService:
+    """Cost log of model calls on ai_requests (WBS-10.1, R-10).
+
+    The caller owns the transaction: record() flushes but does not commit, so the usage
+    and the request's status change (WBS-10.2) are committed together.
+    """
+
+    def __init__(self, session: Session, settings: Settings | None = None) -> None:
+        self.session = session
+        self.settings = settings or get_settings()
+
+    def record(
+        self,
+        request_id: uuid.UUID,
+        result_or_error: ProviderResult | BaseException,
+        *,
+        latency_ms: int | None = None,
+    ) -> AIRequest:
+        """Write provider, model, tokens, cost, latency and error_code onto the request row.
+
+        Also emits one structured `ai_call` log line. Neither the prompt nor the error
+        message is logged, because provider error messages can echo the request.
+
+        Raises:
+            NotFoundError: If no ai_requests row has this id.
+        """
+        row = repository.get_request(self.session, request_id)
+        if row is None:
+            msg = f"AI request {request_id} does not exist."
+            raise NotFoundError(msg)
+
+        row.provider = self.settings.AI_PROVIDER
+        if isinstance(result_or_error, ProviderResult):
+            result = result_or_error
+            row.model = result.model or row.model or resolve_model_name(self.settings)
+            row.input_tokens = result.input_tokens
+            row.output_tokens = result.output_tokens
+            row.cost_usd = compute_cost_usd(
+                result.input_tokens, result.output_tokens, self.settings
+            )
+            row.latency_ms = latency_ms if latency_ms is not None else result.latency_ms
+            row.error_code = None
+        else:
+            row.model = row.model or resolve_model_name(self.settings)
+            row.input_tokens = None
+            row.output_tokens = None
+            row.cost_usd = None
+            row.latency_ms = latency_ms
+            row.error_code = _error_code_for(result_or_error)
+        self.session.flush()
+
+        failed = row.error_code is not None
+        usage_logger.log(
+            logging.WARNING if failed else logging.INFO,
+            "ai_call",
+            extra={
+                "log_fields": {
+                    "event": "ai_call",
+                    "outcome": "failure" if failed else "success",
+                    "ai_request_id": str(row.id),
+                    "provider": row.provider,
+                    "model": row.model,
+                    "input_tokens": row.input_tokens,
+                    "output_tokens": row.output_tokens,
+                    "cost_usd": None if row.cost_usd is None else str(row.cost_usd),
+                    "latency_ms": row.latency_ms,
+                    "error_code": row.error_code,
+                },
+            },
+        )
+        return row
+
+
+def get_usage_summary(
+    session: Session,
+    *,
+    days: int = 7,
+    now: datetime | None = None,
+) -> list[AIUsageDay]:
+    """Calls, failures, tokens and cost per UTC day and provider for the last `days` days.
+
+    The window covers today and the `days - 1` days before it, in UTC.
+    """
+    if days < 1:
+        msg = "days must be at least 1"
+        raise ValueError(msg)
+    today = (now or datetime.now(UTC)).astimezone(UTC).date()
+    since = datetime.combine(today - timedelta(days=days - 1), time.min, tzinfo=UTC)
+    return [
+        AIUsageDay(
+            day=row.day,
+            provider=row.provider,
+            calls=row.calls,
+            failures=row.failures,
+            input_tokens=row.input_tokens,
+            output_tokens=row.output_tokens,
+            cost_usd=Decimal(row.cost_usd),
+        )
+        for row in repository.usage_by_day_and_provider(session, since)
+    ]

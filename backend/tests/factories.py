@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.account.models import Role, User
+from app.modules.ai_assistant.models import AIRequest, AIRequestKind
 from app.modules.article.models import Tag, Topic
 from app.modules.community.models import Community
 from app.modules.issue.models import Issue
@@ -109,6 +110,20 @@ def make_community(session: Session, *, name: str, **fields: object) -> Communit
     session.add(community)
     session.flush()
     return community
+
+
+def make_ai_request(session: Session, user: User, **fields: object) -> AIRequest:
+    """Create the ai_requests row that WBS-10.2 creates before calling the provider."""
+    values: dict[str, object] = {
+        "kind": AIRequestKind.POST_DRAFT,
+        "prompt": "Write a post about diffusion models",
+        "provider": "mock",
+        **fields,
+    }
+    request = AIRequest(user_id=user.id, **values)
+    session.add(request)
+    session.flush()
+    return request
 
 
 @contextmanager

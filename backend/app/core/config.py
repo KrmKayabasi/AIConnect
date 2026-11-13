@@ -1,11 +1,12 @@
 """Application configuration loaded from environment variables."""
 
 import json
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal, Self
 
-from pydantic import Field, computed_field, field_validator, model_validator
+from pydantic import Field, SecretStr, computed_field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -32,6 +33,30 @@ _INSECURE_SECRET_PREFIXES = (
     "replace_me",
     "your_",
 )
+
+# Which settings field holds the provider-specific key; AI_API_KEY is the fallback for all.
+_AI_PROVIDER_KEY_FIELDS: dict[str, str] = {
+    "openai": "AI_OPENAI_API_KEY",
+    "nvidia": "AI_OPENAI_API_KEY",
+    "anthropic": "AI_ANTHROPIC_API_KEY",
+    "google": "AI_GOOGLE_API_KEY",
+    "gemini": "AI_GOOGLE_API_KEY",
+}
+
+
+def _is_placeholder_secret(value: str) -> bool:
+    """Return True for empty values and the placeholders shipped in .env.example."""
+    normalized = value.strip().lower()
+    return normalized in _INSECURE_EXACT_SECRETS or any(
+        normalized.startswith(prefix) for prefix in _INSECURE_SECRET_PREFIXES
+    )
+
+
+def _plain_secret(value: SecretStr | str | None) -> str:
+    """Unwrap a SecretStr (or a raw string from model_construct) and strip whitespace."""
+    if isinstance(value, SecretStr):
+        return value.get_secret_value().strip()
+    return (value or "").strip()
 
 
 class Settings(BaseSettings):
@@ -91,10 +116,14 @@ class Settings(BaseSettings):
     AI_GOOGLE_DEFAULT_IMAGE_MODEL: str = "gemini-3.1-flash-lite-image"
     AI_DEFAULT_VIDEO_MODEL: str = "gemini-omni-1.2-flash"
     AI_MODELS_CONFIG_PATH: str = ""
-    AI_API_KEY: str = ""
-    AI_OPENAI_API_KEY: str = ""
-    AI_ANTHROPIC_API_KEY: str = ""
-    AI_GOOGLE_API_KEY: str = ""
+    # Secrets (NFR-06): SecretStr keeps the keys out of repr(), logs and error messages.
+    AI_API_KEY: SecretStr = SecretStr("")
+    AI_OPENAI_API_KEY: SecretStr = SecretStr("")
+    AI_ANTHROPIC_API_KEY: SecretStr = SecretStr("")
+    AI_GOOGLE_API_KEY: SecretStr = SecretStr("")
+    # Cost log prices in USD per 1,000 tokens (WBS-10.1, R-10); 0 for a free tier.
+    AI_PRICE_PER_1K_INPUT_TOKENS: Decimal = Field(default=Decimal("0"), ge=0)
+    AI_PRICE_PER_1K_OUTPUT_TOKENS: Decimal = Field(default=Decimal("0"), ge=0)
 
     @field_validator(
         "AI_API_KEY",
@@ -105,6 +134,8 @@ class Settings(BaseSettings):
     )
     @classmethod
     def _normalize_ai_api_keys(cls, value: Any) -> Any:
+        if isinstance(value, SecretStr):
+            return SecretStr(value.get_secret_value().strip())
         if isinstance(value, str):
             return value.strip()
         return value
@@ -176,13 +207,7 @@ class Settings(BaseSettings):
         normalized_user = self.POSTGRES_USER.strip().lower()
         for field_name in self._SECRET_FIELDS:
             raw_value = str(getattr(self, field_name, "")).strip()
-            normalized = raw_value.lower()
-            is_placeholder = (
-                normalized in _INSECURE_EXACT_SECRETS
-                or normalized == normalized_user
-                or any(normalized.startswith(prefix) for prefix in _INSECURE_SECRET_PREFIXES)
-            )
-            if is_placeholder:
+            if _is_placeholder_secret(raw_value) or raw_value.lower() == normalized_user:
                 msg = (
                     f"Refusing to start with ENVIRONMENT=production because {field_name} "
                     "is still set to a placeholder or insecure default value. "
@@ -191,7 +216,29 @@ class Settings(BaseSettings):
                 raise ValueError(msg)
         if len(self.JWT_SECRET_KEY.encode("utf-8")) < 32:
             raise ValueError("JWT_SECRET_KEY must contain at least 32 bytes in production.")
+        if self.AI_PROVIDER != "mock" and self.ai_api_key() is None:
+            key_field = _AI_PROVIDER_KEY_FIELDS[self.AI_PROVIDER]
+            msg = (
+                "Refusing to start with ENVIRONMENT=production because "
+                f"AI_PROVIDER={self.AI_PROVIDER} has no API key, or only a placeholder. "
+                f"Set {key_field} or AI_API_KEY, or use AI_PROVIDER=mock."
+            )
+            raise ValueError(msg)
         return self
+
+    def ai_api_key(self) -> SecretStr | None:
+        """Return the API key for AI_PROVIDER, or None when it is missing or a placeholder.
+
+        The provider-specific key wins over AI_API_KEY. The mock provider needs no key.
+        """
+        key_field = _AI_PROVIDER_KEY_FIELDS.get(self.AI_PROVIDER)
+        if key_field is None:
+            return None
+        for candidate in (getattr(self, key_field, None), self.AI_API_KEY):
+            plain = _plain_secret(candidate)
+            if plain and not _is_placeholder_secret(plain):
+                return SecretStr(plain)
+        return None
 
     @computed_field  # type: ignore[prop-decorator]
     @property
