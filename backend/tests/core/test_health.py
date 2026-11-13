@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
+from redis import Redis
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
@@ -20,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.logging import REQUEST_ID_HEADER
+from app.core.redis import get_redis
 from app.main import create_app
 from app.modules import MODULES, ModuleInfo
 from scripts.export_openapi import export_openapi
@@ -35,8 +37,8 @@ def test_ping_returns_plain_text_pong(client: TestClient) -> None:
     assert response.headers.get(REQUEST_ID_HEADER)
 
 
-def test_health_returns_200_when_database_is_up(client: TestClient) -> None:
-    """GET /health returns 200 with dependencies.database == 'ok'."""
+def test_health_returns_200_when_database_is_up(client: TestClient, redis_store: Redis) -> None:
+    """GET /health returns 200 with dependencies.database and redis == 'ok'."""
     client.app.dependency_overrides[get_settings] = lambda: Settings(
         _env_file=None, AI_PROVIDER="mock"
     )
@@ -45,14 +47,31 @@ def test_health_returns_200_when_database_is_up(client: TestClient) -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["dependencies"] == {"database": "ok", "ai_provider": "mock"}
+    assert body["dependencies"] == {"database": "ok", "redis": "ok", "ai_provider": "mock"}
     parsed_ts = datetime.fromisoformat(body["timestamp"])
     assert parsed_ts.tzinfo is not None
     assert response.headers.get(REQUEST_ID_HEADER)
 
 
+def test_health_names_redis_when_it_is_down_without_failing_the_probe(
+    client: TestClient, unreachable_redis: Redis
+) -> None:
+    """Redis is not a required dependency (NFR-23): /health stays 200 and reports it down."""
+    client.app.dependency_overrides[get_redis] = lambda: unreachable_redis
+    client.app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None, AI_PROVIDER="mock"
+    )
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["dependencies"] == {"database": "ok", "redis": "down", "ai_provider": "mock"}
+    assert client.get("/ping").text == "pong"
+
+
 def test_health_returns_503_when_database_dies_mid_session_while_ping_stays_up(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, unreachable_redis: Redis
 ) -> None:
     """When DB socket dies mid-session (including rollback/close), /health cleanly returns 503."""
 
@@ -105,6 +124,7 @@ def test_health_returns_503_when_database_dies_mid_session_while_ping_stays_up(
 
     application = create_app()
     application.dependency_overrides[get_db] = _dying_get_db
+    application.dependency_overrides[get_redis] = lambda: unreachable_redis
     application.dependency_overrides[get_settings] = lambda: Settings(
         _env_file=None, AI_PROVIDER="mock"
     )
@@ -122,7 +142,7 @@ def test_health_returns_503_when_database_dies_mid_session_while_ping_stays_up(
     assert health_resp.status_code == 503
     body = health_resp.json()
     assert body["status"] == "unhealthy"
-    assert body["dependencies"] == {"database": "down", "ai_provider": "mock"}
+    assert body["dependencies"] == {"database": "down", "redis": "down", "ai_provider": "mock"}
     assert "timestamp" in body
     assert health_resp.headers.get(REQUEST_ID_HEADER)
 

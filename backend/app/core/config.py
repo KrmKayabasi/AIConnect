@@ -94,6 +94,14 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_MINUTES: int = Field(default=15, gt=0)
     REFRESH_TOKEN_DAYS: int = Field(default=7, gt=0)
 
+    # Session store and rate limits (TC-03, WBS-4.1b)
+    REDIS_HOST: str = "localhost"
+    REDIS_PORT: int = Field(default=6379, ge=1, le=65535)
+    REDIS_DB: int = Field(default=0, ge=0)
+    # NFR-07, provisional: 5 sign-in attempts per 15 minutes, per client IP and per identifier.
+    LOGIN_RATE_LIMIT_ATTEMPTS: int = Field(default=5, ge=1)
+    LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=900, ge=1)
+
     @model_validator(mode="after")
     def _validate_token_lifetimes(self) -> Self:
         if self.ACCESS_TOKEN_MINUTES >= self.REFRESH_TOKEN_DAYS * 24 * 60:

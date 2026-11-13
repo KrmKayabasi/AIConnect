@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.deps import AppSettings, DbSession
+from app.core.redis import RedisClient, is_redis_up
 from app.modules.ai_assistant import service as ai_service
 
 logger = logging.getLogger("app.modules.health")
@@ -24,6 +25,8 @@ class HealthResponse(BaseModel):
 
     `database` is required: when it is down the status is "unhealthy" with HTTP 503.
     `ai_provider` ("mock", "configured" or "unconfigured") is informational only (NFR-22).
+    `redis` ("ok" or "down") is reported but not required: while it is down the API keeps
+    serving, and only sign-in, refresh and authenticated requests return 503 (NFR-23).
     """
 
     status: Literal["ok", "unhealthy"]
@@ -41,8 +44,10 @@ class HealthResponse(BaseModel):
         },
     },
 )
-def health_check(response: Response, db: DbSession, settings: AppSettings) -> HealthResponse:
-    """Check PostgreSQL (required) and report the AI provider configuration (not required)."""
+def health_check(
+    response: Response, db: DbSession, settings: AppSettings, redis: RedisClient
+) -> HealthResponse:
+    """Check PostgreSQL (required); report Redis and the AI provider (not required)."""
     try:
         db.execute(text("SELECT 1"))
         db_status = "ok"
@@ -55,11 +60,16 @@ def health_check(response: Response, db: DbSession, settings: AppSettings) -> He
         overall_status = "unhealthy"
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
+    redis_status = "ok" if is_redis_up(redis) else "down"
+    if redis_status == "down":
+        logger.warning("Redis readiness check failed; sessions and sign-in are unavailable")
+
     return HealthResponse(
         status=overall_status,
         timestamp=datetime.now(UTC),
         dependencies={
             "database": db_status,
+            "redis": redis_status,
             "ai_provider": ai_service.get_provider_status(settings),
         },
     )

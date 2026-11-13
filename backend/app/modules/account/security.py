@@ -34,7 +34,11 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def _create_token(
-    user_id: uuid.UUID, session_id: uuid.UUID, token_type: TokenType, role: str | None = None
+    user_id: uuid.UUID,
+    session_id: uuid.UUID,
+    token_type: TokenType,
+    role: str | None = None,
+    jti: str | None = None,
 ) -> str:
     settings = get_settings()
     now = datetime.now(UTC)
@@ -47,7 +51,7 @@ def _create_token(
         "sub": str(user_id),
         "sid": str(session_id),
         "type": token_type,
-        "jti": str(uuid.uuid4()),
+        "jti": jti or str(uuid.uuid4()),
         "iat": int(now.timestamp()),
         "exp": int((now + lifetime).timestamp()),
     }
@@ -61,9 +65,14 @@ def create_access_token(user_id: uuid.UUID, session_id: uuid.UUID, role: str) ->
     return _create_token(user_id, session_id, "access", role)
 
 
-def create_refresh_token(user_id: uuid.UUID, session_id: uuid.UUID) -> str:
-    """Issue a refresh token without authorization role claims."""
-    return _create_token(user_id, session_id, "refresh")
+def create_refresh_token(user_id: uuid.UUID, session_id: uuid.UUID, jti: str | None = None) -> str:
+    """Issue a refresh token without role claims; the session store records its `jti`."""
+    return _create_token(user_id, session_id, "refresh", jti=jti)
+
+
+def refresh_lifetime_seconds() -> int:
+    """Lifetime of a refresh token, which is also the TTL of its Redis session."""
+    return get_settings().REFRESH_TOKEN_DAYS * 24 * 60 * 60
 
 
 def decode_token(token: str, *, expected_type: TokenType) -> dict[str, Any]:

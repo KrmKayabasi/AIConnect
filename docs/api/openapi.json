@@ -11,7 +11,7 @@
           "health"
         ],
         "summary": "Health Check",
-        "description": "Check PostgreSQL (required) and report the AI provider configuration (not required).",
+        "description": "Check PostgreSQL (required); report Redis and the AI provider (not required).",
         "operationId": "health_check_health_get",
         "responses": {
           "200": {
@@ -127,7 +127,7 @@
           "account"
         ],
         "summary": "Sign in with username or email (FR-02)",
-        "description": "Returns an access token and user; sets the HttpOnly refresh_token cookie.",
+        "description": "Returns an access token and user; sets the HttpOnly refresh_token cookie and starts a new session. Attempts are rate limited per client IP and per identifier (429 with Retry-After).",
         "operationId": "login_api_v1_auth_login_post",
         "requestBody": {
           "content": {
@@ -179,6 +179,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -189,7 +199,7 @@
           "account"
         ],
         "summary": "Refresh the access token (FR-03)",
-        "description": "Uses only the refresh_token cookie. Rotation/revocation is added in WBS-4.1b.",
+        "description": "Uses only the refresh_token cookie and replaces it with a new one. A refresh token that was already used is rejected and ends its session.",
         "operationId": "refresh_api_v1_auth_refresh_post",
         "parameters": [
           {
@@ -251,6 +261,46 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Sign out of the current session (FR-04)",
+        "description": "Ends the session of this access token and clears the refresh_token cookie. The user's other sessions stay signed in.",
+        "operationId": "logout_api_v1_auth_logout_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
       }
     },
     "/api/v1/users/me": {
@@ -557,7 +607,7 @@
           "dependencies"
         ],
         "title": "HealthResponse",
-        "description": "Dependency status payload returned by GET /health.\n\n`database` is required: when it is down the status is \"unhealthy\" with HTTP 503.\n`ai_provider` (\"mock\", \"configured\" or \"unconfigured\") is informational only (NFR-22)."
+        "description": "Dependency status payload returned by GET /health.\n\n`database` is required: when it is down the status is \"unhealthy\" with HTTP 503.\n`ai_provider` (\"mock\", \"configured\" or \"unconfigured\") is informational only (NFR-22).\n`redis` (\"ok\" or \"down\") is reported but not required: while it is down the API keeps\nserving, and only sign-in, refresh and authenticated requests return 503 (NFR-23)."
       },
       "LoginRequest": {
         "properties": {

@@ -10,7 +10,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import get_settings
-from app.modules.account import CurrentUser, get_current_user, repository, security
+from app.modules.account import CurrentUser, get_current_user, repository, security, sessions
 from app.modules.account.models import User
 from tests.postgres import requires_postgres
 
@@ -20,8 +20,8 @@ PASSWORD = "SafePassword123!"
 
 
 @pytest.fixture(autouse=True)
-def account_roles(session):
-    """Seed member/admin roles once per test, matching the real baseline migration."""
+def account_roles(session, redis_store):
+    """Seed member/admin roles per test, as the baseline migration does, on an empty Redis."""
 
 
 def register(client, **overrides):
@@ -132,7 +132,7 @@ def test_unknown_user_and_wrong_password_have_identical_errors_and_one_hash(clie
     assert "set-cookie" not in known.headers and "set-cookie" not in unknown.headers
 
 
-def test_refresh_preserves_session_and_does_not_rotate_cookie(client):
+def test_refresh_preserves_session_and_rotates_cookie(client):
     register(client)
     first = login(client).json()
     cookie = client.cookies.get("refresh_token")
@@ -143,8 +143,14 @@ def test_refresh_preserves_session_and_does_not_rotate_cookie(client):
     b = security.decode_token(second["access_token"], expected_type="access")
     assert a["sid"] == b["sid"] and a["jti"] != b["jti"]
     assert second["user"] == first["user"]
-    assert "set-cookie" not in response.headers
-    assert client.cookies.get("refresh_token") == cookie
+    assert response.headers["cache-control"] == "no-store"
+    new_cookie = client.cookies.get("refresh_token")
+    assert new_cookie and new_cookie != cookie
+    old = security.decode_token(cookie, expected_type="refresh")
+    new = security.decode_token(new_cookie, expected_type="refresh")
+    assert old["sid"] == new["sid"] and old["jti"] != new["jti"]
+    set_cookie = response.headers["set-cookie"]
+    assert "HttpOnly" in set_cookie and "Path=/api/v1/auth" in set_cookie
 
 
 def test_access_and_refresh_tokens_cannot_be_swapped(client):
@@ -214,19 +220,22 @@ def test_production_cookie_is_secure(client, monkeypatch):
     assert "Secure" in response.headers["set-cookie"]
 
 
-def test_current_role_is_read_from_database_not_stale_claim(client, make_member):
+def test_current_role_is_read_from_database_not_stale_claim(client, make_member, redis_store):
     user = make_member()
-    token = security.create_access_token(user.id, uuid.uuid4(), "admin")
+    session_id = uuid.uuid4()
+    sessions.create(redis_store, session_id, user.id, str(uuid.uuid4()), 60)
+    token = security.create_access_token(user.id, session_id, "admin")
     response = client.get(f"{BASE}/users/me", headers={"Authorization": f"Bearer {token}"})
     assert response.json()["role"] == "member"
 
 
 def test_openapi_exposes_account_routes_and_bearer_security(client):
     spec = client.get("/openapi.json").json()
-    for path in ("/auth/register", "/auth/login", "/auth/refresh", "/users/me"):
+    for path in ("/auth/register", "/auth/login", "/auth/refresh", "/auth/logout", "/users/me"):
         operation = next(iter(spec["paths"][BASE + path].values()))
         assert operation["tags"] == ["account"]
     assert spec["paths"][BASE + "/users/me"]["get"]["security"] == [{"BearerAuth": []}]
+    assert spec["paths"][BASE + "/auth/logout"]["post"]["security"] == [{"BearerAuth": []}]
     assert "refresh_token" not in spec["components"]["schemas"]["AccessTokenResponse"]["properties"]
 
 

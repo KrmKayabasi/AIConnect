@@ -70,6 +70,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        # Same image as docker-compose.yml; the session and rate-limit tests use a real Redis.
+        image: redis:7.4.1-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     # Placeholder credentials for the throwaway service container; no secrets are used.
     env:
       ENVIRONMENT: test
@@ -78,6 +88,8 @@ jobs:
       POSTGRES_USER: aiconnect
       POSTGRES_PASSWORD: ci_password
       POSTGRES_DB: aiconnect
+      REDIS_HOST: localhost
+      REDIS_PORT: "6379"
     steps:
       - uses: actions/checkout@v7
 

@@ -1,12 +1,15 @@
 """Business rules and transaction boundaries for the account module."""
 
+import logging
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+from redis import Redis
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core import rate_limit
 from app.core.config import get_settings
 from app.core.errors import (
     ConflictError,
@@ -15,10 +18,13 @@ from app.core.errors import (
     ServiceUnavailableError,
     TokenInvalidError,
 )
+from app.core.rate_limit import RateLimit
 
-from . import repository, security
+from . import repository, security, sessions
 from .models import User
 from .schemas import AccessTokenResponse, LoginRequest, RegisterRequest, UserResponse
+
+logger = logging.getLogger("app.modules.account")
 
 
 def _user_response(user: User) -> UserResponse:
@@ -83,12 +89,42 @@ def _access_response(user: User, session_id: uuid.UUID) -> AccessTokenResponse:
 
 
 @dataclass(frozen=True)
-class LoginResult:
+class AuthResult:
+    """Access-token body plus the refresh token, which the router puts only in the cookie."""
+
     response: AccessTokenResponse
     refresh_token: str = field(repr=False)
 
 
-def login(db: Session, data: LoginRequest) -> LoginResult:
+def _invalid_token() -> TokenInvalidError:
+    return TokenInvalidError("Invalid authentication token.", headers=security.BEARER_HEADERS)
+
+
+def _login_rule() -> RateLimit:
+    settings = get_settings()
+    return RateLimit(
+        name="login",
+        limit=settings.LOGIN_RATE_LIMIT_ATTEMPTS,
+        window_seconds=settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+    )
+
+
+def login_rate_limit_keys(identifier: str, client_ip: str | None) -> list[str]:
+    """Counters for one sign-in attempt: one per client IP, one per identifier (NFR-07)."""
+    keys = [f"identifier:{identifier.strip().casefold()}"]
+    if client_ip:
+        keys.insert(0, f"ip:{client_ip}")
+    return keys
+
+
+def login(db: Session, redis: Redis, data: LoginRequest, client_ip: str | None) -> AuthResult:
+    """Check the rate limit and the password, then register a new session in Redis."""
+    rate_limit.enforce(
+        redis,
+        _login_rule(),
+        login_rate_limit_keys(data.identifier, client_ip),
+        detail="Too many sign-in attempts. Try again later.",
+    )
     try:
         user = repository.get_by_identifier(db, data.identifier)
     except SQLAlchemyError:
@@ -100,33 +136,72 @@ def login(db: Session, data: LoginRequest) -> LoginResult:
             "Invalid username/email or password.", headers=security.BEARER_HEADERS
         )
     session_id = uuid.uuid4()
-    return LoginResult(
+    refresh_jti = str(uuid.uuid4())
+    sessions.create(redis, session_id, user.id, refresh_jti, security.refresh_lifetime_seconds())
+    return AuthResult(
         response=_access_response(user, session_id),
-        refresh_token=security.create_refresh_token(user.id, session_id),
+        refresh_token=security.create_refresh_token(user.id, session_id, refresh_jti),
     )
 
 
-def _token_user(
-    db: Session, token: str | None, expected_type: security.TokenType
-) -> tuple[User, dict[str, Any]]:
+def _claims(token: str | None, expected_type: security.TokenType) -> dict[str, Any]:
     if not token:
-        raise TokenInvalidError("Invalid authentication token.", headers=security.BEARER_HEADERS)
-    claims = security.decode_token(token, expected_type=expected_type)
+        raise _invalid_token()
+    return security.decode_token(token, expected_type=expected_type)
+
+
+def _load_user(db: Session, user_id: uuid.UUID) -> User:
     try:
-        user = repository.get_by_id(db, uuid.UUID(claims["sub"]))
+        user = repository.get_by_id(db, user_id)
     except SQLAlchemyError:
         raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
     if user is None:
-        raise TokenInvalidError("Invalid authentication token.", headers=security.BEARER_HEADERS)
-    return user, claims
+        raise _invalid_token()
+    return user
 
 
-def refresh(db: Session, token: str | None) -> AccessTokenResponse:
-    """Retain sid; refresh-token rotation and Redis revocation belong to WBS-4.1b."""
-    user, claims = _token_user(db, token, "refresh")
-    return _access_response(user, uuid.UUID(claims["sid"]))
+def refresh(db: Session, redis: Redis, token: str | None) -> AuthResult:
+    """Rotate the refresh token (FR-03); a reused refresh token ends its session."""
+    claims = _claims(token, "refresh")
+    user = _load_user(db, uuid.UUID(claims["sub"]))
+    session_id = uuid.UUID(claims["sid"])
+    new_jti = str(uuid.uuid4())
+    outcome = sessions.rotate(
+        redis, session_id, user.id, claims["jti"], new_jti, security.refresh_lifetime_seconds()
+    )
+    if outcome is sessions.RotateResult.REUSED:
+        logger.warning(
+            "Refresh token reuse detected; ended session %s of user %s", session_id, user.id
+        )
+    if outcome is not sessions.RotateResult.ROTATED:
+        raise _invalid_token()
+    return AuthResult(
+        response=_access_response(user, session_id),
+        refresh_token=security.create_refresh_token(user.id, session_id, new_jti),
+    )
 
 
-def get_authenticated_user(db: Session, token: str | None) -> UserResponse:
-    user, _claims = _token_user(db, token, "access")
-    return _user_response(user)
+def get_authenticated_user(db: Session, redis: Redis, token: str | None) -> UserResponse:
+    """Accept an access token only while its session is live in Redis."""
+    claims = _claims(token, "access")
+    user_id = uuid.UUID(claims["sub"])
+    if not sessions.is_active(redis, uuid.UUID(claims["sid"]), user_id):
+        raise _invalid_token()
+    return _user_response(_load_user(db, user_id))
+
+
+def logout(redis: Redis, token: str | None) -> None:
+    """End exactly the session of this access token (FR-04); other sessions stay signed in."""
+    claims = _claims(token, "access")
+    if not sessions.delete(redis, uuid.UUID(claims["sid"]), uuid.UUID(claims["sub"])):
+        raise _invalid_token()
+
+
+def revoke_all_sessions(redis: Redis, user_id: uuid.UUID) -> int:
+    """End every session of the user (account deletion in WBS-4.3, admin action in FR-10).
+
+    Access tokens of those sessions stop working at once; returns how many were ended.
+    """
+    count = sessions.revoke_all(redis, user_id)
+    logger.info("Ended all %d sessions of user %s", count, user_id)
+    return count
