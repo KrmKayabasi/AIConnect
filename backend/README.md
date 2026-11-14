@@ -37,7 +37,8 @@ backend/
 │   ├── script.py.mako
 │   └── versions/                # Migration files (date-prefixed)
 ├── scripts/
-│   └── export_openapi.py        # Writes docs/api/openapi.json
+│   ├── export_openapi.py        # Writes docs/api/openapi.json
+│   └── seed.py                  # Seeds the administrator, topics and tags (make seed)
 ├── tests/
 │   ├── conftest.py              # <POSTGRES_DB>_test database, rolled-back session, client fixture
 │   ├── core/                    # Health, error format, settings, pagination, module boundaries
@@ -76,6 +77,28 @@ Follow container logs:
 ```bash
 docker compose logs -f backend
 ```
+
+## Seeding
+
+After migrations, load the required data — one administrator, the article topics
+and the shared tags — with:
+
+```bash
+make seed
+```
+
+Set the administrator credentials in `.env` first. There is no default password,
+so the script stops with a clear message if `SEED_ADMIN_PASSWORD` is missing or
+left at its placeholder:
+
+```bash
+SEED_ADMIN_USERNAME=admin
+SEED_ADMIN_EMAIL=admin@example.com
+SEED_ADMIN_PASSWORD=<a real password, at least 8 characters>
+```
+
+`make seed` is idempotent: running it again creates nothing new. Demo content
+(users, posts) is separate and is delivered with WBS-13.1.
 
 ## Running Locally with a Virtual Environment
 

@@ -113,6 +113,9 @@ shell-redis: ## Open interactive redis-cli shell
 migrate: ## Run Alembic database migrations (one-shot migrator; no running backend needed)
 	$(COMPOSE) run --rm migrator
 
+seed: ## Seed required data (administrator, topics, tags); run after migrations
+	$(COMPOSE) run --rm migrator python scripts/seed.py
+
 migrate-status: ## Show current database migration revision
 	$(COMPOSE) run --rm migrator alembic current
 
