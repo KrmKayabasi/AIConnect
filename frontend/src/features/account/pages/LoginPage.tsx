@@ -1,6 +1,6 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
+import { ErrorAlert, FormField, InfoIcon, LoadingSpinner } from '@/components/ui';
 import {
   formatRetryAfterMinutes,
   validateLoginIdentifier,
@@ -69,12 +69,29 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
   const [apiFieldErrors, setApiFieldErrors] = useState<LoginFieldErrors>({});
   const [bannerError, setBannerError] = useState<{
-    title: string;
+    title?: string;
     message: string;
     variant: 'danger' | 'warning';
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [rateLimitedUntil, setRateLimitedUntil] = useState<number | null>(null);
   const submittingRef = useRef(false);
+  const isRateLimited = rateLimitedUntil !== null;
+
+  // 429: keep the submit button locked until the Retry-After window has passed.
+  useEffect(() => {
+    if (rateLimitedUntil === null) {
+      return undefined;
+    }
+    const timer = setTimeout(
+      () => {
+        setRateLimitedUntil(null);
+        setBannerError(null);
+      },
+      Math.max(0, rateLimitedUntil - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [rateLimitedUntil]);
 
   const clientErrors: LoginFieldErrors = {
     identifier: validateLoginIdentifier(identifier),
@@ -103,7 +120,7 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
   };
 
   const submitLogin = async () => {
-    if (submittingRef.current) {
+    if (submittingRef.current || isRateLimited) {
       return;
     }
 
@@ -146,6 +163,11 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
       if (Object.keys(nextFieldErrors).length > 0) {
         setApiFieldErrors(nextFieldErrors);
       } else if (parsed.status === 429 || parsed.code === 'rate_limited') {
+        const retrySeconds = Number(parsed.retryAfterSeconds);
+        setRateLimitedUntil(
+          Date.now() +
+            (Number.isFinite(retrySeconds) && retrySeconds > 0 ? retrySeconds : 900) * 1000,
+        );
         setBannerError({
           title: 'Too many sign-in attempts',
           message: formatRetryAfterMinutes(parsed.retryAfterSeconds),
@@ -157,7 +179,6 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
         setTouched((prev) => ({ ...prev, password: false }));
         setHasAttemptedSubmit(false);
         setBannerError({
-          title: 'Sign-in failed',
           message: 'Invalid username/e-mail or password.',
           variant: 'danger',
         });
@@ -180,36 +201,39 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
   };
 
   return (
-    <div className="aic-auth-form mx-auto">
-      <div className="mb-4">
-        <h1 className="h3 mb-1">Welcome back</h1>
-        <p className="text-secondary mb-0">Log in to your AI Connect account.</p>
-      </div>
+    <div className="aic-auth-form">
+      <header className="mb-4">
+        <h1 className="aic-auth-title">Welcome back</h1>
+        <p className="aic-auth-subtitle">
+          New to AI Connect? <Link to="/register">Create an account &rarr;</Link>
+        </p>
+      </header>
 
       {state?.registered ? (
-        <div className="alert alert-success py-2 px-3 small mb-3" role="status">
+        <div className="alert alert-success small mb-3" role="status">
           {state.message ||
             'Account created successfully. Please sign in with your new credentials.'}
         </div>
       ) : null}
 
       {isSessionExpiredRedirect ? (
-        <ErrorAlert
-          variant="warning"
-          title="Session expired"
-          message="Your session has expired. Please sign in again to continue."
-          className="mb-3"
-        />
+        <div className="alert alert-info d-flex align-items-start gap-2 mb-3" role="status">
+          <InfoIcon className="flex-shrink-0 mt-1" />
+          <div className="small">
+            <div className="fw-semibold">Session expired</div>
+            <div>Your session has expired. Please sign in again to continue.</div>
+          </div>
+        </div>
       ) : null}
 
       {state?.from?.pathname && !isSessionExpiredRedirect ? (
-        <div className="alert alert-secondary py-2 px-3 small mb-3" role="status">
+        <div className="alert alert-info small mb-3" role="status">
           Please sign in to continue to <code>{state.from.pathname}</code>.
         </div>
       ) : null}
 
       {isAuthenticated && user ? (
-        <div className="alert alert-light border py-2 px-3 small mb-3">
+        <div className="alert alert-secondary small mb-3" role="status">
           Currently signed in as <strong>{user.displayName}</strong> (@{user.username}).{' '}
           <Link to="/profile">Open profile</Link>
         </div>
@@ -220,6 +244,7 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           variant={bannerError.variant}
           title={bannerError.title}
           message={bannerError.message}
+          onDismiss={isRateLimited ? undefined : () => setBannerError(null)}
           className="mb-3"
         />
       ) : null}
@@ -261,15 +286,15 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
           autoComplete="current-password"
           error={passwordError}
-          wrapperClassName="mb-4"
+          wrapperClassName="mb-0"
           disabled={isSubmitting}
           required
         />
 
         <button
           type="submit"
-          className="btn btn-primary w-100 mb-3"
-          disabled={isSubmitting}
+          className="btn btn-primary w-100 aic-auth-submit"
+          disabled={isSubmitting || isRateLimited}
           aria-busy={isSubmitting}
         >
           {isSubmitting ? (
@@ -279,13 +304,6 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           )}
         </button>
       </form>
-
-      <p className="small text-secondary mb-0">
-        New to AI Connect?{' '}
-        <Link to="/register" className="fw-medium text-primary">
-          Sign up &rarr;
-        </Link>
-      </p>
     </div>
   );
 }

@@ -161,5 +161,5 @@ export function formatRetryAfterMinutes(retryAfterSeconds?: number | string | nu
   const seconds = Number.isFinite(parsed) && parsed > 0 ? parsed : 900;
   const minutes = Math.max(1, Math.ceil(seconds / 60));
   const unit = minutes === 1 ? 'minute' : 'minutes';
-  return `Too many sign-in attempts. Please try again in ${minutes} ${unit}.`;
+  return `Please try again in ${minutes} ${unit}.`;
 }

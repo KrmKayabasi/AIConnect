@@ -276,9 +276,9 @@ describe('WBS-4.4a account pages and forms', () => {
 
       fireEvent.click(screen.getByRole('button', { name: /^log in$/i }));
 
-      expect(
-        await screen.findByText('Too many sign-in attempts. Please try again in 3 minutes.'),
-      ).toBeInTheDocument();
+      expect(await screen.findByText('Please try again in 3 minutes.')).toBeInTheDocument();
+      expect(screen.getByText('Too many sign-in attempts')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^log in$/i })).toBeDisabled();
     });
 
     it('shows a session expired message when redirected after a failed refresh', () => {

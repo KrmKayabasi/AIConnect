@@ -96,3 +96,12 @@ export function SparkleIcon({ size = 14, ...rest }: IconProps) {
     </svg>
   );
 }
+
+export function InfoIcon({ size = 16, ...rest }: IconProps) {
+  return (
+    <svg {...baseProps({ size, ...rest, filled: false })}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 8h.01" />
+    </svg>
+  );
+}

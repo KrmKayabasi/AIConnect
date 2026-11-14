@@ -33,7 +33,7 @@ export type { PostAuthor, PostCardProps } from './PostCard';
 export { ResultDelta } from './ResultDelta';
 export type { ResultDeltaProps, ResultMetric, ResultTrend } from './ResultDelta';
 
-export { SparkleIcon } from './icons';
+export { InfoIcon, SparkleIcon } from './icons';
 
 export { formatCompactCount, formatRelativeChange } from './format';
 

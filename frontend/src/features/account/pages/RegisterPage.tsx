@@ -170,16 +170,16 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
   };
 
   return (
-    <div className="aic-auth-form mx-auto">
-      <div className="mb-4">
-        <h1 className="h3 mb-1">Create your account</h1>
-        <p className="text-secondary mb-0">
-          Join the conversation about AI. Your username is your initial display name.
+    <div className="aic-auth-form">
+      <header className="mb-4">
+        <h1 className="aic-auth-title">Create your account</h1>
+        <p className="aic-auth-subtitle">
+          Already a member? <Link to="/login">Log in &rarr;</Link>
         </p>
-      </div>
+      </header>
 
       {locationState?.accountDeleted ? (
-        <div className="alert alert-info py-2 px-3 small mb-3" role="status">
+        <div className="alert alert-info small mb-3" role="status">
           {locationState.message || 'Your account has been permanently deleted.'}
         </div>
       ) : null}
@@ -274,14 +274,14 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
           onBlur={() => setTouched((prev) => ({ ...prev, confirmPassword: true }))}
           autoComplete="new-password"
           error={confirmPasswordError}
-          wrapperClassName="mb-4"
+          wrapperClassName="mb-0"
           disabled={isSubmitting}
           required
         />
 
         <button
           type="submit"
-          className="btn btn-primary w-100 mb-3"
+          className="btn btn-primary w-100 aic-auth-submit"
           disabled={isSubmitting}
           aria-busy={isSubmitting}
         >
@@ -299,11 +299,9 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
         </button>
       </form>
 
-      <p className="small text-secondary mb-0">
-        Already a member?{' '}
-        <Link to="/login" className="fw-medium text-primary">
-          Log in &rarr;
-        </Link>
+      <p className="aic-auth-note">
+        Your username is also your display name. You can change the display name later from Edit
+        profile.
       </p>
     </div>
   );
