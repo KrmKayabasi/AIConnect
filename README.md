@@ -226,6 +226,9 @@ See the [project charter](docs/charter_v.1.1.md) for full scope and milestones.
 
 See the [core-screen wireframes](docs/design/wireframes.md) for editable Excalidraw sources, PNG exports and the visitor-to-follow flow.
 
+See the [endpoint catalogue](docs/api/endpoints.md) for all nine modules and
+FR-01–FR-82 traceability, alongside the [API conventions](docs/api/README.md).
+
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a branch or a pull request. It holds the branch and commit naming rules and explains the CI checks; run `make ci` before you push.
