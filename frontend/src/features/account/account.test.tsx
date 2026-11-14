@@ -103,11 +103,13 @@ describe('WBS-4.4a account pages and forms', () => {
     });
 
     it('displays an API field error on the matching field', async () => {
-      const onSubmitRegister = vi.fn().mockRejectedValue({
-        status: 422,
-        code: 'validation_error',
-        detail: 'Request validation failed.',
-        errors: [{ field: 'username', message: 'Username is already taken.' }],
+      const onSubmitRegister = vi.fn(async () => {
+        throw {
+          status: 422,
+          code: 'validation_error',
+          detail: 'Request validation failed.',
+          errors: [{ field: 'username', message: 'Username is already taken.' }],
+        };
       });
 
       renderAccountRoutes(['/register'], {
@@ -132,10 +134,12 @@ describe('WBS-4.4a account pages and forms', () => {
     });
 
     it('keeps username and e-mail but clears password fields on a service error', async () => {
-      const onSubmitRegister = vi.fn().mockRejectedValue({
-        status: 503,
-        code: 'service_unavailable',
-        detail: 'Account registration service is temporarily unavailable.',
+      const onSubmitRegister = vi.fn(async () => {
+        throw {
+          status: 503,
+          code: 'service_unavailable',
+          detail: 'Account registration service is temporarily unavailable.',
+        };
       });
 
       renderAccountRoutes(['/register'], {
@@ -221,10 +225,12 @@ describe('WBS-4.4a account pages and forms', () => {
     });
 
     it('shows one generic error on 401 invalid credentials without marking a specific field', async () => {
-      const onSubmitLogin = vi.fn().mockRejectedValue({
-        status: 401,
-        code: 'invalid_credentials',
-        detail: 'Invalid credentials.',
+      const onSubmitLogin = vi.fn(async () => {
+        throw {
+          status: 401,
+          code: 'invalid_credentials',
+          detail: 'Invalid credentials.',
+        };
       });
 
       renderAccountRoutes(['/login'], {
@@ -249,10 +255,12 @@ describe('WBS-4.4a account pages and forms', () => {
     });
 
     it('shows a "try again in N minutes" message on 429 rate-limited responses from Retry-After', async () => {
-      const onSubmitLogin = vi.fn().mockRejectedValue({
-        status: 429,
-        code: 'rate_limited',
-        retryAfter: 180,
+      const onSubmitLogin = vi.fn(async () => {
+        throw {
+          status: 429,
+          code: 'rate_limited',
+          retryAfter: 180,
+        };
       });
 
       renderAccountRoutes(['/login'], {
