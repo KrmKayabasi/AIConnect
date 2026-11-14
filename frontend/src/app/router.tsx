@@ -5,7 +5,13 @@ import { MainLayout } from '@/layouts/MainLayout';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { DevStyleGuideRoute } from '@/routes/DevStyleGuideRoute';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
-import { EditProfilePage, LoginPage, ProfilePage, RegisterPage } from '@features/account';
+import {
+  EditProfilePage,
+  LoginPage,
+  ProfilePage,
+  RegisterPage,
+  SettingsPage,
+} from '@features/account';
 import { AiAssistantPage } from '@features/ai-assistant';
 import { ArticlesPage } from '@features/article';
 import { HomePage, PostComposerPage, PostDetailPage } from '@features/feed';
@@ -47,6 +53,7 @@ export const appRoutes: RouteObject[] = [
         children: [
           { path: '/profile', element: <ProfilePage /> },
           { path: '/profile/edit', element: <EditProfilePage /> },
+          { path: '/settings', element: <SettingsPage /> },
           { path: '/posts/new', element: <PostComposerPage /> },
           { path: '/ai-assistant', element: <AiAssistantPage /> },
           { path: '/notifications', element: <NotificationsPage /> },

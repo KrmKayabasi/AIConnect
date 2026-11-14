@@ -87,6 +87,13 @@ export function MainLayout() {
             <div className="d-flex flex-wrap align-items-center gap-2 pt-2 pt-xxl-0 flex-shrink-0">
               {isAuthenticated && user ? (
                 <>
+                  <NavLink
+                    to="/settings"
+                    onClick={closeMenu}
+                    className="btn btn-link btn-sm text-secondary text-decoration-none px-2"
+                  >
+                    Settings
+                  </NavLink>
                   <button
                     type="button"
                     className="btn btn-link btn-sm text-secondary text-decoration-none px-2"
