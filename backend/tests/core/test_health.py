@@ -257,7 +257,3 @@ def test_throwaway_module_from_template_registers_without_editing_main(
         for mod_name in list(sys.modules):
             if mod_name == mod_prefix or mod_name.startswith(f"{mod_prefix}."):
                 sys.modules.pop(mod_name, None)
-
-
-def test_ci_gate_demo_fails_on_purpose():
-    assert 1 == 2
