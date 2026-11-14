@@ -42,6 +42,7 @@ export function SettingsPage({
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const deletingRef = useRef(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -49,6 +50,7 @@ export function SettingsPage({
   const activeUsername = user?.username ?? ownProfile.username;
   const activeDisplayName = user?.displayName ?? ownProfile.display_name;
   const activeEmail = user?.email ?? ownProfile.email ?? `${activeUsername}@example.com`;
+  const activeAvatarUrl = user ? (user.avatarUrl ?? null) : ownProfile.avatar_url;
 
   const handleStateChange = (nextState: AccountMockState) => {
     setMockState(nextState);
@@ -62,11 +64,22 @@ export function SettingsPage({
   };
 
   const handleSignOut = async () => {
-    if (onSignOut) {
-      await onSignOut();
+    if (isSigningOut || isDeleting) {
+      return;
     }
-    logout();
-    navigate('/login', { replace: true });
+    setIsSigningOut(true);
+    try {
+      if (onSignOut) {
+        await onSignOut();
+      }
+      await logout({
+        onBeforeStateClear: () => {
+          navigate('/login', { replace: true });
+        },
+      });
+    } finally {
+      setIsSigningOut(false);
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -83,12 +96,15 @@ export function SettingsPage({
       await handler();
       resetMockOwnProfile();
       setShowDeleteModal(false);
-      logout();
-      navigate('/register', {
-        replace: true,
-        state: {
-          accountDeleted: true,
-          message: 'Your account has been permanently deleted.',
+      await logout({
+        onBeforeStateClear: () => {
+          navigate('/register', {
+            replace: true,
+            state: {
+              accountDeleted: true,
+              message: 'Your account has been permanently deleted.',
+            },
+          });
         },
       });
     } catch (error) {
@@ -174,7 +190,7 @@ export function SettingsPage({
               <div className="card-body p-3 p-sm-4">
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
                   <div className="d-flex align-items-center gap-3">
-                    <Avatar name={activeDisplayName} src={ownProfile.avatar_url} size="md" />
+                    <Avatar name={activeDisplayName} src={activeAvatarUrl} size="md" />
                     <div>
                       <div className="fw-semibold text-break">{activeDisplayName}</div>
                       <div className="small text-secondary text-break">
@@ -202,6 +218,8 @@ export function SettingsPage({
                 <button
                   type="button"
                   className="btn btn-outline-secondary"
+                  disabled={isSigningOut || isDeleting}
+                  aria-busy={isSigningOut}
                   onClick={() => void handleSignOut()}
                 >
                   Sign out
@@ -223,6 +241,7 @@ export function SettingsPage({
                 <button
                   type="button"
                   className="btn btn-danger"
+                  disabled={isSigningOut || isDeleting}
                   onClick={() => setShowDeleteModal(true)}
                 >
                   Delete account

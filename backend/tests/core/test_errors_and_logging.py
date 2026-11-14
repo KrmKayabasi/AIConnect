@@ -107,6 +107,7 @@ def test_explicit_extra_request_id_and_cors_expose_headers(
     assert cors_resp.headers.get("access-control-allow-origin") == "http://localhost:5173"
     exposed = cors_resp.headers.get("access-control-expose-headers", "")
     assert REQUEST_ID_HEADER.lower() in exposed.lower()
+    assert "retry-after" in exposed.lower()
 
 
 @pytest.mark.parametrize(
