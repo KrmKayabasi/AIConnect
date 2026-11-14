@@ -84,7 +84,7 @@ describe('WBS-4.4a account pages and forms', () => {
       fireEvent.change(screen.getByLabelText(/username/i), { target: { value: 'ab!' } });
       fireEvent.change(screen.getByLabelText(/e-mail/i), { target: { value: 'not-an-email' } });
       fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: 'short' } });
-      fireEvent.change(screen.getByLabelText(/confirm password/i), {
+      fireEvent.change(screen.getByLabelText(/^confirm password/i), {
         target: { value: 'different' },
       });
 
@@ -123,7 +123,7 @@ describe('WBS-4.4a account pages and forms', () => {
       fireEvent.change(screen.getByLabelText(/^password/i), {
         target: { value: 'SafePass123!' },
       });
-      fireEvent.change(screen.getByLabelText(/confirm password/i), {
+      fireEvent.change(screen.getByLabelText(/^confirm password/i), {
         target: { value: 'SafePass123!' },
       });
 
@@ -149,7 +149,7 @@ describe('WBS-4.4a account pages and forms', () => {
       const usernameInput = screen.getByLabelText(/username/i) as HTMLInputElement;
       const emailInput = screen.getByLabelText(/e-mail/i) as HTMLInputElement;
       const passwordInput = screen.getByLabelText(/^password/i) as HTMLInputElement;
-      const confirmInput = screen.getByLabelText(/confirm password/i) as HTMLInputElement;
+      const confirmInput = screen.getByLabelText(/^confirm password/i) as HTMLInputElement;
 
       fireEvent.change(usernameInput, { target: { value: 'oguzhan_g' } });
       fireEvent.change(emailInput, { target: { value: 'oguzhan@example.com' } });
@@ -187,7 +187,7 @@ describe('WBS-4.4a account pages and forms', () => {
       fireEvent.change(screen.getByLabelText(/^password/i), {
         target: { value: 'ValidPassword123' },
       });
-      fireEvent.change(screen.getByLabelText(/confirm password/i), {
+      fireEvent.change(screen.getByLabelText(/^confirm password/i), {
         target: { value: 'ValidPassword123' },
       });
 
