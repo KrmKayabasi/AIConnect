@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
 import {
@@ -7,8 +7,10 @@ import {
   validateRegistrationPassword,
   validateUsername,
 } from '@shared/utils/validators';
+import { focusFirstInvalidField } from '@shared/utils/navigation';
 import type { RegisterRequest } from '@/types/account';
 import { parseAccountApiError } from '../api/accountMocks';
+import { useAuth } from '../hooks/useAuth';
 
 export interface RegisterFormValues {
   username: string;
@@ -36,16 +38,15 @@ interface RegisterLocationState {
   message?: string;
 }
 
-async function defaultRegisterHandler(): Promise<void> {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 25);
-  });
-}
-
 export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPageProps = {}) {
+  const { register, clearSessionExpired } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const locationState = location.state as RegisterLocationState | null;
+
+  useEffect(() => {
+    clearSessionExpired();
+  }, [clearSessionExpired]);
 
   const [username, setUsername] = useState(initialValues?.username ?? '');
   const [email, setEmail] = useState(initialValues?.email ?? '');
@@ -62,7 +63,18 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
   const [apiFieldErrors, setApiFieldErrors] = useState<RegisterFieldErrors>({});
   const [serviceError, setServiceError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const submittingRef = useRef(false);
+  const pendingFocusFieldsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    if (isSubmitting || pendingFocusFieldsRef.current.length === 0) {
+      return;
+    }
+    const fieldsToFocus = pendingFocusFieldsRef.current;
+    pendingFocusFieldsRef.current = [];
+    focusFirstInvalidField(formRef.current, fieldsToFocus);
+  }, [isSubmitting, apiFieldErrors]);
 
   const clientErrors: RegisterFieldErrors = {
     username: validateUsername(username),
@@ -96,13 +108,21 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
     setServiceError(null);
     setApiFieldErrors({});
 
-    const hasClientError = Boolean(
-      clientErrors.username ||
-      clientErrors.email ||
-      clientErrors.password ||
-      clientErrors.confirmPassword,
-    );
-    if (hasClientError) {
+    const invalidClientFields: string[] = [];
+    if (clientErrors.username) {
+      invalidClientFields.push('username');
+    }
+    if (clientErrors.email) {
+      invalidClientFields.push('email');
+    }
+    if (clientErrors.password) {
+      invalidClientFields.push('password');
+    }
+    if (clientErrors.confirmPassword) {
+      invalidClientFields.push('confirmPassword');
+    }
+    if (invalidClientFields.length > 0) {
+      focusFirstInvalidField(formRef.current, invalidClientFields);
       return;
     }
 
@@ -116,8 +136,11 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
     };
 
     try {
-      const handler = onSubmitRegister ?? defaultRegisterHandler;
-      await handler(payload);
+      if (onSubmitRegister) {
+        await onSubmitRegister(payload);
+      } else {
+        await register(payload);
+      }
       navigate('/login', {
         replace: true,
         state: {
@@ -146,6 +169,9 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
 
       if (Object.keys(nextApiFieldErrors).length > 0) {
         setApiFieldErrors(nextApiFieldErrors);
+        pendingFocusFieldsRef.current = ['username', 'email', 'password', 'confirmPassword'].filter(
+          (name) => Boolean(nextApiFieldErrors[name as keyof RegisterFieldErrors]),
+        );
       } else {
         // Service error keeps everything except the password (FR-01 / UC-01 / Issue #35)
         setPassword('');
@@ -194,7 +220,7 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
         />
       ) : null}
 
-      <form onSubmit={handleSubmit} noValidate aria-label="Sign up form">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate aria-label="Sign up form">
         <FormField
           id="register-username"
           name="username"
@@ -210,6 +236,10 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
           onBlur={() => setTouched((prev) => ({ ...prev, username: true }))}
           placeholder="alperen_kara"
           autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
           hint="3–30 characters: letters, digits, and underscores."
           error={usernameError}
           disabled={isSubmitting}
@@ -231,6 +261,10 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
           onBlur={() => setTouched((prev) => ({ ...prev, email: true }))}
           placeholder="you@example.com"
           autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
           hint="We use your e-mail for sign-in and account recovery."
           error={emailError}
           disabled={isSubmitting}
@@ -252,6 +286,7 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
           }}
           onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
           autoComplete="new-password"
+          enterKeyHint="next"
           hint="At least 8 characters; must differ from your username and e-mail."
           error={passwordError}
           disabled={isSubmitting}
@@ -273,6 +308,7 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
           }}
           onBlur={() => setTouched((prev) => ({ ...prev, confirmPassword: true }))}
           autoComplete="new-password"
+          enterKeyHint="done"
           error={confirmPasswordError}
           wrapperClassName="mb-0"
           disabled={isSubmitting}

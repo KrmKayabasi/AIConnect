@@ -6,6 +6,7 @@ import {
   validateLoginIdentifier,
   validateLoginPassword,
 } from '@shared/utils/validators';
+import { focusFirstInvalidField, sanitizeNextPath } from '@shared/utils/navigation';
 import type { LoginRequest } from '@/types/account';
 import { parseAccountApiError } from '../api/accountMocks';
 import { useAuth } from '../hooks/useAuth';
@@ -27,6 +28,8 @@ export interface LoginPageProps {
 interface LoginLocationState {
   from?: {
     pathname?: string;
+    search?: string;
+    hash?: string;
   };
   registered?: boolean;
   username?: string;
@@ -41,16 +44,36 @@ interface LoginFieldErrors {
 }
 
 export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: LoginPageProps = {}) {
-  const { login, isAuthenticated, user } = useAuth();
+  const {
+    login,
+    isAuthenticated,
+    user,
+    sessionExpired: authSessionExpired,
+    clearSessionExpired,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const state = location.state as LoginLocationState | null;
-  const redirectTarget = state?.from?.pathname || '/';
+  const stateFromPath = state?.from
+    ? `${state.from.pathname ?? '/'}${state.from.search ?? ''}${state.from.hash ?? ''}`
+    : null;
+  const nextParam = searchParams.get('next')?.trim();
+  const redirectTarget = sanitizeNextPath(nextParam || stateFromPath, '/');
+
+  const [latchedAuthExpired, setLatchedAuthExpired] = useState(authSessionExpired);
+  useEffect(() => {
+    if (authSessionExpired) {
+      setLatchedAuthExpired(true);
+      clearSessionExpired();
+    }
+  }, [authSessionExpired, clearSessionExpired]);
 
   const reasonParam = searchParams.get('reason') ?? searchParams.get('expired');
   const isSessionExpiredRedirect = Boolean(
     sessionExpired ||
+    authSessionExpired ||
+    latchedAuthExpired ||
     state?.sessionExpired ||
     state?.reason === 'session_expired' ||
     state?.reason === 'session-expired' ||
@@ -75,21 +98,42 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
   } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [rateLimitedUntil, setRateLimitedUntil] = useState<number | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const submittingRef = useRef(false);
+  const pendingFocusFieldsRef = useRef<string[]>([]);
   const isRateLimited = rateLimitedUntil !== null;
+
+  useEffect(() => {
+    if (isSubmitting || pendingFocusFieldsRef.current.length === 0) {
+      return;
+    }
+    const fieldsToFocus = pendingFocusFieldsRef.current;
+    pendingFocusFieldsRef.current = [];
+    focusFirstInvalidField(formRef.current, fieldsToFocus);
+  }, [isSubmitting, apiFieldErrors]);
 
   // 429: keep the submit button locked until the Retry-After window has passed.
   useEffect(() => {
     if (rateLimitedUntil === null) {
       return undefined;
     }
-    const timer = setTimeout(
-      () => {
-        setRateLimitedUntil(null);
-        setBannerError(null);
-      },
-      Math.max(0, rateLimitedUntil - Date.now()),
-    );
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      const remainingMs = Math.max(0, rateLimitedUntil - Date.now());
+      timer = setTimeout(
+        () => {
+          const remainingAfterTick = rateLimitedUntil - Date.now();
+          if (remainingAfterTick > 0) {
+            schedule();
+            return;
+          }
+          setRateLimitedUntil(null);
+          setBannerError(null);
+        },
+        Math.min(remainingMs, 2_147_483_647),
+      );
+    };
+    schedule();
     return () => clearTimeout(timer);
   }, [rateLimitedUntil]);
 
@@ -106,17 +150,7 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     (hasAttemptedSubmit || touched.password ? clientErrors.password : null);
 
   const defaultLoginHandler = async (payload: LoginRequest) => {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 25);
-    });
-    const trimmed = payload.identifier.trim();
-    const isEmail = trimmed.includes('@');
-    const derivedUsername = isEmail ? trimmed.split('@')[0] || 'alperen' : trimmed;
-    login({
-      username: derivedUsername,
-      displayName: derivedUsername,
-      email: isEmail ? trimmed : `${derivedUsername}@example.com`,
-    });
+    await login(payload);
   };
 
   const submitLogin = async () => {
@@ -128,7 +162,15 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     setBannerError(null);
     setApiFieldErrors({});
 
-    if (clientErrors.identifier || clientErrors.password) {
+    const invalidClientFields: string[] = [];
+    if (clientErrors.identifier) {
+      invalidClientFields.push('identifier');
+    }
+    if (clientErrors.password) {
+      invalidClientFields.push('password');
+    }
+    if (invalidClientFields.length > 0) {
+      focusFirstInvalidField(formRef.current, invalidClientFields);
       return;
     }
 
@@ -143,6 +185,8 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     try {
       const handler = onSubmitLogin ?? defaultLoginHandler;
       await handler(payload);
+      setLatchedAuthExpired(false);
+      clearSessionExpired();
       navigate(redirectTarget, { replace: true });
     } catch (error) {
       const parsed = parseAccountApiError(error);
@@ -162,6 +206,9 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
 
       if (Object.keys(nextFieldErrors).length > 0) {
         setApiFieldErrors(nextFieldErrors);
+        pendingFocusFieldsRef.current = ['identifier', 'password'].filter((name) =>
+          Boolean(nextFieldErrors[name as keyof LoginFieldErrors]),
+        );
       } else if (parsed.status === 429 || parsed.code === 'rate_limited') {
         const retrySeconds = Number(parsed.retryAfterSeconds);
         setRateLimitedUntil(
@@ -226,9 +273,9 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
         </div>
       ) : null}
 
-      {state?.from?.pathname && !isSessionExpiredRedirect ? (
+      {redirectTarget !== '/' && !isSessionExpiredRedirect ? (
         <div className="alert alert-info small mb-3" role="status">
-          Please sign in to continue to <code>{state.from.pathname}</code>.
+          Please sign in to continue to <code>{redirectTarget}</code>.
         </div>
       ) : null}
 
@@ -249,7 +296,7 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
         />
       ) : null}
 
-      <form onSubmit={handleSubmit} noValidate aria-label="Sign in form">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate aria-label="Sign in form">
         <FormField
           id="login-identifier"
           name="identifier"
@@ -265,6 +312,10 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           onBlur={() => setTouched((prev) => ({ ...prev, identifier: true }))}
           placeholder="alperen or alperen@example.com"
           autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
           error={identifierError}
           disabled={isSubmitting}
           required
@@ -285,6 +336,7 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           }}
           onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
           autoComplete="current-password"
+          enterKeyHint="done"
           error={passwordError}
           wrapperClassName="mb-0"
           disabled={isSubmitting}

@@ -41,16 +41,19 @@ export function ProfilePage({ initialMockState }: ProfilePageProps = {}) {
   const [mockState, setMockState] = useState<AccountMockState>(
     initialMockState ?? parseMockStateParam(queryState),
   );
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   const ownMockProfile = getMockOwnProfile();
-  const activeOwnUsername = user?.username ?? ownMockProfile.username;
-  const isOwnProfile = !username || username.toLowerCase() === activeOwnUsername.toLowerCase();
+  const isOwnProfile =
+    !username || Boolean(user && username.toLowerCase() === user.username.toLowerCase());
 
   const resolvedProfile = isOwnProfile
     ? {
         ...ownMockProfile,
         username: user?.username ?? ownMockProfile.username,
+        display_name: user?.displayName ?? ownMockProfile.display_name,
         email: user?.email ?? ownMockProfile.email,
+        avatar_url: user ? (user.avatarUrl ?? null) : ownMockProfile.avatar_url,
       }
     : getMockProfileByUsername(username);
 
@@ -65,9 +68,20 @@ export function ProfilePage({ initialMockState }: ProfilePageProps = {}) {
     setSearchParams(nextParams, { replace: true });
   };
 
-  const handleSignOut = () => {
-    logout();
-    navigate('/login');
+  const handleSignOut = async () => {
+    if (isSigningOut) {
+      return;
+    }
+    setIsSigningOut(true);
+    try {
+      await logout({
+        onBeforeStateClear: () => {
+          navigate('/login', { replace: true });
+        },
+      });
+    } finally {
+      setIsSigningOut(false);
+    }
   };
 
   return (
@@ -160,7 +174,11 @@ export function ProfilePage({ initialMockState }: ProfilePageProps = {}) {
                     <button
                       type="button"
                       className="btn btn-outline-secondary btn-sm"
-                      onClick={handleSignOut}
+                      disabled={isSigningOut}
+                      aria-busy={isSigningOut}
+                      onClick={() => {
+                        void handleSignOut();
+                      }}
                     >
                       Sign out
                     </button>

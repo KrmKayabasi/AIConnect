@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Avatar } from '@/components/ui';
 import { env } from '@/config/env';
 import { useAuth } from '@features/account';
+import { buildLoginRedirectUrl, isAuthRoutePath } from '@shared/utils/navigation';
 
 interface NavItem {
   label: string;
@@ -23,16 +24,51 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export function MainLayout() {
-  const { user, isAuthenticated, login, logout } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    sessionExpired,
+    logout,
+    consumeSessionExpiredRedirect,
+    clearSessionExpired,
+  } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const closeMenu = () => setMenuOpen(false);
 
-  const handleLogout = () => {
+  // Redirect active users on public routes once when background token refresh fails.
+  useEffect(() => {
+    if (!sessionExpired || isAuthRoutePath(location.pathname)) {
+      return;
+    }
+    if (consumeSessionExpiredRedirect()) {
+      navigate(buildLoginRedirectUrl(location, { sessionExpired: true }), {
+        replace: true,
+        state: { from: location, sessionExpired: true, reason: 'session_expired' },
+      });
+    } else {
+      clearSessionExpired();
+    }
+  }, [sessionExpired, location, navigate, consumeSessionExpiredRedirect, clearSessionExpired]);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) {
+      return;
+    }
     closeMenu();
-    logout();
-    navigate('/login');
+    setIsLoggingOut(true);
+    try {
+      await logout({
+        onBeforeStateClear: () => {
+          navigate('/login', { replace: true });
+        },
+      });
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
   return (
@@ -97,7 +133,11 @@ export function MainLayout() {
                   <button
                     type="button"
                     className="btn btn-link btn-sm text-secondary text-decoration-none px-2"
-                    onClick={handleLogout}
+                    disabled={isLoggingOut}
+                    aria-busy={isLoggingOut}
+                    onClick={() => {
+                      void handleLogout();
+                    }}
                   >
                     Log out
                   </button>
@@ -108,21 +148,16 @@ export function MainLayout() {
                     title={`${user.displayName} (@${user.username})`}
                     aria-label="My profile"
                   >
-                    <Avatar name={user.displayName} initials={user.initials} decorative />
+                    <Avatar
+                      name={user.displayName}
+                      initials={user.initials}
+                      src={user.avatarUrl}
+                      decorative
+                    />
                   </Link>
                 </>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary btn-sm"
-                    onClick={() => {
-                      login();
-                      closeMenu();
-                    }}
-                  >
-                    Stub Sign In
-                  </button>
                   <NavLink
                     to="/login"
                     onClick={closeMenu}

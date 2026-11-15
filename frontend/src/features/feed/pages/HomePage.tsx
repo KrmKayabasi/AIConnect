@@ -7,7 +7,7 @@ import { useHealth } from '@shared/hooks/useHealth';
 import { normalizeProfilePath } from '@shared/utils/validators';
 
 export function HomePage() {
-  const { user, accessToken, isAuthenticated, login } = useAuth();
+  const { user, accessToken, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const { data: healthData, error: healthError, isFetching, refetch } = useHealth();
 
@@ -32,7 +32,7 @@ export function HomePage() {
           <div className="card-body p-3">
             {isAuthenticated && user ? (
               <div className="d-flex align-items-center gap-2 mb-3">
-                <Avatar name={user.displayName} initials={user.initials} />
+                <Avatar name={user.displayName} initials={user.initials} src={user.avatarUrl} />
                 <div className="overflow-hidden">
                   <div className="fw-semibold small text-truncate">{user.displayName}</div>
                   <div className="text-secondary small text-truncate">@{user.username}</div>
@@ -42,15 +42,16 @@ export function HomePage() {
               <div className="mb-3">
                 <div className="fw-semibold small mb-1">Guest visitor</div>
                 <p className="text-secondary small mb-2">
-                  Sign in with the skeleton stub to test protected routes and Bearer token headers.
+                  Sign in or create an account to publish posts and access protected routes.
                 </p>
-                <button
-                  type="button"
-                  className="btn btn-outline-primary btn-sm w-100"
-                  onClick={() => login()}
-                >
-                  Enable stub session
-                </button>
+                <div className="d-grid gap-2">
+                  <Link to="/login" className="btn btn-outline-primary btn-sm">
+                    Log in
+                  </Link>
+                  <Link to="/register" className="btn btn-primary btn-sm">
+                    Create account
+                  </Link>
+                </div>
               </div>
             )}
 
@@ -123,6 +124,7 @@ export function HomePage() {
               <Avatar
                 name={user?.displayName ?? 'Alperen KARA'}
                 initials={user?.initials ?? 'AK'}
+                src={user?.avatarUrl}
               />
               <span className="text-secondary">What are you working on?</span>
             </div>

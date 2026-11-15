@@ -26,7 +26,11 @@ export function PostComposerPage() {
       <div className="card shadow-sm border-0">
         <div className="card-body p-4">
           <div className="d-flex align-items-center gap-2 mb-3">
-            <Avatar name={user?.displayName ?? 'Alperen KARA'} initials={user?.initials ?? 'AK'} />
+            <Avatar
+              name={user?.displayName ?? 'Alperen KARA'}
+              initials={user?.initials ?? 'AK'}
+              src={user?.avatarUrl}
+            />
             <div>
               <div className="fw-semibold small">{user?.displayName ?? 'Alperen KARA'}</div>
               <div className="text-secondary small">@{user?.username ?? 'alperen'}</div>

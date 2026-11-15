@@ -30,7 +30,7 @@ export interface EditProfilePageProps {
 const MOCK_STATES: AccountMockState[] = ['default', 'empty', 'loading', 'error'];
 
 export function EditProfilePage({ initialMockState, onSubmitProfile }: EditProfilePageProps = {}) {
-  const { user, login } = useAuth();
+  const { user, updateCurrentUser } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const queryState = searchParams.get('state');
@@ -41,10 +41,12 @@ export function EditProfilePage({ initialMockState, onSubmitProfile }: EditProfi
   const ownProfile = getMockOwnProfile();
   const initialUsername = user?.username ?? ownProfile.username;
   const initialEmail = user?.email ?? ownProfile.email ?? `${initialUsername}@example.com`;
-  const initialDisplayName = mockState === 'empty' ? initialUsername : ownProfile.display_name;
+  const initialDisplayName =
+    mockState === 'empty' ? initialUsername : (user?.displayName ?? ownProfile.display_name);
   const initialBio = mockState === 'empty' ? '' : (ownProfile.bio ?? '');
   const initialInterests = mockState === 'empty' ? [] : [...ownProfile.interests];
-  const initialAvatarUrl = mockState === 'empty' ? null : ownProfile.avatar_url;
+  const initialAvatarUrl =
+    mockState === 'empty' ? null : user ? (user.avatarUrl ?? null) : ownProfile.avatar_url;
 
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [bio, setBio] = useState(initialBio);
@@ -70,10 +72,10 @@ export function EditProfilePage({ initialMockState, onSubmitProfile }: EditProfi
     const nextParams = new URLSearchParams(searchParams);
     if (nextState === 'default') {
       nextParams.delete('state');
-      setDisplayName(ownProfile.display_name);
+      setDisplayName(user?.displayName ?? ownProfile.display_name);
       setBio(ownProfile.bio ?? '');
       setInterests([...ownProfile.interests]);
-      setAvatarUrl(ownProfile.avatar_url);
+      setAvatarUrl(user ? (user.avatarUrl ?? null) : ownProfile.avatar_url);
     } else {
       nextParams.set('state', nextState);
       if (nextState === 'empty') {
@@ -155,10 +157,9 @@ export function EditProfilePage({ initialMockState, onSubmitProfile }: EditProfi
       setTimeout(resolve, 25);
     });
     updateMockOwnProfile(payload);
-    login({
-      username: initialUsername,
-      email: initialEmail,
+    updateCurrentUser({
       displayName: payload.display_name,
+      avatarUrl: payload.avatar_url ?? null,
     });
   };
 
