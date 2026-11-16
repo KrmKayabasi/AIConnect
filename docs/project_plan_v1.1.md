@@ -19,6 +19,7 @@
 |---|---|---|
 | 1.0 | 2026-11-01 | First release (`project-plan-v1.0`). |
 | 1.1 | 2026-11-01 | Review feedback: cover page lists both course instructors; the backend deliverable is divided into separately delivered modules (D-05 – D-13) and the functional requirements in Sec. 1.3 are restated per module, with task names in Sections 2, 3 and 5 updated to match. Effort, resources, schedule and risks are unchanged. |
+| 1.1 | 2026-11-16 | Issue #29: T-08, D-09 and WBS-8.1/8.2 use the name **Community** throughout, and communities have their own community admins instead of the earlier owner role. A member requests a community, a platform administrator approves it, and the requester becomes its first community admin. Community admins manage members and posts in their own community only. Platform roles (member, administrator) and community roles (member, community admin) are separate. Effort, resources, schedule, assignments and risks are unchanged. |
 
 ---
 
@@ -38,7 +39,7 @@
 ### 1.1 Scope
 
 **Project overview:**  
-AI Connect is a browser-based social media platform for people interested in artificial intelligence. Existing general-purpose platforms bury technical AI discussion among unrelated content, and Q&A sites lack the social layer (following people, groups, a feed). AI Connect brings both together: users share short posts, publish longer technical articles, open issues to discuss concrete AI problems and collect proposed solutions, and join groups around shared interests. Search and recommendations help users find relevant content and people, and AI tools assist with posting by analyzing uploaded images/videos and suggesting drafts or edits — always reviewed by the user before anything is published.
+AI Connect is a browser-based social media platform for people interested in artificial intelligence. Existing general-purpose platforms bury technical AI discussion among unrelated content, and Q&A sites lack the social layer (following people, communities, a feed). AI Connect brings both together: users share short posts, publish longer technical articles, open issues to discuss concrete AI problems and collect proposed solutions, and join communities around shared interests. Search and recommendations help users find relevant content and people, and AI tools assist with posting by analyzing uploaded images/videos and suggesting drafts or edits — always reviewed by the user before anything is published.
 
 The intended users are students, researchers, developers and hobbyists who post frequently about technology and AI. The team will deliver a web application that runs locally with Docker for the final demo.
 
@@ -47,12 +48,12 @@ The intended users are students, researchers, developers and hobbyists who post 
 - Feed and social interaction: creating, viewing, editing and deleting posts; following users; a chronological feed; likes and comments.
 - Articles: publishing and reading longer technical articles, organized with topics and tags.
 - Issues: community discussion of technical AI questions and problems, with replies and proposed solutions.
-- Groups: creating, joining and leaving groups and sharing content within them.
+- Communities: requesting, joining and leaving communities and sharing content within them; each community is run by its own community admins.
 - Search and recommendations: keyword search across community content; recommendations of relevant content and users.
 - AI-assisted posting: image/video inference through model APIs, and post creation/editing suggestions that the user reviews before posting.
 
 **Optional scope:**
-- Real-time notifications about followed users and groups and their posts, articles and issues. It is scheduled after the core features and is the first item dropped if the schedule slips.
+- Real-time notifications about followed users and communities and their posts, articles and issues. It is scheduled after the core features and is the first item dropped if the schedule slips.
 
 **Out of scope:**
 - Direct messaging
@@ -87,11 +88,11 @@ The backend is not delivered as a single product. It is divided into **backend m
 | D-06 | Post & Feed module (backend) | Post CRUD with image/video upload to MinIO, follow/unfollow, likes, comments and the chronological feed with cursor pagination and Redis caching; publishes post events to Kafka. | All Post & Feed endpoints pass their tests in CI; the feed is newest-first and meets the feed response-time target (Sec. 1.4). |
 | D-07 | Article module (backend) | Long-form Markdown articles with server-side sanitizing, topics and tags, listing by topic or tag; owns the tag taxonomy reused by the Issue module. | All Article endpoints pass their tests in CI; unsafe Markdown is removed before storage. |
 | D-08 | Issue module (backend) | Technical issues with tags, replies, proposed solutions, accepted-solution marking and open/closed status. | The full issue life-cycle (open → reply → propose → accept → close) passes its tests in CI. |
-| D-09 | Group module (backend) | Group creation, join/leave, membership roles (owner, member), posting inside groups and the group feed. | All Group endpoints pass their tests in CI; membership rules are enforced on every group action. |
-| D-10 | Search module (backend) | Kafka consumer that indexes posts, articles, issues, groups and users into Elasticsearch; keyword search API with filters, highlighting and pagination. | Created, edited or deleted content enters or leaves the index within 5 s; search returns results for every content type within the search latency target. |
+| D-09 | Community module (backend) | Community requests and their review by platform administrators, join/leave, community roles (admin, member), member management by community admins, posting inside communities and the community feed. | All Community endpoints pass their tests in CI; membership and community-admin rules, including at least one community admin per community, are enforced on every community action. |
+| D-10 | Search module (backend) | Kafka consumer that indexes posts, articles, issues, communities and users into Elasticsearch; keyword search API with filters, highlighting and pagination. | Created, edited or deleted content enters or leaves the index within 5 s; search returns results for every content type within the search latency target. |
 | D-11 | Recommendation module (backend) | Rule-based content recommendations (tag/topic similarity, interaction history) and user recommendations (shared interests, follow graph), with a popular/recent fallback. | Recommendation endpoints pass their tests in CI and return non-empty, relevant lists for seeded demo users. |
 | D-12 | AI Assistant module (backend) | Provider-agnostic model API client (key management, timeouts, retries, rate limiting, cost logging, mock provider), image/video inference, post drafting and editing suggestions, processed asynchronously and stored as suggestions only. | Suggestions are returned within the AI latency target; failures degrade gracefully; tests prove no endpoint publishes content without an explicit user action. |
-| D-13 | Notification module (backend, optional) | Kafka consumer turning follow, like, comment, group and new-content events into stored notifications; WebSocket delivery and unread counters. | A notification is created for each event type in tests and reaches a second logged-in client within 2 s. |
+| D-13 | Notification module (backend, optional) | Kafka consumer turning follow, like, comment, community and new-content events into stored notifications; WebSocket delivery and unread counters. | A notification is created for each event type in tests and reaches a second logged-in client within 2 s. |
 | D-14 | Web frontend | React + Vite + Bootstrap single-page application with the screens of every module, including the AI suggestion review (accept / edit / reject) flow. | Each in-scope user journey can be completed in the browser against the real backend modules. |
 | D-15 | Automated test suite | `tests/` folder with unit, integration, end-to-end, performance and security tests and the CI coverage gate. | All tests pass in CI; critical E2E journeys pass. |
 | D-16 | Release v1.0.0 & final demo | Release `v1.0.0` on `main`, demo data, demo script and final presentation. | Release exists on `main` by code freeze (2027-01-01); demo on 2027-01-02 runs from v1.0.0. |
@@ -105,14 +106,14 @@ Functional requirements are grouped by the backend module that implements them. 
 | T-01 | Project Management & Documentation | Plan and track the project in weekly sprints and produce all course documents and technical documentation. | D-01 |
 | T-02 | Development Infrastructure | Repository, CI and a Docker environment that runs every service locally; backend core and frontend skeletons that every module builds on. | D-02 |
 | T-03 | UI & Data Design | Design system, wireframes for all screens, database schema and the REST API contract organized by module. | D-03, D-04 |
-| T-04 | Account Module | Users can register, sign in and sign out; sessions use JWT access/refresh tokens that can be revoked; users can view and edit their profile and upload an avatar; only authorized roles (member, group owner, administrator) and content owners can modify content. | D-05, D-14 |
+| T-04 | Account Module | Users can register, sign in and sign out; sessions use JWT access/refresh tokens that can be revoked; users can view and edit their profile and upload an avatar; only authorized roles (platform roles member and administrator; community roles member and community admin) and content owners can modify content. | D-05, D-14 |
 | T-05 | Post & Feed Module | Users can create, view, edit and delete posts with images or videos; follow and unfollow other users; like posts and add, edit and delete comments; and read a chronological feed of the users they follow. | D-06, D-14 |
 | T-06 | Article Module | Users can publish, edit, delete and read long technical articles written in Markdown, assign topics and tags, and browse articles by topic or tag. | D-07, D-14 |
 | T-07 | Issue Module | Users can open technical AI issues with tags, reply to them, propose solutions; the issue author can accept a solution and close or reopen the issue. | D-08, D-14 |
-| T-08 | Group Module | Users can create groups, join and leave them, and share posts inside a group; group owners manage membership; members read a group feed. | D-09, D-14 |
-| T-09 | Search & Recommendation Modules | Users can search posts, articles, issues, groups and users by keyword with filters; new and edited content becomes searchable automatically. Users receive recommendations of relevant content and of people to follow. | D-02, D-10, D-11, D-14 |
+| T-08 | Community Module | Users can request communities, which a platform administrator approves; users join and leave them and share posts inside a community; community admins manage the members and posts of their own community; members read a community feed. | D-09, D-14 |
+| T-09 | Search & Recommendation Modules | Users can search posts, articles, issues, communities and users by keyword with filters; new and edited content becomes searchable automatically. Users receive recommendations of relevant content and of people to follow. | D-02, D-10, D-11, D-14 |
 | T-10 | AI Assistant Module | Users can request image/video inference and AI-generated drafts or edits of a post; every suggestion is shown for review and is published only if the user accepts or edits it. | D-12, D-14 |
-| T-11 | Notification Module (optional) | Users receive real-time notifications about followed users and groups and their new posts, articles and issues, with an unread counter. | D-13, D-14 |
+| T-11 | Notification Module (optional) | Users receive real-time notifications about followed users and communities and their new posts, articles and issues, with an unread counter. | D-13, D-14 |
 | T-12 | Testing & Quality Assurance | Automated unit, integration, end-to-end, performance and security tests across all modules; bug fixing. | D-15 |
 | T-13 | Release & Final Demo | Release v1.0.0 on main, run the final demo and give the final presentation. | D-16, D-01 |
 
@@ -169,9 +170,9 @@ Each task from Section 1.3 is decomposed into subtasks. Sizes use the five-level
 - **T-07 Issue Module (M)**
   - WBS-7.1 Issues backend (replies & solutions) (M)
   - WBS-7.2 Issues UI (S)
-- **T-08 Group Module (M)**
-  - WBS-8.1 Groups backend (M)
-  - WBS-8.2 Groups UI (S)
+- **T-08 Community Module (M)**
+  - WBS-8.1 Communities backend (M)
+  - WBS-8.2 Communities UI (S)
 - **T-09 Search & Recommendation Modules (L)**
   - WBS-9.1 Search indexing pipeline (M)
   - WBS-9.2 Keyword search API & UI (M)
@@ -208,11 +209,11 @@ Each task from Section 1.3 is decomposed into subtasks. Sizes use the five-level
 | WBS-2.3 | T-02 | Backend application skeleton | FastAPI project structure, settings, SQLAlchemy session, Alembic setup, error handling, logging, health endpoint. Done when the health endpoint returns 200 inside Compose and the first migration runs. | S |
 | WBS-2.4 | T-02 | Frontend application skeleton | Vite + React + Bootstrap project, routing, layout, API client with token handling, environment config. Done when the app builds in CI, is served by Compose and routes between placeholder pages. | S |
 | WBS-3.1 | T-03 | Design system & core-screen wireframes | Bootstrap theme, color and typography tokens, reusable components, wireframes for sign-up, login, profile, feed and post screens (based on the charter scope). Done when the Product Owner approves the wireframes. | M |
-| WBS-3.2 | T-03 | Database schema (ERD) & ORM models | ERD and SQLAlchemy models for users, roles, posts, media, follows, likes, comments, articles, tags, issues, solutions, groups, memberships and notifications; baseline migration. Done when the team has reviewed the ERD and the migration applies on an empty database. | M |
+| WBS-3.2 | T-03 | Database schema (ERD) & ORM models | ERD and SQLAlchemy models for users, roles, posts, media, follows, likes, comments, articles, tags, issues, solutions, communities, memberships and notifications; baseline migration. Done when the team has reviewed the ERD and the migration applies on an empty database. | M |
 | WBS-3.3 | T-03 | REST API contract (OpenAPI) | OpenAPI specification of all REST endpoints, auth scheme, error format and pagination conventions. Done when the frontend and backend leads approve it and FastAPI docs match it. | S |
-| WBS-3.4 | T-03 | Wireframes for remaining modules | Wireframes for articles, issues, groups, search, recommendations, AI suggestion review and notifications. Done when the Product Owner approves them. | M |
+| WBS-3.4 | T-03 | Wireframes for remaining modules | Wireframes for articles, issues, communities, search, recommendations, AI suggestion review and notifications. Done when the Product Owner approves them. | M |
 | WBS-4.1 | T-04 | Registration, login & JWT sessions | Registration, login, logout, password hashing (Argon2/bcrypt), JWT access and refresh tokens, Redis token-revocation list. Done when the endpoints pass unit and integration tests and revoked tokens are rejected. | M |
-| WBS-4.2 | T-04 | Role-based authorization | Roles (member, group owner, administrator) and ownership checks so only authorized roles can modify content. Done when every write endpoint returns 403 for unauthorized users in tests. | S |
+| WBS-4.2 | T-04 | Role-based authorization | Platform roles (member, administrator), community roles (member, community admin) and ownership checks so only authorized roles can modify content. Done when every write endpoint returns 403 for unauthorized users in tests. | S |
 | WBS-4.3 | T-04 | User profiles & avatar upload | Profile view and edit, avatar upload to MinIO, bio and interest tags. Done when profile update and avatar upload work end-to-end through the API. | S |
 | WBS-4.4 | T-04 | Account & profile UI | Sign-up, login, logout, profile and settings pages wired to the API. Done when a user can register, log in and edit the profile in the browser. | M |
 | WBS-5.1 | T-05 | Post CRUD & media upload | Create, view, edit and delete posts with image and video upload to MinIO; ownership enforced. Done when CRUD and upload are covered by tests and media is served through presigned URLs. | M |
@@ -224,9 +225,9 @@ Each task from Section 1.3 is decomposed into subtasks. Sizes use the five-level
 | WBS-6.2 | T-06 | Article editor & reader UI | Markdown editor with preview, article reader, topic and tag browsing. Done when a user can publish, edit and read articles and filter by tag. | M |
 | WBS-7.1 | T-07 | Issues backend (replies & solutions) | Issues (technical questions) with tags, replies, proposed solutions, accepted-solution marking and open/closed status; reuses the article tag taxonomy. Done when the issue life-cycle is covered by tests. | M |
 | WBS-7.2 | T-07 | Issues UI | Issue list and filters, issue detail with replies, propose and accept a solution. Done when the full issue life-cycle is usable in the browser. | S |
-| WBS-8.1 | T-08 | Groups backend | Create, join and leave groups, membership roles (owner, member), posting inside groups, group feed. Done when membership rules are enforced in tests. | M |
-| WBS-8.2 | T-08 | Groups UI | Group directory, group page, join/leave, group post composer. Done when a user can manage group membership and post inside a group in the browser. | S |
-| WBS-9.1 | T-09 | Search indexing pipeline | Kafka topics for content events and a consumer that indexes posts, articles, issues, groups and users into Elasticsearch. Done when created, edited or deleted content enters or leaves the index within seconds. | M |
+| WBS-8.1 | T-08 | Communities backend | Community requests and review, join and leave, community roles (admin, member), member management by community admins with at least one admin per community, posting inside communities, community feed. Done when membership and community-admin rules are enforced in tests. | M |
+| WBS-8.2 | T-08 | Communities UI | Community directory, community page, join/leave, community post composer, member list for community admins. Done when a user can manage community membership and post inside a community in the browser. | S |
+| WBS-9.1 | T-09 | Search indexing pipeline | Kafka topics for content events and a consumer that indexes posts, articles, issues, communities and users into Elasticsearch. Done when created, edited or deleted content enters or leaves the index within seconds. | M |
 | WBS-9.2 | T-09 | Keyword search API & UI | Keyword search across all content types with filters, highlighting and pagination, plus the search page. Done when search returns relevant results for every type and meets the search latency target. | M |
 | WBS-9.3 | T-09 | Recommendation engine | Content recommendations by tag/topic similarity and interaction history; user recommendations by shared interests and follow graph. Rule-based, no model training. Done when recommendations are non-empty and relevant for seeded demo users. | M |
 | WBS-9.4 | T-09 | Recommendation UI | 'Suggested for you' content and 'who to follow' widgets. Done when both widgets show live recommendations. | S |
@@ -234,10 +235,10 @@ Each task from Section 1.3 is decomposed into subtasks. Sizes use the five-level
 | WBS-10.2 | T-10 | Image/video inference | Send user prompt and optional images to the 3rd party model API and return the API output within the AI latency target and errors are handled. | L |
 | WBS-10.3 | T-10 | AI post drafting & editing suggestions | Draft a post or rewrite an existing draft from a user prompt. Suggestions are never published automatically. Done when the endpoint returns suggestions and tests show nothing is published without user action. | S |
 | WBS-10.4 | T-10 | Suggestion review UI | UI that shows AI suggestions as a preview or diff and lets the user accept, edit or reject them before publishing. Done when all three flows work and rejected suggestions are discarded. | M |
-| WBS-11.1 | T-11 | Notification event service (Optional) | Kafka consumer that turns follow, like, comment, group and new-content events into stored notifications. Done when a notification is created for each event type in tests. | M |
+| WBS-11.1 | T-11 | Notification event service (Optional) | Kafka consumer that turns follow, like, comment, community and new-content events into stored notifications. Done when a notification is created for each event type in tests. | M |
 | WBS-11.2 | T-11 | Real-time delivery & notification UI (Optional) | WebSocket channel, unread counter and notification dropdown. Done when a notification appears in a second logged-in browser within 2 seconds. | M |
 | WBS-12.1 | T-12 | Test framework & CI coverage gate | pytest + httpx setup with a test database, Vitest for the frontend, coverage report and CI gate, `tests/` folder structure (unit, integration, e2e, performance, security). Done when CI fails on failing tests or backend coverage below 70%. | S |
-| WBS-12.2 | T-12 | End-to-end tests | Playwright scenarios for the main journeys: sign-up, post and feed, article, issue, group, search and AI suggestion review. Done when all critical journeys pass in CI against the Compose stack. | M |
+| WBS-12.2 | T-12 | End-to-end tests | Playwright scenarios for the main journeys: sign-up, post and feed, article, issue, community, search and AI suggestion review. Done when all critical journeys pass in CI against the Compose stack. | M |
 | WBS-12.3 | T-12 | Performance & security tests | Load test of feed and search; baseline scan; authorization and upload-abuse tests. Done when the Sec. 1.4 targets are met (or deviations are logged as issues) and no high-severity finding is open. | M |
 | WBS-12.4 | T-12 | Bug fixing & stabilization | Triage and fix defects found by tests and customer feedback, adding a regression test for each fix. Done when no critical or high-priority bug is open on the board. | M |
 | WBS-13.1 | T-13 | Release v1.0.0 & demo data | Code freeze, demo data seeding, demo Compose profile, release `v1.0.0` on `main` by 1 January. Done when a clean clone plus `docker compose up` runs the demo from the release. | S |
@@ -247,7 +248,7 @@ Each task from Section 1.3 is decomposed into subtasks. Sizes use the five-level
 - Functional tasks T-04 – T-11 follow the backend module split of Sec. 1.2: the backend subtasks of each task build that task's module deliverable (WBS-4.1–4.3 → D-05; WBS-5.1–5.4 → D-06; WBS-6.1 → D-07; WBS-7.1 → D-08; WBS-8.1 → D-09; WBS-9.1–9.2 backend → D-10; WBS-9.3 → D-11; WBS-10.1–10.3 → D-12; WBS-11.1–11.2 backend → D-13), and the UI subtasks build the matching screens of D-14.
 - Each functional task is split into backend and frontend subtasks, so that an API can be built and tested before its UI and so that two members can work on a feature in parallel. Larger flows (video inference, feed UI) are kept as single L activities because splitting them further would create artificial hand-offs.
 - Infrastructure and design (T-02, T-03) come first because every feature depends on the Compose stack, the backend skeleton, the database schema and the API contract.
-- Key dependencies: authentication (WBS-4.1) precedes all content features; role-based authorization (WBS-4.2) precedes articles, issues and groups; issues reuse the article tag taxonomy (WBS-6.1 → WBS-7.1); search indexing needs posts and issues (WBS-5.1, WBS-7.1 → WBS-9.1); later UIs reuse the feed components (WBS-5.5).
+- Key dependencies: authentication (WBS-4.1) precedes all content features; role-based authorization (WBS-4.2) precedes articles, issues and communities; issues reuse the article tag taxonomy (WBS-6.1 → WBS-7.1); search indexing needs posts and issues (WBS-5.1, WBS-7.1 → WBS-9.1); later UIs reuse the feed components (WBS-5.5).
 - Unit and integration tests are written together with each feature (definition of done); WBS-12.1 only sets up the tooling and the CI coverage gate early. T-12 holds the cross-cutting test activities.
 - Course reports are activities of T-01 and are anchored to their course deadlines; WBS-1.6 is a level-of-effort activity that runs through the whole project.
 - Optional scope (T-11) is planned last and nothing in the core scope depends on it.
@@ -330,7 +331,7 @@ Each task from Section 1.3 is decomposed into subtasks. Sizes use the five-level
 | T-05 | Post & Feed Module | L | 5 | 50 |
 | T-06 | Article Module | M | 1.5 | 15 |
 | T-07 | Issue Module | M | 1.5 | 15 |
-| T-08 | Group Module | M | 1.5 | 15 |
+| T-08 | Community Module | M | 1.5 | 15 |
 | T-09 | Search & Recommendation Modules | L | 3.5 | 35 |
 | T-10 | AI Assistant Module | L | 4.5 | 45 |
 | T-11 | Notification Module (optional) | M | 2 | 20 |
@@ -355,9 +356,9 @@ Each task from Section 1.3 is decomposed into subtasks. Sizes use the five-level
 |---|---|---|---|
 | Kerem Kayabaş | 150240032 | Backend Developer / Project Manager | Sprint planning and tracking, customer-request issues, release management; backend work on the data model, posts, feed, issues, search indexing and search, and security testing. |
 | Alperen Kara | 150230048 | Full-stack Developer / Product Owner | Owns the product backlog and user stories and approves wireframes; develops authentication, authorization, follows, likes and comments, articles, AI image inference, notifications and bug fixing. |
-| Ali Mert Kaya | 150240022 | Full-stack Developer / Information Coordinator | Keeps team communication and shared information up to date; develops the Docker environment, backend skeleton, profiles, groups, the model API layer, AI drafting and asynchronous AI request handling, user recommendations and real-time notifications. |
+| Ali Mert Kaya | 150240022 | Full-stack Developer / Information Coordinator | Keeps team communication and shared information up to date; develops the Docker environment, backend skeleton, profiles, communities, the model API layer, AI drafting and asynchronous AI request handling, user recommendations and real-time notifications. |
 | Oğuzhan Gündoğdu | 150230025 | Frontend Developer / Quality & Test Coordinator | Frontend lead (design system and all main UIs); content recommendations; defines the test strategy and reviews test cases and E2E scenarios. |
-| Sami Kaan Tamer | 150220026 | Full-stack Developer / Documentation Lead | Writes and maintains all course reports and technical documentation; supports the team with environment configuration, migrations and seed data, test tooling, E2E scripts, part of the groups module, demo data and presentation slides. |
+| Sami Kaan Tamer | 150220026 | Full-stack Developer / Documentation Lead | Writes and maintains all course reports and technical documentation; supports the team with environment configuration, migrations and seed data, test tooling, E2E scripts, part of the communities module, demo data and presentation slides. |
 | Antigravity (AI agent) | — | AI coding agent | Generates code, tests and documentation drafts for the members' activities; every output is reviewed and merged through a member's PR. |
 
 ### 4.2 Member-to-Activity Assignment
@@ -411,8 +412,8 @@ Allocation is the share of the member's weekly capacity given to the activity fo
 | WBS-7.1 | Kerem Kayabaş | Issue model, status workflow and accepted-solution logic | 0.75 | 7.5 | 7.5 |
 | WBS-7.2 | Oğuzhan Gündoğdu | Issue pages | 0.5 | 5 | 5 |
 | WBS-8.1 | Ali Mert Kaya | Membership roles and authorization | 0.5 | 5 | 5 |
-| WBS-8.1 | Sami Kaan Tamer | Group posts and group feed | 0.5 | 5 | 5 |
-| WBS-8.2 | Sami Kaan Tamer | Group pages | 0.5 | 5 | 5 |
+| WBS-8.1 | Sami Kaan Tamer | Community posts and community feed | 0.5 | 5 | 5 |
+| WBS-8.2 | Sami Kaan Tamer | Community pages | 0.5 | 5 | 5 |
 | WBS-9.1 | Alperen Kara | Kafka producers and topics | 0.25 | 2.5 | 2.5 |
 | WBS-9.1 | Kerem Kayabaş | Elasticsearch consumer and index mappings | 0.75 | 7.5 | 7.5 |
 | WBS-9.2 | Alperen Kara | Search page UI | 0.5 | 5 | 5 |
@@ -495,10 +496,10 @@ flowchart LR
     A5_3["<b>WBS-5.3</b><br/>Likes & comments<br/>23.11 – 29.11 · 1 week<br/>Effort: 5 h"]
     A5_4["<b>WBS-5.4</b><br/>Chronological feed<br/>23.11 – 29.11 · 1 week<br/>Effort: 10 h"]
     A6_1["<b>WBS-6.1</b><br/>Articles backend (topics & tags)<br/>23.11 – 29.11 · 1 week<br/>Effort: 5 h"]
-    A8_1["<b>WBS-8.1</b><br/>Groups backend<br/>23.11 – 29.11 · 1 week<br/>Effort: 10 h"]
+    A8_1["<b>WBS-8.1</b><br/>Communities backend<br/>23.11 – 29.11 · 1 week<br/>Effort: 10 h"]
     A6_2["<b>WBS-6.2</b><br/>Article editor & reader UI<br/>30.11 – 06.12 · 1 week<br/>Effort: 10 h"]
     A7_1["<b>WBS-7.1</b><br/>Issues backend (replies & solutions)<br/>30.11 – 06.12 · 1 week<br/>Effort: 10 h"]
-    A8_2["<b>WBS-8.2</b><br/>Groups UI<br/>30.11 – 06.12 · 1 week<br/>Effort: 5 h"]
+    A8_2["<b>WBS-8.2</b><br/>Communities UI<br/>30.11 – 06.12 · 1 week<br/>Effort: 5 h"]
     A10_2["<b>WBS-10.2</b><br/>Image/video inference<br/>30.11 – 13.12 · 2 weeks<br/>Effort: 20 h"]
     A10_3["<b>WBS-10.3</b><br/>AI post drafting & editing suggestions<br/>30.11 – 06.12 · 1 week<br/>Effort: 5 h"]
     A7_2["<b>WBS-7.2</b><br/>Issues UI<br/>07.12 – 13.12 · 1 week<br/>Effort: 5 h"]
@@ -690,7 +691,7 @@ Parallel work: after the infrastructure sprint, feature backends, their UIs, the
 | WBS-1.1 | 1 | Fixes the scope that the database schema is built from; nothing precedes it and it cannot move. |
 | WBS-3.2 | 1 | Authentication cannot start before the user and role tables exist. |
 | WBS-4.1 | 1 | Every content feature and the authorization layer need authenticated users. |
-| WBS-4.2 | 1 | Articles, issues and groups may only be built once write permissions are enforced. |
+| WBS-4.2 | 1 | Articles, issues and communities may only be built once write permissions are enforced. |
 | WBS-6.1 | 1 | Issues reuse the article topic/tag taxonomy, so issues wait for articles. |
 | WBS-7.1 | 1 | Search indexing needs every content type, and issues are the last one to be ready. |
 | WBS-9.1 | 1 | The search API can only be built on top of the populated index. |
@@ -757,9 +758,9 @@ gantt
     section T-07 Issue Module
     WBS-7.1 Issues backend (replies and solutions) :crit, A7_1, 2026-11-30, 7d
     WBS-7.2 Issues UI :A7_2, 2026-12-07, 7d
-    section T-08 Group Module
-    WBS-8.1 Groups backend :A8_1, 2026-11-23, 7d
-    WBS-8.2 Groups UI :A8_2, 2026-11-30, 7d
+    section T-08 Community Module
+    WBS-8.1 Communities backend :A8_1, 2026-11-23, 7d
+    WBS-8.2 Communities UI :A8_2, 2026-11-30, 7d
     section T-09 Search and Recommendation Modules
     WBS-9.1 Search indexing pipeline :crit, A9_1, 2026-12-07, 7d
     WBS-9.2 Keyword search API and UI :crit, A9_2, 2026-12-14, 7d
