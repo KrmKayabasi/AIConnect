@@ -2,7 +2,7 @@
 
 WBS-3.1a · Bootstrap 5.3 theme and shared React components (`#8`) · Direction: **Editorial / Notebook**
 
-This guide documents the style language in [`frontend/src/styles/`](../../frontend/src/styles) and the reusable components in [`frontend/src/components/ui/`](../../frontend/src/components/ui). Feature modules (`account`, `feed`, `article`, `issue`, `group`, `search`, `recommendation`, `ai-assistant`, `notification`) import these components instead of re-creating markup or styles inside pages.
+This guide documents the style language in [`frontend/src/styles/`](../../frontend/src/styles) and the reusable components in [`frontend/src/components/ui/`](../../frontend/src/components/ui). Feature modules (`account`, `feed`, `article`, `issue`, `community`, `search`, `recommendation`, `ai-assistant`, `notification`) import these components instead of re-creating markup or styles inside pages.
 
 The design source is the Paper file **AIConnect → "Design System — Varyasyonlar"**: board **A4 — Editorial · Notebook** (light) and **A4 — Notebook · Dark**.
 
@@ -75,7 +75,7 @@ All text/background pairs pass WCAG AA (≥ 4.5:1).
 | Role             | Variable   | Light              | Dark (text use)                           | When to use                                           |
 | ---------------- | ---------- | ------------------ | ----------------------------------------- | ----------------------------------------------------- |
 | Primary · Cobalt | `$primary` | `#2a3fe5` (7.14:1) | `#8794ff` via `$link-color-dark` (7.22:1) | Links, focus rings, active states, AI accents, "Join" |
-| Success          | `$success` | `#127a47` (5.38:1) | `#5ad69a`                                 | Shared to group, solved issues, improving metrics     |
+| Success          | `$success` | `#127a47` (5.38:1) | `#5ad69a`                                 | Shared to community, solved issues, improving metrics |
 | Danger           | `$danger`  | `#cf2a1f` (5.24:1) | `#ff8a80` / like `#ff5c7a`                | Liked heart, destructive actions, validation errors   |
 | Warning          | `$warning` | `#a85a00` (5.09:1) | `#f2a65a`                                 | Regressing metrics, degraded services (AI busy)       |
 
@@ -133,7 +133,7 @@ Bootstrap `.btn` with pill radius and 600 weight, plus three theme-aware variant
 | Class          | Use                                                                                |
 | -------------- | ---------------------------------------------------------------------------------- |
 | `.btn-ink`     | The main content action (Post, Follow). Ink on light, light on dark. One per view  |
-| `.btn-primary` | Cobalt. Join group, non-destructive confirmations                                  |
+| `.btn-primary` | Cobalt. Join community, non-destructive confirmations                              |
 | `.btn-quiet`   | Neutral outline for secondary actions (Cancel, Following, password Show)           |
 | `.btn-ai`      | Soft cobalt pill for the AI suggestions entry point. AI never publishes on its own |
 | `.btn-danger`  | Destructive confirmation                                                           |
@@ -164,8 +164,8 @@ import {
 
 | Component                               | When to use                                               | Key props and behavior                                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`PostCard`**                          | Every post in the home feed, group feeds and profiles.    | `author` (`name`, `handle`, `initials`, `avatarSrc`, `avatarTone`), `timestamp`, `dateTime`, `group`, `children` (text), `attachments`, `actions`, `onMore`. X layout: 40px avatar, one "Name @handle · time" row, text directly underneath, attachments, then actions. Renders an `<article>` labeled "Post by …" and a `<time>` element. No borders; posts are separated by spacing. |
-| **`ActionBar`**                         | The footer of a post, and the post detail page.           | `replies`, `reposts`, `likes`, `views`, `liked`, `reposted`, `bookmarked`, `onReply`, `onRepost`, `onLike`, `onBookmark`, `repostLabel` (default "Share to group"). Order: reply · share · like · views · save, evenly spread. Toggles use `aria-pressed`. Counts are compacted (4210 → 4.2k). Active like is red, active share is green, others are cobalt.                           |
+| **`PostCard`**                          | Every post in home and community feeds and on profiles.   | `author` (`name`, `handle`, `initials`, `avatarSrc`, `avatarTone`), `timestamp`, `dateTime`, `community`, `children` (text), `attachments`, `actions`, `onMore`. X layout: 40px avatar, one "Name @handle · time" row, text directly underneath, attachments, then actions. Renders an `<article>` labeled "Post by …" and a `<time>` element. No borders; posts are separated by spacing. |
+| **`ActionBar`**                         | The footer of a post, and the post detail page.           | `replies`, `reposts`, `likes`, `views`, `liked`, `reposted`, `bookmarked`, `onReply`, `onRepost`, `onLike`, `onBookmark`, `repostLabel` (default "Share to community"). Order: reply · share · like · views · save, evenly spread. Toggles use `aria-pressed`. Counts are compacted (4210 → 4.2k). Active like is red, active share is green, others are cobalt.                           |
 | **`ResultDelta`**                       | Attach to a post that reports an experiment result.       | `metrics` (`label`, `before`, `after`, `delta?`, `trend`), `source`, `compact`. `trend` (`better` / `worse` / `neutral`) is explicit because direction depends on the metric: higher recall is better, higher latency is worse. The delta is computed from numeric values when omitted. Rows wrap instead of overflowing at 375px.                                                     |
 | **`ArtifactChip`** / **`ArtifactList`** | Reference a model, dataset, paper or repo used in a post. | `kind` (`model` / `data` / `paper` / `repo`), `label`, `href`. With `href` it renders an external link (`target="_blank"`, `rel="noopener noreferrer"`) with an accessible name like "Paper: arXiv 2402.03216 (opens in a new tab)".                                                                                                                                                   |
 
