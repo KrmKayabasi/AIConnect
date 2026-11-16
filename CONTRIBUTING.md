@@ -88,7 +88,7 @@ git commit -m "fix(feed): order posts by created_at descending" \
 |---|---|---|
 | `feat` | A new feature | `feat(account): add register endpoint` |
 | `fix` | A bug fix | `fix(post): reject uploads larger than 20 MB` |
-| `docs` | Documentation only | `docs(req-spec): add user stories for groups` |
+| `docs` | Documentation only | `docs(req-spec): add user stories for communities` |
 | `test` | Adding or fixing tests only | `test(account): cover expired refresh token` |
 | `refactor` | Code change that does not change behavior | `refactor(feed): extract cursor pagination helper` |
 | `chore` | Configuration, dependencies, repository housekeeping | `chore(docker): add redis service` |

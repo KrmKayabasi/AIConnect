@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/KrmKayabasi/AIConnect/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KrmKayabasi/AIConnect/actions/workflows/ci.yml?query=branch%3Amain)
 
-AI Connect is a browser-based social media platform for people interested in artificial intelligence. Users share posts, write technical articles, discuss AI problems, and join groups. AI tools help with image/video inference and post editing.
+AI Connect is a browser-based social media platform for people interested in artificial intelligence. Users share posts, write technical articles, discuss AI problems, and join communities. AI tools help with image/video inference and post editing.
 
 ## Features
 
@@ -10,7 +10,7 @@ AI Connect is a browser-based social media platform for people interested in art
 - Posts, follows, likes, comments, and a chronological feed
 - Technical articles with topics and tags
 - Issues: community Q&A for AI problems
-- Groups
+- Communities with their own community admins
 - Search and recommendations
 - AI-assisted posting (user reviews suggestions before posting)
 - Real-time notifications
