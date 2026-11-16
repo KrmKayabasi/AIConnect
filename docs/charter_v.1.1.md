@@ -1,7 +1,7 @@
 # Project Charter: AI Connect
 
 ## 1. Project Purpose and Objectives
-AI Connect is a browser based social media platform for people interested in artificial intelligence. It brings users together through technical posts, articles, problem discussions and groups. Recommendations help users discover relevant content and other people with similar interests, while AI tools support image/video inference and post editing.
+AI Connect is a browser based social media platform for people interested in artificial intelligence. It brings users together through technical posts, articles, problem discussions and communities. Recommendations help users discover relevant content and other people with similar interests, while AI tools support image/video inference and post editing.
 
 ## 2. Stakeholders & Roles
 * **Product Owner:** Alperen Kara
@@ -23,10 +23,10 @@ The project combines technology, AI education, social interaction, and entertain
 * Feed and social interaction: Creating, viewing, editing, and deleting posts, following users, a chronological feed, likes and comments
 * Articles: Publishing and reading longer technical articles, organized with topics and tags
 * Issues: Community discussions of technical AI questions and problems, with replies and proposed solutions
-* Groups: Creating, joining, leaving groups and sharing content within them.
+* Communities: Requesting, joining, leaving communities and sharing content within them. Platform administrators review, archive and delete communities; each community has its own community admins who manage its members and posts.
 * Search and recommendations: Keyword search across community content, recommendations of relevant content and users
 * AI assisted posting: Image/video inference by model APIs, post editing and creating with users reviewing suggestions before posting
-* Notification: real-time notifications about followed users and groups. Also their posts, articles and issues.
+* Notification: real-time notifications about followed users and communities. Also their posts, articles and issues.
 
 ### Out-of-Scope
 
@@ -37,6 +37,7 @@ The project combines technology, AI education, social interaction, and entertain
 * Model development and training
 * Advanced media editing
 * Autonomous AI publishing
+* Moderation of user content by platform administrators (community admins moderate only inside their own community)
 
 ## 4. Technology Stack
 
