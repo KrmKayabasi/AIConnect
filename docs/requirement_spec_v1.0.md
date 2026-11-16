@@ -11,7 +11,8 @@
 | **Group members** | Alperen Kara — 150230048, Kerem Kayabaş — 150240032, Oğuzhan Gündoğdu — 150230025, Ali Mert Kaya — 150240022, Sami Kaan Tamer — 150220026 |
 | **Instructors** | Tolga Ovatman, Ayşe Tosun Kühn |
 | **Submission date** | 2026-11-08 |
-| **Document version** | 1.0 |
+| **Document version** | 1.1 |
+| **Revision note** | Version 1.1 (2026-11-16, issue #29) reverses the "equal rights, no owner" decision of PR #26: communities now have their own community admins. It adds UT-06, FR-83 – FR-86, US-36 and UC-31, and changes FR-08, FR-09, FR-43, FR-47 and FR-49. |
 
 ---
 
@@ -41,7 +42,7 @@ AI Connect is a browser-based social media platform for people interested in art
 - open *issues* to discuss concrete AI problems and collect proposed solutions,
 - request and join *communities* built around shared interests.
 
-Administrators review community requests and maintain the shared list of topics and tags. Keyword search and rule-based recommendations help members find content and people. An AI assistant uses external model APIs to analyze uploaded images and videos and to suggest post drafts or edits. A suggestion is published only after the member reviews and accepts it. Real-time notifications are an optional feature.
+Platform administrators review community requests and maintain the shared list of topics and tags. Each approved community is run by its own community admins. Keyword search and rule-based recommendations help members find content and people. An AI assistant uses external model APIs to analyze uploaded images and videos and to suggest post drafts or edits. A suggestion is published only after the member reviews and accepts it. Real-time notifications are an optional feature.
 
 **Out of scope** (from the Project Charter):
 
@@ -52,7 +53,7 @@ Administrators review community requests and maintain the shared list of topics 
 - Model development and training (only external model APIs are used)
 - Advanced media editing
 - Autonomous AI publishing (AI never publishes without the member's approval)
-- Moderation of user content by administrators
+- Moderation of user content by platform administrators (community admins moderate only inside their own community)
 
 ### 1.2 Purpose of This Document
 
@@ -87,9 +88,10 @@ The document has three goals:
 | Taxonomy | The topic list and the tag list together. |
 | Interest tags | The tags a member selects on their profile to describe their interests. |
 | Interaction tags | The tags of the articles and issues a member published, replied to or proposed a solution on in the last 30 days. Used by recommendations. |
-| Community | A space for members with a shared interest. It has a community feed and community posts. All members of a community have equal rights; there is no owner. |
-| Community request | A member's request to create a community. It is *pending* until an administrator approves it (*approved*, the community becomes active) or rejects it with a recorded reason (*rejected*). |
-| Archived community | A community an administrator has archived. It is hidden from the directory and search and accepts no new members or posts. Its data is kept. |
+| Community | A space for members with a shared interest. It has a community feed, community posts, members and at least one community admin. |
+| Community admin | A member with the *admin* community role in one community. In that community only, they edit its name and description, promote and demote community admins, remove members and delete posts. The community role is separate from the platform role: being a platform administrator does not make anyone a community admin, and a community admin has no extra rights outside their community. |
+| Community request | A member's request to create a community. It is *pending* until a platform administrator approves it (*approved*, the community becomes active and the requester its first community admin) or rejects it with a recorded reason (*rejected*). |
+| Archived community | A community a platform administrator has archived, or that the system archived because its last community admin's account was deleted and no member was left. It is hidden from the directory and search and accepts no new members or posts. Its data is kept. |
 | `[deleted]` placeholder | What remains when a comment or issue reply that still has replies is deleted. The author and text are removed, and the replies under it stay visible. |
 | AI suggestion | Text returned by the AI assistant (an inference result, draft or edit). It is never published without an explicit member action. |
 | AI-assisted label | A label shown on a published post that was created from an accepted or edited AI suggestion. |
@@ -99,7 +101,7 @@ The document has three goals:
 | Cursor pagination | Loading a list page by page using a pointer to the last item seen, so that new items do not cause duplicates or gaps (see TC-05). |
 | Mock provider | A stand-in for the external model API that returns fixed answers, used in tests and as a demo fallback. |
 | Demo setup | The full system running on a single team laptop with 16 GB RAM, with demo seed data (see the notes in Section 2.2). |
-| Moderation | Removing or editing other users' content because it breaks platform rules. Out of scope in this version. |
+| Moderation | Removing or editing other users' content because it breaks platform rules. Platform administrators do not moderate. Community admins moderate only inside their own community, by deleting posts and removing members (FR-84, FR-85). Nobody edits another user's content. |
 | Sanitization | Removing unsafe HTML, scripts and links from user text on the server before it is stored. |
 | p95 | 95th-percentile response time. |
 | MoSCoW | Priority scale: **Must** (required for release), **Should** (important but not release-blocking), **Could** (optional, dropped first). |
@@ -124,8 +126,8 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 | FR-05 | T-04 | D-05, D-14 | The system shall display a user's profile with display name, avatar, bio, interest tags, follower and following counts, and newest-first, paginated lists of the user's posts (including posts in approved communities), articles and issues. | Must | For a seeded user, the profile shows every listed field and exactly that user's posts, articles and issues, newest first. |
 | FR-06 | T-04 | D-05, D-14 | The system shall let a member edit their own display name, bio and interest tags, choosing interest tags from the existing tag list. The username and e-mail address cannot be changed. | Must | Edits are saved and shown on the profile. A tag that is not in the tag list is rejected. Editing another user's profile, or changing username or e-mail, is refused. |
 | FR-07 | T-04 | D-05, D-14 | The system shall store an uploaded image as the member's avatar when its file type and size are within the allowed limits. | Must | A valid image becomes the avatar. A disallowed type or an oversized file is rejected with a message stating the limits. |
-| FR-08 | T-04 | D-05 | The system shall allow a post, comment, article, issue, issue reply or proposed solution to be edited or deleted only by its author. | Must | For every edit and delete operation of every module, a test confirms that a user who is not the author is refused (403). |
-| FR-09 | T-04 | D-05 | The system shall allow only administrators to review community requests, edit or archive communities, and manage topics and tags. | Must | For every administrator operation, a test confirms that a member is refused (403) and an administrator succeeds. |
+| FR-08 | T-04 | D-05 | The system shall allow a post, comment, article, issue, issue reply or proposed solution to be edited or deleted only by its author. A community admin may also delete any post in their own community, together with its comments (FR-85). | Must | For every edit and delete operation of every module, a test confirms that a user who is not the author is refused (403). A community admin's post deletion succeeds only inside their own community, and their edits of other members' posts are refused. |
+| FR-09 | T-04 | D-05 | The system shall allow only platform administrators to review community requests, archive communities, and manage topics and tags. Editing a community's name and description is shared with that community's admins (FR-49). The platform role gives no other community-admin right. | Must | For every platform administrator operation, a test confirms that a member is refused (403) and a platform administrator succeeds. A platform administrator who is not a community admin of a community is refused the actions of FR-83 – FR-85 there. |
 | FR-10 | T-04 | D-05, D-14 | The system shall delete a member's account, revoke all of the member's sessions and delete the content the member authored when the member confirms account deletion. Comments and issue replies that have replies follow the `[deleted]` placeholder rule. Communities the member requested remain. | Must | After confirmation, sign-in fails, all sessions are rejected, and the member's content is no longer returned by any operation. Replies under the member's comments and issue replies stay visible under a `[deleted]` placeholder. |
 
 #### Post & Feed Module — T-05
@@ -179,14 +181,18 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 |---|---|---|---|---|---|
 | FR-41 | T-08 | D-09, D-14 | The system shall store a community request with status *pending* when a member submits a community name and a description. The name must be unique among pending and approved communities. | Must | The request is stored as *pending*. A name already used by a pending or approved community is rejected. The name of a rejected community can be reused. |
 | FR-42 | T-08 | D-09, D-14 | The system shall show a member the status of their own community requests, and the rejection reason for rejected ones. | Must | The requester sees *pending*, *approved* or *rejected* and the recorded reason. Other members do not see pending or rejected requests. |
-| FR-43 | T-08 | D-09, D-14 | The system shall show administrators the pending community requests, oldest first, and set a request to *approved* when an administrator approves it. The requester becomes the community's first member. | Must | After approval the community is listed in the directory, searchable and joinable, and the requester is a member. |
+| FR-43 | T-08 | D-09, D-14 | The system shall show administrators the pending community requests, oldest first, and set a request to *approved* when a platform administrator approves it. The requester becomes the community's first member and first community admin. If the requester's account no longer exists, the approval is refused. | Must | After approval the community is listed in the directory, searchable and joinable, and the requester is a member with the community admin role. Approving a request whose requester was deleted is refused (409). |
 | FR-44 | T-08 | D-09, D-14 | The system shall set a community request to *rejected* and record the administrator's reason when an administrator rejects it. A reason is required. | Must | The request is *rejected* with the reason stored. Rejecting without a reason is refused. The rejected community is never listed or searchable. |
 | FR-45 | T-08 | D-09, D-14 | The system shall show a directory of approved communities with name, description and member count, paginated. | Must | The directory lists exactly the approved, non-archived communities with correct member counts. |
 | FR-46 | T-08 | D-09, D-14 | The system shall show any member an approved community's page with its details and its community feed (the community's posts, newest first, paginated). Non-members can read but not post. | Must | Members and non-members see the page and feed. Pending, rejected and archived communities show "not available". |
-| FR-47 | T-08 | D-09, D-14 | The system shall let a member join an approved community and leave a community they belong to. All members have equal rights. | Must | Membership and member count change correctly. Joining a pending, rejected or archived community is refused. |
+| FR-47 | T-08 | D-09, D-14 | The system shall let a member join an approved community and leave a community they belong to. Joining gives the *member* community role, never the admin role. All members have equal rights except the community-admin actions (FR-49, FR-83 – FR-85). | Must | Membership and member count change correctly. A member who joins has the *member* role. Joining a pending, rejected or archived community is refused. The last community admin cannot leave (FR-86). |
 | FR-48 | T-08 | D-09, D-14 | The system shall let only community members create posts inside a community, following the post rules of FR-11. Community posts appear in the community feed, on the author's profile and in search, but not in any home feed. | Must | A member's community post is created and shown in the community feed. A non-member is refused. The post never appears in a home feed. |
-| FR-49 | T-08 | D-09, D-14 | The system shall let an administrator edit an approved community's name and description. The name must stay unique among pending and approved communities. | Must | Edits are saved and shown. A duplicate name is rejected. |
+| FR-49 | T-08 | D-09, D-14 | The system shall let a community admin of the community or a platform administrator edit an approved community's name and description. The name must stay unique among pending and approved communities. | Must | Edits by a community admin or a platform administrator are saved and shown. A duplicate name is rejected. A member who is not a community admin of that community is refused. |
 | FR-50 | T-08 | D-09, D-14 | The system shall archive a community when an administrator archives it. An archived community and its posts are no longer listed, searchable or shown in feeds, it accepts no joins or posts, and its data is kept. | Should | After archiving, the community and its posts disappear from the directory, search, profiles and feeds. Join and post attempts are refused. The data remains in the database. |
+| FR-83 | T-08 | D-09, D-14 | The system shall let a community admin, in their own community only, promote a member of that community to community admin and demote a community admin to member. A community admin may demote themselves while another community admin remains. Apart from approval (FR-43), promotion is the only way to become a community admin. | Must | A promoted member can perform the community-admin actions, and a demoted admin no longer can. A member who is not a community admin of that community, including a platform administrator, is refused (403). |
+| FR-84 | T-08 | D-09, D-14 | The system shall show any member a paginated list of a community's members with their community roles, and let a community admin remove a member from their own community. A community admin must be demoted before they can be removed. A removed member can join again. | Must | The list shows every member with the correct role. After removal the membership is gone and the member count decreases by one, and the removed member can join again. Removing a community admin is refused (409). A non-admin is refused (403). |
+| FR-85 | T-08 | D-09, D-14 | The system shall let a community admin delete any post in their own community, together with its attachments, likes and comments. | Must | The deleted post is no longer returned by any operation, as in FR-14. A community admin of another community, or a platform administrator who is not a community admin of this one, is refused (403). Posts outside communities cannot be deleted this way. |
+| FR-86 | T-08 | D-09, D-14 | The system shall keep at least one community admin in every approved community. The last community admin cannot leave, be demoted or be removed until another member is promoted. If the last community admin's account is deleted, the longest-standing member (the earliest to join) becomes community admin; if no member is left, the community is archived. | Must | Leaving, demoting or removing the last community admin is refused (409) with a message. After the last admin's account is deleted, the earliest-joined remaining member is a community admin, or the community is archived when no member remains. |
 
 #### Search & Recommendation Modules — T-09
 
@@ -239,11 +245,12 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 
 - **Non-functional tasks.** T-01 (Documentation), T-02 (Infrastructure), T-03 (UI & Data Design), T-12 (Testing) and T-13 (Release) add no user-visible behavior. They are covered by Sections 2.2 and 2.3 and by deliverables D-01 – D-04, D-15 and D-16. T-02 also supports FR-53 through the event and indexing infrastructure in D-02.
 - **Authentication.** Every requirement except FR-01, FR-02 and FR-03 requires a signed-in user. Guests can only register and sign in.
-- **Administrator accounts** are created by seeding, not through registration. Administrators have all member rights plus FR-09. They cannot edit or delete other users' content or accounts (moderation is out of scope).
+- **Platform administrator accounts** are created by seeding, not through registration. Platform administrators have all member rights plus FR-09. They have no community-admin rights in a community unless they are a community admin of it, and they cannot edit or delete other users' content or accounts (moderation by platform administrators is out of scope).
+- **Community admins** act only inside their own community (FR-49, FR-83 – FR-86). A member becomes a community admin only on approval of their own request (FR-43) or by promotion (FR-83).
 - **Shared taxonomy.** Articles (FR-22), issues (FR-30) and interest tags (FR-06) use the taxonomy maintained under FR-28 and FR-29, owned by the Article module (D-07).
 - **Markdown** is allowed in article bodies, issue descriptions, issue replies and proposed solutions. All other user text (posts, comments, bios, community descriptions) is plain text. All user text is sanitized (NFR-04).
 - **Closed issues** are read-only: no new replies or solutions (FR-32, FR-33) and no edits (FR-36). Deleting one's own content is still allowed (FR-37 – FR-39).
-- **Deletion cascades.** Deleting content (FR-10, FR-14, FR-20, FR-25, FR-37 – FR-39) or archiving a community (FR-50) also removes it from feeds, profiles, recommendations and the search index (FR-53).
+- **Deletion cascades.** Deleting content (FR-10, FR-14, FR-85, FR-20, FR-25, FR-37 – FR-39) or archiving a community (FR-50) also removes it from feeds, profiles, recommendations and the search index (FR-53).
 - **Values left to the Design Specification (WBS-1.4).** This document requires these limits to exist and be enforced; their values are set there:
   - password policy;
   - access and refresh token lifetimes;
@@ -260,13 +267,13 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 |---|---|---|---|---|
 | NFR-01 | Security | The system shall store passwords only as salted hashes produced by an adaptive one-way hashing algorithm (TC-04). | FR-01, FR-02 | Code review and a database inspection test: no plaintext or reversible passwords. |
 | NFR-02 | Security | The system shall give access tokens a fixed lifetime shorter than that of refresh tokens, and shall reject revoked or expired tokens. | FR-02 – FR-04, FR-10 | Tests with expired and revoked tokens are rejected. The lifetimes match the values set in the Design Specification. |
-| NFR-03 | Security | The system shall check authorization on the server for every create, edit, delete and administrator operation. | FR-08, FR-09, every write operation | Authorization tests for every write operation (WBS-4.2, WBS-12.3). |
-| NFR-04 | Security | The system shall sanitize all user-supplied text on the server before storing it, removing unsafe HTML, scripts and links. Markdown is rendered without unsafe content, and plain text is escaped on output. | FR-06, FR-11, FR-18, FR-19, FR-22, FR-24, FR-30, FR-32, FR-33, FR-36, FR-41, FR-49 | XSS tests with script tags, event handlers and `javascript:` links in every text field (WBS-12.3): none survive storage or rendering. |
+| NFR-03 | Security | The system shall check authorization on the server for every create, edit, delete and administrator operation. | FR-08, FR-09, FR-83 – FR-86, every write operation | Authorization tests for every write operation (WBS-4.2, WBS-12.3). |
+| NFR-04 | Security | The system shall sanitize all user-supplied text on the server before storing it, removing unsafe HTML, scripts and links. Markdown is rendered without unsafe content, and plain text is escaped on output. | FR-06, FR-11, FR-18, FR-19, FR-22, FR-24, FR-30, FR-32, FR-33, FR-36, FR-41, FR-49, FR-83 – FR-86 | XSS tests with script tags, event handlers and `javascript:` links in every text field (WBS-12.3): none survive storage or rendering. |
 | NFR-05 | Security | The system shall accept uploads only within the allowed types and sizes and serve stored media only through time-limited links. | FR-07, FR-11, FR-57 | Upload-abuse tests (wrong type, oversized, renamed files) are rejected. An expired media link no longer works. |
 | NFR-06 | Security | The system shall keep secrets (API keys, database credentials, signing keys) out of the source repository and read them from environment configuration. | Whole system | A secret scan of the repository finds no secrets. |
 | NFR-07 | Security | The system shall limit the rate of sign-in attempts and AI requests per user, and refuse requests over the limit with a "try again later" message. | FR-02, FR-57 – FR-59 | A test exceeding the limit is refused (429) and succeeds again after the limit window. |
 | NFR-08 | Security | The system shall have no open high-severity findings in the baseline security scan or the dependency audit at release. | Whole system | Baseline scan (WBS-12.3) and dependency audit in CI. |
-| NFR-09 | Performance | With 100 concurrent simulated users on the demo setup, the system shall answer feed, read and non-media write operations with p95 ≤ 300 ms. | FR-01 – FR-50 and FR-54 – FR-56, except media uploads and search | Load test (WBS-12.3). |
+| NFR-09 | Performance | With 100 concurrent simulated users on the demo setup, the system shall answer feed, read and non-media write operations with p95 ≤ 300 ms. | FR-01 – FR-50, FR-54 – FR-56 and FR-83 – FR-86, except media uploads and search | Load test (WBS-12.3). |
 | NFR-10 | Performance | With 100 concurrent simulated users on the demo setup, the system shall answer search requests with p95 ≤ 500 ms. | FR-51, FR-52 | Load test (WBS-12.3). |
 | NFR-11 | Performance | On the demo setup, the system shall complete an image upload at the maximum allowed size with p95 ≤ 2 s and a video upload at the maximum allowed size with p95 ≤ 10 s. | FR-07, FR-11 | Upload timing test (WBS-12.3). |
 | NFR-12 | Performance | The system shall make created, edited or approved content searchable, and remove deleted or archived content from search, within 5 s. | FR-53 | Timing logs of the indexing pipeline. Integration test. |
@@ -279,7 +286,7 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 | NFR-19 | Usability | The interface shall be in English. | D-14 | UI inspection. |
 | NFR-20 | Compatibility | The web interface shall work in the current versions of Chrome, Edge, Firefox and Safari on desktop and mobile. | D-14 | The E2E suite passes in Chromium, Firefox and WebKit. |
 | NFR-21 | Reliability | Every service of the system shall report its health and restart automatically after a crash. | Whole system, D-02 | All services report healthy after start-up. A stopped service restarts by itself. |
-| NFR-22 | Reliability | When the model API, the search engine or the event broker is unavailable, the account, post, feed, article, taxonomy, issue and community features (FR-01 – FR-50) shall keep working. Unavailable features show a clear message. Content created while the event broker is unavailable shall be indexed once it is back. | FR-01 – FR-50, FR-51 – FR-63 | Fault injection: stop each service and run the E2E suite. After restoring the event broker, content created during the outage becomes searchable. |
+| NFR-22 | Reliability | When the model API, the search engine or the event broker is unavailable, the account, post, feed, article, taxonomy, issue and community features (FR-01 – FR-50, FR-83 – FR-86) shall keep working. Unavailable features show a clear message. Content created while the event broker is unavailable shall be indexed once it is back. | FR-01 – FR-50, FR-51 – FR-63, FR-83 – FR-86 | Fault injection: stop each service and run the E2E suite. After restoring the event broker, content created during the outage becomes searchable. |
 | NFR-23 | Reliability | When media storage is unavailable, operations without attachments shall keep working and uploads shall fail with a message. When the session store is unavailable, sign-in and token refresh shall be refused with a message rather than accepting possibly revoked tokens. When the database is unavailable, the system shall show a "service unavailable" page. | FR-02 – FR-04, FR-07, FR-11 | Fault injection: stop each service and check the stated behavior. |
 | NFR-24 | Reliability | Processing the same content event more than once shall have the same result as processing it once, and failed event processing shall be retried. | FR-53, FR-70 – FR-76 | Tests that deliver duplicate events and simulate processing failures. |
 | NFR-25 | Maintainability | The database schema shall change only through versioned migrations that apply to an empty database and can be reverted. | D-04 | CI applies all migrations to an empty database. Upgrade and downgrade tests. |
@@ -293,7 +300,7 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 
 - **Demo setup** means the full system running on a single team laptop with 16 GB RAM. All performance targets apply to this setup. The size of the demo seed data and the load-test request mix are fixed in the Test Specification (WBS-1.5).
 - **Concurrent simulated users** means load-test virtual users performing a mix of feed, read, write and search requests.
-- **Core features** in NFR-22 are FR-01 – FR-50. When the database itself is unavailable, no feature can work, so NFR-23 requires only a clear "service unavailable" page.
+- **Core features** in NFR-22 are FR-01 – FR-50 and FR-83 – FR-86. When the database itself is unavailable, no feature can work, so NFR-23 requires only a clear "service unavailable" page.
 - **Values added during team review.** These values were introduced in response to review and need team confirmation:
   - upload targets (NFR-11),
   - video AI target and the 60 s timeout (NFR-13),
@@ -333,18 +340,20 @@ These are decisions the team has already made, from the Project Charter and Proj
 | User type ID | User type / actor | Description and responsibilities | Goals / typical actions | Related requirement ID(s) |
 |---|---|---|---|---|
 | UT-01 | Guest | An unauthenticated visitor of the web application. | Register an account. Sign in. | FR-01 – FR-03 |
-| UT-02 | Member | A registered, signed-in user: a student, researcher, developer or hobbyist interested in AI. Authors and manages their own content. The member who opens an issue is its *issue author*, and the member who requests a community is its *requester*. These are relations to a content item, not separate user types. | Manage profile. Post, follow, like and comment. Read the home feed. Write articles. Open, answer and manage issues. Request, join and post in communities. Search. View recommendations. Use AI suggestions. Receive notifications. | FR-04 – FR-08, FR-10 – FR-27, FR-30 – FR-42, FR-45 – FR-48, FR-51 – FR-82 |
-| UT-04 | Administrator | A platform administrator whose account is created by seeding. Has all member rights plus administrator rights. Does not moderate other users' content. | Review community requests (approve, or reject with a reason). Edit and archive communities. Manage topics and tags. | FR-09, FR-28, FR-29, FR-43, FR-44, FR-49, FR-50 |
+| UT-02 | Member | A registered, signed-in user: a student, researcher, developer or hobbyist interested in AI. Authors and manages their own content. The member who opens an issue is its *issue author*, and the member who requests a community is its *requester*. These are relations to a content item, not separate user types. | Manage profile. Post, follow, like and comment. Read the home feed. Write articles. Open, answer and manage issues. Request, join and post in communities. Search. View recommendations. Use AI suggestions. Receive notifications. | FR-04 – FR-08, FR-10 – FR-27, FR-30 – FR-42, FR-45 – FR-48, FR-51 – FR-82, FR-84 (member list) |
+| UT-04 | Administrator | A platform administrator whose account is created by seeding. Has all member rights plus platform administrator rights. Has no community-admin rights in a community unless they are a community admin of it, and does not moderate other users' content. | Review community requests (approve, or reject with a reason). Edit and archive communities. Manage topics and tags. | FR-09, FR-28, FR-29, FR-43, FR-44, FR-49 (shared with UT-06), FR-50 |
 | UT-05 | External Model API | A third-party AI model service reached through the AI Assistant module (D-12). A secondary actor that never starts an interaction. | Receive prompts and media. Return inference, draft or edit output. | FR-57 – FR-62 |
+| UT-06 | Community Admin | A member with the *admin* community role in one community: a specialization of Member (UT-02) per community. Becomes community admin when their own community request is approved, or when another community admin of that community promotes them. Has no extra rights in other communities or elsewhere on the platform. | Edit the community's name and description. Promote members and demote community admins. Remove members. Delete posts in the community. Keep at least one community admin. | FR-08, FR-49, FR-83 – FR-86 |
 
 **Access or role distinctions:**
 
-- **Unused ID.** UT-03 (Group Owner) was removed during team review because communities have no owner. The ID is not reused.
+- **Unused ID.** UT-03 (the earlier owner role) was replaced by UT-06 Community Admin. The ID is not reused.
 - **Administrator vs. Member.** Administrator (UT-04) is a specialization of Member (UT-02) and inherits every member right.
-- **Authorship.** Authorship is checked per item. Only the author of a post, comment, article, issue, issue reply or proposed solution can edit or delete it (FR-08). Only the issue author can accept a solution and close or reopen the issue (FR-34, FR-35).
-- **Communities.** All members of a community have equal rights. Only administrators can change or archive a community (FR-09).
-- **No moderation.** Administrators cannot edit or delete other users' content or accounts.
-- **Frequency of use.** Members are expected to use the system daily. Administrators act occasionally, mainly when community requests are waiting.
+- **Two kinds of role.** The platform role (*member* or *admin*) applies to the whole platform; the community role (*member* or *admin*) applies to one community. Community Admin (UT-06) is a specialization of Member (UT-02) in that community only. One person can be a community admin in one community and an ordinary member in another. A platform administrator gets community-admin rights only by becoming a community admin of that community.
+- **Authorship.** Authorship is checked per item. Only the author of a post, comment, article, issue, issue reply or proposed solution can edit or delete it, except that a community admin may also delete posts in their own community (FR-08, FR-85). Only the issue author can accept a solution and close or reopen the issue (FR-34, FR-35).
+- **Communities.** Members of a community have equal rights except the community-admin actions (FR-47). Community admins and platform administrators can edit a community (FR-49). Only platform administrators review requests and archive communities (FR-09). Every approved community keeps at least one community admin (FR-86).
+- **No moderation outside communities.** Platform administrators cannot edit or delete other users' content or accounts. Community admins can delete posts and remove members only inside their own community, and cannot edit anyone's content.
+- **Frequency of use.** Members are expected to use the system daily. Administrators act occasionally, mainly when community requests are waiting. Community admins act when their community needs it.
 
 ### 3.2 User Scenarios
 
@@ -354,7 +363,7 @@ These are decisions the team has already made, from the Project Charter and Proj
 |---|---|---|---|
 | P-01 | Elif Yılmaz | UT-02 Member | Fourth-year computer engineering student doing machine-learning research. Posts results and short tutorials several times a week. |
 | P-02 | Burak Demir | UT-02 Member | Backend developer learning to deploy large language models. Uses the platform mainly to ask and answer technical questions. |
-| P-03 | Selin Aydın | UT-02 Member | Research assistant who runs a weekly AI paper-reading group with students from several universities and wants a community for it. |
+| P-03 | Selin Aydın | UT-02 Member; UT-06 Community Admin of "Weekly Paper Club" (SC-05) | Research assistant who runs a weekly AI paper-reading club with students from several universities and wants a community for it. |
 | P-04 | Emre Koç | UT-04 Administrator | Member of the platform team. Reviews community requests and maintains the topics and tags. |
 | P-05 | Deniz Arslan | UT-01 Guest | Hobbyist who has heard about AI Connect and is visiting it for the first time. |
 
@@ -392,11 +401,13 @@ A month later the problem returns with a newer model. Burak reopens the issue; t
 
 **SC-05 — Starting a paper-reading community**  
 **Persona:** P-03 — Selin Aydın  
-**Related requirements:** FR-41 – FR-48
+**Related requirements:** FR-41 – FR-49, FR-83 – FR-86
 
-Selin wants one place for the reading group's discussions. Selin requests a community called "Weekly Paper Club" with a short description. The request appears in Selin's request list as *pending*. The next day it is *approved*, and Selin is its first member. Students find the community in the directory, read its feed and join it.
+Selin wants one place for the reading club's discussions. Selin requests a community called "Weekly Paper Club" with a short description. The request appears in Selin's request list as *pending*. The next day it is *approved*, and Selin is its first member and its first community admin. Students find the community in the directory, read its feed and join it as ordinary members.
 
-Every week Selin posts the paper to read inside the community. Members discuss it there. The posts appear in the community feed and on Selin's profile, but not in anyone's home feed. All members, including Selin, have the same rights in the community.
+Every week Selin posts the paper to read inside the community. Members discuss it there. The posts appear in the community feed and on Selin's profile, but not in anyone's home feed. Selin adds the meeting time to the community description.
+
+Before the exam period Selin tries to step down as admin, but the system refuses: Selin is the community's only community admin. Selin opens the member list and promotes Can, a student who helps run the sessions, to community admin. Now the club does not depend on one person. Later a member keeps posting advertisements that have nothing to do with AI. Can deletes one of the posts, and its comments disappear with it. Selin removes that member from the community; the member could join again later.
 
 **SC-06 — Finding content and people**  
 **Persona:** P-02 — Burak Demir  
@@ -418,11 +429,11 @@ Later Elif starts another request, closes the page and comes back an hour later.
 
 **SC-08 — Curating the platform**  
 **Persona:** P-04 — Emre Koç  
-**Related requirements:** FR-08, FR-09, FR-28, FR-29, FR-43, FR-44, FR-49, FR-50
+**Related requirements:** FR-08, FR-09, FR-28, FR-29, FR-43, FR-44, FR-49, FR-50, FR-83 – FR-85
 
-Emre opens the list of pending community requests. Emre approves "Weekly Paper Club". Emre rejects a second request, "Paper Club Weekly", with the reason "duplicate of Weekly Paper Club", and the requester can see the reason. Emre then corrects a typo in the name of another community, and archives a community that its members asked to close.
+Emre opens the list of pending community requests. Emre approves "Weekly Paper Club", and its requester Selin becomes its first community admin. Emre rejects a second request, "Paper Club Weekly", with the reason "duplicate of Weekly Paper Club", and the requester can see the reason. Emre then corrects a typo in the name of another community, and archives a community that its members asked to close.
 
-In the taxonomy page, Emre creates the tag "diffusion-models" and renames the topic "NLP" to "Natural Language Processing". When Emre tries to delete the tag "pytorch", the system refuses because 42 articles and issues use it. Emre cannot edit or delete any member's post: content belongs to its authors. When an ordinary member tries to open the taxonomy page, access is refused.
+In the taxonomy page, Emre creates the tag "diffusion-models" and renames the topic "NLP" to "Natural Language Processing". When Emre tries to delete the tag "pytorch", the system refuses because 42 articles and issues use it. Emre cannot edit or delete any member's post: content belongs to its authors. Emre is not a community admin of "Weekly Paper Club", so Emre cannot promote or remove its members or delete its posts either; only its community admins can. When an ordinary member tries to open the taxonomy page, access is refused.
 
 **SC-09 — Staying up to date (optional feature)**  
 **Persona:** P-03 — Selin Aydın  
@@ -440,8 +451,8 @@ Acceptance criteria use the Gherkin format `Given [context] / When [action] / Th
 |---|---|---|---|---|---|---|---|
 | US-01 | T-04 | WBS-4.1 | SC-01 | Must | As a guest, I want to register with a username, e-mail and password so that I can take part in the community. | 1. **Given** I am on the sign-up page, **when** I submit a unique username and e-mail and a valid password, **then** my account is created and my display name equals my username.<br>2. **Given** the username or e-mail is already used, **when** I submit the form, **then** that field is marked with an error and no account is created. | FR-01 |
 | US-02 | T-04 | WBS-4.1 | SC-01 | Must | As a registered user, I want to sign in and sign out so that only I can use my account. | 1. **Given** I have an account, **when** I sign in with the correct credentials, **then** my home feed opens.<br>2. **Given** I enter a wrong password, **when** I submit, **then** I see a generic error that does not say which field was wrong.<br>3. **Given** I am signed in on two devices, **when** I sign out on one, **then** that session no longer works and the other one does. | FR-02 – FR-04 |
-| US-03 | T-04 | WBS-4.2 | SC-02 | Must | As a member, I want only myself to be able to change or delete my content so that nobody can alter what I wrote. | 1. **Given** another member's post, **when** I try to edit or delete it, **then** the request is refused and the post is unchanged.<br>2. **Given** I am an administrator, **when** I try to delete a member's article, **then** the request is refused. | FR-08 |
-| US-04 | T-04 | WBS-4.2 | SC-08 | Must | As an administrator, I want community and taxonomy management to be available only to administrators so that members cannot change the platform's structure. | 1. **Given** I am a member, **when** I try to approve a community request or rename a tag, **then** the request is refused.<br>2. **Given** I am an administrator, **when** I perform the same actions, **then** they succeed. | FR-09 |
+| US-03 | T-04 | WBS-4.2 | SC-02 | Must | As a member, I want only myself to be able to change or delete my content so that nobody can alter what I wrote. | 1. **Given** another member's post, **when** I try to edit or delete it, **then** the request is refused and the post is unchanged.<br>2. **Given** I am an administrator, **when** I try to delete a member's article, **then** the request is refused.<br>3. **Given** I am a community admin, **when** I delete another member's post in my community, **then** it is deleted, and **when** I try to edit it, **then** the request is refused. | FR-08, FR-85 |
+| US-04 | T-04 | WBS-4.2 | SC-08 | Must | As an administrator, I want community review, archiving and taxonomy management to be available only to platform administrators so that members cannot change the platform's structure. | 1. **Given** I am a member, **when** I try to approve a community request or rename a tag, **then** the request is refused.<br>2. **Given** I am an administrator, **when** I perform the same actions, **then** they succeed.<br>3. **Given** I am an administrator but not a community admin of a community, **when** I try to remove one of its members, **then** the request is refused. | FR-09 |
 | US-05 | T-04 | WBS-4.3 | SC-01 | Must | As a member, I want to edit my profile and upload an avatar so that others know who I am and what I am interested in. | 1. **Given** I am on my profile, **when** I change my display name, bio and interest tags and save, **then** the profile shows the new values.<br>2. **Given** I upload a file of a disallowed type or size as avatar, **when** I save, **then** it is rejected with the limits stated and my old avatar stays.<br>3. **Given** I try to change my username or e-mail, **when** I save, **then** the change is refused. | FR-06, FR-07 |
 | US-06 | T-04 | WBS-4.3 | SC-02 | Must | As a member, I want to view a user's profile with their posts, articles and issues so that I can decide whether to follow them. | 1. **Given** a user with posts, articles and issues, **when** I open their profile, **then** I see their details and each list newest first.<br>2. **Given** the user has more items than fit on one page, **when** I scroll to the end, **then** the next page loads without duplicates.<br>3. **Given** a user has more followers than fit on one page, **when** I open their follower or following list, **then** it loads page by page and matches the user's follow relations. | FR-05, FR-16 |
 | US-07 | T-04 | WBS-4.3 | SC-01 | Must | As a member, I want to delete my account and my content so that my data does not stay on the platform. | 1. **Given** I confirm account deletion, **when** I try to sign in again, **then** sign-in fails and none of my content is shown anywhere.<br>2. **Given** my comment has a reply from another user, **when** my account is deleted, **then** a `[deleted]` placeholder stays and the reply is still visible.<br>3. **Given** I cancel the confirmation, **when** I return to the settings, **then** my account is unchanged. | FR-10 |
@@ -458,11 +469,11 @@ Acceptance criteria use the Gherkin format `Given [context] / When [action] / Th
 | US-18 | T-07 | WBS-7.1 | SC-04 | Must | As an issue author, I want to accept a solution and close or reopen my issue so that others can see which answer worked. | 1. **Given** my open issue has solutions, **when** I accept one and then another, **then** only the second is accepted and it is highlighted first.<br>2. **Given** I am not the issue author, **when** I try to accept or close, **then** the request is refused.<br>3. **Given** my closed issue has an accepted solution, **when** I reopen it, **then** the solution stays accepted. | FR-31, FR-34, FR-35 |
 | US-19 | T-07 | WBS-7.1 | SC-04 | Must | As an author, I want to edit and delete my own issues, replies and solutions so that I can correct or withdraw what I wrote. | 1. **Given** my issue is open, **when** I edit its description, **then** the change is saved and marked as edited.<br>2. **Given** my reply has replies, **when** I delete it, **then** a `[deleted]` placeholder stays with the replies.<br>3. **Given** my solution is the accepted one, **when** I delete it, **then** the issue has no accepted solution. | FR-36 – FR-39 |
 | US-20 | T-07 | WBS-7.2 | SC-04 | Must | As a member, I want to browse and filter issues and handle the whole issue life-cycle in the browser so that I can find, ask and solve problems easily. | 1. **Given** the issue list, **when** I filter by tag and *closed* status, **then** only matching issues are shown, newest first.<br>2. **Given** I am the author of an open issue, **when** I use the issue page, **then** I can edit, accept a solution, close and reopen it without leaving the browser. | FR-30 – FR-40 |
-| US-21 | T-08 | WBS-8.1 | SC-05 | Must | As a member, I want to request a new community and follow the status of my request so that my group can get its own space. | 1. **Given** a unique name and a description, **when** I submit the request, **then** it is shown in my requests as *pending*.<br>2. **Given** the name is used by a pending or approved community, **when** I submit, **then** the request is rejected with a message.<br>3. **Given** my request was rejected, **when** I open my requests, **then** I see the administrator's reason. | FR-41, FR-42 |
-| US-22 | T-08 | WBS-8.1 | SC-08 | Must | As an administrator, I want to approve or reject community requests so that only suitable communities become active. | 1. **Given** a pending request, **when** I approve it, **then** the community appears in the directory and search and the requester is its first member.<br>2. **Given** a pending request, **when** I reject it without a reason, **then** the rejection is refused.<br>3. **Given** I reject it with a reason, **when** the requester opens their requests, **then** they see the reason. | FR-43, FR-44 |
-| US-23 | T-08 | WBS-8.1 | SC-05 | Must | As a member, I want to join communities, post in them and read their feeds so that I can take part in topic groups. | 1. **Given** an approved community, **when** I join it, **then** I can post and the member count increases by one.<br>2. **Given** I am not a member, **when** I open the community, **then** I can read its feed but cannot post.<br>3. **Given** I post in a community, **when** my followers open their home feeds, **then** the post does not appear there. | FR-45 – FR-48 |
-| US-24 | T-08 | WBS-8.1 | SC-08 | Must | As an administrator, I want to edit and archive communities so that community details stay correct and closed communities disappear. | 1. **Given** an approved community, **when** I rename it to a unique name, **then** the new name is shown everywhere.<br>2. **Given** I archive a community, **when** a member searches or opens the directory, **then** neither the community nor its posts appear, and joining is refused. | FR-49, FR-50 |
-| US-25 | T-08 | WBS-8.2 | SC-05 | Must | As a member, I want a community directory, request form and community pages so that I can find, request, join and use communities in the browser. | 1. **Given** the directory, **when** I open it, **then** I see approved communities with name, description and member count, page by page.<br>2. **Given** a community page, **when** I join, post and leave, **then** the page updates after each action.<br>3. **Given** the request form, **when** I submit a request, **then** I can see it under "My requests". | FR-41, FR-42, FR-45 – FR-48 |
+| US-21 | T-08 | WBS-8.1 | SC-05 | Must | As a member, I want to request a new community and follow the status of my request so that people who share my interest get their own community. | 1. **Given** a unique name and a description, **when** I submit the request, **then** it is shown in my requests as *pending*.<br>2. **Given** the name is used by a pending or approved community, **when** I submit, **then** the request is rejected with a message.<br>3. **Given** my request was rejected, **when** I open my requests, **then** I see the administrator's reason.<br>4. **Given** my request was approved, **when** I open the community, **then** I am its first member and a community admin. | FR-41 – FR-43 |
+| US-22 | T-08 | WBS-8.1 | SC-08 | Must | As an administrator, I want to approve or reject community requests so that only suitable communities become active. | 1. **Given** a pending request, **when** I approve it, **then** the community appears in the directory and search and the requester is its first member and community admin.<br>2. **Given** a pending request, **when** I reject it without a reason, **then** the rejection is refused.<br>3. **Given** I reject it with a reason, **when** the requester opens their requests, **then** they see the reason.<br>4. **Given** the requester's account was deleted, **when** I approve the request, **then** the approval is refused and the request stays *pending*. | FR-43, FR-44 |
+| US-23 | T-08 | WBS-8.1 | SC-05 | Must | As a member, I want to join communities, post in them and read their feeds so that I can take part in communities about my interests. | 1. **Given** an approved community, **when** I join it, **then** I can post, my community role is *member*, and the member count increases by one.<br>2. **Given** I am not a member, **when** I open the community, **then** I can read its feed but cannot post.<br>3. **Given** I post in a community, **when** my followers open their home feeds, **then** the post does not appear there. | FR-45 – FR-48 |
+| US-24 | T-08 | WBS-8.1 | SC-08 | Must | As an administrator, I want to edit and archive communities, with each community's admins also able to edit their own community, so that community details stay correct and closed communities disappear. | 1. **Given** an approved community, **when** I or one of its community admins rename it to a unique name, **then** the new name is shown everywhere.<br>2. **Given** I archive a community, **when** a member searches or opens the directory, **then** neither the community nor its posts appear, and joining is refused.<br>3. **Given** a member who is not a community admin of that community, **when** they try to rename it, **then** the request is refused. | FR-09, FR-49, FR-50 |
+| US-25 | T-08 | WBS-8.2 | SC-05 | Must | As a member, I want a community directory, request form and community pages so that I can find, request, join and use communities in the browser. | 1. **Given** the directory, **when** I open it, **then** I see approved communities with name, description and member count, page by page.<br>2. **Given** a community page, **when** I join, post and leave, **then** the page updates after each action.<br>3. **Given** the request form, **when** I submit a request, **then** I can see it under "My requests".<br>4. **Given** I am a community admin, **when** I open the member list of my community, **then** I can promote, demote and remove members from the page, and each member's role is shown. | FR-41, FR-42, FR-45 – FR-48, FR-83, FR-84 |
 | US-26 | T-09 | WBS-9.1 | SC-06 | Must | As a member, I want new or changed content to become searchable right away so that others can find it. | 1. **Given** I publish an issue, **when** 5 seconds have passed, **then** it is found by search.<br>2. **Given** I delete a post or an administrator archives a community, **when** 5 seconds have passed, **then** it no longer appears in search results. | FR-53 |
 | US-27 | T-09 | WBS-9.2 | SC-06 | Must | As a member, I want to search all content types by keyword with filters so that I can quickly find what I need. | 1. **Given** a keyword that matches several content types, **when** I search, **then** results of each type are shown in relevance order with the keyword highlighted.<br>2. **Given** results, **when** I filter to articles with a tag, **then** only articles with that tag remain.<br>3. **Given** a keyword with no matches, **when** I search, **then** I see "no results". | FR-51, FR-52 |
 | US-28 | T-09 | WBS-9.3 | SC-06 | Must | As a member, I want recommendations of content and people that match my interests so that I discover material without searching. | 1. **Given** I have interest tags, **when** I open the home page, **then** every suggested article or issue shares at least one tag with my interest or interaction tags and none is mine.<br>2. **Given** "Who to follow", **when** it is shown, **then** every user shares an interest tag with me or is followed by someone I follow, and none is already followed.<br>3. **Given** I am a new member with no tags, **when** I open the home page, **then** both lists are filled with the newest items and the most-followed users. | FR-54 – FR-56 |
@@ -473,6 +484,7 @@ Acceptance criteria use the Gherkin format `Given [context] / When [action] / Th
 | US-33 | T-10 | WBS-10.4 | SC-07 | Must | As a member, I want to accept, edit or reject each AI suggestion so that I stay in control of what I publish. | 1. **Given** a suggestion, **when** I accept it, **then** its text is in the composer and nothing is published.<br>2. **Given** a suggestion, **when** I reject it, **then** it disappears and the composer is unchanged.<br>3. **Given** a suggestion completed while I was away, **when** I return to the composer, **then** it is waiting in the suggestion list.<br>4. **Given** I publish a post from an accepted suggestion, **when** others view it, **then** it shows "AI-assisted". | FR-64 – FR-68 |
 | US-34 | T-11 | WBS-11.1 | SC-09 | Could | As a member, I want to be notified about replies to my comments and issues, solution activity and my communities so that I do not miss what concerns me. | 1. **Given** another user replies to my comment or issue, proposes or accepts a solution, joins my requested community, or an administrator decides on my request, **when** the event happens, **then** one notification of the matching type is created.<br>2. **Given** I reply to my own comment, **when** the reply is saved, **then** no notification is created. | FR-70 – FR-77 |
 | US-35 | T-11 | WBS-11.2 | SC-09 | Could | As a member, I want notifications to appear immediately, wait for me while I am away, and show an unread counter so that I notice them. | 1. **Given** I am signed in on two devices, **when** a notification is created, **then** it appears on both within 2 s.<br>2. **Given** I was signed out, **when** I sign in, **then** the notifications created meanwhile are listed with the correct unread count.<br>3. **Given** unread notifications, **when** I mark all as read, **then** the counter resets to zero. | FR-78 – FR-82 |
+| US-36 | T-08 | WBS-8.1 | SC-05 | Must | As a community admin, I want to manage my community's members, admins and posts so that the community stays on topic and never loses its last admin. | 1. **Given** I am a community admin, **when** I promote a member, **then** they become a community admin and can do the same actions.<br>2. **Given** another community admin remains, **when** I demote myself, **then** I become an ordinary member; **given** I am the last community admin, **when** I try to leave, demote myself or be removed, **then** the request is refused with a message.<br>3. **Given** a member who is not a community admin, **when** I remove them, **then** they disappear from the member list and can join again later; removing a community admin is refused until they are demoted.<br>4. **Given** a post in my community, **when** I delete it, **then** it disappears together with its comments; **given** a post outside my community, **when** I try to delete it, **then** the request is refused.<br>5. **Given** I am the last community admin, **when** my account is deleted, **then** the longest-standing member becomes community admin, or the community is archived if no member is left. | FR-08, FR-83 – FR-86 |
 
 #### 3.2.4 WBS Activities Without User Stories
 
@@ -507,6 +519,7 @@ flowchart LR
     Member["UT-02 Member"]
     Admin["UT-04 Administrator"]
     ModelAPI["UT-05 External Model API"]
+    CAdmin["UT-06 Community Admin"]
 
     subgraph System["AI Connect"]
         UC01(["UC-01: Register account"])
@@ -532,7 +545,7 @@ flowchart LR
         UC23(["UC-23: Post in community and read its feed"])
         UC25(["UC-25: Search content"])
         UC26(["UC-26: View recommendations"])
-        subgraph AIGroup[" "]
+        subgraph AIBox[" "]
             UC27(["UC-27: Get AI media inference"])
             UC28(["UC-28: Get AI draft or edit"])
             UC29(["UC-29: Review AI suggestion"])
@@ -541,9 +554,11 @@ flowchart LR
         UC14(["UC-14: Manage topics and tags"])
         UC21(["UC-21: Review community request"])
         UC24(["UC-24: Manage community"])
+        UC31(["UC-31: Manage community members"])
     end
 
     Admin -.->|is a| Member
+    CAdmin -.->|is a| Member
 
     Guest --> UC01
     Guest --> UC02
@@ -575,6 +590,8 @@ flowchart LR
     Admin --> UC14
     Admin --> UC21
     Admin --> UC24
+    CAdmin --> UC24
+    CAdmin --> UC31
     UC27 -.->|«include»| UC29
     UC28 -.->|«include»| UC29
     UC27 --- ModelAPI
@@ -583,7 +600,7 @@ flowchart LR
 
 **Whole-system diagram notes:**
 
-- **Actors.** Guests can only register and sign in. Administrators inherit every member use case and add UC-14, UC-21 and UC-24. The External Model API takes part in UC-27 and UC-28.
+- **Actors.** Guests can only register and sign in. Administrators inherit every member use case and add UC-14, UC-21 and UC-24. Community admins inherit every member use case and add UC-24 and UC-31, for their own community only. The External Model API takes part in UC-27 and UC-28.
 - **«include».** Both AI use cases include UC-29, because every suggestion must be reviewed before it can be used.
 - **Where the other relationships are shown.** To keep this diagram readable, the «extend» relationships are drawn in the module diagrams:
   - AI help while creating or editing a post: Section 3.3.8.
@@ -597,7 +614,7 @@ flowchart LR
 | T-05 | UC-06 – UC-10 |
 | T-06 | UC-11 – UC-14 |
 | T-07 | UC-15 – UC-19 |
-| T-08 | UC-20 – UC-24 |
+| T-08 | UC-20 – UC-24, UC-31 |
 | T-09 | UC-25 – UC-26 |
 | T-10 | UC-27 – UC-29 |
 | T-11 | UC-30 |
@@ -706,6 +723,7 @@ flowchart LR
 flowchart LR
     Member["UT-02 Member"]
     Admin["UT-04 Administrator"]
+    CAdmin["UT-06 Community Admin"]
 
     subgraph Communities["Community Module"]
         UC20(["UC-20: Request community"])
@@ -713,18 +731,26 @@ flowchart LR
         UC22(["UC-22: Join / leave community"])
         UC23(["UC-23: Post in community and read its feed"])
         UC24(["UC-24: Manage community"])
+        UC31(["UC-31: Manage community members"])
     end
 
     Admin -.->|is a| Member
+    CAdmin -.->|is a| Member
     Member --> UC20
     Member --> UC22
     Member --> UC23
     Admin --> UC21
     Admin --> UC24
+    CAdmin --> UC24
+    CAdmin --> UC31
 ```
 
-**Functionality covered:** T-08 / FR-41 – FR-50 / UC-20 – UC-24  
-**Diagram notes:** A community becomes joinable only after UC-21 approves the request made in UC-20. Communities have no owner, so only administrators change them (UC-24).
+**Functionality covered:** T-08 / FR-41 – FR-50, FR-83 – FR-86 / UC-20 – UC-24, UC-31  
+**Diagram notes:**
+
+- A community becomes joinable only after UC-21 approves the request made in UC-20. Approval makes the requester the first community admin (UT-06).
+- UC-24 is shared: community admins edit their own community, and administrators edit and archive any community.
+- UC-31 is available only to the community admins of that community. Being an administrator is not enough.
 
 #### 3.3.7 Functionality-Specific Use Case Diagram — Search and Recommendations
 
@@ -829,7 +855,7 @@ flowchart LR
 | T-05 | FR-11 – FR-21 | UC-06, UC-07, UC-08, UC-09, UC-10 | SC-02 |
 | T-06 | FR-22 – FR-29 | UC-11, UC-12, UC-13, UC-14 | SC-03, SC-08 |
 | T-07 | FR-30 – FR-40 | UC-15, UC-16, UC-17, UC-18, UC-19 | SC-04 |
-| T-08 | FR-41 – FR-50 | UC-20, UC-21, UC-22, UC-23, UC-24 | SC-05, SC-08 |
+| T-08 | FR-41 – FR-50, FR-83 – FR-86 | UC-20, UC-21, UC-22, UC-23, UC-24, UC-31 | SC-05, SC-08 |
 | T-09 | FR-51 – FR-56 | UC-25, UC-26 | SC-01, SC-06 |
 | T-10 | FR-57 – FR-69 | UC-27, UC-28, UC-29 | SC-07 |
 | T-11 (optional) | FR-70 – FR-82 | UC-30 | SC-09 |
@@ -998,7 +1024,7 @@ The member has seen the user's details and content. No data is changed.
 | **Goal / Purpose** | A member removes their account and the content they authored from the platform. |
 | **Actor(s)** | UT-02 — Member |
 | **Related Project Plan task(s)** | T-04 |
-| **Related functional requirement(s)** | FR-10, FR-53 |
+| **Related functional requirement(s)** | FR-10, FR-53, FR-86 |
 
 **Pre-condition(s):**  
 The member is signed in.
@@ -1022,7 +1048,7 @@ The member is signed in.
 - **E1 — Service unavailable (occurs at step 4):** The system shows an error. The account is not deleted, and the member can try again.
 
 **Post-condition(s):**  
-Sign-in with the account fails, none of the member's content is shown anywhere, and communities the member requested still exist.
+Sign-in with the account fails, none of the member's content is shown anywhere, and communities the member requested still exist. If the member was the last community admin of a community, the longest-standing member is now its community admin, or the community is archived when no member was left (FR-86).
 
 #### 3.4.7 UC-06 — Create Post
 
@@ -1564,10 +1590,10 @@ The issue shows its accepted solution (if any) and the status chosen by its auth
 |---|---|
 | **Use case ID** | UC-20 |
 | **Use case name** | Request a community |
-| **Goal / Purpose** | A member asks for a new community for a group of people with a shared interest. |
+| **Goal / Purpose** | A member asks for a new community for people with a shared interest, which they will run as its first community admin. |
 | **Actor(s)** | UT-02 — Member |
 | **Related Project Plan task(s)** | T-08 |
-| **Related functional requirement(s)** | FR-41, FR-42 |
+| **Related functional requirement(s)** | FR-41, FR-42, FR-43 |
 
 **Pre-condition(s):**  
 The member is signed in.
@@ -1586,7 +1612,7 @@ The member is signed in.
   2. The flow returns to step 2.
 - **A2 — Check the result later (branches from step 4):**
   1. The member opens "My requests" after an administrator has decided (UC-21).
-  2. The system shows *approved*, or *rejected* with the administrator's reason.
+  2. The system shows *approved*, with the member as the community's first community admin, or *rejected* with the administrator's reason.
 
 **Exception / error flows (if applicable):**
 
@@ -1614,7 +1640,7 @@ The user is signed in as an administrator, and at least one request is *pending*
 1. **Actor:** Opens the list of pending community requests.
 2. **System:** Shows the requests, oldest first, with name, description, requester and date.
 3. **Actor:** Opens a request and selects "Approve".
-4. **System:** Sets the request to *approved*, makes the requester the first member, and lists the community in the directory and search.
+4. **System:** Sets the request to *approved*, makes the requester the first member and first community admin, and lists the community in the directory and search.
 
 **Alternative flows:**
 
@@ -1627,9 +1653,10 @@ The user is signed in as an administrator, and at least one request is *pending*
 - **E1 — No reason given (occurs at A1.2):** The system refuses the rejection until a reason is entered.
 - **E2 — Already decided (occurs at step 4 or A1.2):** Another administrator decided first. The system shows the existing decision and changes nothing.
 - **E3 — Not an administrator (occurs at any step):** The page and the operations are refused.
+- **E4 — Requester deleted (occurs at step 4):** The requester's account no longer exists. The system refuses the approval and the request stays *pending*. The administrator can still reject it (A1).
 
 **Post-condition(s):**  
-The request is *approved*, with an active, searchable and joinable community, or *rejected*, with a recorded reason.
+The request is *approved*, with an active, searchable and joinable community whose requester is its community admin, or *rejected*, with a recorded reason.
 
 #### 3.4.23 UC-22 — Join / Leave Community
 
@@ -1640,7 +1667,7 @@ The request is *approved*, with an active, searchable and joinable community, or
 | **Goal / Purpose** | A member becomes part of a community or leaves one. |
 | **Actor(s)** | UT-02 — Member |
 | **Related Project Plan task(s)** | T-08 |
-| **Related functional requirement(s)** | FR-45, FR-46, FR-47 |
+| **Related functional requirement(s)** | FR-45, FR-46, FR-47, FR-86 |
 
 **Pre-condition(s):**  
 The member is signed in.
@@ -1652,7 +1679,7 @@ The member is signed in.
 3. **Actor:** Opens a community.
 4. **System:** Shows its details and community feed, and a "Join" button.
 5. **Actor:** Selects "Join".
-6. **System:** Adds the member, increases the member count and shows the community post composer.
+6. **System:** Adds the member with the *member* community role, increases the member count and shows the community post composer.
 
 **Alternative flows:**
 
@@ -1663,9 +1690,10 @@ The member is signed in.
 **Exception / error flows (if applicable):**
 
 - **E1 — Community not available (occurs at step 4 or 6):** A pending, rejected or archived community, for example reached through an old link, shows "not available", and joining is refused.
+- **E2 — Last community admin (occurs at A1.2):** The member is the community's last community admin. The system refuses to remove the membership and asks the member to promote another member first (UC-31).
 
 **Post-condition(s):**  
-The membership and the member count reflect the member's choice.
+The membership and the member count reflect the member's choice, and the community still has at least one community admin.
 
 #### 3.4.24 UC-23 — Post in a Community and Read Its Feed
 
@@ -1700,7 +1728,7 @@ The member is signed in. To post, the member belongs to the approved community.
 - **E2 — Invalid post (occurs at step 4):** The same rules and messages as UC-06 E1 – E3 apply.
 
 **Post-condition(s):**  
-The community post is visible in the community feed, on the author's profile and in search, but not in home feeds.
+The community post is visible in the community feed, on the author's profile and in search, but not in home feeds, until its author (UC-07) or a community admin of the community (UC-31) deletes it.
 
 #### 3.4.25 UC-24 — Manage Community
 
@@ -1708,13 +1736,13 @@ The community post is visible in the community feed, on the author's profile and
 |---|---|
 | **Use case ID** | UC-24 |
 | **Use case name** | Manage a community |
-| **Goal / Purpose** | An administrator keeps community details correct and archives communities that should close. |
-| **Actor(s)** | UT-04 — Administrator |
+| **Goal / Purpose** | A community admin or an administrator keeps community details correct; an administrator archives communities that should close. |
+| **Actor(s)** | UT-04 — Administrator; UT-06 — Community Admin (own community only) |
 | **Related Project Plan task(s)** | T-08 |
 | **Related functional requirement(s)** | FR-09, FR-49, FR-50, FR-53 |
 
 **Pre-condition(s):**  
-The user is signed in as an administrator, and the community is approved.
+The user is signed in as an administrator or as a community admin of the community, and the community is approved.
 
 **Main success flow:**
 
@@ -1725,14 +1753,14 @@ The user is signed in as an administrator, and the community is approved.
 
 **Alternative flows:**
 
-- **A1 — Archive (branches from step 1):**
+- **A1 — Archive (branches from step 1, administrator only):**
   1. The administrator selects "Archive" and confirms.
   2. The system sets the community to *archived* and removes it and its posts from the directory, search, profiles and feeds. Joins and posts are refused, and the data is kept.
 
 **Exception / error flows (if applicable):**
 
 - **E1 — Name taken (occurs at step 4):** The system rejects the name and keeps the old one.
-- **E2 — Not an administrator (occurs at any step):** The actions are not shown, and a direct request is refused.
+- **E2 — Not allowed (occurs at any step):** A member who is neither an administrator nor a community admin of the community does not see the actions, and a direct request is refused. A community admin who is not an administrator cannot archive (A1).
 
 **Post-condition(s):**  
 The community shows the new details, or it is archived and hidden.
@@ -1978,3 +2006,46 @@ The member has an account, and the optional notification module is enabled. The 
 
 **Post-condition(s):**  
 Every notification concerning the member has been delivered or stored, and the read state and the unread counter are correct.
+
+#### 3.4.32 UC-31 — Manage Community Members
+
+| Field | Description |
+|---|---|
+| **Use case ID** | UC-31 |
+| **Use case name** | Manage community members |
+| **Goal / Purpose** | A community admin keeps the community's members and posts in order and shares the admin role, so that the community always has an admin. |
+| **Actor(s)** | UT-06 — Community Admin |
+| **Related Project Plan task(s)** | T-08 |
+| **Related functional requirement(s)** | FR-08, FR-83, FR-84, FR-85, FR-86, FR-53 |
+
+**Pre-condition(s):**  
+The user is signed in and is a community admin of the approved community.
+
+**Main success flow:**
+
+1. **Actor:** Opens the community's member list.
+2. **System:** Shows the members page by page, each with their community role.
+3. **Actor:** Selects a member and chooses "Make admin".
+4. **System:** Gives the member the *admin* community role and shows it in the list.
+
+**Alternative flows:**
+
+- **A1 — Demote (branches from step 3):**
+  1. The community admin selects a community admin (another one or themselves) and chooses "Make member".
+  2. The system gives that person the *member* community role.
+- **A2 — Remove a member (branches from step 3):**
+  1. The community admin selects a member who is not a community admin, chooses "Remove" and confirms.
+  2. The system removes the membership and decreases the member count. The removed member can join again (UC-22).
+- **A3 — Delete a post (branches from step 1):**
+  1. In the community feed, the community admin selects "Delete" on any post and confirms.
+  2. The system deletes the post with its attachments, likes and comments, and removes it from the community feed, the author's profile and search.
+
+**Exception / error flows (if applicable):**
+
+- **E1 — Last community admin (occurs at A1.2):** The demotion would leave the community without a community admin. The system refuses and asks the community admin to promote another member first. Leaving (UC-22 E2) and removal are refused in the same way.
+- **E2 — Target is a community admin (occurs at A2.2):** The system refuses the removal until that person is demoted (A1).
+- **E3 — Not a community admin of this community (occurs at any step):** The actions are not shown, and a direct request is refused. This also applies to an administrator who is not a community admin of the community, and to posts outside the community.
+- **E4 — Last community admin's account deleted (occurs in UC-05):** The system makes the longest-standing member (the earliest to join) a community admin. If no member is left, the system archives the community.
+
+**Post-condition(s):**  
+The community's members, roles and posts reflect the community admin's actions, and the approved community still has at least one community admin.
