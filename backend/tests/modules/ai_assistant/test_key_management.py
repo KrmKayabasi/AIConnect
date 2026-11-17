@@ -9,11 +9,13 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from redis import Redis
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.database import get_db
 from app.core.logging import JsonLogFormatter
+from app.core.redis import get_redis
 from app.main import create_app
 from app.modules.ai_assistant.providers import (
     UNCONFIGURED_ERROR_CODE,
@@ -53,11 +55,14 @@ def _local_settings(**overrides: object) -> Settings:
 
 
 @pytest.fixture
-def app_client(db_session: Session) -> Generator[tuple[TestClient, list[Settings]], None, None]:
+def app_client(
+    db_session: Session, test_redis: Redis
+) -> Generator[tuple[TestClient, list[Settings]], None, None]:
     """TestClient whose get_settings dependency returns the first item of the yielded list."""
     holder: list[Settings] = [_local_settings()]
     application = create_app(holder[0])
     application.dependency_overrides[get_db] = lambda: db_session
+    application.dependency_overrides[get_redis] = lambda: test_redis
     application.dependency_overrides[get_settings] = lambda: holder[0]
     with TestClient(application) as test_client:
         yield test_client, holder
@@ -111,8 +116,11 @@ def test_local_start_without_key_gives_provider_that_raises_unavailable() -> Non
     assert exc_info.value.retryable is False
 
 
+@requires_postgres
 def test_health_reports_unconfigured_provider_and_rest_of_api_works(
     app_client: tuple[TestClient, list[Settings]],
+    make_member,
+    auth_headers,
 ) -> None:
     client, holder = app_client
     holder[0] = _local_settings(AI_PROVIDER="anthropic")
@@ -125,7 +133,7 @@ def test_health_reports_unconfigured_provider_and_rest_of_api_works(
     assert dependencies["ai_provider"] == "unconfigured"
 
     assert client.get("/ping").status_code == 200
-    models = client.get("/api/v1/ai/models")
+    models = client.get("/api/v1/ai/models", headers=auth_headers(make_member()))
     assert models.status_code == 200
     assert models.json()["text"]
 

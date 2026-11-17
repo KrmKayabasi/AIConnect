@@ -35,6 +35,8 @@ Module tests live under `tests/modules/<module>/`.
    - A module may import **another module's `service` and `schemas`** (for example, `from app.modules.account import schemas, service`).
    - A module **must never import another module's `repository`, `models`, or `router`**. The AST boundary test in `tests/core/test_module_boundaries.py` scans every file in `app/modules/` and fails CI on any violation.
    - Cross-module foreign keys reference the target table name by string (`ForeignKey("users.id")`) without importing the other module's SQLAlchemy model class.
+   - Import Account's public guards from its package root:
+     `from app.modules.account import AdminUser, CurrentUser, ensure_author`.
    - Asynchronous cross-module side effects go through Kafka events (added in later sprints).
 
 4. **One OpenAPI Tag per Module**
@@ -48,6 +50,77 @@ Module tests live under `tests/modules/<module>/`.
    - The API conventions in [`docs/api/README.md`](../../../docs/api/README.md) are binding for every endpoint.
    - Use `CursorPage[T]` (`app.core.pagination`) for every newest-first list. Use `Page[T]` only for search results and administrator queues.
    - Raise `AppException` subclasses from `app.core.errors` so responses always follow `{"error", "code", "detail", "errors"?, "request_id"}`. Add a new code to the table in `docs/api/README.md` in the same PR; a test fails otherwise.
+
+## Authorization on Every Write (WBS-4.2)
+
+`CurrentUser` requires a valid access token, live Redis session and current
+database user. `AdminUser` builds on it and requires the **database-backed
+platform role** `admin`; an old JWT role claim grants nothing. Feature services
+call `ensure_author(resource.author_id, user)` for author-only edits/deletions.
+This guard has no platform-administrator bypass (FR-08, US-03).
+
+Keep the two role scopes separate:
+
+- Platform role: `users.role_id → roles`, exactly `member` or `admin`. Platform
+  administrators review community requests and manage platform resources/taxonomy.
+- Community membership: `community_memberships`, scoped to one community. Issue
+  #29 retains community roles `member`/`admin`; their column/migration is separate
+  work. A community admin is not a third platform role. The guards
+  `ensure_community_member` and `ensure_community_admin` belong to Community in
+  WBS-8.1. A platform admin or another community's admin does not qualify
+  automatically. Community-admin post moderation uses an explicit Community
+  rule; do not weaken `ensure_author` to implement it.
+
+After authentication (401), services check an existing resource in this order:
+**missing or hidden → 404**, **not allowed → 403**, **business rules → 409/422**.
+Resolve visibility before ownership/role checks, including on writes to
+archived-community content. An `AdminUser` gate on an existing-resource route
+must run after its owning service's resource-loading/visibility dependency;
+collection/admin-create routes can use `AdminUser` directly. FastAPI body/path
+parsing may independently return 422 before the service runs; the ordering above
+describes service checks on an otherwise valid request.
+
+Example in a feature **service**, with the repository lookup/visibility predicate
+supplied by that module:
+
+```python
+from app.core.errors import ConflictError, NotFoundError
+from app.modules.account import ensure_author
+
+from . import repository
+
+
+def update_post(db, post_id, data, user):
+    post = repository.get_visible_by_id(db, post_id, user.id)
+    if post is None:
+        raise NotFoundError("Post not found.")
+    ensure_author(post.author_id, user)
+    if post.is_locked:
+        raise ConflictError("Post is locked.")
+    post.body = data.body
+    db.commit()
+    return post
+```
+
+Every new POST/PUT/PATCH/DELETE under `API_V1_PREFIX` needs a row in
+[`tests/core/test_authorization_matrix.py`](../../tests/core/test_authorization_matrix.py).
+The gate enumerates FastAPI routes, including those hidden from OpenAPI, and
+rejects missing, stale or duplicate rows. Rules are `guest`, `member`, `self`,
+`author`, `admin`, `community_member` and `community_admin`. Refresh is `self`
+with `authentication="refresh_cookie"`, not bearer authentication.
+
+For resource routes, supply `factory(db, owner) -> Request(path, kwargs)` that
+creates a visible resource owned by that member and a valid request. Author rows
+deny another member and a platform admin (403). Admin rows deny members and allow
+admins. Community factories make the supplied owner an eligible member/admin.
+Community-admin rows also supply `enroll_member(db, request, actor)` and
+`enroll_other_admin(db, request, actor)`. Prepared tests deny non-members and
+non-member platform admins, plus plain members/another community's admins for
+admin-only actions. Community cases stay skipped until WBS-8.1 adds rows.
+
+The current Post router has no endpoints; WBS-5.1a/5.1b/5.2 must add real
+post/media/follow factories alongside their routes. Test-only post/admin probes
+exercise the guards and matrix runners now and never ship in `create_app()`.
 
 ## How to Add a New Module from `_template/`
 

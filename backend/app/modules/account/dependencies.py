@@ -6,6 +6,7 @@ from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.deps import DbSession
+from app.core.errors import ForbiddenError
 from app.core.redis import RedisClient
 
 from . import service
@@ -29,3 +30,13 @@ def get_current_user(db: DbSession, redis: RedisClient, token: BearerToken) -> U
 
 
 CurrentUser = Annotated[UserResponse, Depends(get_current_user)]
+
+
+def get_admin_user(user: CurrentUser) -> UserResponse:
+    """Require the current database-backed platform role; community roles do not apply."""
+    if user.role != "admin":
+        raise ForbiddenError("A platform administrator is required.")
+    return user
+
+
+AdminUser = Annotated[UserResponse, Depends(get_admin_user)]
