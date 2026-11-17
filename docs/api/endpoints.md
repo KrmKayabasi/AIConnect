@@ -9,9 +9,10 @@ to resource endpoints for the nine backend modules. Read it with the
 it does not claim that every endpoint is implemented.
 
 The current [OpenAPI file](openapi.json) remains the source of truth for implemented
-operations. Four Account operations are implemented by WBS-4.1a: registration,
-login, refresh and current user. The AI model-selection helpers are also already
-implemented, with the auth discrepancy recorded in [Review items](#review-items).
+operations. WBS-4.1a implements registration, login, refresh and current user;
+WBS-4.1b adds logout, session revocation, refresh rotation and login rate limiting.
+The AI model-selection helpers require bearer authentication as of WBS-4.2;
+their remaining error-contract discrepancy is recorded in [Review items](#review-items).
 All other operations below are planned. Proposed schema names describe payloads;
 they are not additional Pydantic classes introduced by this documentation PR.
 
@@ -76,14 +77,13 @@ See also [FRs without their own endpoint](#frs-without-an-endpoint-of-their-own)
 
 Owning module/tag: `account`. The first four rows below match WBS-4.1a and the
 current OpenAPI operation methods, paths, request fields and success schemas.
-Login's `rate_limited` response is the planned WBS-4.1b addition; it is not
-implemented by WBS-4.1a. Logout, revocation checks and refresh rotation also belong
-to WBS-4.1b. Profile, avatar and account deletion are WBS-4.3 work.
+Login's `rate_limited` response, logout, revocation checks and refresh rotation
+are implemented by WBS-4.1b. Profile, avatar and account deletion are WBS-4.3 work.
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
 | POST | `/auth/register` | Guest | `RegisterRequest {username, email, password}` | **201** `UserResponse`; no tokens/cookie | `conflict`; `validation_error` | FR-01 |
-| POST | `/auth/login` | Guest with a registered account | `LoginRequest {identifier, password}`; identifier is username **or** email | **200** `AccessTokenResponse`; sets refresh cookie | `invalid_credentials`; `validation_error`; `rate_limited` (WBS-4.1b) | FR-02 |
+| POST | `/auth/login` | Guest with a registered account | `LoginRequest {identifier, password}`; identifier is username **or** email | **200** `AccessTokenResponse`; sets refresh cookie | `invalid_credentials`; `validation_error`; `rate_limited` | FR-02 |
 | POST | `/auth/refresh` | Valid refresh-cookie holder; no bearer required | `refresh_token` cookie; no body | **200** `AccessTokenResponse` | `token_invalid`; `token_expired` | FR-03 |
 | GET | `/users/me` | Member | None | **200** `UserResponse` | Common only | FR-05 |
 | POST | `/auth/logout` | Member, current session only | Bearer token; refresh cookie if present; no body | **204**, no body; clears refresh cookie | Common only | FR-04 |
@@ -427,8 +427,8 @@ private prompts, media references or suggestions.
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
-| GET | `/ai/models` | Member (target; current helper is unauthenticated) | `modality?` (`text`, `image`, `video`), `provider?` | **200** `ModalityModelsResponse` (implemented helper) | Common only | FR-57, FR-58, FR-59 |
-| POST | `/ai/models/validate` | Member (target; current helper is unauthenticated) | `ModelValidateRequest {model_id, expected_modality, provider?}` | **200** `ModelValidateResponse` (implemented helper) | Target: 422 `validation_error` for unknown/incompatible model (current helper: 400 `bad_request`) | FR-57, FR-58, FR-59 |
+| GET | `/ai/models` | Member (bearer required, WBS-4.2) | `modality?` (`text`, `image`, `video`), `provider?` | **200** `ModalityModelsResponse` (implemented helper) | Common only | FR-57, FR-58, FR-59 |
+| POST | `/ai/models/validate` | Member (bearer required, WBS-4.2) | `ModelValidateRequest {model_id, expected_modality, provider?}` | **200** `ModelValidateResponse` (implemented helper) | Target: 422 `validation_error` for unknown/incompatible model (current helper: 400 `bad_request`) | FR-57, FR-58, FR-59 |
 | POST | `/ai/requests` | Member who acknowledged the AI notice | `AIRequestCreate {kind, prompt, media_ids?, source_text?, source_post_id?, model_id?, provider?}` | **201** `AIRequestResponse`, `status=pending` | `forbidden` if notice not acknowledged; `validation_error`; `not_found`; `rate_limited` | FR-57, FR-58, FR-59, FR-60, FR-62, FR-69 |
 | GET | `/ai/requests` | Member, own requests only | `C`, `status?`, `kind?` | **200** `CursorPage[AIRequestResponse]` | Common only | FR-61, FR-62, FR-67 |
 | GET | `/ai/requests/{request_id}` | Request owner | Path request UUID | **200** `AIRequestResponse` | `not_found` when missing or not owned | FR-61, FR-62 |
@@ -609,14 +609,15 @@ implementation tests or reviewer approval.
   behavior, lifecycle constraints and Account alignment with WBS-4.1a.
 - [ ] **Frontend reviewer — Oğuzhan Gündoğdu:** approve request/response shapes,
   cursor usage, thread loading, AI decision flow and notification reconnect flow.
-- [ ] **AI implementation drift:** existing `/ai/models` and
-  `/ai/models/validate` helpers currently omit bearer authentication. Their target
-  access in this catalogue follows WBS-3.3a; the AI owner must add the public
-  Account dependency in the implementing PR. They are not new guest exceptions.
-  Their generated 422 schemas must also be aligned with the shared ErrorResponse
+- [x] **AI helper authentication:** WBS-4.2 adds public Account `CurrentUser` to
+  `/ai/models` and `/ai/models/validate`. Both reject missing tokens with 401 and
+  advertise bearer authentication in OpenAPI; neither is a guest exception.
+- [ ] **AI error-contract drift:** the helpers' generated 422 schemas must be
+  aligned with the shared ErrorResponse
   when that router is updated. Unknown/incompatible model selection must change
   from current 400 `bad_request` to target 422 `validation_error` with field errors.
-  No backend behavior is changed by this docs PR.
+  This error-contract change remains with the AI owner in WBS-10.2/10.3;
+  WBS-4.2 changes authentication only.
 - [ ] **Cross-document alignment:** the ERD still describes optional article
   publish/unpublish and physical community deletion behaviors. They do not create
   endpoints here: FR-22 publishes an article, and FR-50 archives a community.
