@@ -8,6 +8,7 @@ module, so only this module reads or writes it (module-boundary rule).
 from __future__ import annotations
 
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, File, UploadFile, status
 from pydantic import BaseModel
@@ -21,8 +22,8 @@ from app.modules.account.dependencies import CurrentUser
 
 from .models import Media, MediaKind
 
-
 # ---------------------------------------------------------------- schema
+
 
 class MediaResponse(BaseModel):
     """Public view of an uploaded object. Holds a time-limited URL, never the object key."""
@@ -45,6 +46,7 @@ def _to_response(media: Media) -> MediaResponse:
 
 
 # ---------------------------------------------------------------- repository
+
 
 def _create_media(
     db: DbSession,
@@ -72,6 +74,7 @@ def _get_media(db: DbSession, media_id: uuid.UUID) -> Media | None:
 
 
 # ---------------------------------------------------------------- service
+
 
 def _rejected(detail: str) -> AppException:
     """A 422 for an upload that fails a content or size rule (R-05, NFR-05)."""
@@ -114,7 +117,9 @@ def upload_media(db: DbSession, *, owner_id: uuid.UUID, upload: UploadFile) -> M
     return media
 
 
-def delete_media(db: DbSession, *, media_id: uuid.UUID, requester_id: uuid.UUID) -> None:
+def delete_media(
+    db: DbSession, *, media_id: uuid.UUID, requester_id: uuid.UUID
+) -> None:
     """Delete an unattached object, owner only. 403 for non-owners, 409 if attached."""
     media = _get_media(db, media_id)
     if media is None:
@@ -130,17 +135,26 @@ def delete_media(db: DbSession, *, media_id: uuid.UUID, requester_id: uuid.UUID)
 
 # ---------------------------------------------------------------- router
 
-media_router = APIRouter(tags=["post"])
+# No tags here: the module registry includes this router under the "post" tag.
+media_router = APIRouter()
 
 
-@media_router.post("/media", response_model=MediaResponse, status_code=status.HTTP_201_CREATED)
-def create_media_endpoint(db: DbSession, current_user: CurrentUser, file: UploadFile = File(...)):
+@media_router.post(
+    "/media", response_model=MediaResponse, status_code=status.HTTP_201_CREATED
+)
+def create_media_endpoint(
+    db: DbSession,
+    current_user: CurrentUser,
+    file: Annotated[UploadFile, File()],
+) -> MediaResponse:
     """Upload one image or video. Any signed-in member may upload (auth matrix: member)."""
     media = upload_media(db, owner_id=current_user.id, upload=file)
     return _to_response(media)
 
 
 @media_router.delete("/media/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_media_endpoint(db: DbSession, current_user: CurrentUser, media_id: uuid.UUID) -> None:
+def delete_media_endpoint(
+    db: DbSession, current_user: CurrentUser, media_id: uuid.UUID
+) -> None:
     """Delete an unattached upload. Owner only (auth matrix: author)."""
     delete_media(db, media_id=media_id, requester_id=current_user.id)
