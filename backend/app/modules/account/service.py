@@ -3,6 +3,7 @@
 import logging
 import uuid
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -17,6 +18,7 @@ from app.core.errors import (
     AppException,
     ConflictError,
     FieldError,
+    ForbiddenError,
     InvalidCredentialsError,
     NotFoundError,
     ServiceUnavailableError,
@@ -206,9 +208,13 @@ def _claims(token: str | None, expected_type: security.TokenType) -> dict[str, A
     return security.decode_token(token, expected_type=expected_type)
 
 
-def _load_user(db: Session, user_id: uuid.UUID) -> User:
+def _load_user(db: Session, user_id: uuid.UUID, *, for_update: bool = False) -> User:
     try:
-        user = repository.get_by_id(db, user_id)
+        user = (
+            repository.get_by_id(db, user_id, for_update=True)
+            if for_update
+            else repository.get_by_id(db, user_id)
+        )
     except SQLAlchemyError:
         raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
     if user is None:
@@ -344,8 +350,6 @@ def update_profile(
     data: ProfileUpdate,
 ) -> UserProfileResponse:
     """Update the caller's display name, bio, and/or interest tags (FR-06)."""
-    user = _load_user(db, user_id)
-
     tags_by_id: dict[uuid.UUID, TagResponse] | None = None
     if "interest_tag_ids" in data.model_fields_set:
         tag_ids = data.interest_tag_ids or []
@@ -366,6 +370,7 @@ def update_profile(
                 ],
             )
 
+    user = _load_user(db, user_id, for_update=True)
     try:
         if "display_name" in data.model_fields_set and data.display_name is not None:
             user.display_name = data.display_name
@@ -399,15 +404,21 @@ def upload_avatar(db: Session, user_id: uuid.UUID, upload: UploadFile) -> Avatar
             upload.file,
             allowed_kinds=settings.AVATAR_ALLOWED_KINDS,
             image_max_bytes=settings.AVATAR_MAX_BYTES,
+            video_max_bytes=0,
         )
     except uploads.UploadRejected as exc:
         raise _rejected_upload(str(exc)) from None
 
     try:
-        user = _load_user(db, user_id)
+        user = _load_user(db, user_id, for_update=True)
         old_key = user.avatar_key
         new_key = uploads.avatar_object_key(user_id, detected.extension)
-        storage.put_object(new_key, buffer, size, detected.content_type)
+        try:
+            storage.put_object(new_key, buffer, size, detected.content_type)
+        except Exception:
+            with suppress(SQLAlchemyError):
+                db.rollback()
+            raise
     finally:
         buffer.close()
 
@@ -442,7 +453,7 @@ def upload_avatar(db: Session, user_id: uuid.UUID, upload: UploadFile) -> Avatar
 
 def delete_avatar(db: Session, user_id: uuid.UUID) -> None:
     """Remove the caller's avatar reference and delete the stored object (FR-07)."""
-    user = _load_user(db, user_id)
+    user = _load_user(db, user_id, for_update=True)
     old_key = user.avatar_key
     if old_key is None:
         return
@@ -475,8 +486,9 @@ def delete_account(
     )
     user = _load_user(db, user_id)
     if not security.verify_password(data.password.get_secret_value(), user.password_hash):
-        raise InvalidCredentialsError("Invalid password.", headers=security.BEARER_HEADERS)
+        raise ForbiddenError("Invalid password.", code="invalid_credentials")
 
+    user = _load_user(db, user_id, for_update=True)
     avatar_key = user.avatar_key
     object_keys: list[str] = [avatar_key] if avatar_key else []
     try:

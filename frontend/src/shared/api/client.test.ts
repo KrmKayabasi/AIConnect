@@ -257,6 +257,47 @@ describe('shared apiFetch client (WBS-3.3a & token lifecycle)', () => {
     expect(getAccessToken()).toBeNull();
   });
 
+  it('preserves active session and token when an authenticated request returns 403 invalid_credentials', async () => {
+    const refreshSpy = vi.fn().mockResolvedValue('should-not-run');
+    const authFailureSpy = vi.fn();
+    setAccessToken('active-jwt');
+    setTokenRefreshHandler(refreshSpy);
+    setAuthFailureHandler(authFailureSpy);
+
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        jsonResponse(
+          {
+            error: 'Forbidden',
+            detail: 'Invalid password.',
+            code: 'invalid_credentials',
+            request_id: 'req-del-403',
+          },
+          403,
+        ),
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      apiFetch('/users/me/deletion', {
+        method: 'POST',
+        body: { password: 'WrongPassword123!' },
+      }),
+    ).rejects.toMatchObject({
+      status: 403,
+      code: 'invalid_credentials',
+      detail: 'Invalid password.',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const call = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((call[1].headers as Headers).get('Authorization')).toBe('Bearer active-jwt');
+    expect(refreshSpy).not.toHaveBeenCalled();
+    expect(authFailureSpy).not.toHaveBeenCalled();
+    expect(getAccessToken()).toBe('active-jwt');
+  });
+
   it('preserves active token and avoids sign-out when refresh fails transiently with 503', async () => {
     const authFailureSpy = vi.fn();
     setAccessToken('current-jwt');

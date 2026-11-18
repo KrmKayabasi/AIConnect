@@ -73,7 +73,7 @@ def check_upload(
     *,
     allowed_kinds: frozenset[str],
     image_max_bytes: int,
-    video_max_bytes: int = 0,
+    video_max_bytes: int,
 ) -> tuple[DetectedFile, SpooledTemporaryFile, int]:
     """Sniff the type, enforce the per-kind size limit, and buffer the bytes.
 

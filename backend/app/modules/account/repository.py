@@ -45,6 +45,8 @@ def create_user(db: Session, *, username: str, email: str, password_hash: str, r
 
 
 def get_by_identifier(db: Session, identifier: str) -> User | None:
+    if "\x00" in identifier:
+        return None
     value = identifier.lower()
     return db.scalar(
         select(User)
@@ -53,7 +55,16 @@ def get_by_identifier(db: Session, identifier: str) -> User | None:
     )
 
 
-def get_by_id(db: Session, user_id: uuid.UUID) -> User | None:
+def get_by_id(db: Session, user_id: uuid.UUID, *, for_update: bool = False) -> User | None:
+    if for_update:
+        # Lock only the User row; Postgres rejects FOR UPDATE with an outer join (Role).
+        stmt = (
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return db.scalar(stmt)
     return db.scalar(select(User).options(joinedload(User.role)).where(User.id == user_id))
 
 
@@ -64,6 +75,8 @@ def get_by_ids(db: Session, user_ids: Sequence[uuid.UUID]) -> list[User]:
 
 
 def get_by_username(db: Session, username: str) -> User | None:
+    if "\x00" in username:
+        return None
     return db.scalar(
         select(User)
         .options(joinedload(User.role))

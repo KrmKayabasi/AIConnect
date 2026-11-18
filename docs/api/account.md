@@ -231,7 +231,8 @@ until WBS-5.2 is merged).
   - Attempts are rate limited like sign-in (`LOGIN_RATE_LIMIT_ATTEMPTS` per
     `LOGIN_RATE_LIMIT_WINDOW_SECONDS` per IP and per user; **429 `rate_limited`**
     with `Retry-After`).
-  - A wrong password returns **401 `invalid_credentials`** and modifies nothing.
+  - A wrong password returns **403 `invalid_credentials`** (without
+    `WWW-Authenticate`) and modifies nothing.
   - On success, in one transaction: `post.service.delete_user_content(db, user_id)`
     removes leaf comments, turns comments with replies into `[deleted]`
     placeholders (`author_id = null`, `body = null`, `deleted_at` set), and

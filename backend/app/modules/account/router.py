@@ -189,7 +189,12 @@ def delete_avatar(user: CurrentUser, db: DbSession) -> Response:
     "/users/me/deletion",
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
-    responses={**_ERRORS, 422: {"model": ErrorResponse}, 429: {"model": ErrorResponse}},
+    responses={
+        **_ERRORS,
+        403: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
+    },
     summary="Delete own account (FR-10, UC-05)",
     description=(
         "Requires the current password, deletes the account and authored content, revokes all "

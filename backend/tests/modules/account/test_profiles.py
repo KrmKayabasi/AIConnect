@@ -1,23 +1,28 @@
 """Account profile, avatar, public lookup, and account deletion tests (US-05 – US-07)."""
 
+import io
+import threading
 import uuid
 from datetime import UTC, datetime
 
 import pytest
+from fastapi import UploadFile
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select
+from minio.error import S3Error
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
-from app.core import storage
+from app.core import storage, uploads
 from app.core.config import get_settings
 from app.core.errors import ServiceUnavailableError
 from app.modules.account import PublicUser, repository, service
-from app.modules.account.models import User, UserInterest
+from app.modules.account.models import Role, User, UserInterest
 from app.modules.article.models import Tag
-from app.modules.community.models import Community, CommunityStatus
-from app.modules.post.models import Comment, Media, MediaKind, Post, PostLike
-from tests.factories import make_comment, make_community, make_post, make_tag
+from app.modules.community.models import Community, CommunityMembership, CommunityStatus
+from app.modules.notification.models import Notification, NotificationType
+from app.modules.post.models import Comment, Follow, Media, MediaKind, Post, PostLike
+from tests.factories import make_ai_request, make_comment, make_community, make_post, make_tag
 from tests.postgres import requires_postgres
 
 pytestmark = requires_postgres
@@ -679,8 +684,11 @@ def test_account_deletion_wrong_password_and_rate_limit(
             headers=headers,
             json={"password": "WrongPassword123!"},
         )
-        assert wrong.status_code == 401
+        assert wrong.status_code == 403
+        assert wrong.json()["error"] == "Forbidden"
         assert wrong.json()["code"] == "invalid_credentials"
+        assert "www-authenticate" not in wrong.headers
+        assert "set-cookie" not in wrong.headers
 
     # Sixth attempt is rate-limited even with the correct password
     limited = client.post(
@@ -1005,3 +1013,522 @@ def test_live_has_author_rejects_user_delete_if_comments_were_not_cleaned_first(
             session.flush()
     diag = getattr(exc_info.value.orig, "diag", None)
     assert diag is not None and diag.constraint_name == "ck_comments_live_has_author"
+
+
+def test_get_by_id_for_update_locks_user_row_and_refreshes_session_state(
+    session: Session, make_member
+) -> None:
+    user = make_member(avatar_key="avatars/u/old.png")
+    session.flush()
+
+    session.execute(
+        update(User)
+        .where(User.id == user.id)
+        .values(avatar_key="avatars/u/new.png")
+        .execution_options(synchronize_session=False)
+    )
+    assert user.avatar_key == "avatars/u/old.png"
+
+    locked = repository.get_by_id(session, user.id, for_update=True)
+    assert locked is user
+    assert locked.avatar_key == "avatars/u/new.png"
+
+
+def test_avatar_and_deletion_lock_user_row_and_check_upload_requires_video_max_bytes(
+    client,
+    session: Session,
+    make_member,
+    auth_headers,
+    fake_storage: dict[str, list],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = make_member()
+    headers = auth_headers(user)
+    orig_get_by_id = repository.get_by_id
+    lock_calls: list[tuple[uuid.UUID, bool]] = []
+
+    def tracked_get_by_id(
+        db: Session, user_id: uuid.UUID, *, for_update: bool = False
+    ) -> User | None:
+        lock_calls.append((user_id, for_update))
+        return orig_get_by_id(db, user_id, for_update=for_update)
+
+    monkeypatch.setattr(repository, "get_by_id", tracked_get_by_id)
+
+    assert (
+        client.put(
+            f"{BASE}/users/me/avatar",
+            headers=headers,
+            files={"file": ("a.png", PNG, "image/png")},
+        ).status_code
+        == 201
+    )
+    assert sum(1 for uid, locked in lock_calls if uid == user.id and locked) == 1
+
+    assert client.delete(f"{BASE}/users/me/avatar", headers=headers).status_code == 204
+    assert sum(1 for uid, locked in lock_calls if uid == user.id and locked) == 2
+
+    wrong = client.post(
+        f"{BASE}/users/me/deletion",
+        headers=headers,
+        json={"password": "WrongPassword123!"},
+    )
+    assert wrong.status_code == 403
+    assert sum(1 for uid, locked in lock_calls if uid == user.id and locked) == 2
+
+    ok = client.post(
+        f"{BASE}/users/me/deletion",
+        headers=headers,
+        json={"password": "Test_password_123"},
+    )
+    assert ok.status_code == 204
+    assert sum(1 for uid, locked in lock_calls if uid == user.id and locked) == 3
+
+    with pytest.raises(TypeError, match="video_max_bytes"):
+        uploads.check_upload(  # type: ignore[call-arg]
+            io.BytesIO(PNG),
+            allowed_kinds=frozenset({"image"}),
+            image_max_bytes=1024,
+        )
+
+
+def test_update_profile_locks_user_row_only_after_tag_validation(
+    client,
+    session: Session,
+    make_member,
+    auth_headers,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = make_member()
+    tag = make_tag(session)
+    headers = auth_headers(user)
+    orig_get_by_id = repository.get_by_id
+    lock_calls: list[tuple[uuid.UUID, bool]] = []
+
+    def tracked_get_by_id(
+        db: Session, user_id: uuid.UUID, *, for_update: bool = False
+    ) -> User | None:
+        lock_calls.append((user_id, for_update))
+        return orig_get_by_id(db, user_id, for_update=for_update)
+
+    monkeypatch.setattr(repository, "get_by_id", tracked_get_by_id)
+
+    bad_tag = client.patch(
+        f"{BASE}/users/me",
+        headers=headers,
+        json={"interest_tag_ids": [str(uuid.uuid4())]},
+    )
+    assert bad_tag.status_code == 422
+    assert sum(1 for uid, locked in lock_calls if uid == user.id and locked) == 0
+
+    ok = client.patch(
+        f"{BASE}/users/me",
+        headers=headers,
+        json={"display_name": "Locked Update", "interest_tag_ids": [str(tag.id)]},
+    )
+    assert ok.status_code == 200
+    assert sum(1 for uid, locked in lock_calls if uid == user.id and locked) == 1
+
+
+def test_username_lookup_and_login_with_nul_byte_do_not_500(
+    client, make_member, auth_headers
+) -> None:
+    viewer = make_member()
+    headers = auth_headers(viewer)
+
+    by_name = client.get(f"{BASE}/users/by-username/bad%00name", headers=headers)
+    assert by_name.status_code == 404
+    assert by_name.json()["code"] == "not_found"
+
+    bad_login = client.post(
+        f"{BASE}/auth/login",
+        json={"identifier": "bad\x00user", "password": PASSWORD},
+    )
+    assert bad_login.status_code == 401
+    assert bad_login.json()["code"] == "invalid_credentials"
+
+
+def test_password_with_nul_byte_works_without_500(client) -> None:
+    nul_password = "Safe\x00Password123!"
+    reg = client.post(
+        f"{BASE}/auth/register",
+        json={"username": "Nul_Pass_User", "email": "nul@example.com", "password": nul_password},
+    )
+    assert reg.status_code == 201, reg.text
+
+    wrong_login = client.post(
+        f"{BASE}/auth/login",
+        json={"identifier": "Nul_Pass_User", "password": "wrong\x00password"},
+    )
+    assert wrong_login.status_code == 401
+    assert wrong_login.json()["code"] == "invalid_credentials"
+
+    ok_login = client.post(
+        f"{BASE}/auth/login",
+        json={"identifier": "Nul_Pass_User", "password": nul_password},
+    )
+    assert ok_login.status_code == 200
+    headers = {"Authorization": f"Bearer {ok_login.json()['access_token']}"}
+
+    wrong_del = client.post(
+        f"{BASE}/users/me/deletion",
+        headers=headers,
+        json={"password": "wrong\x00password"},
+    )
+    assert wrong_del.status_code == 403
+    assert wrong_del.json()["code"] == "invalid_credentials"
+    assert "www-authenticate" not in wrong_del.headers
+
+    ok_del = client.post(
+        f"{BASE}/users/me/deletion",
+        headers=headers,
+        json={"password": nul_password},
+    )
+    assert ok_del.status_code == 204
+
+
+def test_wrong_password_on_deletion_preserves_session_and_allows_retry(
+    client, fake_storage: dict[str, list]
+) -> None:
+    _, access, refresh = _register_and_login(client)
+    headers = {"Authorization": f"Bearer {access}"}
+
+    wrong = client.post(
+        f"{BASE}/users/me/deletion",
+        headers=headers,
+        json={"password": "WrongPassword123!"},
+    )
+    assert wrong.status_code == 403
+    assert wrong.json()["code"] == "invalid_credentials"
+    assert "www-authenticate" not in wrong.headers
+
+    assert client.get(f"{BASE}/users/me", headers=headers).status_code == 200
+
+    client.cookies.clear()
+    client.cookies.set("refresh_token", refresh, domain="testserver.local", path="/api/v1/auth")
+    refreshed = client.post(f"{BASE}/auth/refresh")
+    assert refreshed.status_code == 200
+    new_access = refreshed.json()["access_token"]
+
+    ok = client.post(
+        f"{BASE}/users/me/deletion",
+        headers={"Authorization": f"Bearer {new_access}"},
+        json={"password": PASSWORD},
+    )
+    assert ok.status_code == 204
+
+
+def test_patch_me_partial_update_preserves_tags_and_rejects_non_string_fields(
+    client, session: Session, make_member, auth_headers
+) -> None:
+    user = make_member(display_name="Before", bio="Initial bio")
+    tag_b = Tag(name="VectorDB", slug="vectordb")
+    tag_a = Tag(name="Agents", slug="agents")
+    session.add_all([tag_b, tag_a])
+    session.flush()
+    headers = auth_headers(user)
+
+    seeded = client.patch(
+        f"{BASE}/users/me",
+        headers=headers,
+        json={"interest_tag_ids": [str(tag_b.id), str(tag_a.id)]},
+    )
+    assert seeded.status_code == 200
+    assert [t["slug"] for t in seeded.json()["interest_tags"]] == ["agents", "vectordb"]
+
+    partial = client.patch(
+        f"{BASE}/users/me",
+        headers=headers,
+        json={"display_name": "After"},
+    )
+    assert partial.status_code == 200
+    assert partial.json()["display_name"] == "After"
+    assert partial.json()["bio"] == "Initial bio"
+    assert [t["slug"] for t in partial.json()["interest_tags"]] == ["agents", "vectordb"]
+
+    for bad_payload, bad_field in (({"display_name": 123}, "display_name"), ({"bio": 456}, "bio")):
+        resp = client.patch(f"{BASE}/users/me", headers=headers, json=bad_payload)
+        assert resp.status_code == 422
+        assert bad_field in [e["field"] for e in resp.json()["errors"]]
+
+
+def test_oversized_avatar_aborts_streaming_early_without_full_read(
+    session: Session, make_member, fake_storage: dict[str, list]
+) -> None:
+    user = make_member()
+    max_bytes = get_settings().AVATAR_MAX_BYTES
+    chunk_size = 64 * 1024
+
+    class _BoundedStream:
+        def __init__(self) -> None:
+            self.bytes_read = 0
+            self.head_sent = False
+
+        def read(self, size: int = -1) -> bytes:
+            if not self.head_sent:
+                self.head_sent = True
+                data = PNG[:12]
+                self.bytes_read += len(data)
+                return data
+            if self.bytes_read > max_bytes + 2 * chunk_size:
+                raise AssertionError("check_upload kept reading past the avatar limit")
+            step = chunk_size if size < 0 else min(size, chunk_size)
+            self.bytes_read += step
+            return b"\x00" * step
+
+    stream = _BoundedStream()
+    with pytest.raises(Exception) as exc_info:
+        service.upload_avatar(
+            session,
+            user.id,
+            UploadFile(file=stream, filename="huge.png"),  # type: ignore[arg-type]
+        )
+    assert getattr(exc_info.value, "status_code", None) == 422
+    assert "5 MiB" in str(exc_info.value)
+    assert stream.bytes_read <= max_bytes + 2 * chunk_size
+    assert fake_storage["put"] == []
+
+
+def test_account_deletion_cascades_cross_module_rows_and_survives_redis_failure(
+    client,
+    session: Session,
+    make_member,
+    fake_storage: dict[str, list],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    user_data, access, _ = _register_and_login(
+        client, username="Cross_Mod", email="cross@example.com"
+    )
+    user_id = uuid.UUID(user_data["id"])
+    doomed = session.get(User, user_id)
+    assert doomed is not None
+    other = make_member(username="Other_Follow", email="otherfollow@example.com")
+
+    community = make_community(
+        session,
+        name="Cross Mod Community",
+        status=CommunityStatus.APPROVED,
+        requested_by=other.id,
+        reviewed_by=user_id,
+        reviewed_at=datetime.now(UTC),
+    )
+    session.add_all(
+        [
+            Follow(follower_id=user_id, followee_id=other.id),
+            Follow(follower_id=other.id, followee_id=user_id),
+            CommunityMembership(community_id=community.id, user_id=user_id),
+            Notification(
+                event_id=uuid.uuid4(),
+                recipient_id=user_id,
+                actor_id=other.id,
+                type=NotificationType.FOLLOW,
+                entity_type="user",
+                entity_id=user_id,
+            ),
+            Notification(
+                event_id=uuid.uuid4(),
+                recipient_id=other.id,
+                actor_id=user_id,
+                type=NotificationType.FOLLOW,
+                entity_type="user",
+                entity_id=other.id,
+            ),
+        ]
+    )
+    make_ai_request(session, doomed)
+    session.flush()
+
+    monkeypatch.setattr(
+        service,
+        "revoke_all_sessions",
+        lambda *_args: (_ for _ in ()).throw(ServiceUnavailableError("Redis down")),
+    )
+    res = client.post(
+        f"{BASE}/users/me/deletion",
+        headers={"Authorization": f"Bearer {access}"},
+        json={"password": PASSWORD},
+    )
+    assert res.status_code == 204
+    session.expire_all()
+    assert session.get(User, user_id) is None
+    kept_community = session.get(Community, community.id)
+    assert kept_community is not None and kept_community.reviewed_by is None
+    assert "Failed to revoke sessions" in caplog.text
+
+
+def test_concurrent_upload_avatar_serializes_via_for_update_without_orphan(
+    test_engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two real PostgreSQL sessions racing on upload_avatar must serialize cleanly."""
+    role_id = 99
+    user_id = uuid.uuid4()
+    with Session(test_engine) as setup_db:
+        if setup_db.get(Role, role_id) is None:
+            setup_db.add(Role(id=role_id, name=f"lock_role_{uuid.uuid4().hex[:6]}"))
+            setup_db.flush()
+        setup_db.add(
+            User(
+                id=user_id,
+                role_id=role_id,
+                username=f"lock_{uuid.uuid4().hex[:8]}",
+                email=f"lock_{uuid.uuid4().hex[:8]}@example.com",
+                password_hash="argon2-hash",
+                display_name="Lock Test",
+            )
+        )
+        setup_db.commit()
+
+    put_keys: list[str] = []
+    deleted_batches: list[list[str]] = []
+    state_lock = threading.Lock()
+    first_entered_put = threading.Event()
+    allow_first_commit = threading.Event()
+    second_started_upload = threading.Event()
+
+    def fake_put(key: str, stream, length: int, content_type: str) -> None:
+        stream.read()
+        with state_lock:
+            is_first = len(put_keys) == 0
+            put_keys.append(key)
+        if is_first:
+            first_entered_put.set()
+            assert allow_first_commit.wait(timeout=5.0)
+
+    def fake_delete(keys: list[str]) -> None:
+        with state_lock:
+            deleted_batches.append(list(keys))
+
+    monkeypatch.setattr(storage, "put_object", fake_put)
+    monkeypatch.setattr(storage, "delete_objects", fake_delete)
+    monkeypatch.setattr(
+        storage,
+        "presigned_get_url",
+        lambda key: f"https://minio.example/aiconnect-media/{key}?sig=test",
+    )
+
+    results: list[tuple[int, service.AvatarResult]] = []
+    errors: list[BaseException] = []
+
+    def worker(slot: int) -> None:
+        try:
+            with Session(test_engine, expire_on_commit=False) as db:
+                # Simulate CurrentUser having read avatar_key=None in the same session
+                # before acquiring the FOR UPDATE lock inside upload_avatar.
+                pre_loaded = repository.get_by_id(db, user_id)
+                assert pre_loaded is not None and pre_loaded.avatar_key is None
+                if slot == 2:
+                    second_started_upload.set()
+                raw = PNG if slot == 1 else WEBP
+                res = service.upload_avatar(
+                    db,
+                    user_id,
+                    UploadFile(file=io.BytesIO(raw), filename=f"av{slot}.bin"),
+                )
+                with state_lock:
+                    results.append((slot, res))
+        except BaseException as exc:  # pragma: no cover - surfaced by assertion below
+            with state_lock:
+                errors.append(exc)
+
+    try:
+        t1 = threading.Thread(target=worker, args=(1,))
+        t1.start()
+        assert first_entered_put.wait(timeout=5.0)
+
+        t2 = threading.Thread(target=worker, args=(2,))
+        t2.start()
+        assert second_started_upload.wait(timeout=5.0)
+        # Give thread 2 time to hit SELECT ... FOR UPDATE and block on thread 1's row lock.
+        threading.Event().wait(0.15)
+        assert len(put_keys) == 1, "Second upload entered storage.put_object before first committed"
+
+        allow_first_commit.set()
+        t1.join(timeout=5.0)
+        t2.join(timeout=5.0)
+        assert not errors, errors
+        assert len(results) == 2
+
+        by_slot = dict(results)
+        assert by_slot[1].created is True
+        assert by_slot[2].created is False
+        assert len(put_keys) == 2
+        assert deleted_batches == [[put_keys[0]]]
+
+        with Session(test_engine) as verify_db:
+            final_user = verify_db.get(User, user_id)
+            assert final_user is not None
+            assert final_user.avatar_key == put_keys[1]
+    finally:
+        with Session(test_engine) as cleanup_db:
+            cleanup_db.execute(delete(User).where(User.id == user_id))
+            cleanup_db.execute(delete(Role).where(Role.id == role_id))
+            cleanup_db.commit()
+
+
+def test_avatar_real_minio_upload_replace_and_deletion_cleanup(client, session: Session) -> None:
+    """Exercise real MinIO object put/stat/delete inside the backend container."""
+    if not storage.storage_ok():
+        pytest.skip("MinIO service is not reachable from the test process.")
+
+    user_data, access, _ = _register_and_login(
+        client, username="Minio_Real", email="minioreal@example.com"
+    )
+    user_id = uuid.UUID(user_data["id"])
+    headers = {"Authorization": f"Bearer {access}"}
+    minio_client = storage._storage()
+    bucket = get_settings().MINIO_BUCKET
+
+    first = client.put(
+        f"{BASE}/users/me/avatar",
+        headers=headers,
+        files={"file": ("first.png", PNG, "image/png")},
+    )
+    assert first.status_code == 201, first.text
+    first_url = first.json()["avatar_url"]
+    assert first_url.startswith(f"{get_settings().MINIO_PUBLIC_URL}/{bucket}/avatars/{user_id}/")
+    session.expire_all()
+    first_user = session.get(User, user_id)
+    assert first_user is not None and first_user.avatar_key is not None
+    first_key = first_user.avatar_key
+    stat1 = minio_client.stat_object(bucket, first_key)
+    assert stat1.size == len(PNG)
+    assert stat1.content_type == "image/png"
+
+    second = client.put(
+        f"{BASE}/users/me/avatar",
+        headers=headers,
+        files={"file": ("second.webp", WEBP, "image/webp")},
+    )
+    assert second.status_code == 200, second.text
+    session.expire_all()
+    second_user = session.get(User, user_id)
+    assert second_user is not None and second_user.avatar_key is not None
+    second_key = second_user.avatar_key
+    assert second_key != first_key
+    with pytest.raises(S3Error):
+        minio_client.stat_object(bucket, first_key)
+    stat2 = minio_client.stat_object(bucket, second_key)
+    assert stat2.size == len(WEBP)
+    assert stat2.content_type == "image/webp"
+
+    deleted = client.post(
+        f"{BASE}/users/me/deletion",
+        headers=headers,
+        json={"password": PASSWORD},
+    )
+    assert deleted.status_code == 204
+    with pytest.raises(S3Error):
+        minio_client.stat_object(bucket, second_key)
+
+
+def test_openapi_wbs_4_3_routes_match_pm_contract(client) -> None:
+    spec = client.get("/openapi.json").json()
+    deletion_op = spec["paths"][f"{BASE}/users/me/deletion"]["post"]
+    assert set(deletion_op["responses"]) >= {"204", "401", "403", "422", "429", "503"}
+    assert spec["components"]["schemas"]["DeleteAccountRequest"]["additionalProperties"] is False
+
+    avatar_put = spec["paths"][f"{BASE}/users/me/avatar"]["put"]
+    assert set(avatar_put["responses"]) >= {"200", "201", "401", "422", "503"}
+
+    assert f"{BASE}/tags" in spec["paths"]
