@@ -118,6 +118,8 @@ class Settings(BaseSettings):
     MEDIA_IMAGE_MAX_BYTES: int = Field(default=10 * 1024 * 1024, ge=1)  # 10 MiB
     MEDIA_VIDEO_MAX_BYTES: int = Field(default=100 * 1024 * 1024, ge=1)  # 100 MiB
     MEDIA_ALLOWED_KINDS: ClassVar[frozenset[str]] = frozenset({"image", "video"})
+    AVATAR_MAX_BYTES: int = Field(default=5 * 1024 * 1024, ge=1)  # 5 MiB (WBS-4.3)
+    AVATAR_ALLOWED_KINDS: ClassVar[frozenset[str]] = frozenset({"image"})
 
     @model_validator(mode="after")
     def _validate_token_lifetimes(self) -> Self:

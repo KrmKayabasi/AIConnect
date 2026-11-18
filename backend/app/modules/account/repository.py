@@ -1,11 +1,12 @@
 """SQLAlchemy 2.x database queries for the account module."""
 
 import uuid
+from collections.abc import Sequence
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
-from .models import Role, User
+from .models import Role, User, UserInterest
 
 
 def conflicting_fields(db: Session, username: str, email: str) -> list[str]:
@@ -54,3 +55,35 @@ def get_by_identifier(db: Session, identifier: str) -> User | None:
 
 def get_by_id(db: Session, user_id: uuid.UUID) -> User | None:
     return db.scalar(select(User).options(joinedload(User.role)).where(User.id == user_id))
+
+
+def get_by_ids(db: Session, user_ids: Sequence[uuid.UUID]) -> list[User]:
+    if not user_ids:
+        return []
+    return list(db.scalars(select(User).where(User.id.in_(user_ids))).all())
+
+
+def get_by_username(db: Session, username: str) -> User | None:
+    return db.scalar(
+        select(User)
+        .options(joinedload(User.role))
+        .where(func.lower(User.username) == username.lower())
+    )
+
+
+def get_interest_tag_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
+    return list(
+        db.scalars(select(UserInterest.tag_id).where(UserInterest.user_id == user_id)).all()
+    )
+
+
+def replace_user_interests(db: Session, user_id: uuid.UUID, tag_ids: Sequence[uuid.UUID]) -> None:
+    db.execute(delete(UserInterest).where(UserInterest.user_id == user_id))
+    db.flush()
+    if tag_ids:
+        db.add_all([UserInterest(user_id=user_id, tag_id=tag_id) for tag_id in tag_ids])
+        db.flush()
+
+
+def delete_user(db: Session, user_id: uuid.UUID) -> None:
+    db.execute(delete(User).where(User.id == user_id))

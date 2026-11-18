@@ -112,6 +112,27 @@ AUTHORIZATION_MATRIX = (
     AuthorizationRow("POST", "/auth/refresh", Rule.SELF, authentication="refresh_cookie"),
     AuthorizationRow("POST", "/auth/logout", Rule.SELF, success_status=204),
     AuthorizationRow(
+        "PATCH",
+        "/users/me",
+        Rule.SELF,
+        kwargs={"json": {"display_name": "Updated Matrix User"}},
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/users/me/avatar",
+        Rule.SELF,
+        success_status=201,
+        kwargs={"files": {"file": ("probe.png", _PNG_PROBE, "image/png")}},
+    ),
+    AuthorizationRow("DELETE", "/users/me/avatar", Rule.SELF, success_status=204),
+    AuthorizationRow(
+        "POST",
+        "/users/me/deletion",
+        Rule.SELF,
+        success_status=204,
+        kwargs={"json": {"password": "Test_password_123"}},
+    ),
+    AuthorizationRow(
         "POST",
         "/ai/models/validate",
         Rule.MEMBER,
