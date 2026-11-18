@@ -160,7 +160,10 @@ def update_me(data: ProfileUpdate, user: CurrentUser, db: DbSession) -> UserProf
         422: {"model": ErrorResponse},
     },
     summary="Upload or replace own avatar (FR-07)",
-    description="Validates JPEG, PNG or WebP images up to 5 MiB by magic bytes.",
+    description=(
+        "Validates JPEG, PNG or WebP images up to 5 MiB by magic bytes, strips EXIF "
+        "metadata, center-crops and resizes to 256x256, and stores as WebP."
+    ),
 )
 def put_avatar(
     user: CurrentUser,

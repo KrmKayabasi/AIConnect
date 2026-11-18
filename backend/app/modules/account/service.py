@@ -12,7 +12,7 @@ from redis import Redis
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core import rate_limit, storage, uploads
+from app.core import images, rate_limit, storage, uploads
 from app.core.config import get_settings
 from app.core.errors import (
     AppException,
@@ -396,11 +396,14 @@ def _rejected_upload(detail: str) -> AppException:
     )
 
 
+_AVATAR_MAX_EDGE = 256
+
+
 def upload_avatar(db: Session, user_id: uuid.UUID, upload: UploadFile) -> AvatarResult:
-    """Validate and store a new avatar; delete the old object only after DB commit (FR-07)."""
+    """Validate, normalize to 256x256 WebP, and store a new avatar (FR-07)."""
     settings = get_settings()
     try:
-        detected, buffer, size = uploads.check_upload(
+        _detected, raw_buffer, _raw_size = uploads.check_upload(
             upload.file,
             allowed_kinds=settings.AVATAR_ALLOWED_KINDS,
             image_max_bytes=settings.AVATAR_MAX_BYTES,
@@ -410,17 +413,24 @@ def upload_avatar(db: Session, user_id: uuid.UUID, upload: UploadFile) -> Avatar
         raise _rejected_upload(str(exc)) from None
 
     try:
+        stream, size = images.normalize_image(raw_buffer, max_edge=_AVATAR_MAX_EDGE, square=True)
+    except images.InvalidImageError as exc:
+        raise _rejected_upload(str(exc)) from None
+    finally:
+        raw_buffer.close()
+
+    try:
         user = _load_user(db, user_id, for_update=True)
         old_key = user.avatar_key
-        new_key = uploads.avatar_object_key(user_id, detected.extension)
+        new_key = uploads.avatar_object_key(user_id, "webp")
         try:
-            storage.put_object(new_key, buffer, size, detected.content_type)
+            storage.put_object(new_key, stream, size, "image/webp")
         except Exception:
             with suppress(SQLAlchemyError):
                 db.rollback()
             raise
     finally:
-        buffer.close()
+        stream.close()
 
     try:
         user.avatar_key = new_key

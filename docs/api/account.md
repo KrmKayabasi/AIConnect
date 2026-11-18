@@ -215,12 +215,20 @@ until WBS-5.2 is merged).
 - `PUT /users/me/avatar` accepts `multipart/form-data` with field `file`.
   - The server sniffs magic bytes (ignoring filename and `Content-Type` header):
     only **JPEG, PNG, and WebP** images up to **`AVATAR_MAX_BYTES` (5 MiB)** are
-    accepted. Disallowed types or oversized files return **422 `validation_error`**
-    naming `file` and stating the limits, keeping any existing avatar intact.
-  - Objects are stored under `avatars/<user_id>/<uuid>.<ext>`. The first upload
-    returns **201**, and replacing an existing avatar returns **200** with
-    `{"avatar_url": "<presigned URL>"}`. The previous MinIO object is deleted
-    only after the new object is stored and the database row is committed.
+    accepted. Disallowed types, oversized files, undecodable/corrupt images, or
+    images exceeding `Image.MAX_IMAGE_PIXELS` return **422 `validation_error`**
+    naming `file` (and stating upload limits for type/size failures), keeping any
+    existing avatar intact.
+  - Valid uploads are decoded via `app.core.images.normalize_image` (with JPEG
+    `draft("RGB", (256, 256))` before loading and `ImageOps.exif_transpose`),
+    center-cropped and resized to **256×256**, preserved as `RGBA` for PNG/WebP
+    inputs with transparency, and re-encoded as **WebP** (`image/webp`, quality
+    ~85) with all EXIF metadata (including GPS tags) stripped.
+  - Objects are always stored under `avatars/<user_id>/<uuid>.webp` with
+    `image/webp`. The first upload returns **201**, and replacing an existing
+    avatar returns **200** with `{"avatar_url": "<presigned URL>"}`. The previous
+    MinIO object is deleted only after the new object is stored and the database
+    row is committed.
 - `DELETE /users/me/avatar` clears `avatar_key`, removes the object from MinIO,
   and returns **204** (idempotent when no avatar is set).
 

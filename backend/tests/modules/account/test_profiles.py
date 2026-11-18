@@ -9,6 +9,7 @@ import pytest
 from fastapi import UploadFile
 from fastapi.testclient import TestClient
 from minio.error import S3Error
+from PIL import Image
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
@@ -29,9 +30,53 @@ pytestmark = requires_postgres
 BASE = "/api/v1"
 PASSWORD = "SafePassword123!"
 
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
-WEBP = b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 64
+
+def _make_test_image(
+    fmt: str,
+    *,
+    size: tuple[int, int] = (32, 32),
+    mode: str = "RGB",
+    color: tuple[int, ...] = (12, 120, 210),
+    **save_kwargs: object,
+) -> bytes:
+    img = Image.new(mode, size, color)
+    buf = io.BytesIO()
+    img.save(buf, format=fmt, **save_kwargs)
+    return buf.getvalue()
+
+
+def _make_rgba_png() -> bytes:
+    img = Image.new("RGBA", (64, 32), (0, 120, 255, 255))
+    img.paste((255, 0, 0, 64), (0, 0, 32, 32))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _make_gps_jpeg() -> bytes:
+    img = Image.new("RGB", (400, 200), (0, 0, 255))
+    img.paste((255, 0, 0), (0, 0, 200, 200))
+    exif = Image.Exif()
+    exif[0x010F] = "SecretCamera"
+    exif[0x0112] = 6
+    exif[0x8825] = {
+        1: "N",
+        2: (41.0, 0.0, 30.0),
+        3: "E",
+        4: (28.0, 58.0, 40.0),
+    }
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", exif=exif, quality=95)
+    return buf.getvalue()
+
+
+JPEG = _make_test_image("JPEG", size=(64, 32))
+PNG = _make_test_image("PNG", size=(32, 64))
+PNG_RGBA = _make_rgba_png()
+WEBP = _make_test_image("WEBP", size=(48, 48))
+CORRUPT_JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+CORRUPT_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+CORRUPT_WEBP = b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 64
 MP4 = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 64
 GIF = b"GIF89a" + b"\x00" * 64
 TEXT = b"not an image" + b"\x00" * 64
@@ -374,11 +419,11 @@ def test_patch_me_rejects_empty_body_and_invalid_tag_lists(
 
 
 @pytest.mark.parametrize(
-    ("raw_bytes", "ext", "spoofed_header"),
+    ("raw_bytes", "spoofed_header", "expect_rgba"),
     [
-        (JPEG, "jpg", "application/octet-stream"),
-        (PNG, "png", "text/plain"),
-        (WEBP, "webp", "application/octet-stream"),
+        (JPEG, "application/octet-stream", False),
+        (PNG_RGBA, "text/plain", True),
+        (WEBP, "application/octet-stream", False),
     ],
 )
 def test_avatar_upload_accepts_jpeg_png_webp_by_magic_bytes(
@@ -386,8 +431,8 @@ def test_avatar_upload_accepts_jpeg_png_webp_by_magic_bytes(
     session: Session,
     fake_storage: dict[str, list],
     raw_bytes: bytes,
-    ext: str,
     spoofed_header: str,
+    expect_rgba: bool,
 ) -> None:
     user_data, access, _ = _register_and_login(client)
     user_id = user_data["id"]
@@ -404,8 +449,18 @@ def test_avatar_upload_accepts_jpeg_png_webp_by_magic_bytes(
     assert set(body.keys()) == {"avatar_url"}
     assert body["avatar_url"].startswith("https://minio.example/")
 
-    key = fake_storage["put"][0][0]
-    assert key.startswith(f"avatars/{user_id}/") and key.endswith(f".{ext}")
+    key, put_size, put_content_type, stored_bytes = fake_storage["put"][0]
+    assert key.startswith(f"avatars/{user_id}/") and key.endswith(".webp")
+    assert put_content_type == "image/webp"
+    assert put_size == len(stored_bytes)
+
+    with Image.open(io.BytesIO(stored_bytes)) as stored:
+        assert stored.format == "WEBP"
+        assert stored.size == (256, 256)
+        assert "exif" not in stored.info
+        assert len(stored.getexif()) == 0
+        if expect_rgba:
+            assert stored.mode == "RGBA"
 
     # GET /users/me, POST /auth/login, and POST /auth/refresh return presigned avatar_url
     me_resp = client.get(f"{BASE}/users/me", headers=headers)
@@ -422,6 +477,106 @@ def test_avatar_upload_accepts_jpeg_png_webp_by_magic_bytes(
     refresh_resp = client.post(f"{BASE}/auth/refresh")
     assert refresh_resp.status_code == 200
     assert refresh_resp.json()["user"]["avatar_url"].startswith("https://minio.example/")
+
+
+def test_avatar_upload_strips_gps_exif_and_applies_orientation(
+    client,
+    session: Session,
+    make_member,
+    auth_headers,
+    fake_storage: dict[str, list],
+) -> None:
+    gps_jpeg = _make_gps_jpeg()
+    assert b"SecretCamera" in gps_jpeg
+    with Image.open(io.BytesIO(gps_jpeg)) as probe:
+        assert probe.getexif().get_ifd(0x8825), "Expected GPS EXIF in test fixture"
+
+    user = make_member()
+    resp = client.put(
+        f"{BASE}/users/me/avatar",
+        headers=auth_headers(user),
+        files={"file": ("photo.jpg", gps_jpeg, "image/jpeg")},
+    )
+    assert resp.status_code == 201, resp.text
+
+    key, _size, content_type, stored_bytes = fake_storage["put"][0]
+    assert key.endswith(".webp")
+    assert content_type == "image/webp"
+    assert b"SecretCamera" not in stored_bytes
+
+    with Image.open(io.BytesIO(stored_bytes)) as stored:
+        assert stored.format == "WEBP"
+        assert stored.size == (256, 256)
+        assert "exif" not in stored.info
+        assert len(stored.getexif()) == 0
+        assert stored.getexif().get_ifd(0x8825) == {}
+        top_r, _top_g, top_b = stored.getpixel((128, 32))
+        bot_r, _bot_g, bot_b = stored.getpixel((128, 224))
+        assert top_r > 180 and top_b < 75
+        assert bot_b > 180 and bot_r < 75
+
+
+@pytest.mark.parametrize(
+    ("bad_bytes", "filename", "content_type"),
+    [
+        (CORRUPT_JPEG, "corrupt.jpg", "image/jpeg"),
+        (CORRUPT_PNG, "corrupt.png", "image/png"),
+        (CORRUPT_WEBP, "corrupt.webp", "image/webp"),
+        (JPEG[: len(JPEG) // 2], "truncated.jpg", "image/jpeg"),
+    ],
+    ids=["corrupt-jpeg", "corrupt-png", "corrupt-webp", "truncated-jpeg"],
+)
+def test_undecodable_avatar_with_valid_magic_bytes_is_rejected_and_keeps_previous_avatar(
+    client,
+    session: Session,
+    make_member,
+    auth_headers,
+    fake_storage: dict[str, list],
+    bad_bytes: bytes,
+    filename: str,
+    content_type: str,
+) -> None:
+    user = make_member(avatar_key="avatars/existing/keep.webp")
+    resp = client.put(
+        f"{BASE}/users/me/avatar",
+        headers=auth_headers(user),
+        files={"file": (filename, bad_bytes, content_type)},
+    )
+    assert resp.status_code == 422, resp.text
+    body = resp.json()
+    assert body["code"] == "validation_error"
+    assert "file" in [e["field"] for e in body["errors"]]
+    assert fake_storage["put"] == []
+    assert fake_storage["deleted"] == []
+    session.refresh(user)
+    assert user.avatar_key == "avatars/existing/keep.webp"
+
+
+def test_avatar_decompression_bomb_is_rejected_and_keeps_previous_avatar(
+    client,
+    session: Session,
+    make_member,
+    auth_headers,
+    fake_storage: dict[str, list],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert Image.MAX_IMAGE_PIXELS is not None
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
+    user = make_member(avatar_key="avatars/existing/keep.webp")
+
+    resp = client.put(
+        f"{BASE}/users/me/avatar",
+        headers=auth_headers(user),
+        files={"file": ("bomb.png", PNG, "image/png")},
+    )
+    assert resp.status_code == 422, resp.text
+    body = resp.json()
+    assert body["code"] == "validation_error"
+    assert "file" in [e["field"] for e in body["errors"]]
+    assert fake_storage["put"] == []
+    assert fake_storage["deleted"] == []
+    session.refresh(user)
+    assert user.avatar_key == "avatars/existing/keep.webp"
 
 
 def test_avatar_replacement_returns_200_and_deletes_old_after_commit(
@@ -490,16 +645,17 @@ def test_oversized_avatar_is_rejected_with_limits_and_keeps_previous_avatar(
     fake_storage: dict[str, list],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(get_settings(), "AVATAR_MAX_BYTES", 16, raising=False)
+    tiny_webp = _make_test_image("WEBP", size=(8, 8))
+    limit = len(tiny_webp)
+    monkeypatch.setattr(get_settings(), "AVATAR_MAX_BYTES", limit, raising=False)
     user = make_member(avatar_key="avatars/existing/keep.jpg")
     headers = auth_headers(user)
 
-    # Exact limit (16 bytes) succeeds
-    exact_jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 12
+    # Exact limit succeeds
     exact_resp = client.put(
         f"{BASE}/users/me/avatar",
         headers=headers,
-        files={"file": ("exact.jpg", exact_jpeg, "image/jpeg")},
+        files={"file": ("exact.webp", tiny_webp, "image/webp")},
     )
     assert exact_resp.status_code == 200, exact_resp.text
     exact_key = fake_storage["put"][0][0]
@@ -508,13 +664,13 @@ def test_oversized_avatar_is_rejected_with_limits_and_keeps_previous_avatar(
     resp = client.put(
         f"{BASE}/users/me/avatar",
         headers=headers,
-        files={"file": ("big.jpg", b"\xff\xd8\xff\xe0" + b"\x00" * 13, "image/jpeg")},
+        files={"file": ("big.webp", tiny_webp + b"\x00", "image/webp")},
     )
     assert resp.status_code == 422
     body = resp.json()
     assert body["code"] == "validation_error"
     assert "file" in [e["field"] for e in body["errors"]]
-    assert "16 bytes" in body["detail"]
+    assert f"{limit} bytes" in body["detail"]
     assert "JPEG, PNG, or WebP" in body["detail"]
     assert len(fake_storage["put"]) == 1
     assert fake_storage["deleted"] == [["avatars/existing/keep.jpg"]]
@@ -1491,9 +1647,20 @@ def test_avatar_real_minio_upload_replace_and_deletion_cleanup(client, session: 
     first_user = session.get(User, user_id)
     assert first_user is not None and first_user.avatar_key is not None
     first_key = first_user.avatar_key
+    assert first_key.endswith(".webp")
     stat1 = minio_client.stat_object(bucket, first_key)
-    assert stat1.size == len(PNG)
-    assert stat1.content_type == "image/png"
+    assert stat1.size is not None and stat1.size > 0
+    assert stat1.content_type == "image/webp"
+    obj1 = minio_client.get_object(bucket, first_key)
+    try:
+        raw1 = obj1.read()
+    finally:
+        obj1.close()
+        obj1.release_conn()
+    with Image.open(io.BytesIO(raw1)) as img1:
+        assert img1.format == "WEBP"
+        assert img1.size == (256, 256)
+        assert len(img1.getexif()) == 0
 
     second = client.put(
         f"{BASE}/users/me/avatar",
@@ -1506,10 +1673,11 @@ def test_avatar_real_minio_upload_replace_and_deletion_cleanup(client, session: 
     assert second_user is not None and second_user.avatar_key is not None
     second_key = second_user.avatar_key
     assert second_key != first_key
+    assert second_key.endswith(".webp")
     with pytest.raises(S3Error):
         minio_client.stat_object(bucket, first_key)
     stat2 = minio_client.stat_object(bucket, second_key)
-    assert stat2.size == len(WEBP)
+    assert stat2.size is not None and stat2.size > 0
     assert stat2.content_type == "image/webp"
 
     deleted = client.post(
@@ -1530,5 +1698,7 @@ def test_openapi_wbs_4_3_routes_match_pm_contract(client) -> None:
 
     avatar_put = spec["paths"][f"{BASE}/users/me/avatar"]["put"]
     assert set(avatar_put["responses"]) >= {"200", "201", "401", "422", "503"}
+    assert "WebP" in avatar_put["description"]
+    assert "EXIF" in avatar_put["description"]
 
     assert f"{BASE}/tags" in spec["paths"]

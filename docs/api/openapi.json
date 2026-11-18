@@ -420,7 +420,7 @@
           "account"
         ],
         "summary": "Upload or replace own avatar (FR-07)",
-        "description": "Validates JPEG, PNG or WebP images up to 5 MiB by magic bytes.",
+        "description": "Validates JPEG, PNG or WebP images up to 5 MiB by magic bytes, strips EXIF metadata, center-crops and resizes to 256x256, and stores as WebP.",
         "operationId": "put_avatar_api_v1_users_me_avatar_put",
         "requestBody": {
           "content": {
