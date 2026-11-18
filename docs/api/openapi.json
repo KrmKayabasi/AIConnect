@@ -11,7 +11,7 @@
           "health"
         ],
         "summary": "Health Check",
-        "description": "Check PostgreSQL (required); report Redis and the AI provider (not required).",
+        "description": "Check PostgreSQL (required); report Redis, object storage and the AI provider.",
         "operationId": "health_check_health_get",
         "responses": {
           "200": {
@@ -349,6 +349,95 @@
         ]
       }
     },
+    "/api/v1/media": {
+      "post": {
+        "tags": [
+          "post"
+        ],
+        "summary": "Create Media Endpoint",
+        "description": "Upload one image or video. Any signed-in member may upload (auth matrix: member).",
+        "operationId": "create_media_endpoint_api_v1_media_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_media_endpoint_api_v1_media_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/media/{media_id}": {
+      "delete": {
+        "tags": [
+          "post"
+        ],
+        "summary": "Delete Media Endpoint",
+        "description": "Delete an unattached upload. Owner only (auth matrix: author).",
+        "operationId": "delete_media_endpoint_api_v1_media__media_id__delete",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Media Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/ai/models": {
       "get": {
         "tags": [
@@ -552,6 +641,20 @@
         ],
         "title": "AccessTokenResponse"
       },
+      "Body_create_media_endpoint_api_v1_media_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_create_media_endpoint_api_v1_media_post"
+      },
       "ErrorResponse": {
         "properties": {
           "error": {
@@ -657,7 +760,7 @@
           "dependencies"
         ],
         "title": "HealthResponse",
-        "description": "Dependency status payload returned by GET /health.\n\n`database` is required: when it is down the status is \"unhealthy\" with HTTP 503.\n`ai_provider` (\"mock\", \"configured\" or \"unconfigured\") is informational only (NFR-22).\n`redis` (\"ok\" or \"down\") is reported but not required: while it is down the API keeps\nserving, and only sign-in, refresh and authenticated requests return 503 (NFR-23)."
+        "description": "Dependency status payload returned by GET /health.\n\n`database` is required: when it is down the status is \"unhealthy\" with HTTP 503.\n`ai_provider` (\"mock\", \"configured\" or \"unconfigured\") is informational only (NFR-22).\n`redis` (\"ok\" or \"down\") is reported but not required: while it is down the API keeps\nserving, and only sign-in, refresh and authenticated requests return 503 (NFR-23).\n`storage` (\"ok\" or \"down\") is informational only: operations without attachments keep\nworking while object storage is down (NFR-23)."
       },
       "LoginRequest": {
         "properties": {
@@ -689,6 +792,41 @@
             "password": "An-example-password-123!"
           }
         ]
+      },
+      "MediaResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "content_type": {
+            "type": "string",
+            "title": "Content Type"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "content_type",
+          "size_bytes",
+          "url"
+        ],
+        "title": "MediaResponse",
+        "description": "Public view of an uploaded object. Holds a time-limited URL, never the object key."
       },
       "ModalityModelsResponse": {
         "properties": {

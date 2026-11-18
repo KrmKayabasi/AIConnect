@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core import storage
 from app.core.deps import AppSettings, DbSession
 from app.core.redis import RedisClient, is_redis_up
 from app.modules.ai_assistant import service as ai_service
@@ -27,6 +28,8 @@ class HealthResponse(BaseModel):
     `ai_provider` ("mock", "configured" or "unconfigured") is informational only (NFR-22).
     `redis` ("ok" or "down") is reported but not required: while it is down the API keeps
     serving, and only sign-in, refresh and authenticated requests return 503 (NFR-23).
+    `storage` ("ok" or "down") is informational only: operations without attachments keep
+    working while object storage is down (NFR-23).
     """
 
     status: Literal["ok", "unhealthy"]
@@ -47,7 +50,7 @@ class HealthResponse(BaseModel):
 def health_check(
     response: Response, db: DbSession, settings: AppSettings, redis: RedisClient
 ) -> HealthResponse:
-    """Check PostgreSQL (required); report Redis and the AI provider (not required)."""
+    """Check PostgreSQL (required); report Redis, object storage and the AI provider."""
     try:
         db.execute(text("SELECT 1"))
         db_status = "ok"
@@ -64,12 +67,17 @@ def health_check(
     if redis_status == "down":
         logger.warning("Redis readiness check failed; sessions and sign-in are unavailable")
 
+    storage_status = "ok" if storage.storage_ok() else "down"
+    if storage_status == "down":
+        logger.warning("Object storage readiness check failed; media uploads are unavailable")
+
     return HealthResponse(
         status=overall_status,
         timestamp=datetime.now(UTC),
         dependencies={
             "database": db_status,
             "redis": redis_status,
+            "storage": storage_status,
             "ai_provider": ai_service.get_provider_status(settings),
         },
     )

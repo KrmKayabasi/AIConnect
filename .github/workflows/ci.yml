@@ -90,6 +90,14 @@ jobs:
       POSTGRES_DB: aiconnect
       REDIS_HOST: localhost
       REDIS_PORT: "6379"
+      # Object storage: a MinIO container is started below (service containers cannot take
+      # the `server` start command, so it is run with `docker run`).
+      MINIO_ENDPOINT: localhost:9000
+      MINIO_PUBLIC_URL: http://localhost:9000
+      MINIO_ACCESS_KEY: aiconnect
+      MINIO_SECRET_KEY: ci_minio_password
+      MINIO_BUCKET: aiconnect-media
+      MINIO_REGION: us-east-1
     steps:
       - uses: actions/checkout@v7
 
@@ -101,6 +109,17 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
+
+      - name: Start MinIO and create the bucket
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=aiconnect -e MINIO_ROOT_PASSWORD=ci_minio_password \
+            coollabsio/minio:RELEASE.2025-04-22T22-12-26Z server /data
+          for _ in $(seq 1 30); do
+            curl -sf http://localhost:9000/minio/health/ready && break
+            sleep 1
+          done
+          python -c "from minio import Minio; c = Minio('localhost:9000', access_key='aiconnect', secret_key='ci_minio_password', secure=False); c.bucket_exists('aiconnect-media') or c.make_bucket('aiconnect-media')"
 
       # docs/api/openapi.json is the API contract (docs/api/README.md, section 6).
       # It must match the routes and schemas in this commit.

@@ -4,6 +4,7 @@ Add a row with each new write route. Factories must create a visible resource an
 valid request as the supplied owner, so a 403 cannot be a masked 404/422.
 """
 
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -18,9 +19,13 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.main import create_app
 from app.modules.account.models import User
+from app.modules.post.models import Media, MediaKind
 from tests.postgres import requires_postgres
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+# A minimal valid PNG (8-byte signature) so content-sniffing accepts the probe upload.
+_PNG_PROBE = b"\x89PNG\r\n\x1a\nmatrix-probe"
 
 
 class Rule(StrEnum):
@@ -75,6 +80,20 @@ def login_request(session: Session, owner: User) -> Request:
     )
 
 
+def media_delete_request(session: Session, owner: User) -> Request:
+    """Create an unattached media owned by `owner` and target it for deletion (WBS-5.1b)."""
+    media = Media(
+        owner_id=owner.id,
+        kind=MediaKind.IMAGE,
+        object_key=f"media/{owner.id}/{uuid.uuid4().hex}.png",
+        content_type="image/png",
+        size_bytes=len(_PNG_PROBE),
+    )
+    session.add(media)
+    session.flush()
+    return Request(f"/media/{media.id}")
+
+
 AUTHORIZATION_MATRIX = (
     AuthorizationRow(
         "POST",
@@ -97,6 +116,20 @@ AUTHORIZATION_MATRIX = (
         "/ai/models/validate",
         Rule.MEMBER,
         kwargs={"json": {"model_id": "claude-haiku-5-5", "expected_modality": "text"}},
+    ),
+    AuthorizationRow(
+        "POST",
+        "/media",
+        Rule.MEMBER,
+        success_status=201,
+        kwargs={"files": {"file": ("probe.png", _PNG_PROBE, "image/png")}},
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/media/{media_id}",
+        Rule.AUTHOR,
+        success_status=204,
+        factory=media_delete_request,
     ),
 )
 
@@ -137,7 +170,10 @@ def prepared(row: AuthorizationRow, session: Session, owner: User) -> Request:
 
 def send(client: TestClient, row: AuthorizationRow, request: Request, **kwargs):
     return client.request(
-        row.method, f"{get_settings().API_V1_PREFIX}{request.path}", **request.kwargs, **kwargs
+        row.method,
+        f"{get_settings().API_V1_PREFIX}{request.path}",
+        **request.kwargs,
+        **kwargs,
     )
 
 
