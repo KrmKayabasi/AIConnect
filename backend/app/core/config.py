@@ -70,7 +70,11 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,
     )
 
-    _SECRET_FIELDS: ClassVar[tuple[str, ...]] = ("POSTGRES_PASSWORD", "JWT_SECRET_KEY")
+    _SECRET_FIELDS: ClassVar[tuple[str, ...]] = (
+        "POSTGRES_PASSWORD",
+        "JWT_SECRET_KEY",
+        "MINIO_SECRET_KEY",
+    )
 
     ENVIRONMENT: Literal["local", "test", "production"] = "local"
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
@@ -101,6 +105,19 @@ class Settings(BaseSettings):
     # NFR-07, provisional: 5 sign-in attempts per 15 minutes, per client IP and per identifier.
     LOGIN_RATE_LIMIT_ATTEMPTS: int = Field(default=5, ge=1)
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=900, ge=1)
+
+    # Object storage (TC-06, WBS-5.1). MINIO_SECRET_KEY is in _SECRET_FIELDS above.
+    MINIO_ENDPOINT: str = "minio:9000"  # in-cluster host:port, used for put/delete
+    # Host the browser reaches; presigned URLs are signed for this origin.
+    MINIO_PUBLIC_URL: str = "http://localhost:9000"
+    MINIO_ACCESS_KEY: str = "aiconnect"
+    MINIO_SECRET_KEY: str = PLACEHOLDER_SECRET
+    MINIO_BUCKET: str = "aiconnect-media"
+    MINIO_REGION: str = "us-east-1"  # set so presigning needs no network round-trip
+    MEDIA_URL_TTL_SECONDS: int = Field(default=900, ge=1)
+    MEDIA_IMAGE_MAX_BYTES: int = Field(default=10 * 1024 * 1024, ge=1)  # 10 MiB
+    MEDIA_VIDEO_MAX_BYTES: int = Field(default=100 * 1024 * 1024, ge=1)  # 100 MiB
+    MEDIA_ALLOWED_KINDS: ClassVar[frozenset[str]] = frozenset({"image", "video"})
 
     @model_validator(mode="after")
     def _validate_token_lifetimes(self) -> Self:
