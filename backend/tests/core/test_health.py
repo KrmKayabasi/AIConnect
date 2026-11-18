@@ -37,8 +37,11 @@ def test_ping_returns_plain_text_pong(client: TestClient) -> None:
     assert response.headers.get(REQUEST_ID_HEADER)
 
 
-def test_health_returns_200_when_database_is_up(client: TestClient, redis_store: Redis) -> None:
-    """GET /health returns 200 with dependencies.database and redis == 'ok'."""
+def test_health_returns_200_when_database_is_up(
+    client: TestClient, redis_store: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """GET /health returns 200 with dependencies.database, redis and storage == 'ok'."""
+    monkeypatch.setattr("app.core.storage.storage_ok", lambda: True)
     client.app.dependency_overrides[get_settings] = lambda: Settings(
         _env_file=None, AI_PROVIDER="mock"
     )
@@ -47,16 +50,22 @@ def test_health_returns_200_when_database_is_up(client: TestClient, redis_store:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["dependencies"] == {"database": "ok", "redis": "ok", "ai_provider": "mock"}
+    assert body["dependencies"] == {
+        "database": "ok",
+        "redis": "ok",
+        "storage": "ok",
+        "ai_provider": "mock",
+    }
     parsed_ts = datetime.fromisoformat(body["timestamp"])
     assert parsed_ts.tzinfo is not None
     assert response.headers.get(REQUEST_ID_HEADER)
 
 
 def test_health_names_redis_when_it_is_down_without_failing_the_probe(
-    client: TestClient, unreachable_redis: Redis
+    client: TestClient, unreachable_redis: Redis, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Redis is not a required dependency (NFR-23): /health stays 200 and reports it down."""
+    monkeypatch.setattr("app.core.storage.storage_ok", lambda: True)
     client.app.dependency_overrides[get_redis] = lambda: unreachable_redis
     client.app.dependency_overrides[get_settings] = lambda: Settings(
         _env_file=None, AI_PROVIDER="mock"
@@ -66,14 +75,22 @@ def test_health_names_redis_when_it_is_down_without_failing_the_probe(
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
-    assert body["dependencies"] == {"database": "ok", "redis": "down", "ai_provider": "mock"}
+    assert body["dependencies"] == {
+        "database": "ok",
+        "redis": "down",
+        "storage": "ok",
+        "ai_provider": "mock",
+    }
     assert client.get("/ping").text == "pong"
 
 
 def test_health_returns_503_when_database_dies_mid_session_while_ping_stays_up(
-    caplog: pytest.LogCaptureFixture, unreachable_redis: Redis
+    caplog: pytest.LogCaptureFixture,
+    unreachable_redis: Redis,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """When DB socket dies mid-session (including rollback/close), /health cleanly returns 503."""
+    monkeypatch.setattr("app.core.storage.storage_ok", lambda: True)
 
     class _DyingConnection:
         def __init__(self) -> None:
@@ -142,7 +159,12 @@ def test_health_returns_503_when_database_dies_mid_session_while_ping_stays_up(
     assert health_resp.status_code == 503
     body = health_resp.json()
     assert body["status"] == "unhealthy"
-    assert body["dependencies"] == {"database": "down", "redis": "down", "ai_provider": "mock"}
+    assert body["dependencies"] == {
+        "database": "down",
+        "redis": "down",
+        "storage": "ok",
+        "ai_provider": "mock",
+    }
     assert "timestamp" in body
     assert health_resp.headers.get(REQUEST_ID_HEADER)
 

@@ -63,9 +63,7 @@ def test_upload_stores_object_and_records_unattached_media(
     assert media.content_type == "image/jpeg"
     assert media.size_bytes == len(JPEG)
     assert media.post_id is None
-    assert media.object_key.startswith(
-        f"media/{owner.id}/"
-    ) and media.object_key.endswith(".jpg")
+    assert media.object_key.startswith(f"media/{owner.id}/") and media.object_key.endswith(".jpg")
     key, length, content_type, body = fake_storage["put"][0]
     assert (key, length, content_type, body) == (
         media.object_key,
@@ -88,9 +86,7 @@ def test_response_exposes_a_url_but_never_the_key(
     assert media.object_key not in body["url"].split("?")[0].rsplit("/", 1)[0]
 
 
-@pytest.mark.parametrize(
-    "data", [TEXT, b"GIF89a" + b"\x00" * 64], ids=["text-as-file", "gif"]
-)
+@pytest.mark.parametrize("data", [TEXT, b"GIF89a" + b"\x00" * 64], ids=["text-as-file", "gif"])
 def test_disallowed_type_is_rejected_with_422(
     session: Session, fake_storage: dict[str, list], data: bytes
 ) -> None:
@@ -115,9 +111,7 @@ def test_oversize_file_is_rejected_with_422(
     assert fake_storage["put"] == []
 
 
-def test_owner_deletes_unattached_media(
-    session: Session, fake_storage: dict[str, list]
-) -> None:
+def test_owner_deletes_unattached_media(session: Session, fake_storage: dict[str, list]) -> None:
     owner = make_user(session)
     media = media_mod.upload_media(session, owner_id=owner.id, upload=_Upload(JPEG))
     key = media.object_key
@@ -128,9 +122,7 @@ def test_owner_deletes_unattached_media(
     assert fake_storage["deleted"] == [key]
 
 
-def test_non_owner_cannot_delete(
-    session: Session, fake_storage: dict[str, list]
-) -> None:
+def test_non_owner_cannot_delete(session: Session, fake_storage: dict[str, list]) -> None:
     owner = make_user(session)
     other = make_user(session)
     media = media_mod.upload_media(session, owner_id=owner.id, upload=_Upload(JPEG))
@@ -140,9 +132,7 @@ def test_non_owner_cannot_delete(
     assert session.get(Media, media.id) is not None
 
 
-def test_attached_media_cannot_be_deleted(
-    session: Session, fake_storage: dict[str, list]
-) -> None:
+def test_attached_media_cannot_be_deleted(session: Session, fake_storage: dict[str, list]) -> None:
     owner = make_user(session)
     media = media_mod.upload_media(session, owner_id=owner.id, upload=_Upload(JPEG))
     post = make_post(session, owner)

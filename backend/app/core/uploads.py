@@ -61,9 +61,7 @@ def check_upload(
     head = stream.read(_HEAD_LEN)
     detected = sniff_type(head)
     if detected is None or detected.kind not in allowed_kinds:
-        raise UploadRejected(
-            "Unsupported file type. Allowed: JPEG and PNG images, MP4 video."
-        )
+        raise UploadRejected("Unsupported file type. Allowed: JPEG and PNG images, MP4 video.")
 
     limit = image_max_bytes if detected.kind == "image" else video_max_bytes
     buffer: SpooledTemporaryFile = SpooledTemporaryFile(max_size=_SPOOL_TO_DISK_AT, mode="w+b")

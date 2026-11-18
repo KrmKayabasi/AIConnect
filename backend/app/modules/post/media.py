@@ -117,9 +117,7 @@ def upload_media(db: DbSession, *, owner_id: uuid.UUID, upload: UploadFile) -> M
     return media
 
 
-def delete_media(
-    db: DbSession, *, media_id: uuid.UUID, requester_id: uuid.UUID
-) -> None:
+def delete_media(db: DbSession, *, media_id: uuid.UUID, requester_id: uuid.UUID) -> None:
     """Delete an unattached object, owner only. 403 for non-owners, 409 if attached."""
     media = _get_media(db, media_id)
     if media is None:
@@ -139,9 +137,7 @@ def delete_media(
 media_router = APIRouter()
 
 
-@media_router.post(
-    "/media", response_model=MediaResponse, status_code=status.HTTP_201_CREATED
-)
+@media_router.post("/media", response_model=MediaResponse, status_code=status.HTTP_201_CREATED)
 def create_media_endpoint(
     db: DbSession,
     current_user: CurrentUser,
@@ -153,8 +149,6 @@ def create_media_endpoint(
 
 
 @media_router.delete("/media/{media_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_media_endpoint(
-    db: DbSession, current_user: CurrentUser, media_id: uuid.UUID
-) -> None:
+def delete_media_endpoint(db: DbSession, current_user: CurrentUser, media_id: uuid.UUID) -> None:
     """Delete an unattached upload. Owner only (auth matrix: author)."""
     delete_media(db, media_id=media_id, requester_id=current_user.id)

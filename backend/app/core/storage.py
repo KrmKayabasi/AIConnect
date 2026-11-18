@@ -63,9 +63,7 @@ def put_object(key: str, stream: BinaryIO, length: int, content_type: str) -> No
     """Store an object. Raises ServiceUnavailableError when MinIO cannot be reached."""
     settings = get_settings()
     try:
-        _storage().put_object(
-            settings.MINIO_BUCKET, key, stream, length, content_type=content_type
-        )
+        _storage().put_object(settings.MINIO_BUCKET, key, stream, length, content_type=content_type)
     except (S3Error, HTTPError) as exc:
         raise _unavailable() from exc
 
