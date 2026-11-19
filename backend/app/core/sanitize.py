@@ -14,31 +14,25 @@ try:
 except ImportError:
     nh3 = None
 
-_HTML_TAGS = frozenset({
-    "a", "abbr", "address", "area", "article", "aside", "audio", "b", "base",
-    "bdi", "bdo", "blockquote", "body", "br", "button", "canvas", "caption",
-    "cite", "code", "col", "colgroup", "data", "datalist", "dd", "del",
-    "details", "dfn", "dialog", "div", "dl", "dt", "em", "embed", "fieldset",
-    "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5",
-    "h6", "head", "header", "hgroup", "hr", "html", "i", "iframe", "img",
-    "input", "ins", "kbd", "label", "legend", "li", "link", "main", "map",
-    "mark", "menu", "meta", "meter", "nav", "noscript", "object", "ol",
-    "optgroup", "option", "output", "p", "picture", "portal", "pre", "progress",
-    "q", "rp", "rt", "ruby", "s", "samp", "script", "search", "section",
-    "select", "slot", "small", "source", "span", "strong", "style", "sub",
-    "summary", "sup", "table", "tbody", "td", "template", "textarea", "tfoot",
-    "th", "thead", "time", "title", "tr", "track", "u", "ul", "var", "video",
-    "wbr", "svg", "math",
-})
 
-_DANGEROUS_CONTENT_TAGS = frozenset({
-    "script", "style", "iframe", "object", "embed", "noscript", "template", "img", "svg",
-})
+_HTML_TAGS = frozenset(
+    (
+        "a abbr address area article aside audio b base bdi bdo blockquote body br button "
+        "canvas caption cite code col colgroup data datalist dd del details dfn dialog div "
+        "dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head "
+        "header hgroup hr html i iframe img input ins kbd label legend li link main map "
+        "mark menu meta meter nav noscript object ol optgroup option output p picture "
+        "portal pre progress q rp rt ruby s samp script search section select slot small "
+        "source span strong style sub summary sup table tbody td template textarea tfoot "
+        "th thead time title tr track u ul var video wbr svg math"
+    ).split()
+)
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _HTML_COMMENT_RE = re.compile(r"<!--(?:.*?--!?>|.*$)", re.DOTALL)
 _DANGEROUS_BLOCK_RE = re.compile(
-    r"(?is)<\s*(script|style|iframe|object|embed|noscript|template)\b[^>]*>.*?(?:<\s*/\s*\1\s*>|$)"
+    r"(?is)<\s*(script|style|iframe|object|embed|noscript|template)\b[^>]*>"
+    r".*?(?:<\s*/\s*\1\s*>|$)"
 )
 _DANGEROUS_DATA_URI_RE = re.compile(
     r"(?is)\bdata\s*:\s*(?:"
@@ -49,10 +43,8 @@ _DANGEROUS_DATA_URI_RE = re.compile(
 )
 _DANGEROUS_URI_RE = re.compile(
     r"(?is)\b(?:j\s*a\s*v\s*a\s*s\s*c\s*r\s*i\s*p\s*t|v\s*b\s*s\s*c\s*r\s*i\s*p\s*t)\s*:"
-    r"(?=\s*(?:"
-    r"[^\s\w]|alert|prompt|confirm|eval|document|window|location|void"
-    r"|[a-zA-Z_$][a-zA-Z0-9_$]*\s*[(={]"
-    r"))"
+    r"(?=\s*(?:[^\s\w]|alert|prompt|confirm|eval|document|window|location|void"
+    r"|[a-zA-Z_$][a-zA-Z0-9_$]*\s*[(={]))"
 )
 _TAG_PATTERN = re.compile(
     r"(?P<prefix>\w+)?<(?P<closing>/)?(?P<tag>[a-zA-Z][a-zA-Z0-9]*)(?P<rest>[^>]*)>",
@@ -70,7 +62,7 @@ def _protect_non_html(text: str) -> str:
         tag = m.group("tag").lower()
         rest = m.group("rest")
         is_html = tag in _HTML_TAGS
-        if prefix and not is_closing and tag not in _DANGEROUS_CONTENT_TAGS:
+        if prefix and not is_closing and tag not in {"script", "style", "iframe"}:
             is_html = False
         closing_slash = "/" if is_closing else ""
         raw_tag = m.group("tag")
@@ -111,12 +103,7 @@ def clean_plain_text(value: str, *, allow_newlines: bool = True) -> str:
     protected = _protect_non_html(text)
 
     if nh3 is not None:
-        cleaned = nh3.clean(
-            protected,
-            tags=set(),
-            clean_content_tags=_DANGEROUS_CONTENT_TAGS,
-            strip_comments=True,
-        )
+        cleaned = nh3.clean(protected, tags=set())
     else:
         cleaned = protected
         for _ in range(5):
@@ -132,6 +119,5 @@ def clean_plain_text(value: str, *, allow_newlines: bool = True) -> str:
 
 
 sanitize_plain_text = clean_plain_text
-
 
 __all__ = ["clean_plain_text", "sanitize_plain_text"]
