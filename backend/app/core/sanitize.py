@@ -51,6 +51,7 @@ _TAG_PATTERN = re.compile(
     re.IGNORECASE,
 )
 _UNCLOSED_BROKEN_TAG_RE = re.compile(r"(?<!\w)<[a-zA-Z!/][^>]*$")
+_UNCLOSED_COMPARISON_RE = re.compile(r"(?<=\w)<(?=[a-zA-Z0-9_])(?![^<]*>)")
 
 
 def _protect_non_html(text: str) -> str:
@@ -70,7 +71,8 @@ def _protect_non_html(text: str) -> str:
             return f"{prefix}<{closing_slash}{raw_tag}{rest}>"
         return f"{prefix}&lt;{closing_slash}{raw_tag}{rest}&gt;"
 
-    return _TAG_PATTERN.sub(repl, text)
+    protected = _TAG_PATTERN.sub(repl, text)
+    return _UNCLOSED_COMPARISON_RE.sub("&lt;", protected)
 
 
 def _normalize_controls(value: str, *, allow_newlines: bool) -> str:
