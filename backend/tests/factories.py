@@ -72,7 +72,8 @@ def make_tag(session: Session) -> Tag:
 
 
 def make_post(session: Session, author: User, **fields: object) -> Post:
-    post = Post(author_id=author.id, body="Hello, AI Connect", **fields)
+    values: dict[str, object] = {"body": "Hello, AI Connect", **fields}
+    post = Post(author_id=author.id, **values)
     session.add(post)
     session.flush()
     return post

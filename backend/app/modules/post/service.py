@@ -186,13 +186,11 @@ def create_post(
             for media_id in media_ids:
                 media_row = locked_media.get(media_id)
                 if media_row is None or media_row.owner_id != author.id:
-                    db.rollback()
                     raise validation_error(
                         "media_ids",
                         "Every media attachment must exist and belong to the post author.",
                     )
                 if media_row.post_id is not None:
-                    db.rollback()
                     raise validation_error(
                         "media_ids",
                         "One or more media attachments are already attached to a post.",
@@ -201,7 +199,6 @@ def create_post(
 
             kinds = {item.kind for item in ordered_media}
             if MediaKind.VIDEO in kinds and len(ordered_media) > 1:
-                db.rollback()
                 raise validation_error(
                     "media_ids",
                     "Attachments must be either images or a single video, never mixed.",
@@ -286,29 +283,24 @@ def update_post(
     ensure_author(post.author_id, editor)
 
     if not data.model_fields_set:
-        db.rollback()
         raise validation_error("body", "At least one field must be provided.")
 
     # WBS-10.3 will implement AI suggestion provenance claiming on post edit.
     if "ai_suggestion_id" in data.model_fields_set:
-        db.rollback()
         raise validation_error("ai_suggestion_id", "AI suggestions are not available yet.")
 
     if "body" in data.model_fields_set:
         if data.body is None:
-            db.rollback()
             raise validation_error("body", "Post body cannot be null.")
         settings = get_settings()
         sanitized = clean_plain_text(data.body)
         if len(sanitized) > settings.POST_MAX_LENGTH:
-            db.rollback()
             raise validation_error(
                 "body",
                 f"Post body must be at most {settings.POST_MAX_LENGTH} characters.",
             )
         new_body: str | None = sanitized if sanitized else None
         if new_body is None and not post.media:
-            db.rollback()
             raise validation_error(
                 "body",
                 "Post body cannot be empty when the post has no media attachments.",
