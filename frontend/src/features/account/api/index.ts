@@ -1,6 +1,7 @@
 export {
   deriveUserInitials,
   getMe,
+  getProfileByUsername,
   login,
   logout,
   mapUserResponseToAuthUser,

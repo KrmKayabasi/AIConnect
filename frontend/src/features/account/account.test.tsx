@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,10 +31,13 @@ function renderAccountRoutes(
     { initialEntries },
   );
 
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <AuthProvider>
-      <RouterProvider router={router} />
-    </AuthProvider>,
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </QueryClientProvider>,
   );
 
   return router;
@@ -327,20 +331,88 @@ describe('WBS-4.4a account pages and forms', () => {
   });
 
   describe('ProfilePage, EditProfilePage and SettingsPage states and interactions', () => {
-    it('renders ProfilePage default, empty, loading, and error states from the WBS-3.3b mock', () => {
-      renderAccountRoutes(['/profile']);
+    it('renders a member profile from the API with their posts and a Follow button', async () => {
+      const profile = {
+        id: 'e12d08af-a4c4-438c-a27b-1d034bc8e3fe',
+        username: 'mira',
+        display_name: 'Mira Chen',
+        bio: 'Retrieval and evaluation for LLM apps.',
+        avatar_url: null,
+        interest_tags: [{ id: 't1', name: 'Retrieval', slug: 'retrieval' }],
+        follower_count: 1208,
+        following_count: 64,
+        followed_by_me: false,
+      };
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          const json = (body: unknown, status = 200) =>
+            Promise.resolve(
+              new Response(JSON.stringify(body), {
+                status,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            );
+          if (url.includes('/users/by-username/mira')) {
+            return json(profile);
+          }
+          if (url.includes(`/users/${profile.id}/posts`)) {
+            return json({
+              items: [
+                {
+                  id: 'p1',
+                  author: { ...profile, followed_by_me: false },
+                  body: 'Your eval set leaks if you dedupe after the split.',
+                  media: [],
+                  created_at: new Date().toISOString(),
+                  edited_at: new Date().toISOString(),
+                  community_id: null,
+                  ai_assisted: false,
+                  like_count: 0,
+                  comment_count: 0,
+                  liked_by_me: false,
+                },
+              ],
+              next_cursor: null,
+            });
+          }
+          return json({ detail: 'Invalid or expired refresh token.', code: 'token_invalid' }, 401);
+        }),
+      );
 
-      expect(screen.getByRole('heading', { name: 'Alperen KARA' })).toBeInTheDocument();
-      expect(screen.getByText('Open models')).toBeInTheDocument();
+      renderAccountRoutes(['/u/mira']);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Empty' }));
-      expect(screen.getByRole('heading', { name: 'No posts yet' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Mira Chen' })).toBeInTheDocument();
+      expect(
+        await screen.findByText('Your eval set leaks if you dedupe after the split.'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('· edited')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Follow Mira Chen' })).toBeInTheDocument();
+      expect(screen.getByText('1,208')).toBeInTheDocument();
+      expect(screen.getByText('Retrieval')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+    });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Loading' }));
-      expect(screen.getByText('Loading profile...')).toBeInTheDocument();
+    it('shows Profile unavailable for an unknown member', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() =>
+          Promise.resolve(
+            new Response(JSON.stringify({ detail: 'User not found.', code: 'not_found' }), {
+              status: 404,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          ),
+        ),
+      );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Error' }));
-      expect(screen.getByText('Could not load profile')).toBeInTheDocument();
+      renderAccountRoutes(['/u/nobody']);
+
+      expect(
+        await screen.findByRole('heading', { name: 'Profile unavailable' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Back to feed' })).toHaveAttribute('href', '/');
     });
 
     it('shows read-only username and e-mail on EditProfilePage and supports default, empty, loading, and error states', () => {

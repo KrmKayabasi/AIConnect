@@ -17,6 +17,7 @@
 @import './base';
 
 @import './layout/shell';
+@import './layout/app';
 
 @import './components/buttons';
 @import './components/avatar';
@@ -29,5 +30,6 @@
 @import './components/artifact';
 @import './components/result';
 @import './components/code';
+@import './components/feed';
 
 @import './dev/style-guide';

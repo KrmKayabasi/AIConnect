@@ -359,6 +359,67 @@ function toApiError(response: Response, rawBody: unknown): ApiError {
   });
 }
 
+/** Absolute URL for an API path, using the same base and normalization as `apiFetch`. */
+export function buildApiUrl(path: string, baseUrl: string = API_BASE_URL): string {
+  return buildUrl(path, baseUrl);
+}
+
+/** Parse a `Response` body exactly like `apiFetch` does (JSON when possible, text otherwise). */
+export function parseApiPayload(response: Response): Promise<unknown> {
+  return parseResponsePayload(response);
+}
+
+/** Map a failed `Response` and its parsed body to the normalized `ApiError`. */
+export function apiErrorFromResponse(response: Response, payload: unknown): ApiError {
+  return toApiError(response, payload);
+}
+
+/**
+ * 401 recovery for transports that cannot go through `apiFetch` (XHR uploads with progress).
+ * Mirrors `apiFetch`: refreshes once behind the single-flight lock and notifies the auth-failure
+ * handler when the session cannot be recovered. Returns the token to retry with, or `null`.
+ */
+export async function recoverAccessTokenAfter401(
+  tokenUsed: string,
+  payload: unknown,
+): Promise<string | null> {
+  const startedEpoch = sessionEpoch;
+
+  if (!shouldAttemptRefresh(extractErrorCode(payload))) {
+    if (currentAccessToken === tokenUsed) {
+      currentAccessToken = null;
+      notifyAuthFailureOnce(startedEpoch, tokenUsed);
+    }
+    return null;
+  }
+  if (!currentAccessToken) {
+    return null;
+  }
+  if (currentAccessToken !== tokenUsed) {
+    return currentAccessToken;
+  }
+
+  let outcome: RefreshOutcome;
+  try {
+    outcome = await runSingleFlightRefreshDetailed();
+  } catch (refreshError) {
+    if (sessionEpoch === startedEpoch && !isTransientServiceError(refreshError)) {
+      currentAccessToken = null;
+      notifyAuthFailureOnce(startedEpoch, tokenUsed);
+    }
+    throw refreshError;
+  }
+
+  if (outcome.status === 'superseded' || sessionEpoch !== startedEpoch) {
+    return null;
+  }
+  if (outcome.status === 'failed' || !outcome.token) {
+    notifyAuthFailureOnce(startedEpoch, tokenUsed);
+    return null;
+  }
+  return outcome.token;
+}
+
 async function executeFetch(
   path: string,
   options: ApiFetchOptions,

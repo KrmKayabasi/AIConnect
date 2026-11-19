@@ -1,15 +1,74 @@
 import { useState, type FormEvent } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Avatar, ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Avatar, EmptyState, ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
+import { env } from '@/config/env';
 import { useAuth } from '@features/account';
 import { ApiError, API_BASE_URL } from '@shared/api/client';
 import { useHealth } from '@shared/hooks/useHealth';
 import { normalizeProfilePath } from '@shared/utils/validators';
 
-export function HomePage() {
-  const { user, accessToken, isAuthenticated } = useAuth();
-  const navigate = useNavigate();
+interface HomeLocationState {
+  postDeleted?: boolean;
+}
+
+function ConnectivityCheck() {
+  const { accessToken } = useAuth();
   const { data: healthData, error: healthError, isFetching, refetch } = useHealth();
+
+  return (
+    <section className="aic-card" aria-label="Connectivity check">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div>
+          <span className="fw-semibold small">
+            Skeleton Connectivity Check (<code>useHealth</code> + <code>apiFetch</code>)
+          </span>
+          <div className="text-secondary small">
+            REST API prefix: <code>{API_BASE_URL}</code> &middot; Auth header:{' '}
+            <code>{accessToken ? 'Authorization: Bearer <token>' : 'none (guest)'}</code>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="btn aic-btn-surface btn-sm"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+        >
+          {isFetching ? (
+            <LoadingSpinner size="sm" variant="secondary" label="Checking..." showLabel inline />
+          ) : (
+            'Check GET /health'
+          )}
+        </button>
+      </div>
+
+      {healthData ? (
+        <div className="alert alert-success py-2 px-3 mb-0 small">
+          Backend healthy: <code>{JSON.stringify(healthData)}</code>
+        </div>
+      ) : null}
+
+      {healthError ? (
+        <ErrorAlert
+          variant="warning"
+          title={healthError instanceof ApiError ? 'ApiError thrown' : 'Error'}
+          message={`[${healthError.code} / status ${healthError.status}] ${healthError.message}`}
+          onRetry={() => void refetch()}
+          isRetrying={isFetching}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+/**
+ * Home. The home-feed list (`GET /feed`, WBS-5.4) arrives in part 2; until then the page offers
+ * the composer entry and a direct way to open a profile for the follow walkthrough.
+ */
+export function HomePage() {
+  const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const locationState = location.state as HomeLocationState | null;
 
   const [profileLinkInput, setProfileLinkInput] = useState('/u/mira');
   const [profileLinkError, setProfileLinkError] = useState<string | null>(null);
@@ -26,219 +85,91 @@ export function HomePage() {
   };
 
   return (
-    <div className="row g-4">
-      <aside className="col-12 col-lg-3">
-        <div className="card shadow-sm border-0 mb-3">
-          <div className="card-body p-3">
-            {isAuthenticated && user ? (
-              <div className="d-flex align-items-center gap-2 mb-3">
-                <Avatar name={user.displayName} initials={user.initials} src={user.avatarUrl} />
-                <div className="overflow-hidden">
-                  <div className="fw-semibold small text-truncate">{user.displayName}</div>
-                  <div className="text-secondary small text-truncate">@{user.username}</div>
-                </div>
-              </div>
-            ) : (
-              <div className="mb-3">
-                <div className="fw-semibold small mb-1">Guest visitor</div>
-                <p className="text-secondary small mb-2">
-                  Sign in or create an account to publish posts and access protected routes.
-                </p>
-                <div className="d-grid gap-2">
-                  <Link to="/login" className="btn btn-outline-primary btn-sm">
-                    Log in
-                  </Link>
-                  <Link to="/register" className="btn btn-primary btn-sm">
-                    Create account
-                  </Link>
-                </div>
-              </div>
-            )}
+    <div className="aic-page-grid">
+      <section className="aic-page-main" aria-labelledby="home-title">
+        <header className="aic-page-header">
+          <h1 id="home-title" className="aic-page-title">
+            Home
+          </h1>
+        </header>
 
-            <nav className="nav nav-pills flex-column gap-1 mb-3" aria-label="Feed shortcuts">
-              <NavLink
-                to="/"
-                end
-                className={({ isActive }) =>
-                  `nav-link py-2 px-3 small text-decoration-none ${
-                    isActive ? 'bg-secondary-subtle text-dark fw-semibold' : 'text-secondary'
-                  }`
-                }
-              >
-                Home feed
-              </NavLink>
-              <NavLink
-                to="/profile"
-                className={({ isActive }) =>
-                  `nav-link py-2 px-3 small text-decoration-none ${
-                    isActive ? 'bg-secondary-subtle text-dark fw-semibold' : 'text-secondary'
-                  }`
-                }
-              >
-                My profile
-              </NavLink>
-            </nav>
-
-            <hr className="my-3" />
-
-            <form onSubmit={handleOpenProfile} noValidate>
-              <div
-                className="text-uppercase text-secondary fw-semibold mb-1"
-                style={{ fontSize: '0.7rem' }}
-              >
-                Have a profile link?
-              </div>
-              <p className="text-secondary small mb-2">Visit someone you know.</p>
-              <FormField
-                label="Profile link"
-                hideLabel
-                controlSize="sm"
-                value={profileLinkInput}
-                onChange={(e) => setProfileLinkInput(e.target.value)}
-                placeholder="/u/mira"
-                error={profileLinkError}
-                wrapperClassName="mb-2"
-              />
-              <button type="submit" className="btn btn-outline-secondary btn-sm w-100">
-                Open profile
-              </button>
-            </form>
+        {locationState?.postDeleted ? (
+          <div className="alert alert-success py-2 px-3 small mb-0" role="status">
+            Your post was deleted.
           </div>
+        ) : null}
+
+        {isAuthenticated && user ? (
+          <Link to="/posts/new" className="aic-card aic-composer-entry">
+            <Avatar
+              name={user.displayName}
+              initials={user.initials}
+              src={user.avatarUrl}
+              tone="accent"
+              decorative
+            />
+            <span className="aic-composer-entry-input">Create a post</span>
+            <span className="btn btn-primary btn-sm px-3" aria-hidden="true">
+              Post
+            </span>
+          </Link>
+        ) : (
+          <div className="aic-card d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+              <div className="fw-semibold">Join AI Connect</div>
+              <div className="small text-body-secondary">
+                Sign in or create an account to post and follow people.
+              </div>
+            </div>
+            <div className="d-flex gap-2">
+              <Link to="/login" className="btn aic-btn-surface btn-sm">
+                Log in
+              </Link>
+              <Link to="/register" className="btn btn-primary btn-sm">
+                Create account
+              </Link>
+            </div>
+          </div>
+        )}
+
+        <div className="aic-card">
+          <EmptyState
+            title="Your home feed is on the way"
+            description="Posts from you and the people you follow will appear here in the next release. For now, open a profile to follow people and read their posts."
+            action={
+              isAuthenticated ? (
+                <Link to="/profile" className="btn aic-btn-surface btn-sm">
+                  View your posts
+                </Link>
+              ) : undefined
+            }
+          />
         </div>
+
+        {env.isDev ? <ConnectivityCheck /> : null}
+      </section>
+
+      <aside className="aic-page-rail" aria-label="Shortcuts">
+        <section className="aic-card">
+          <form onSubmit={handleOpenProfile} noValidate>
+            <h2 className="aic-card-title mb-1">Have a profile link?</h2>
+            <p className="aic-card-text mb-2">Visit someone you know.</p>
+            <FormField
+              label="Profile link"
+              hideLabel
+              controlSize="sm"
+              value={profileLinkInput}
+              onChange={(e) => setProfileLinkInput(e.target.value)}
+              placeholder="/u/mira"
+              error={profileLinkError}
+              wrapperClassName="mb-2"
+            />
+            <button type="submit" className="btn aic-btn-surface btn-sm w-100">
+              Open profile
+            </button>
+          </form>
+        </section>
       </aside>
-
-      <div className="col-12 col-lg-9">
-        <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-          <div>
-            <h1 className="h3 mb-1">Home feed</h1>
-            <p className="text-secondary mb-0">The latest from your community, newest first.</p>
-          </div>
-          <span className="badge bg-secondary-subtle text-secondary-emphasis">
-            D-06 · WBS-5.5 Placeholder (06 / Home feed)
-          </span>
-        </div>
-
-        <div className="card shadow-sm border-0 mb-3">
-          <div className="card-body p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
-            <div className="d-flex align-items-center gap-3">
-              <Avatar
-                name={user?.displayName ?? 'Alperen KARA'}
-                initials={user?.initials ?? 'AK'}
-                src={user?.avatarUrl}
-              />
-              <span className="text-secondary">What are you working on?</span>
-            </div>
-            <Link to="/posts/new" className="btn btn-primary btn-sm px-3">
-              + Create post
-            </Link>
-          </div>
-        </div>
-
-        <div className="card shadow-sm border-0 mb-3">
-          <div className="card-body p-4">
-            <div className="d-flex justify-content-between align-items-start mb-2">
-              <div className="d-flex align-items-center gap-2">
-                <Link to="/profile" className="text-decoration-none d-inline-flex">
-                  <Avatar name="Alperen KARA" initials="AK" decorative />
-                </Link>
-                <div>
-                  <Link to="/profile" className="fw-semibold small text-dark text-decoration-none">
-                    Alperen KARA
-                  </Link>
-                  <div className="text-secondary small">@alperen &middot; 5 min ago</div>
-                </div>
-              </div>
-              <span className="small text-secondary">Edit &middot; Delete</span>
-            </div>
-            <h2 className="h6 mb-1">A small experiment with open models.</h2>
-            <p className="text-secondary small mb-3">
-              Sharing what I learned about evaluation and real-world use.
-            </p>
-            <div className="d-flex justify-content-between align-items-center pt-2 border-top small text-secondary">
-              <span>Like 12 &middot; Comments 3</span>
-              <Link to="/posts/1" className="text-primary fw-medium">
-                View post &rarr;
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        <div className="card shadow-sm border-0 mb-4">
-          <div className="card-body p-4">
-            <div className="d-flex align-items-center gap-2 mb-2">
-              <Link to="/u/mira" className="text-decoration-none d-inline-flex">
-                <Avatar name="Mira Chen" initials="MC" decorative />
-              </Link>
-              <div>
-                <Link to="/u/mira" className="fw-semibold small text-dark text-decoration-none">
-                  Mira Chen
-                </Link>
-                <div className="text-secondary small">@mira &middot; 12 min ago</div>
-              </div>
-            </div>
-            <h2 className="h6 mb-1">A small experiment with open models.</h2>
-            <p className="text-secondary small mb-3">
-              Sharing what I learned about evaluation and real-world use.
-            </p>
-            <div className="d-flex justify-content-between align-items-center pt-2 border-top small text-secondary">
-              <span>Like 12 &middot; Comments 3</span>
-              <Link to="/posts/2" className="text-primary fw-medium">
-                View post &rarr;
-              </Link>
-            </div>
-          </div>
-        </div>
-
-        <div className="card border shadow-sm">
-          <div className="card-body p-3">
-            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-              <div>
-                <span className="fw-semibold small">
-                  Skeleton Connectivity Check (<code>useHealth</code> + <code>apiFetch</code>)
-                </span>
-                <div className="text-secondary small">
-                  REST API prefix: <code>{API_BASE_URL}</code> &middot; Auth header:{' '}
-                  <code>{accessToken ? 'Authorization: Bearer <token>' : 'none (guest)'}</code>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn btn-outline-secondary btn-sm"
-                onClick={() => void refetch()}
-                disabled={isFetching}
-              >
-                {isFetching ? (
-                  <LoadingSpinner
-                    size="sm"
-                    variant="secondary"
-                    label="Checking..."
-                    showLabel
-                    inline
-                  />
-                ) : (
-                  'Check GET /health'
-                )}
-              </button>
-            </div>
-
-            {healthData ? (
-              <div className="alert alert-success py-2 px-3 mb-0 small">
-                Backend healthy: <code>{JSON.stringify(healthData)}</code>
-              </div>
-            ) : null}
-
-            {healthError ? (
-              <ErrorAlert
-                variant="warning"
-                title={healthError instanceof ApiError ? 'ApiError thrown' : 'Error'}
-                message={`[${healthError.code} / status ${healthError.status}] ${healthError.message}`}
-                onRetry={() => void refetch()}
-                isRetrying={isFetching}
-              />
-            ) : null}
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

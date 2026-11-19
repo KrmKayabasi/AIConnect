@@ -27,8 +27,8 @@ export type {
 export { LoadingSpinner } from './LoadingSpinner';
 export type { LoadingSpinnerProps, SpinnerSize, SpinnerVariant } from './LoadingSpinner';
 
-export { PostCard } from './PostCard';
-export type { PostAuthor, PostCardProps } from './PostCard';
+export { AiAssistedBadge, PostCard } from './PostCard';
+export type { PostAuthor, PostCardLayout, PostCardProps } from './PostCard';
 
 export { ResultDelta } from './ResultDelta';
 export type { ResultDeltaProps, ResultMetric, ResultTrend } from './ResultDelta';

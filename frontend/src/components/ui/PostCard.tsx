@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Avatar, type AvatarTone } from './Avatar';
-import { MoreIcon } from './icons';
+import { MoreIcon, SparkleIcon } from './icons';
 
 export interface PostAuthor {
   name: string;
@@ -9,6 +10,8 @@ export interface PostAuthor {
   initials?: string;
   avatarTone?: AvatarTone;
 }
+
+export type PostCardLayout = 'timeline' | 'card';
 
 export interface PostCardProps {
   author: PostAuthor;
@@ -27,12 +30,74 @@ export interface PostCardProps {
   /** Shows the "···" menu button when provided. */
   onMore?: () => void;
   className?: string;
+  /**
+   * `timeline` (default): X layout with a 40px avatar column.
+   * `card`: the feed card (v4) — a white card with a compact author row above full-width text.
+   */
+  layout?: PostCardLayout;
+  /** Profile link for the author name and avatar. */
+  authorHref?: string;
+  /** Post link for the timestamp (opens post detail). */
+  href?: string;
+  /** Shows an "edited" marker; a string is used as its tooltip (full edit time). */
+  edited?: boolean | string;
+  /** Shows the "AI-assisted" label (FR-68). */
+  aiAssisted?: boolean;
+  /** Extra controls in the header row, before the "···" button (e.g. Follow, Edit). */
+  headerActions?: ReactNode;
+  /** Root element; post detail uses `article` too, nested cards can use `div`. */
+  as?: 'article' | 'div';
+  /** Card layout only: control before the avatar (post detail puts a Back button here). */
+  leading?: ReactNode;
+}
+
+function AuthorName({ author, href }: { author: PostAuthor; href?: string }) {
+  if (!href) {
+    return <span className="aic-post-name">{author.name}</span>;
+  }
+  return (
+    <Link to={href} className="aic-post-name aic-post-link">
+      {author.name}
+    </Link>
+  );
+}
+
+function Timestamp({
+  timestamp,
+  dateTime,
+  href,
+}: {
+  timestamp: string;
+  dateTime?: string;
+  href?: string;
+}) {
+  const time = (
+    <time className="aic-post-time" dateTime={dateTime}>
+      {timestamp}
+    </time>
+  );
+  return href ? (
+    <Link to={href} className="aic-post-link aic-post-time">
+      {time}
+    </Link>
+  ) : (
+    time
+  );
+}
+
+export function AiAssistedBadge() {
+  return (
+    <span className="aic-ai-badge">
+      <SparkleIcon size={11} />
+      AI-assisted
+    </span>
+  );
 }
 
 /**
- * Feed post with the X layout: 40px avatar column, a single
- * "Name @handle · time" row, the text directly underneath, optional attachments,
- * then the action bar. No borders: posts are separated by spacing.
+ * Feed post. The default `timeline` layout follows X: 40px avatar column, a single
+ * "Name @handle · time" row, the text directly underneath, attachments, then the action bar.
+ * The `card` layout is the v4 feed card used by the post, profile and detail screens.
  */
 export function PostCard({
   author,
@@ -44,45 +109,126 @@ export function PostCard({
   actions,
   onMore,
   className,
+  layout = 'timeline',
+  authorHref,
+  href,
+  edited,
+  aiAssisted,
+  headerActions,
+  as = 'article',
+  leading,
 }: PostCardProps) {
   const handle = author.handle.replace(/^@+/, '');
+  const Root = as;
+  const editedTitle = typeof edited === 'string' ? edited : undefined;
+
+  const moreButton = onMore ? (
+    <button
+      type="button"
+      className="aic-icon-button"
+      onClick={onMore}
+      aria-label={`More options for ${author.name}'s post`}
+    >
+      <MoreIcon />
+    </button>
+  ) : null;
+
+  const avatar = (
+    <Avatar
+      name={author.name}
+      initials={author.initials}
+      src={author.avatarSrc}
+      tone={author.avatarTone}
+      size={layout === 'card' ? 'sm' : 'md'}
+      decorative
+    />
+  );
+
+  if (layout === 'card') {
+    return (
+      <Root
+        className={`aic-post aic-post-card ${className ?? ''}`.trim()}
+        aria-label={`Post by ${author.name}`}
+      >
+        <header className="aic-post-card-head">
+          {leading}
+          {authorHref ? (
+            <Link to={authorHref} className="d-inline-flex" tabIndex={-1} aria-hidden="true">
+              {avatar}
+            </Link>
+          ) : (
+            avatar
+          )}
+          <div className="aic-post-card-meta">
+            <div className="aic-post-meta">
+              {authorHref ? (
+                <Link to={authorHref} className="aic-post-name aic-post-link">
+                  u/{handle}
+                </Link>
+              ) : (
+                <span className="aic-post-name">u/{handle}</span>
+              )}
+              <span className="aic-post-time" aria-hidden="true">
+                ·
+              </span>
+              <Timestamp timestamp={timestamp} dateTime={dateTime} href={href} />
+              {edited ? (
+                <span className="aic-post-edited" title={editedTitle}>
+                  · edited
+                </span>
+              ) : null}
+            </div>
+            <span className="aic-post-display-name">{author.name}</span>
+          </div>
+          {headerActions || moreButton ? (
+            <div className="aic-post-card-actions">
+              {headerActions}
+              {moreButton}
+            </div>
+          ) : null}
+        </header>
+
+        {aiAssisted ? (
+          <div>
+            <AiAssistedBadge />
+          </div>
+        ) : null}
+
+        <div className="aic-post-body">{children}</div>
+
+        {attachments ? <div className="aic-post-attachments">{attachments}</div> : null}
+
+        {actions}
+      </Root>
+    );
+  }
 
   return (
-    <article className={`aic-post ${className ?? ''}`.trim()} aria-label={`Post by ${author.name}`}>
-      <Avatar
-        name={author.name}
-        initials={author.initials}
-        src={author.avatarSrc}
-        tone={author.avatarTone}
-        decorative
-      />
+    <Root className={`aic-post ${className ?? ''}`.trim()} aria-label={`Post by ${author.name}`}>
+      {avatar}
 
       <div className="aic-post-main">
         <div className="aic-post-text">
           <header className="aic-post-head">
             <div className="aic-post-meta">
-              <span className="aic-post-name">{author.name}</span>
+              <AuthorName author={author} href={authorHref} />
               <span className="aic-post-handle">@{handle}</span>
               <span className="aic-post-time" aria-hidden="true">
                 ·
               </span>
-              <time className="aic-post-time" dateTime={dateTime}>
-                {timestamp}
-              </time>
+              <Timestamp timestamp={timestamp} dateTime={dateTime} href={href} />
+              {edited ? (
+                <span className="aic-post-edited" title={editedTitle}>
+                  · edited
+                </span>
+              ) : null}
               {community ? <span className="aic-post-community">in {community}</span> : null}
             </div>
 
-            {onMore ? (
-              <button
-                type="button"
-                className="aic-icon-button"
-                onClick={onMore}
-                aria-label={`More options for ${author.name}'s post`}
-              >
-                <MoreIcon />
-              </button>
-            ) : null}
+            {moreButton}
           </header>
+
+          {aiAssisted ? <AiAssistedBadge /> : null}
 
           <div className="aic-post-body">{children}</div>
         </div>
@@ -91,6 +237,6 @@ export function PostCard({
 
         {actions}
       </div>
-    </article>
+    </Root>
   );
 }
