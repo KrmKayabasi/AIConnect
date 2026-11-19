@@ -84,3 +84,11 @@ def sanitize_plain_text(value: str, *, allow_newlines: bool = True) -> str:
             break
 
     return text.strip()
+
+
+def clean_plain_text(value: str, *, allow_newlines: bool = True) -> str:
+    """Remove HTML tags/scripts, normalize line endings, and trim plain-text input."""
+    return sanitize_plain_text(value, allow_newlines=allow_newlines)
+
+
+__all__ = ["clean_plain_text", "sanitize_plain_text"]

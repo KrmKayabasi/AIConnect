@@ -11,7 +11,6 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, File, UploadFile, status
-from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.core import storage, uploads
@@ -21,18 +20,9 @@ from app.core.errors import AppException, ConflictError, ForbiddenError, NotFoun
 from app.modules.account.dependencies import CurrentUser
 
 from .models import Media, MediaKind
+from .schemas import MediaResponse
 
 # ---------------------------------------------------------------- schema
-
-
-class MediaResponse(BaseModel):
-    """Public view of an uploaded object. Holds a time-limited URL, never the object key."""
-
-    id: uuid.UUID
-    kind: str
-    content_type: str
-    size_bytes: int
-    url: str
 
 
 def _to_response(media: Media) -> MediaResponse:

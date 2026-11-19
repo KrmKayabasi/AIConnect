@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.core.sanitize import sanitize_plain_text
+from app.core.sanitize import clean_plain_text, sanitize_plain_text
 
 
 @pytest.mark.parametrize(
@@ -41,6 +41,7 @@ from app.core.sanitize import sanitize_plain_text
 )
 def test_sanitize_plain_text_strips_xss_and_preserves_safe_text(raw: str, expected: str) -> None:
     assert sanitize_plain_text(raw) == expected
+    assert clean_plain_text(raw) == expected
 
 
 def test_sanitize_plain_text_single_line_flattens_newlines_and_tabs() -> None:
