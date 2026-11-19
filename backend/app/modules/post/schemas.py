@@ -1,10 +1,13 @@
 """Pydantic request and response schemas for the post module."""
 
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from app.modules.account.schemas import PublicUser
+
+RelationList = Literal["followers", "following"]
 
 
 class FollowStats(BaseModel):

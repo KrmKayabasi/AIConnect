@@ -7,8 +7,10 @@ from sqlalchemy import delete, exists, false, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, aliased
 
-from .follow_cursor import FollowCursor, RelationList
+from app.core.pagination import KeysetCursor
+
 from .models import Comment, Follow, Media, Post
+from .schemas import RelationList
 
 
 def insert_follow(db: Session, follower_id: uuid.UUID, followee_id: uuid.UUID) -> bool:
@@ -103,7 +105,7 @@ def list_follow_relations(
     db: Session,
     user_id: uuid.UUID,
     kind: RelationList,
-    cursor: FollowCursor | None,
+    cursor: KeysetCursor | None,
     limit: int,
 ):
     other_id = Follow.follower_id if kind == "followers" else Follow.followee_id
@@ -111,7 +113,7 @@ def list_follow_relations(
     statement = select(Follow.created_at, other_id.label("user_id")).where(target == user_id)
     if cursor is not None:
         statement = statement.where(
-            tuple_(Follow.created_at, other_id) < tuple_(cursor.created_at, cursor.user_id)
+            tuple_(Follow.created_at, other_id) < tuple_(cursor.created_at, cursor.id)
         )
     return db.execute(
         statement.order_by(Follow.created_at.desc(), other_id.desc()).limit(limit + 1)

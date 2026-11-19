@@ -210,7 +210,11 @@ Services raise a subclass of `AppException` from `app.core.errors`; the exceptio
 | `BadRequestError` | `bad_request` |
 | `UnauthorizedError` | `unauthorized` |
 
-`validation_error` comes from FastAPI's request validation and needs no class. A `409` that names the field is raised like this:
+`validation_error` comes from FastAPI's request validation. For a domain rule
+checked by a service, raise `validation_error(field, message)` from
+`app.core.errors`; it returns an `AppException` with status 422 and the field in
+`errors`, and uses the explanatory message as `detail`. Do not copy the error
+envelope into individual modules. A `409` that names the field is raised like this:
 
 ```python
 raise ConflictError(
@@ -251,6 +255,16 @@ Response (`CursorPage[T]` in `app/core/pagination.py`):
 `next_cursor` is `null` on the last page. There is no `has_more` field; `next_cursor !== null` means there are more items. A page may hold fewer than `limit` items and still have a `next_cursor`.
 
 In the backend, the cursor encodes the sort key of the last item returned (`created_at` plus `id` as a tie-breaker), and the next query reads the rows strictly after it.
+
+All timeline modules reuse `encode_cursor(scope, created_at, id)` and
+`decode_cursor(value, scope)` from `app.core.pagination`. Decoding returns a
+`KeysetCursor` with `created_at` and `id`, or `None` for the first page. Scope is
+a server-chosen string identifying the list, for example `followers:<user_id>`,
+`comments:<post_id>` or `feed:<viewer_id>`; include relevant filters/order in it
+when those change which list is being paged. Malformed or foreign cursors raise
+a shared 422 `validation_error` naming `cursor`. Cursors are opaque positions,
+not credentials; never put access tokens in the scope. Keep scope identifiers
+within 128 characters; use a deterministic digest for long filter combinations.
 
 ### Page pagination: search and administrator queues only
 

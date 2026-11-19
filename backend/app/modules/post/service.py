@@ -7,13 +7,12 @@ from datetime import UTC, datetime
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.errors import NotFoundError, ServiceUnavailableError
-from app.core.pagination import CursorPage
+from app.core.errors import NotFoundError, ServiceUnavailableError, validation_error
+from app.core.pagination import CursorPage, decode_cursor, encode_cursor
 from app.modules.account import service as account_service
 
 from . import repository
-from .follow_cursor import RelationList, decode_cursor, encode_cursor, invalid_follow_input
-from .schemas import FollowResponse, FollowStats, UserSummary
+from .schemas import FollowResponse, FollowStats, RelationList, UserSummary
 
 
 def follow_stats(
@@ -69,7 +68,7 @@ def set_follow(
     """Change only the caller's relation; service owns the transaction and idempotency."""
     _require_follow_target(db, followee_id)
     if follow and follower_id == followee_id:
-        raise invalid_follow_input("user_id", "You cannot follow yourself.")
+        raise validation_error("user_id", "You cannot follow yourself.")
     try:
         inserted = repository.insert_follow(db, follower_id, followee_id) if follow else False
         if not follow:
@@ -104,8 +103,9 @@ def list_follows(
     """Walk descending (relation timestamp, other user ID), never OFFSET or row lookups."""
     _require_follow_target(db, user_id)
     if not 1 <= limit <= 50:
-        raise invalid_follow_input("limit", "Limit must be between 1 and 50.")
-    marker = decode_cursor(cursor, kind, user_id)
+        raise validation_error("limit", "Limit must be between 1 and 50.")
+    scope = f"{kind}:{user_id}"
+    marker = decode_cursor(cursor, scope)
     try:
         rows = repository.list_follow_relations(db, user_id, kind, marker, limit)
     except SQLAlchemyError:
@@ -113,9 +113,7 @@ def list_follows(
     page = rows[:limit]
     users = build_user_summaries(db, viewer_id, (row.user_id for row in page))
     next_cursor = (
-        encode_cursor(kind, user_id, page[-1].created_at, page[-1].user_id)
-        if len(rows) > limit
-        else None
+        encode_cursor(scope, page[-1].created_at, page[-1].user_id) if len(rows) > limit else None
     )
     return CursorPage(
         items=[users[row.user_id] for row in page if row.user_id in users],

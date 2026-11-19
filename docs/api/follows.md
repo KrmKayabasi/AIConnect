@@ -46,10 +46,13 @@ database failures return a safe 503 `service_unavailable`.
 
 Both lists accept `limit=20` (1–50) and optional `cursor`. They sort by relation
 `created_at` descending, then the **listed user's UUID descending**. A cursor
-records that key, list direction and target user; using it for another user or
+records that key and scope (`followers:<user_id>` or `following:<user_id>`);
+using it for another user or
 direction returns 422 with a `cursor` field error. Malformed cursors and invalid
 limits also return field-specific 422 errors. Clients treat cursors as opaque
 and send `next_cursor` unchanged; cursors are positions, not authentication tokens.
+Encoding/decoding uses the shared `app.core.pagination` helpers; other timeline
+modules use their own scope with the same `(created_at, id)` cursor format.
 
 `UserSummary` contains only `{id, username, display_name, avatar_url,
 followed_by_me}`. Identity/avatar data comes from Account's batched public lookup;
@@ -88,6 +91,10 @@ from app.modules.post import build_user_summaries, follow_stats, following_ids
 These read APIs never commit. Only the write service commits; repositories only
 query/mutate. Both relation writes are `self` rows in the authorization matrix.
 Follow notifications and browser buttons belong to later activities.
+
+The following-list query currently filters through the primary-key prefix and
+sorts matching relations. A `(follower_id, created_at DESC)` index is a performance
+follow-up for the feed as relation counts grow; it is not part of this change.
 
 ## Verification
 

@@ -17,12 +17,12 @@ from sqlalchemy.orm import Session
 from app.core import storage
 from app.core.database import get_db
 from app.core.errors import ServiceUnavailableError
+from app.core.pagination import decode_cursor, encode_cursor
 from app.core.redis import get_redis
 from app.main import create_app
 from app.modules.account import service as account_service
 from app.modules.account.models import Role, User
 from app.modules.post import build_user_summaries, follow_stats, following_ids, repository, service
-from app.modules.post.follow_cursor import decode_cursor, encode_cursor
 from app.modules.post.models import Follow
 from tests.factories import make_user, seed_roles
 from tests.postgres import requires_postgres
@@ -259,7 +259,7 @@ def test_invalid_pagination_is_field_specific(query, field, client, make_member,
 
 def test_cursors_are_scoped_and_typed(client, make_member, auth_headers):
     user, other = make_member(), make_member()
-    cursor = encode_cursor("followers", user.id, datetime.now(UTC), other.id)
+    cursor = encode_cursor(f"followers:{user.id}", datetime.now(UTC), other.id)
     headers = auth_headers(user)
     for path in (f"{BASE}/{user.id}/following", f"{BASE}/{other.id}/followers"):
         response = client.get(path, params={"cursor": cursor}, headers=headers)
@@ -268,7 +268,7 @@ def test_cursors_are_scoped_and_typed(client, make_member, auth_headers):
     for change in (
         {"version": 2},
         {"created_at": "2026-01-01T12:00:00"},
-        {"user_id": "bad-uuid"},
+        {"id": "bad-uuid"},
         {"unexpected": True},
     ):
         value = base64.urlsafe_b64encode(json.dumps({**payload, **change}).encode()).decode()
@@ -276,7 +276,7 @@ def test_cursors_are_scoped_and_typed(client, make_member, auth_headers):
             f"{BASE}/{user.id}/followers", params={"cursor": value}, headers=headers
         )
         assert response.status_code == 422 and response.json()["errors"][0]["field"] == "cursor"
-    assert decode_cursor(None, "followers", user.id) is None
+    assert decode_cursor(None, f"followers:{user.id}") is None
 
 
 def test_public_apis_bulk_public_identity_order_flags_and_read_only_transactions(

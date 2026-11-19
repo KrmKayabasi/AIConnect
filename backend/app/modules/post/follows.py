@@ -26,7 +26,9 @@ follow_router = APIRouter(
     responses={200: {"model": FollowResponse}},
     summary="Follow a user (FR-15)",
 )
-def follow_user(user_id: uuid.UUID, db: DbSession, user: CurrentUser, response: Response):
+def follow_user(
+    user_id: uuid.UUID, db: DbSession, user: CurrentUser, response: Response
+) -> FollowResponse:
     result, created = service.set_follow(db, follower_id=user.id, followee_id=user_id, follow=True)
     response.status_code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
     return result
@@ -37,7 +39,7 @@ def follow_user(user_id: uuid.UUID, db: DbSession, user: CurrentUser, response: 
     response_model=FollowResponse,
     summary="Unfollow a user (FR-15)",
 )
-def unfollow_user(user_id: uuid.UUID, db: DbSession, user: CurrentUser):
+def unfollow_user(user_id: uuid.UUID, db: DbSession, user: CurrentUser) -> FollowResponse:
     result, _ = service.set_follow(db, follower_id=user.id, followee_id=user_id, follow=False)
     return result
 
@@ -53,7 +55,7 @@ def followers(
     user: CurrentUser,
     cursor: Annotated[str | None, Query(max_length=1024)] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
-):
+) -> CursorPage[UserSummary]:
     return service.list_follows(
         db, user_id=user_id, viewer_id=user.id, kind="followers", cursor=cursor, limit=limit
     )
@@ -70,7 +72,7 @@ def following(
     user: CurrentUser,
     cursor: Annotated[str | None, Query(max_length=1024)] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
-):
+) -> CursorPage[UserSummary]:
     return service.list_follows(
         db, user_id=user_id, viewer_id=user.id, kind="following", cursor=cursor, limit=limit
     )
