@@ -27,11 +27,32 @@ class DetectedFile:
 
     kind: str  # "image" | "video"
     content_type: str  # canonical, e.g. "image/jpeg"
-    extension: str  # "jpg" | "png" | "mp4"
+    extension: str  # "jpg" | "png" | "webp" | "mp4"
 
 
 class UploadRejected(Exception):
     """A file that fails a content or size rule. The caller maps this to HTTP 422."""
+
+
+def _format_limit(limit_bytes: int) -> str:
+    if limit_bytes % (1024 * 1024) == 0:
+        return f"{limit_bytes // (1024 * 1024)} MiB ({limit_bytes} bytes)"
+    if limit_bytes % 1024 == 0:
+        return f"{limit_bytes // 1024} KiB ({limit_bytes} bytes)"
+    return f"{limit_bytes} bytes"
+
+
+def _allowed_limits_summary(
+    allowed_kinds: frozenset[str],
+    image_max_bytes: int,
+    video_max_bytes: int,
+) -> str:
+    parts: list[str] = []
+    if "image" in allowed_kinds:
+        parts.append(f"JPEG, PNG, or WebP images up to {_format_limit(image_max_bytes)}")
+    if "video" in allowed_kinds:
+        parts.append(f"MP4 video up to {_format_limit(video_max_bytes)}")
+    return "; ".join(parts)
 
 
 def sniff_type(head: bytes) -> DetectedFile | None:
@@ -40,6 +61,8 @@ def sniff_type(head: bytes) -> DetectedFile | None:
         return DetectedFile("image", "image/jpeg", "jpg")
     if head[:8] == b"\x89PNG\r\n\x1a\n":
         return DetectedFile("image", "image/png", "png")
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return DetectedFile("image", "image/webp", "webp")
     if head[4:8] == b"ftyp" and head[8:12] in _MP4_BRANDS:
         return DetectedFile("video", "video/mp4", "mp4")
     return None
@@ -61,7 +84,8 @@ def check_upload(
     head = stream.read(_HEAD_LEN)
     detected = sniff_type(head)
     if detected is None or detected.kind not in allowed_kinds:
-        raise UploadRejected("Unsupported file type. Allowed: JPEG and PNG images, MP4 video.")
+        summary = _allowed_limits_summary(allowed_kinds, image_max_bytes, video_max_bytes)
+        raise UploadRejected(f"Unsupported file type. Allowed: {summary}.")
 
     limit = image_max_bytes if detected.kind == "image" else video_max_bytes
     buffer: SpooledTemporaryFile = SpooledTemporaryFile(max_size=_SPOOL_TO_DISK_AT, mode="w+b")
@@ -71,9 +95,12 @@ def check_upload(
         size += len(chunk)
         if size > limit:
             buffer.close()
-            raise UploadRejected(
-                f"File exceeds the {limit}-byte limit for {detected.kind} uploads."
-            )
+            if detected.kind == "image":
+                raise UploadRejected(
+                    f"Image exceeds the {_format_limit(limit)} limit "
+                    "(allowed: JPEG, PNG, or WebP)."
+                )
+            raise UploadRejected(f"Video exceeds the {_format_limit(limit)} limit (allowed: MP4).")
         buffer.write(chunk)
         chunk = stream.read(_CHUNK)
 

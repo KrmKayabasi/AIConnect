@@ -24,8 +24,12 @@ from tests.postgres import requires_postgres
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
-# A minimal valid PNG (8-byte signature) so content-sniffing accepts the probe upload.
-_PNG_PROBE = b"\x89PNG\r\n\x1a\nmatrix-probe"
+# A minimal valid 1x1 RGB PNG so both magic-byte sniffing and Pillow decoding succeed.
+_PNG_PROBE = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+    b"\x00\x00\x03\x01\x01\x00\xc9\xfe\x92\xef\x00\x00\x00\x00IEND\xaeB`\x82"
+)
 
 
 class Rule(StrEnum):
@@ -111,6 +115,27 @@ AUTHORIZATION_MATRIX = (
     AuthorizationRow("POST", "/auth/login", Rule.GUEST, factory=login_request),
     AuthorizationRow("POST", "/auth/refresh", Rule.SELF, authentication="refresh_cookie"),
     AuthorizationRow("POST", "/auth/logout", Rule.SELF, success_status=204),
+    AuthorizationRow(
+        "PATCH",
+        "/users/me",
+        Rule.SELF,
+        kwargs={"json": {"display_name": "Updated Matrix User"}},
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/users/me/avatar",
+        Rule.SELF,
+        success_status=201,
+        kwargs={"files": {"file": ("probe.png", _PNG_PROBE, "image/png")}},
+    ),
+    AuthorizationRow("DELETE", "/users/me/avatar", Rule.SELF, success_status=204),
+    AuthorizationRow(
+        "POST",
+        "/users/me/deletion",
+        Rule.SELF,
+        success_status=204,
+        kwargs={"json": {"password": "Test_password_123"}},
+    ),
     AuthorizationRow(
         "POST",
         "/ai/models/validate",

@@ -1,7 +1,7 @@
 """Public account DTOs. Credentials never appear in response schemas."""
 
 import uuid
-from typing import Literal
+from typing import Any, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -11,7 +11,11 @@ from pydantic import (
     SecretStr,
     ValidationInfo,
     field_validator,
+    model_validator,
 )
+
+from app.core.sanitize import sanitize_plain_text
+from app.modules.article.schemas import TagResponse
 
 
 class RegisterRequest(BaseModel):
@@ -67,7 +71,7 @@ class LoginRequest(BaseModel):
 
 
 class UserResponse(BaseModel):
-    """Stable cross-module user view; deliberately excludes ORM and credentials."""
+    """Caller's own user view for auth and /users/me; deliberately excludes credentials."""
 
     id: uuid.UUID
     username: str
@@ -82,3 +86,102 @@ class AccessTokenResponse(BaseModel):
     token_type: Literal["bearer"] = "bearer"
     expires_in: int
     user: UserResponse
+
+
+class PublicUser(BaseModel):
+    """Minimal public user identity returned to other modules (never includes email)."""
+
+    id: uuid.UUID
+    username: str
+    display_name: str
+    avatar_url: str | None = None
+
+
+class UserProfileResponse(BaseModel):
+    """Public-to-members profile view (FR-05); never exposes email or storage keys."""
+
+    id: uuid.UUID
+    username: str
+    display_name: str
+    bio: str | None = None
+    avatar_url: str | None = None
+    interest_tags: list[TagResponse]
+    follower_count: int = 0
+    following_count: int = 0
+    followed_by_me: bool = False
+
+
+class ProfileUpdate(BaseModel):
+    """Self-service profile edit payload (FR-06). Rejects username, email, role, etc."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str | None = Field(
+        default=None,
+        description="Display name (1-50 characters after trimming; cannot be null).",
+    )
+    bio: str | None = Field(
+        default=None,
+        description="Short bio (up to 300 characters; null clears it).",
+    )
+    interest_tag_ids: list[uuid.UUID] | None = Field(
+        default=None,
+        description="Up to 10 unique existing tag UUIDs ([] clears interests; cannot be null).",
+    )
+
+    @field_validator("display_name", mode="before")
+    @classmethod
+    def sanitize_and_validate_display_name(cls, value: Any) -> str:
+        if value is None:
+            raise ValueError("Display name cannot be null.")
+        if not isinstance(value, str):
+            raise ValueError("Display name must be a string.")
+        cleaned = sanitize_plain_text(value, allow_newlines=False)
+        if not (1 <= len(cleaned) <= 50):
+            raise ValueError("Display name must be between 1 and 50 characters after trimming.")
+        return cleaned
+
+    @field_validator("bio", mode="before")
+    @classmethod
+    def sanitize_and_validate_bio(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("Bio must be a string or null.")
+        cleaned = sanitize_plain_text(value, allow_newlines=True)
+        if not cleaned:
+            return None
+        if len(cleaned) > 300:
+            raise ValueError("Bio must be at most 300 characters.")
+        return cleaned
+
+    @field_validator("interest_tag_ids", mode="after")
+    @classmethod
+    def validate_interest_tag_ids(cls, value: list[uuid.UUID] | None) -> list[uuid.UUID]:
+        if value is None:
+            raise ValueError("Interest tag IDs cannot be null; use [] to clear them.")
+        if len(value) > 10:
+            raise ValueError("You can select at most 10 interest tags.")
+        if len(set(value)) != len(value):
+            raise ValueError("Duplicate interest tag IDs are not allowed.")
+        return value
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided.")
+        return self
+
+
+class AvatarResponse(BaseModel):
+    """Response returned after uploading or replacing the caller's avatar."""
+
+    avatar_url: str
+
+
+class DeleteAccountRequest(BaseModel):
+    """Password re-authentication payload for account deletion (FR-10, UC-05)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: SecretStr = Field(min_length=1, max_length=128)

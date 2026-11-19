@@ -92,7 +92,7 @@ are implemented by WBS-4.1b. Profile, avatar and account deletion are WBS-4.3 wo
 | PATCH | `/users/me` | Member, own account | `ProfileUpdate {display_name?, bio?, interest_tag_ids?}` | **200** `UserProfileResponse` | `validation_error` | FR-06 |
 | PUT | `/users/me/avatar` | Member, own account | Multipart `file`: image | **201** first upload / **200** replacement, `AvatarResponse` | `validation_error` | FR-07 |
 | DELETE | `/users/me/avatar` | Member, own account | None | **204**, no body | Common only | FR-07 |
-| POST | `/users/me/deletion` | Member, own account | `DeleteAccountRequest {password}`; re-authenticate with current password | **204**, no body; clears refresh cookie | `invalid_credentials`; `validation_error` | FR-10 |
+| POST | `/users/me/deletion` | Member, own account | `DeleteAccountRequest {password}`; re-authenticate with current password | **204**, no body; clears refresh cookie | `403 invalid_credentials`; `validation_error`; `rate_limited` | FR-10 |
 | GET | `/users/me/ai-notice` | Member | None | **200** `AINoticeResponse` | Common only | FR-69 |
 | PUT | `/users/me/ai-notice` | Member | `AINoticeAcknowledgement {acknowledged: true}` | **200** `AINoticeResponse` | `validation_error` | FR-69 |
 
@@ -120,8 +120,9 @@ are implemented by WBS-4.1b. Profile, avatar and account deletion are WBS-4.3 wo
   `bio: null` clears bio. Avatar replacement publishes the new URL only on success;
   a failed upload keeps the previous avatar. `AvatarResponse` contains `avatar_url`.
 - Account deletion requires both a valid bearer token and verification of the
-  current password in the same request. A wrong password returns 401
-  `invalid_credentials` without changing any data. The password is write-only,
+  current password in the same request. A wrong password returns 403
+  `invalid_credentials` (without `WWW-Authenticate`) without changing any data.
+  The password is write-only,
   never logged or echoed; the UI asks for it after showing the deletion warning.
   `POST /users/me/deletion` avoids relying on DELETE request bodies; there is no
   `DELETE /users/me` contract or `confirm` flag. Successful deletion revokes

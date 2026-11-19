@@ -1,8 +1,9 @@
 """HTTP route definitions for the account module."""
 
+import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Request, Response, status
+from fastapi import APIRouter, Cookie, File, Request, Response, UploadFile, status
 
 from app.core.config import get_settings
 from app.core.deps import DbSession
@@ -11,7 +12,16 @@ from app.core.redis import RedisClient
 
 from . import service
 from .dependencies import BearerToken, CurrentUser
-from .schemas import AccessTokenResponse, LoginRequest, RegisterRequest, UserResponse
+from .schemas import (
+    AccessTokenResponse,
+    AvatarResponse,
+    DeleteAccountRequest,
+    LoginRequest,
+    ProfileUpdate,
+    RegisterRequest,
+    UserProfileResponse,
+    UserResponse,
+)
 
 router = APIRouter()
 _ERRORS = {401: {"model": ErrorResponse}, 503: {"model": ErrorResponse}}
@@ -115,6 +125,7 @@ def logout(redis: RedisClient, token: BearerToken) -> Response:
     return response
 
 
+# Register static /users/me* and /users/by-username/* routes before /users/{user_id}.
 @router.get(
     "/users/me",
     response_model=UserResponse,
@@ -123,3 +134,115 @@ def logout(redis: RedisClient, token: BearerToken) -> Response:
 )
 def me(user: CurrentUser) -> UserResponse:
     return user
+
+
+@router.patch(
+    "/users/me",
+    response_model=UserProfileResponse,
+    responses={**_ERRORS, 422: {"model": ErrorResponse}},
+    summary="Update own profile (FR-06)",
+    description=(
+        "Updates display_name, bio and/or interest_tag_ids. Unknown fields such as username, "
+        "email or role are rejected with 422."
+    ),
+)
+def update_me(data: ProfileUpdate, user: CurrentUser, db: DbSession) -> UserProfileResponse:
+    return service.update_profile(db, user.id, data)
+
+
+@router.put(
+    "/users/me/avatar",
+    response_model=AvatarResponse,
+    responses={
+        200: {"model": AvatarResponse, "description": "Avatar replaced."},
+        201: {"model": AvatarResponse, "description": "Avatar uploaded for the first time."},
+        **_ERRORS,
+        422: {"model": ErrorResponse},
+    },
+    summary="Upload or replace own avatar (FR-07)",
+    description=(
+        "Validates JPEG, PNG or WebP images up to 5 MiB by magic bytes, strips EXIF "
+        "metadata, center-crops and resizes to 256x256, and stores as WebP."
+    ),
+)
+def put_avatar(
+    user: CurrentUser,
+    db: DbSession,
+    response: Response,
+    file: Annotated[UploadFile, File()],
+) -> AvatarResponse:
+    result = service.upload_avatar(db, user.id, file)
+    response.status_code = status.HTTP_201_CREATED if result.created else status.HTTP_200_OK
+    return result.response
+
+
+@router.delete(
+    "/users/me/avatar",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses=_ERRORS,
+    summary="Remove own avatar (FR-07)",
+)
+def delete_avatar(user: CurrentUser, db: DbSession) -> Response:
+    service.delete_avatar(db, user.id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/users/me/deletion",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses={
+        **_ERRORS,
+        403: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
+    },
+    summary="Delete own account (FR-10, UC-05)",
+    description=(
+        "Requires the current password, deletes the account and authored content, revokes all "
+        "sessions, removes stored media objects, and clears the refresh cookie."
+    ),
+)
+def delete_me(
+    data: DeleteAccountRequest,
+    request: Request,
+    user: CurrentUser,
+    db: DbSession,
+    redis: RedisClient,
+) -> Response:
+    client_ip = request.client.host if request.client else None
+    service.delete_account(db, redis, user.id, data, client_ip)
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(key=REFRESH_COOKIE, **_cookie_options())
+    return response
+
+
+@router.get(
+    "/users/by-username/{username}",
+    response_model=UserProfileResponse,
+    responses={**_ERRORS, 404: {"model": ErrorResponse}},
+    summary="Get user profile by username (FR-05)",
+    description="Case-insensitive lookup returning the public profile without email.",
+)
+def get_user_by_username(
+    username: str,
+    user: CurrentUser,
+    db: DbSession,
+) -> UserProfileResponse:
+    return service.get_profile_by_username(db, username, viewer_id=user.id)
+
+
+@router.get(
+    "/users/{user_id}",
+    response_model=UserProfileResponse,
+    responses={**_ERRORS, 404: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+    summary="Get user profile by ID (FR-05)",
+    description="Returns the public profile without email.",
+)
+def get_user_by_id(
+    user_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+) -> UserProfileResponse:
+    return service.get_profile_by_id(db, user_id, viewer_id=user.id)

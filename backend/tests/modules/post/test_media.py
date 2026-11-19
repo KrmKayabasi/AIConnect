@@ -21,6 +21,7 @@ pytestmark = requires_postgres
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+WEBP = b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 64
 MP4 = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 64
 TEXT = b"not an image, just text pretending to be one" + b"\x00" * 64
 
@@ -151,3 +152,15 @@ def test_deleting_missing_media_is_not_found(
     owner = make_user(session)
     with pytest.raises(NotFoundError):
         media_mod.delete_media(session, media_id=uuid.uuid4(), requester_id=owner.id)
+
+
+def test_webp_image_is_sniffed_and_accepted(
+    session: Session, fake_storage: dict[str, list]
+) -> None:
+    owner = make_user(session)
+
+    media = media_mod.upload_media(session, owner_id=owner.id, upload=_Upload(WEBP))
+
+    assert media.kind == MediaKind.IMAGE
+    assert media.content_type == "image/webp"
+    assert media.object_key.endswith(".webp")

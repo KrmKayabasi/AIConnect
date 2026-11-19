@@ -1,11 +1,13 @@
-# Account authentication contract
+# Account contract
 
-Implemented by WBS-4.1a / issue #33 (registration, sign-in, tokens) and WBS-4.1b
-(Redis sessions, sign-out, refresh rotation, sign-in rate limit). Base path: `/api/v1`; all bodies use JSON and
-the [shared API conventions](README.md). The generated [OpenAPI specification](openapi.json)
-is the executable contract. The [WBS-3.3b endpoint catalogue](endpoints.md#account)
-uses the same four implemented methods, paths, request fields and success schemas;
-it also plans profile/avatar/account deletion and WBS-4.1b session endpoints.
+Implemented by WBS-4.1a / issue #33 (registration, sign-in, tokens), WBS-4.1b
+(Redis sessions, sign-out, refresh rotation, sign-in rate limit), WBS-4.2
+(authorization guards and matrix), and WBS-4.3 (user profiles, avatar upload,
+shared public user lookup, and account deletion). Base path: `/api/v1`; all
+REST JSON bodies use the [shared API conventions](README.md). The generated
+[OpenAPI specification](openapi.json) is the executable contract. The
+[WBS-3.3b endpoint catalogue](endpoints.md#account) documents the full contract;
+`/users/me/ai-notice` remains planned for WBS-10.2.
 
 ## Register — FR-01 / UC-01
 
@@ -142,24 +144,113 @@ once Redis is back (it runs with append-only persistence in Compose).
 ## Current user and shared dependency
 
 `GET /users/me` requires `Authorization: Bearer <access_token>`. It returns the
-user object above, with no password, hash, media storage key or refresh token.
-`avatar_url` is `null` until WBS-4.3 adds presigned avatar URLs.
+user object above (`UserResponse`), with no password, hash, media storage key or
+refresh token. `avatar_url` holds a short-lived presigned URL when the user has
+an avatar, or `null` otherwise (also included in `POST /auth/login` and
+`POST /auth/refresh`).
 
-Other feature routers import the public dependency, without account ORM or
-repository imports:
+Other feature routers import the public dependency and shared lookup without
+account ORM or repository imports:
 
 ```python
-from app.modules.account import CurrentUser, get_current_user
+from app.modules.account import AdminUser, CurrentUser, PublicUser, ensure_author, service
 
 @router.get("/example")
-def example(user: CurrentUser):
-    return {"user_id": user.id, "role": user.role}
+def example(user: CurrentUser, db: DbSession):
+    users = service.get_public_users(db, [user.id])
+    return {"user_id": user.id, "role": user.role, "public": users[user.id]}
 ```
 
 `CurrentUser` resolves to the public `UserResponse` DTO. It checks the database on
 every authenticated request, so deleted accounts are rejected and a stale token
-role does not override the current database role. Role/ownership authorization
-belongs to WBS-4.2.
+role does not override the current database role. `service.get_public_users(db, ids)`
+returns `dict[UUID, PublicUser]` (`{id, username, display_name, avatar_url}`)
+and never exposes `email` or storage keys.
+
+## Profiles — FR-05, FR-06
+
+All profile routes require `Authorization: Bearer <access_token>`.
+
+- `GET /users/{user_id}` and `GET /users/by-username/{username}` (case-insensitive)
+  return `UserProfileResponse`:
+
+```json
+{
+  "id": "bb836d8e-e204-48cc-a120-64b18bedf6e1",
+  "username": "Alperen_KARA",
+  "display_name": "Alperen KARA",
+  "bio": "Researching efficient transformer inference.",
+  "avatar_url": "https://...",
+  "interest_tags": [
+    {
+      "id": "6f2e2b68-9f5c-4c8d-9b30-2a4a2c8a91e1",
+      "name": "llm",
+      "slug": "llm"
+    }
+  ],
+  "follower_count": 0,
+  "following_count": 0,
+  "followed_by_me": false
+}
+```
+
+`UserProfileResponse` omits `email`, `role`, credentials, and storage keys.
+Missing targets return **404 `not_found`**. `follower_count`, `following_count`,
+and `followed_by_me` are provided by `post.service.follow_stats` (zero stub
+until WBS-5.2 is merged).
+
+- `PATCH /users/me` updates one or more of `display_name`, `bio`, and
+  `interest_tag_ids` and returns the updated `UserProfileResponse`.
+  - `display_name`: plain-text sanitized, trimmed, 1–50 characters (cannot be `null`).
+  - `bio`: plain-text sanitized, up to 300 characters (`null` or blank clears it).
+  - `interest_tag_ids`: up to 10 unique UUIDs existing in the shared `tags`
+    taxonomy (picker list available via `GET /tags`; `[]` clears interests;
+    cannot be `null`).
+  - Unknown fields (`username`, `email`, `role`, etc.), empty `{}` bodies,
+    unknown tag IDs, duplicates, or out-of-range values return **422
+    `validation_error`** naming the offending field.
+
+## Avatars — FR-07
+
+- `PUT /users/me/avatar` accepts `multipart/form-data` with field `file`.
+  - The server sniffs magic bytes (ignoring filename and `Content-Type` header):
+    only **JPEG, PNG, and WebP** images up to **`AVATAR_MAX_BYTES` (5 MiB)** are
+    accepted. Disallowed types, oversized files, undecodable/corrupt images, or
+    images exceeding `Image.MAX_IMAGE_PIXELS` return **422 `validation_error`**
+    naming `file` (and stating upload limits for type/size failures), keeping any
+    existing avatar intact.
+  - Valid uploads are decoded via `app.core.images.normalize_image` (with JPEG
+    `draft("RGB", (256, 256))` before loading and `ImageOps.exif_transpose`),
+    center-cropped and resized to **256×256**, preserved as `RGBA` for PNG/WebP
+    inputs with transparency, and re-encoded as **WebP** (`image/webp`, quality
+    ~85) with all EXIF metadata (including GPS tags) stripped.
+  - Objects are always stored under `avatars/<user_id>/<uuid>.webp` with
+    `image/webp`. The first upload returns **201**, and replacing an existing
+    avatar returns **200** with `{"avatar_url": "<presigned URL>"}`. The previous
+    MinIO object is deleted only after the new object is stored and the database
+    row is committed.
+- `DELETE /users/me/avatar` clears `avatar_key`, removes the object from MinIO,
+  and returns **204** (idempotent when no avatar is set).
+
+## Account deletion — FR-10 / UC-05
+
+- `POST /users/me/deletion` requires `Authorization: Bearer <access_token>` and
+  `{"password": "<current password>"}` (`extra="forbid"`).
+  - Attempts are rate limited like sign-in (`LOGIN_RATE_LIMIT_ATTEMPTS` per
+    `LOGIN_RATE_LIMIT_WINDOW_SECONDS` per IP and per user; **429 `rate_limited`**
+    with `Retry-After`).
+  - A wrong password returns **403 `invalid_credentials`** (without
+    `WWW-Authenticate`) and modifies nothing.
+  - On success, in one transaction: `post.service.delete_user_content(db, user_id)`
+    removes leaf comments, turns comments with replies into `[deleted]`
+    placeholders (`author_id = null`, `body = null`, `deleted_at` set), and
+    collects the user's media object keys; then the `users` row is deleted
+    (cascading posts, media rows, interests, likes, follows, etc.; communities
+    the user requested remain with `requested_by = null`).
+  - After commit: `revoke_all_sessions` ends every Redis session for the user,
+    avatar and media objects are deleted from MinIO (failures are logged with the
+    keys without rolling back the deletion), the `refresh_token` cookie is
+    cleared, and **204** is returned.
 
 ## Settings and integration boundary
 
@@ -172,6 +263,7 @@ belongs to WBS-4.2.
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_DB` | `localhost` / `6379` / `0` (Compose: `redis:6379`) |
 | `LOGIN_RATE_LIMIT_ATTEMPTS` | `5` |
 | `LOGIN_RATE_LIMIT_WINDOW_SECONDS` | `900` |
+| `AVATAR_MAX_BYTES` | `5242880` (5 MiB) |
 
 Lifetimes must be positive and access tokens must expire before refresh tokens.
 Production startup refuses placeholder secrets and JWT keys shorter than 32 UTF-8
@@ -207,8 +299,15 @@ Open `http://localhost:8000/docs`:
 4. Execute **POST /auth/refresh** with the stored cookie. Swagger UI cannot
    manually override the browser's `Cookie` header; use the cookie created by login.
    The response sets a new cookie.
-5. Execute **POST /auth/logout** while authorized; verify 204, then **GET /users/me**
+5. Execute **GET /tags** (under `article`), then **PATCH /users/me** to update
+   `display_name`, `bio`, and `interest_tag_ids`; verify via **GET /users/{user_id}**
+   and **GET /users/by-username/{username}** (no `email` returned).
+6. Execute **PUT /users/me/avatar** with a JPEG/PNG/WebP file (201 first time, 200 on
+   replacement), verify `avatar_url` in **GET /users/me**, then **DELETE /users/me/avatar** (204).
+7. Execute **POST /auth/logout** while authorized; verify 204, then **GET /users/me**
    returns 401 for that token.
+8. Sign in again and execute **POST /users/me/deletion** with the password; verify
+   204 and subsequent **GET /users/me** / **POST /auth/login** return 401.
 
 Backend tests (from `backend/`, with the development requirements installed):
 
