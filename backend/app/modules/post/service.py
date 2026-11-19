@@ -1,12 +1,18 @@
 """Business rules and transaction boundaries for the post module."""
 
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.errors import NotFoundError, ServiceUnavailableError, validation_error
+from app.core.pagination import CursorPage, decode_cursor, encode_cursor
+from app.modules.account import service as account_service
+
 from . import repository
-from .schemas import FollowStats
+from .schemas import FollowResponse, FollowStats, RelationList, UserSummary
 
 
 def follow_stats(
@@ -15,9 +21,104 @@ def follow_stats(
     viewer_id: uuid.UUID | None = None,
 ) -> FollowStats:
     """Return follow counts and whether `viewer_id` follows `user_id`."""
-    # TODO(WBS-5.2): replace zero stub with real Follow queries once WBS-5.2 is merged.
-    del db, user_id, viewer_id
-    return FollowStats(follower_count=0, following_count=0, followed_by_me=False)
+    try:
+        return FollowStats(**repository.get_follow_stats(db, user_id, viewer_id))
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
+
+
+def build_user_summaries(
+    db: Session, viewer_id: uuid.UUID, user_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, UserSummary]:
+    """Bulk, ordered ID-to-summary map; omit deleted users and deduplicate input IDs."""
+    ids = list(dict.fromkeys(user_ids))
+    if not ids:
+        return {}
+    users = account_service.get_public_users(db, ids)
+    try:
+        followed = repository.get_followed_ids(db, viewer_id, list(users))
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
+    return {
+        user_id: UserSummary(
+            **users[user_id].model_dump(),
+            followed_by_me=user_id != viewer_id and user_id in followed,
+        )
+        for user_id in ids
+        if user_id in users
+    }
+
+
+def following_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
+    """All followed IDs for the feed module, newest relation first; never commits."""
+    try:
+        return repository.get_following_ids(db, user_id)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
+
+
+def _require_follow_target(db: Session, user_id: uuid.UUID) -> None:
+    if user_id not in account_service.get_public_users(db, [user_id]):
+        raise NotFoundError("User not found.")
+
+
+def set_follow(
+    db: Session, *, follower_id: uuid.UUID, followee_id: uuid.UUID, follow: bool
+) -> tuple[FollowResponse, bool]:
+    """Change only the caller's relation; service owns the transaction and idempotency."""
+    _require_follow_target(db, followee_id)
+    if follow and follower_id == followee_id:
+        raise validation_error("user_id", "You cannot follow yourself.")
+    try:
+        inserted = repository.insert_follow(db, follower_id, followee_id) if follow else False
+        if not follow:
+            repository.delete_follow(db, follower_id, followee_id)
+        result = FollowResponse(
+            follower_id=follower_id,
+            followee_id=followee_id,
+            **repository.get_follow_state(db, follower_id, followee_id),
+        )
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        # Account deletion can win between the public lookup and FK acquisition.
+        if getattr(exc.orig, "pgcode", None) == "23503":
+            raise NotFoundError("User not found.") from None
+        raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
+    return result, inserted
+
+
+def list_follows(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    viewer_id: uuid.UUID,
+    kind: RelationList,
+    cursor: str | None = None,
+    limit: int = 20,
+) -> CursorPage[UserSummary]:
+    """Walk descending (relation timestamp, other user ID), never OFFSET or row lookups."""
+    _require_follow_target(db, user_id)
+    if not 1 <= limit <= 50:
+        raise validation_error("limit", "Limit must be between 1 and 50.")
+    scope = f"{kind}:{user_id}"
+    marker = decode_cursor(cursor, scope)
+    try:
+        rows = repository.list_follow_relations(db, user_id, kind, marker, limit)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
+    page = rows[:limit]
+    users = build_user_summaries(db, viewer_id, (row.user_id for row in page))
+    next_cursor = (
+        encode_cursor(scope, page[-1].created_at, page[-1].user_id) if len(rows) > limit else None
+    )
+    return CursorPage(
+        items=[users[row.user_id] for row in page if row.user_id in users],
+        next_cursor=next_cursor,
+    )
 
 
 def delete_user_content(db: Session, user_id: uuid.UUID) -> list[str]:

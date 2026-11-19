@@ -141,6 +141,9 @@ are implemented by WBS-4.1b. Profile, avatar and account deletion are WBS-4.3 wo
 
 Owning module/tag: `post`. Account profile collections and Community feeds below
 belong to this module; they must not be reimplemented in Account or Community.
+WBS-5.2 implements the follow/unfollow writes and follower/following lists;
+the [follow contract](follows.md) specifies their counts, cursor behavior and
+shared public APIs used by profiles and the upcoming feed.
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|

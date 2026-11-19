@@ -7,7 +7,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
-from fastapi import UploadFile, status
+from fastapi import UploadFile
 from redis import Redis
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -15,7 +15,6 @@ from sqlalchemy.orm import Session
 from app.core import images, rate_limit, storage, uploads
 from app.core.config import get_settings
 from app.core.errors import (
-    AppException,
     ConflictError,
     FieldError,
     ForbiddenError,
@@ -23,6 +22,7 @@ from app.core.errors import (
     NotFoundError,
     ServiceUnavailableError,
     TokenInvalidError,
+    validation_error,
 )
 from app.core.rate_limit import RateLimit
 from app.modules.article import service as article_service
@@ -357,17 +357,9 @@ def update_profile(
         missing = [str(tid) for tid in tag_ids if tid not in tags_by_id]
         if missing:
             missing_list = ", ".join(missing)
-            raise AppException(
-                "Request validation failed.",
-                code="validation_error",
-                error="Validation Error",
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                errors=[
-                    FieldError(
-                        field="interest_tag_ids",
-                        message=f"Unknown interest tag IDs: {missing_list}.",
-                    )
-                ],
+            raise validation_error(
+                "interest_tag_ids",
+                f"Unknown interest tag IDs: {missing_list}.",
             )
 
     user = _load_user(db, user_id, for_update=True)
@@ -386,16 +378,6 @@ def update_profile(
     return _profile_response(db, user, viewer_id=user.id, tags_by_id=tags_by_id)
 
 
-def _rejected_upload(detail: str) -> AppException:
-    return AppException(
-        detail,
-        code="validation_error",
-        error="Validation Error",
-        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        errors=[FieldError(field="file", message=detail)],
-    )
-
-
 _AVATAR_MAX_EDGE = 256
 
 
@@ -410,12 +392,12 @@ def upload_avatar(db: Session, user_id: uuid.UUID, upload: UploadFile) -> Avatar
             video_max_bytes=0,
         )
     except uploads.UploadRejected as exc:
-        raise _rejected_upload(str(exc)) from None
+        raise validation_error("file", str(exc)) from None
 
     try:
         stream, size = images.normalize_image(raw_buffer, max_edge=_AVATAR_MAX_EDGE, square=True)
     except images.InvalidImageError as exc:
-        raise _rejected_upload(str(exc)) from None
+        raise validation_error("file", str(exc)) from None
     finally:
         raw_buffer.close()
 

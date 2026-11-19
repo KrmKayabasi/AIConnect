@@ -118,9 +118,9 @@ Community-admin rows also supply `enroll_member(db, request, actor)` and
 non-member platform admins, plus plain members/another community's admins for
 admin-only actions. Community cases stay skipped until WBS-8.1 adds rows.
 
-The current Post router has no endpoints; WBS-5.1a/5.1b/5.2 must add real
-post/media/follow factories alongside their routes. Test-only post/admin probes
-exercise the guards and matrix runners now and never ship in `create_app()`.
+Media and follow routes have real authorization rows/factories. WBS-5.1a must
+add post factories alongside its endpoints. Test-only post/admin probes exercise
+the author guard and matrix runners and never ship in `create_app()`.
 
 ## How to Add a New Module from `_template/`
 

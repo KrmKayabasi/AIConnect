@@ -196,8 +196,10 @@ All profile routes require `Authorization: Bearer <access_token>`.
 
 `UserProfileResponse` omits `email`, `role`, credentials, and storage keys.
 Missing targets return **404 `not_found`**. `follower_count`, `following_count`,
-and `followed_by_me` are provided by `post.service.follow_stats` (zero stub
-until WBS-5.2 is merged).
+and `followed_by_me` are provided by the real follow queries in
+`post.service.follow_stats` (WBS-5.2). Follow/unfollow immediately affect profile
+counts; `followed_by_me` is always false on the caller's own profile. See the
+[follow contract](follows.md) for relation writes and paginated lists.
 
 - `PATCH /users/me` updates one or more of `display_name`, `bio`, and
   `interest_tag_ids` and returns the updated `UserProfileResponse`.
