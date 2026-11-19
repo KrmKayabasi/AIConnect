@@ -105,6 +105,22 @@ def follow_request(session: Session, owner: User) -> Request:
     return Request(f"/users/{target.id}/followers/me")
 
 
+def post_update_request(session: Session, owner: User) -> Request:
+    """Create a visible post owned by `owner` and a valid PATCH body (WBS-5.1a)."""
+    from tests.factories import make_post
+
+    post = make_post(session, owner)
+    return Request(f"/posts/{post.id}", {"json": {"body": "Updated post text"}})
+
+
+def post_delete_request(session: Session, owner: User) -> Request:
+    """Create a visible post owned by `owner` and target it for deletion (WBS-5.1a)."""
+    from tests.factories import make_post
+
+    post = make_post(session, owner)
+    return Request(f"/posts/{post.id}")
+
+
 AUTHORIZATION_MATRIX = (
     AuthorizationRow(
         "POST",
@@ -175,6 +191,27 @@ AUTHORIZATION_MATRIX = (
         "/users/{user_id}/followers/me",
         Rule.SELF,
         factory=follow_request,
+    ),
+    AuthorizationRow(
+        "POST",
+        "/posts",
+        Rule.MEMBER,
+        success_status=201,
+        kwargs={"json": {"body": "Matrix probe post"}},
+    ),
+    AuthorizationRow(
+        "PATCH",
+        "/posts/{post_id}",
+        Rule.AUTHOR,
+        factory=post_update_request,
+        success_status=200,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/posts/{post_id}",
+        Rule.AUTHOR,
+        factory=post_delete_request,
+        success_status=204,
     ),
 )
 

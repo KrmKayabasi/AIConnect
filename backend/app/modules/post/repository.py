@@ -3,14 +3,158 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, exists, false, func, or_, select, tuple_, update
+from sqlalchemy import (
+    String,
+    Uuid,
+    column,
+    delete,
+    exists,
+    false,
+    func,
+    or_,
+    select,
+    table,
+    tuple_,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.core.pagination import KeysetCursor
 
-from .models import Comment, Follow, Media, Post
+from .models import Comment, Follow, Media, Post, PostLike
 from .schemas import RelationList
+
+_communities_table = table(
+    "communities",
+    column("id", Uuid),
+    column("status", String(20)),
+)
+
+
+def _visible_post_condition():
+    """Only include independent posts or posts belonging to approved communities (FR-50)."""
+    return or_(
+        Post.community_id.is_(None),
+        exists(
+            select(1)
+            .select_from(_communities_table)
+            .where(
+                _communities_table.c.id == Post.community_id,
+                _communities_table.c.status == "approved",
+            )
+        ),
+    )
+
+
+def get_media_for_update(db: Session, media_ids: list[uuid.UUID]) -> dict[uuid.UUID, Media]:
+    """Lock requested media rows in deterministic UUID order to prevent concurrent double-attach."""
+    if not media_ids:
+        return {}
+    stmt = (
+        select(Media)
+        .where(Media.id.in_(media_ids))
+        .order_by(Media.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return {row.id: row for row in db.scalars(stmt).all()}
+
+
+def create_post(
+    db: Session,
+    *,
+    author_id: uuid.UUID,
+    body: str | None,
+    community_id: uuid.UUID | None = None,
+    ai_assisted: bool = False,
+) -> Post:
+    """Insert and flush a new post row."""
+    post = Post(
+        author_id=author_id,
+        body=body,
+        community_id=community_id,
+        ai_assisted=ai_assisted,
+    )
+    db.add(post)
+    db.flush()
+    return post
+
+
+def get_visible_post(
+    db: Session,
+    post_id: uuid.UUID,
+    *,
+    for_update: bool = False,
+) -> Post | None:
+    """Return a visible post with its media attachments, or None if missing/archived."""
+    stmt = (
+        select(Post)
+        .options(selectinload(Post.media))
+        .where(Post.id == post_id, _visible_post_condition())
+    )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return db.scalar(stmt)
+
+
+def delete_post(db: Session, post: Post) -> None:
+    """Delete a post row; database cascades remove media rows, likes, and comments."""
+    db.delete(post)
+    db.flush()
+
+
+def list_user_posts(
+    db: Session,
+    *,
+    author_id: uuid.UUID,
+    cursor: KeysetCursor | None,
+    limit: int,
+) -> list[Post]:
+    """Return up to `limit + 1` visible posts by `author_id`, newest first."""
+    stmt = (
+        select(Post)
+        .options(selectinload(Post.media))
+        .where(Post.author_id == author_id, _visible_post_condition())
+    )
+    if cursor is not None:
+        stmt = stmt.where(tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id))
+    stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
+    return list(db.scalars(stmt).all())
+
+
+def get_post_engagement(
+    db: Session,
+    post_ids: list[uuid.UUID],
+    viewer_id: uuid.UUID,
+) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, int], set[uuid.UUID]]:
+    """Return (like_counts, live_comment_counts, liked_by_viewer_ids) for a batch of posts."""
+    if not post_ids:
+        return {}, {}, set()
+
+    like_rows = db.execute(
+        select(PostLike.post_id, func.count().label("cnt"))
+        .where(PostLike.post_id.in_(post_ids))
+        .group_by(PostLike.post_id)
+    ).all()
+    like_counts = {row.post_id: int(row.cnt) for row in like_rows}
+
+    comment_rows = db.execute(
+        select(Comment.post_id, func.count().label("cnt"))
+        .where(Comment.post_id.in_(post_ids), Comment.deleted_at.is_(None))
+        .group_by(Comment.post_id)
+    ).all()
+    comment_counts = {row.post_id: int(row.cnt) for row in comment_rows}
+
+    liked_ids = set(
+        db.scalars(
+            select(PostLike.post_id).where(
+                PostLike.post_id.in_(post_ids),
+                PostLike.user_id == viewer_id,
+            )
+        ).all()
+    )
+    return like_counts, comment_counts, liked_ids
 
 
 def insert_follow(db: Session, follower_id: uuid.UUID, followee_id: uuid.UUID) -> bool:
@@ -129,6 +273,28 @@ def get_user_media_object_keys(db: Session, user_id: uuid.UUID) -> list[str]:
         .distinct()
     )
     return list(db.scalars(stmt).all())
+
+
+def comment_has_replies(db: Session, comment_id: uuid.UUID) -> bool:
+    """Return True if any child comment references `comment_id` as its parent."""
+    return bool(db.scalar(select(exists().where(Comment.parent_id == comment_id))))
+
+
+def delete_or_anonymize_comment(
+    db: Session,
+    comment: Comment,
+    deleted_at: datetime,
+) -> bool:
+    """Apply FR-20: delete a leaf comment (True) or convert to a `[deleted]` placeholder."""
+    if comment_has_replies(db, comment.id):
+        comment.author_id = None
+        comment.body = None
+        comment.deleted_at = deleted_at
+        db.flush()
+        return False
+    db.delete(comment)
+    db.flush()
+    return True
 
 
 def delete_user_leaf_comments(db: Session, user_id: uuid.UUID) -> int:

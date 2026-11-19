@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.core.sanitize import sanitize_plain_text
+from app.core.sanitize import clean_plain_text, sanitize_plain_text
 
 
 @pytest.mark.parametrize(
@@ -37,10 +37,15 @@ from app.core.sanitize import sanitize_plain_text
         ("<scr<scr<scr<scr<scr<script>ipt>ipt>ipt>ipt>ipt>alert(1)</script>", ""),
         ("I like C++ & Python, 2 < 3 and 5 > 1", "I like C++ & Python, 2 < 3 and 5 > 1"),
         ("  <b>Alice</b>\r\nBio line 2\x00  ", "Alice\nBio line 2"),
+        ("Tensor<float> shape", "Tensor<float> shape"),
+        ("if a<b and c>d", "if a<b and c>d"),
+        ("use x<y", "use x<y"),
+        ("Learn JavaScript: modern AI", "Learn JavaScript: modern AI"),
     ],
 )
 def test_sanitize_plain_text_strips_xss_and_preserves_safe_text(raw: str, expected: str) -> None:
     assert sanitize_plain_text(raw) == expected
+    assert clean_plain_text(raw) == expected
 
 
 def test_sanitize_plain_text_single_line_flattens_newlines_and_tabs() -> None:

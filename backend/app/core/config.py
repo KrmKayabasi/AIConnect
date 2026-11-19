@@ -11,6 +11,8 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import URL
 
 PLACEHOLDER_SECRET = "CHANGE_ME"
+POST_MAX_LENGTH = 2000
+POST_MAX_IMAGES = 4
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
 _REPO_ROOT_ENV = _BACKEND_DIR.parent / ".env"
@@ -120,6 +122,8 @@ class Settings(BaseSettings):
     MEDIA_ALLOWED_KINDS: ClassVar[frozenset[str]] = frozenset({"image", "video"})
     AVATAR_MAX_BYTES: int = Field(default=5 * 1024 * 1024, ge=1)  # 5 MiB (WBS-4.3)
     AVATAR_ALLOWED_KINDS: ClassVar[frozenset[str]] = frozenset({"image"})
+    POST_MAX_LENGTH: int = Field(default=POST_MAX_LENGTH, ge=1)
+    POST_MAX_IMAGES: int = Field(default=POST_MAX_IMAGES, ge=1)
 
     @model_validator(mode="after")
     def _validate_token_lifetimes(self) -> Self:
