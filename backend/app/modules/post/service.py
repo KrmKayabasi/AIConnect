@@ -13,7 +13,7 @@ from app.core.config import get_settings
 from app.core.errors import NotFoundError, ServiceUnavailableError, validation_error
 from app.core.pagination import CursorPage, decode_cursor, encode_cursor
 from app.core.sanitize import clean_plain_text
-from app.modules.account import ensure_author
+from app.modules.account.authorization import ensure_author
 from app.modules.account import service as account_service
 from app.modules.account.schemas import UserResponse
 

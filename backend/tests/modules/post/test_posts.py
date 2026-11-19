@@ -179,7 +179,11 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
     # Images mixed with a video
     img = _make_unattached_media(session, author, kind=MediaKind.IMAGE)
     vid = _make_unattached_media(
-        session, author, kind=MediaKind.VIDEO, ext="mp4", content_type="video/mp4"
+        session,
+        author,
+        kind=MediaKind.VIDEO,
+        ext="mp4",
+        content_type="video/mp4",
     )
     resp_mixed = client.post(
         f"{BASE}/posts",
@@ -191,7 +195,11 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
 
     # More than one video
     vid2 = _make_unattached_media(
-        session, author, kind=MediaKind.VIDEO, ext="mp4", content_type="video/mp4"
+        session,
+        author,
+        kind=MediaKind.VIDEO,
+        ext="mp4",
+        content_type="video/mp4",
     )
     resp_two_vids = client.post(
         f"{BASE}/posts",
@@ -389,7 +397,9 @@ def test_get_and_edit_post_fields_engagement_counts_and_edited_at(
 
     # Invalid PATCH payloads: empty object, null body, ai_suggestion_id, or clearing text-only post
     text_only = client.post(
-        f"{BASE}/posts", json={"body": "Text only"}, headers=author_headers
+        f"{BASE}/posts",
+        json={"body": "Text only"},
+        headers=author_headers,
     ).json()
     text_only_id = text_only["id"]
 
@@ -411,30 +421,24 @@ def test_get_and_edit_post_fields_engagement_counts_and_edited_at(
     # 404 precedes 403/422 on unknown post; non-author and admin get 403
     missing_id = uuid.uuid4()
     assert client.get(f"{BASE}/posts/{missing_id}", headers=viewer_headers).status_code == 404
-    assert (
-        client.patch(
-            f"{BASE}/posts/{missing_id}",
-            json={"body": "Not found"},
-            headers=viewer_headers,
-        ).status_code
-        == 404
+    resp_missing_patch = client.patch(
+        f"{BASE}/posts/{missing_id}",
+        json={"body": "Not found"},
+        headers=viewer_headers,
     )
-    assert (
-        client.patch(
-            f"{BASE}/posts/{post_id}",
-            json={"body": "Unauthorized edit"},
-            headers=viewer_headers,
-        ).status_code
-        == 403
+    assert resp_missing_patch.status_code == 404
+    resp_unauth = client.patch(
+        f"{BASE}/posts/{post_id}",
+        json={"body": "Unauthorized edit"},
+        headers=viewer_headers,
     )
-    assert (
-        client.patch(
-            f"{BASE}/posts/{post_id}",
-            json={"body": "Admin cannot edit member post"},
-            headers=auth_headers(admin),
-        ).status_code
-        == 403
+    assert resp_unauth.status_code == 403
+    resp_admin_patch = client.patch(
+        f"{BASE}/posts/{post_id}",
+        json={"body": "Admin cannot edit member post"},
+        headers=auth_headers(admin),
     )
+    assert resp_admin_patch.status_code == 403
 
 
 def test_delete_post_cascades_removes_minio_objects_and_tolerates_storage_cleanup_error(
@@ -464,16 +468,12 @@ def test_delete_post_cascades_removes_minio_objects_and_tolerates_storage_cleanu
     post_id = uuid.UUID(created.json()["id"])
 
     # 404 first for unknown post, 403 for non-author and platform admin
-    assert (
-        client.delete(f"{BASE}/posts/{uuid.uuid4()}", headers=auth_headers(other)).status_code
-        == 404
-    )
-    assert (
-        client.delete(f"{BASE}/posts/{post_id}", headers=auth_headers(other)).status_code == 403
-    )
-    assert (
-        client.delete(f"{BASE}/posts/{post_id}", headers=auth_headers(admin)).status_code == 403
-    )
+    resp_missing_del = client.delete(f"{BASE}/posts/{uuid.uuid4()}", headers=auth_headers(other))
+    assert resp_missing_del.status_code == 404
+    resp_other_del = client.delete(f"{BASE}/posts/{post_id}", headers=auth_headers(other))
+    assert resp_other_del.status_code == 403
+    resp_admin_del = client.delete(f"{BASE}/posts/{post_id}", headers=auth_headers(admin))
+    assert resp_admin_del.status_code == 403
 
     del_resp = client.delete(f"{BASE}/posts/{post_id}", headers=headers)
     assert del_resp.status_code == 204
@@ -586,22 +586,26 @@ def test_archived_community_posts_are_hidden_from_reads_lists_and_writes(
         archived_at=now,
     )
     visible_post = make_post(
-        session, author, body="In approved community", community_id=approved_comm.id
+        session,
+        author,
+        body="In approved community",
+        community_id=approved_comm.id,
     )
     hidden_post = make_post(
-        session, author, body="In archived community", community_id=archived_comm.id
+        session,
+        author,
+        body="In archived community",
+        community_id=archived_comm.id,
     )
 
     assert client.get(f"{BASE}/posts/{visible_post.id}", headers=headers).status_code == 200
     assert client.get(f"{BASE}/posts/{hidden_post.id}", headers=headers).status_code == 404
-    assert (
-        client.patch(
-            f"{BASE}/posts/{hidden_post.id}",
-            json={"body": "Cannot edit archived"},
-            headers=headers,
-        ).status_code
-        == 404
+    resp_archived_patch = client.patch(
+        f"{BASE}/posts/{hidden_post.id}",
+        json={"body": "Cannot edit archived"},
+        headers=headers,
     )
+    assert resp_archived_patch.status_code == 404
     assert client.delete(f"{BASE}/posts/{hidden_post.id}", headers=headers).status_code == 404
 
     listed = client.get(f"{BASE}/users/{author.id}/posts", headers=headers).json()["items"]
@@ -674,10 +678,12 @@ def test_delete_or_anonymize_comment_and_database_error_handling(
     assert repository.delete_or_anonymize_comment(session, leaf, datetime.now(UTC)) is True
     assert session.get(Comment, leaf.id) is None
 
-    assert (
-        repository.delete_or_anonymize_comment(session, root_with_reply, datetime.now(UTC))
-        is False
+    root_result = repository.delete_or_anonymize_comment(
+        session,
+        root_with_reply,
+        datetime.now(UTC),
     )
+    assert root_result is False
     assert root_with_reply.author_id is None
     assert root_with_reply.body is None
     assert root_with_reply.deleted_at is not None
