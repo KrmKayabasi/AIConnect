@@ -33,15 +33,15 @@ _communities_table = table(
 
 
 def _visible_post_condition():
-    """Exclude posts belonging to archived communities (FR-50)."""
+    """Only include independent posts or posts belonging to approved communities (FR-50)."""
     return or_(
         Post.community_id.is_(None),
-        ~exists(
+        exists(
             select(1)
             .select_from(_communities_table)
             .where(
                 _communities_table.c.id == Post.community_id,
-                _communities_table.c.status == "archived",
+                _communities_table.c.status == "approved",
             )
         ),
     )

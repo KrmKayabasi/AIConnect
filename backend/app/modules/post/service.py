@@ -154,6 +154,11 @@ def create_post(
     settings = get_settings()
     cleaned_body: str | None = None
     if data.body is not None:
+        if len(data.body) > settings.POST_MAX_LENGTH * 10:
+            raise validation_error(
+                "body",
+                f"Post body must be at most {settings.POST_MAX_LENGTH} characters.",
+            )
         sanitized = clean_plain_text(data.body)
         if len(sanitized) > settings.POST_MAX_LENGTH:
             raise validation_error(
@@ -286,13 +291,18 @@ def update_post(
         raise validation_error("body", "At least one field must be provided.")
 
     # WBS-10.3 will implement AI suggestion provenance claiming on post edit.
-    if "ai_suggestion_id" in data.model_fields_set:
+    if "ai_suggestion_id" in data.model_fields_set and data.ai_suggestion_id is not None:
         raise validation_error("ai_suggestion_id", "AI suggestions are not available yet.")
 
     if "body" in data.model_fields_set:
         if data.body is None:
             raise validation_error("body", "Post body cannot be null.")
         settings = get_settings()
+        if len(data.body) > settings.POST_MAX_LENGTH * 10:
+            raise validation_error(
+                "body",
+                f"Post body must be at most {settings.POST_MAX_LENGTH} characters.",
+            )
         sanitized = clean_plain_text(data.body)
         if len(sanitized) > settings.POST_MAX_LENGTH:
             raise validation_error(

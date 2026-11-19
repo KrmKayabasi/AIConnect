@@ -418,6 +418,15 @@ def test_get_and_edit_post_fields_engagement_counts_and_edited_at(
         assert resp.status_code == 422, resp.text
         assert resp.json()["errors"][0]["field"] == expected_field
 
+    # Explicit ai_suggestion_id: None is accepted when updating body
+    patch_with_none_resp = client.patch(
+        f"{BASE}/posts/{text_only_id}",
+        json={"body": "Updated with none suggestion", "ai_suggestion_id": None},
+        headers=author_headers,
+    )
+    assert patch_with_none_resp.status_code == 200
+    assert patch_with_none_resp.json()["body"] == "Updated with none suggestion"
+
     # 404 precedes 403/422 on unknown post; non-author and admin get 403
     missing_id = uuid.uuid4()
     assert client.get(f"{BASE}/posts/{missing_id}", headers=viewer_headers).status_code == 404
