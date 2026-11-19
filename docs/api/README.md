@@ -7,6 +7,8 @@ Values marked *provisional* are fixed in the Design Specification (WBS-1.4). Unt
 The [endpoint catalogue](endpoints.md) lists every module's resource endpoints,
 caller permissions, payloads, errors and FR traceability. The [Account contract](account.md)
 provides the implemented authentication examples.
+The [follow contract](follows.md) describes idempotent relation writes, cursor
+lists and the Post module's shared follow APIs (WBS-5.2).
 
 ## Contents
 

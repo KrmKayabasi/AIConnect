@@ -74,8 +74,7 @@ class AuthorizationRow:
         return f"{self.method} {self.path} [{self.rule}]"
 
 
-# Only implemented routes belong here. Posts/media/follows have no routes on the
-# current main; WBS-5.1a/5.1b/5.2 must add their rows AND real resource factories.
+# Only implemented routes belong here; add real resource factories with new routes.
 # Refresh is self/session-scoped, authenticated by its cookie, never by bearer.
 def login_request(session: Session, owner: User) -> Request:
     return Request(
@@ -96,6 +95,14 @@ def media_delete_request(session: Session, owner: User) -> Request:
     session.add(media)
     session.flush()
     return Request(f"/media/{media.id}")
+
+
+def follow_request(session: Session, owner: User) -> Request:
+    """A visible target distinct from the authenticated caller; relation is always self."""
+    from tests.factories import make_user
+
+    target = make_user(session)
+    return Request(f"/users/{target.id}/followers/me")
 
 
 AUTHORIZATION_MATRIX = (
@@ -155,6 +162,19 @@ AUTHORIZATION_MATRIX = (
         Rule.AUTHOR,
         success_status=204,
         factory=media_delete_request,
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/users/{user_id}/followers/me",
+        Rule.SELF,
+        factory=follow_request,
+        success_status=201,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/users/{user_id}/followers/me",
+        Rule.SELF,
+        factory=follow_request,
     ),
 )
 

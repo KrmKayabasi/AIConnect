@@ -3,10 +3,119 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import delete, exists, or_, select, update
+from sqlalchemy import delete, exists, false, func, or_, select, tuple_, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, aliased
 
-from .models import Comment, Media, Post
+from .follow_cursor import FollowCursor, RelationList
+from .models import Comment, Follow, Media, Post
+
+
+def insert_follow(db: Session, follower_id: uuid.UUID, followee_id: uuid.UUID) -> bool:
+    """The unique key arbitrates concurrent requests; only the inserter returns True."""
+    statement = (
+        insert(Follow)
+        .values(follower_id=follower_id, followee_id=followee_id)
+        .on_conflict_do_nothing(index_elements=[Follow.follower_id, Follow.followee_id])
+        .returning(Follow.follower_id)
+    )
+    return db.scalar(statement) is not None
+
+
+def delete_follow(db: Session, follower_id: uuid.UUID, followee_id: uuid.UUID) -> None:
+    db.execute(
+        delete(Follow).where(
+            Follow.follower_id == follower_id,
+            Follow.followee_id == followee_id,
+        )
+    )
+
+
+def _count_follows(column, user_id: uuid.UUID):
+    return select(func.count()).select_from(Follow).where(column == user_id).scalar_subquery()
+
+
+def _is_following(follower_id: uuid.UUID, followee_id: uuid.UUID):
+    return exists(
+        select(Follow.follower_id).where(
+            Follow.follower_id == follower_id,
+            Follow.followee_id == followee_id,
+        )
+    )
+
+
+def get_follow_state(db: Session, follower_id: uuid.UUID, followee_id: uuid.UUID):
+    """One statement gives all response fields the same database snapshot."""
+    return (
+        db.execute(
+            select(
+                _count_follows(Follow.follower_id, follower_id).label("follower_following_count"),
+                _count_follows(Follow.followee_id, followee_id).label("followee_follower_count"),
+                _is_following(follower_id, followee_id).label("followed_by_me"),
+            )
+        )
+        .mappings()
+        .one()
+    )
+
+
+def get_follow_stats(db: Session, user_id: uuid.UUID, viewer_id: uuid.UUID | None):
+    followed = _is_following(viewer_id, user_id) if viewer_id and viewer_id != user_id else false()
+    return (
+        db.execute(
+            select(
+                _count_follows(Follow.followee_id, user_id).label("follower_count"),
+                _count_follows(Follow.follower_id, user_id).label("following_count"),
+                followed.label("followed_by_me"),
+            )
+        )
+        .mappings()
+        .one()
+    )
+
+
+def get_followed_ids(
+    db: Session, viewer_id: uuid.UUID, user_ids: list[uuid.UUID]
+) -> set[uuid.UUID]:
+    if not user_ids:
+        return set()
+    return set(
+        db.scalars(
+            select(Follow.followee_id).where(
+                Follow.follower_id == viewer_id,
+                Follow.followee_id.in_(user_ids),
+            )
+        )
+    )
+
+
+def get_following_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
+    return list(
+        db.scalars(
+            select(Follow.followee_id)
+            .where(Follow.follower_id == user_id)
+            .order_by(Follow.created_at.desc(), Follow.followee_id.desc())
+        )
+    )
+
+
+def list_follow_relations(
+    db: Session,
+    user_id: uuid.UUID,
+    kind: RelationList,
+    cursor: FollowCursor | None,
+    limit: int,
+):
+    other_id = Follow.follower_id if kind == "followers" else Follow.followee_id
+    target = Follow.followee_id if kind == "followers" else Follow.follower_id
+    statement = select(Follow.created_at, other_id.label("user_id")).where(target == user_id)
+    if cursor is not None:
+        statement = statement.where(
+            tuple_(Follow.created_at, other_id) < tuple_(cursor.created_at, cursor.user_id)
+        )
+    return db.execute(
+        statement.order_by(Follow.created_at.desc(), other_id.desc()).limit(limit + 1)
+    ).all()
 
 
 def get_user_media_object_keys(db: Session, user_id: uuid.UUID) -> list[str]:
