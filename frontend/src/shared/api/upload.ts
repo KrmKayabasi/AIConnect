@@ -1,10 +1,11 @@
 import {
   ApiError,
   apiErrorFromResponse,
+  beginAuthAttempt,
   buildApiUrl,
-  getAccessToken,
   parseApiPayload,
   recoverAccessTokenAfter401,
+  reportRetried401,
 } from './client';
 
 export interface UploadProgress {
@@ -139,19 +140,24 @@ export async function uploadFile<T = unknown>(
   options: UploadOptions = {},
 ): Promise<T> {
   const url = buildApiUrl(path, options.baseUrl);
-  const tokenUsed = getAccessToken();
+  // Captured before the first send: a 401 for a request started under an earlier session must
+  // not be retried with the token of whoever signed in since.
+  const attempt = beginAuthAttempt();
 
-  let result = await sendOnce(url, file, tokenUsed, options);
+  let result = await sendOnce(url, file, attempt.token, options);
   let response = toResponse(result);
   let payload = await parseApiPayload(response);
 
-  if (result.status === 401 && tokenUsed) {
-    const nextToken = await recoverAccessTokenAfter401(tokenUsed, payload);
+  if (result.status === 401 && attempt.token) {
+    const nextToken = await recoverAccessTokenAfter401(attempt, payload);
     if (nextToken) {
       options.onProgress?.({ loaded: 0, total: file.size, percent: 0 });
       result = await sendOnce(url, file, nextToken, options);
       response = toResponse(result);
       payload = await parseApiPayload(response);
+      if (result.status === 401) {
+        reportRetried401(attempt, nextToken);
+      }
     }
   }
 

@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, setAccessToken, setTokenRefreshHandler } from './client';
+import {
+  ApiError,
+  getAccessToken,
+  setAccessToken,
+  setAuthFailureHandler,
+  setTokenRefreshHandler,
+} from './client';
 import { isAbortError, uploadFile } from './upload';
 
 interface Sent {
@@ -76,6 +82,7 @@ beforeEach(() => {
 afterEach(() => {
   setAccessToken(null);
   setTokenRefreshHandler(null);
+  setAuthFailureHandler(null);
 });
 
 const file = new File(['abc'], 'chart.png', { type: 'image/png' });
@@ -131,6 +138,44 @@ describe('uploadFile (XHR multipart with progress)', () => {
       'Bearer expired-jwt',
       'Bearer fresh-jwt',
     ]);
+  });
+
+  it('signs out when the retry after a refresh is rejected with 401 too', async () => {
+    const authFailure = vi.fn();
+    setAuthFailureHandler(authFailure);
+    setAccessToken('expired-jwt');
+    setTokenRefreshHandler(async () => 'fresh-jwt');
+    FakeXhr.script.push((xhr) => xhr.respond(401, { detail: 'Expired.', code: 'token_expired' }));
+    FakeXhr.script.push((xhr) => xhr.respond(401, { detail: 'Revoked.', code: 'token_expired' }));
+
+    const error = await uploadFile('/media', file).catch((caught: unknown) => caught);
+
+    expect((error as ApiError).status).toBe(401);
+    expect(FakeXhr.sent).toHaveLength(2);
+    expect(getAccessToken()).toBeNull();
+    expect(authFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a 401 under a session that started while the upload was in flight', async () => {
+    const authFailure = vi.fn();
+    const refresh = vi.fn(async () => 'fresh-jwt');
+    setAuthFailureHandler(authFailure);
+    setTokenRefreshHandler(refresh);
+    setAccessToken('old-session-jwt');
+    FakeXhr.script.push((xhr) => {
+      // Logout and a new login happen before the server answers the first upload.
+      setAccessToken(null);
+      setAccessToken('new-session-jwt');
+      xhr.respond(401, { detail: 'Expired.', code: 'token_expired' });
+    });
+
+    const error = await uploadFile('/media', file).catch((caught: unknown) => caught);
+
+    expect((error as ApiError).status).toBe(401);
+    expect(FakeXhr.sent).toHaveLength(1);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(authFailure).not.toHaveBeenCalled();
+    expect(getAccessToken()).toBe('new-session-jwt');
   });
 
   it('cancels with an AbortError when the signal aborts', async () => {

@@ -374,16 +374,34 @@ export function apiErrorFromResponse(response: Response, payload: unknown): ApiE
   return toApiError(response, payload);
 }
 
+/** Token and session a request started under; captured before the first send. */
+export interface AuthAttempt {
+  token: string | null;
+  epoch: number;
+}
+
+/**
+ * Snapshot the current token and session for a request made outside `apiFetch`. Take it before
+ * the first send so a 401 that arrives after logout/login is not retried under the new session.
+ */
+export function beginAuthAttempt(): AuthAttempt {
+  return { token: currentAccessToken, epoch: sessionEpoch };
+}
+
 /**
  * 401 recovery for transports that cannot go through `apiFetch` (XHR uploads with progress).
  * Mirrors `apiFetch`: refreshes once behind the single-flight lock and notifies the auth-failure
  * handler when the session cannot be recovered. Returns the token to retry with, or `null`.
  */
 export async function recoverAccessTokenAfter401(
-  tokenUsed: string,
+  attempt: AuthAttempt,
   payload: unknown,
 ): Promise<string | null> {
-  const startedEpoch = sessionEpoch;
+  const { token: tokenUsed, epoch: startedEpoch } = attempt;
+  // The session changed while the request was in flight (logout, or another login).
+  if (!tokenUsed || sessionEpoch !== startedEpoch) {
+    return null;
+  }
 
   if (!shouldAttemptRefresh(extractErrorCode(payload))) {
     if (currentAccessToken === tokenUsed) {
@@ -418,6 +436,18 @@ export async function recoverAccessTokenAfter401(
     return null;
   }
   return outcome.token;
+}
+
+/**
+ * The retry after a refresh was rejected with 401 too. Like `apiFetch`, the session is treated
+ * as gone: the token is cleared and the auth-failure handler runs, unless the session already
+ * changed or another request swapped the token meanwhile.
+ */
+export function reportRetried401(attempt: AuthAttempt, retryToken: string): void {
+  if (sessionEpoch === attempt.epoch && currentAccessToken === retryToken) {
+    currentAccessToken = null;
+    notifyAuthFailureOnce(attempt.epoch, retryToken);
+  }
 }
 
 async function executeFetch(
