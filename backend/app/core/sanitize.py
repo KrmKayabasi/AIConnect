@@ -140,21 +140,26 @@ def _is_valid_generic_args(inner: str, full_text: str) -> bool:
     return True
 
 
+def _escape_generic_pass(text: str) -> tuple[str, bool]:
+    """Run one pass escaping innermost generic type arguments in `text`."""
+    changed = False
+
+    def repl(m: re.Match[str]) -> str:
+        nonlocal changed
+        inner = m.group(1)
+        if _is_valid_generic_args(inner, text):
+            changed = True
+            return f"&lt;{inner}&gt;"
+        return m.group(0)
+
+    return _GENERIC_INNER_RE.sub(repl, text), changed
+
+
 def _protect_generics(text: str) -> str:
     """Escape innermost generic type arguments iteratively so nested generics stay intact."""
     current = text
     for _ in range(16):
-        changed = False
-
-        def repl(m: re.Match[str]) -> str:
-            nonlocal changed
-            inner = m.group(1)
-            if _is_valid_generic_args(inner, current):
-                changed = True
-                return f"&lt;{inner}&gt;"
-            return m.group(0)
-
-        current = _GENERIC_INNER_RE.sub(repl, current)
+        current, changed = _escape_generic_pass(current)
         if not changed:
             break
     return current

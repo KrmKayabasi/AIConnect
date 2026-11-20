@@ -161,9 +161,7 @@ def create_post(
 
     settings = get_settings()
     cleaned_body = (
-        _sanitize_post_body(data.body, settings.POST_MAX_LENGTH)
-        if data.body is not None
-        else None
+        _sanitize_post_body(data.body, settings.POST_MAX_LENGTH) if data.body is not None else None
     )
 
     media_ids = list(data.media_ids)
