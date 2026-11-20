@@ -1,5 +1,7 @@
 """Business rules and transaction boundaries for the post module."""
 
+from __future__ import annotations
+
 import logging
 import uuid
 from collections.abc import Iterable
@@ -17,24 +19,14 @@ from app.modules.account import service as account_service
 from app.modules.account.authorization import ensure_author
 from app.modules.account.schemas import UserResponse
 
-from . import repository
+from . import repository, schemas
 from .models import Media, MediaKind, Post
-from .schemas import (
-    FollowResponse,
-    FollowStats,
-    MediaResponse,
-    PostCreate,
-    PostResponse,
-    PostUpdate,
-    RelationList,
-    UserSummary,
-)
 
 logger = logging.getLogger("app.modules.post")
 
 
-def _to_media_response(media: Media) -> MediaResponse:
-    return MediaResponse(
+def _to_media_response(media: Media) -> schemas.MediaResponse:
+    return schemas.MediaResponse(
         id=media.id,
         kind=media.kind.value,
         content_type=media.content_type,
@@ -43,21 +35,37 @@ def _to_media_response(media: Media) -> MediaResponse:
     )
 
 
+def _sanitize_post_body(raw_body: str, max_length: int) -> str | None:
+    """Enforce pre/post-sanitization length limits and normalize blank text to None."""
+    if len(raw_body) > max_length * 10:
+        raise validation_error(
+            "body",
+            f"Post body must be at most {max_length} characters.",
+        )
+    sanitized = clean_plain_text(raw_body)
+    if len(sanitized) > max_length:
+        raise validation_error(
+            "body",
+            f"Post body must be at most {max_length} characters.",
+        )
+    return sanitized or None
+
+
 def follow_stats(
     db: Session,
     user_id: uuid.UUID,
     viewer_id: uuid.UUID | None = None,
-) -> FollowStats:
+) -> schemas.FollowStats:
     """Return follow counts and whether `viewer_id` follows `user_id`."""
     try:
-        return FollowStats(**repository.get_follow_stats(db, user_id, viewer_id))
+        return schemas.FollowStats(**repository.get_follow_stats(db, user_id, viewer_id))
     except SQLAlchemyError:
         raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
 
 
 def build_user_summaries(
     db: Session, viewer_id: uuid.UUID, user_ids: Iterable[uuid.UUID]
-) -> dict[uuid.UUID, UserSummary]:
+) -> dict[uuid.UUID, schemas.UserSummary]:
     """Bulk, ordered ID-to-summary map; omit deleted users and deduplicate input IDs."""
     ids = list(dict.fromkeys(user_ids))
     if not ids:
@@ -68,7 +76,7 @@ def build_user_summaries(
     except SQLAlchemyError:
         raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
     return {
-        user_id: UserSummary(
+        user_id: schemas.UserSummary(
             **users[user_id].model_dump(),
             followed_by_me=user_id != viewer_id and user_id in followed,
         )
@@ -95,7 +103,7 @@ def _hydrate_posts(
     posts: list[Post],
     *,
     viewer_id: uuid.UUID,
-) -> list[PostResponse]:
+) -> list[schemas.PostResponse]:
     """Build PostResponse objects in batch using public user summaries and engagement counts."""
     if not posts:
         return []
@@ -108,7 +116,7 @@ def _hydrate_posts(
     except SQLAlchemyError:
         raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
 
-    responses: list[PostResponse] = []
+    responses: list[schemas.PostResponse] = []
     for post in posts:
         author_summary = users.get(post.author_id)
         if author_summary is None:
@@ -119,7 +127,7 @@ def _hydrate_posts(
         )
         media_items = [_to_media_response(item) for item in ordered_media]
         responses.append(
-            PostResponse(
+            schemas.PostResponse(
                 id=post.id,
                 author=author_summary,
                 body=post.body,
@@ -140,8 +148,8 @@ def create_post(
     db: Session,
     *,
     author: UserResponse,
-    data: PostCreate,
-) -> PostResponse:
+    data: schemas.PostCreate,
+) -> schemas.PostResponse:
     """Validate text and attachments, attach media atomically, and create a post (FR-11)."""
     # WBS-8.1 will implement community membership checks and community post creation.
     if "community_id" in data.model_fields_set and data.community_id is not None:
@@ -152,21 +160,11 @@ def create_post(
         raise validation_error("ai_suggestion_id", "AI suggestions are not available yet.")
 
     settings = get_settings()
-    cleaned_body: str | None = None
-    if data.body is not None:
-        if len(data.body) > settings.POST_MAX_LENGTH * 10:
-            raise validation_error(
-                "body",
-                f"Post body must be at most {settings.POST_MAX_LENGTH} characters.",
-            )
-        sanitized = clean_plain_text(data.body)
-        if len(sanitized) > settings.POST_MAX_LENGTH:
-            raise validation_error(
-                "body",
-                f"Post body must be at most {settings.POST_MAX_LENGTH} characters.",
-            )
-        if sanitized:
-            cleaned_body = sanitized
+    cleaned_body = (
+        _sanitize_post_body(data.body, settings.POST_MAX_LENGTH)
+        if data.body is not None
+        else None
+    )
 
     media_ids = list(data.media_ids)
     if cleaned_body is None and not media_ids:
@@ -236,7 +234,7 @@ def create_post(
     if author_summary is None:
         raise NotFoundError("User not found.")
 
-    return PostResponse(
+    return schemas.PostResponse(
         id=post.id,
         author=author_summary,
         body=post.body,
@@ -256,7 +254,7 @@ def get_post(
     *,
     post_id: uuid.UUID,
     viewer_id: uuid.UUID,
-) -> PostResponse:
+) -> schemas.PostResponse:
     """Return a single visible post by ID (FR-12)."""
     try:
         post = repository.get_visible_post(db, post_id)
@@ -275,8 +273,8 @@ def update_post(
     *,
     post_id: uuid.UUID,
     editor: UserResponse,
-    data: PostUpdate,
-) -> PostResponse:
+    data: schemas.PostUpdate,
+) -> schemas.PostResponse:
     """Update a post's text after checking visibility and authorship (FR-08, FR-13)."""
     try:
         post = repository.get_visible_post(db, post_id, for_update=True)
@@ -294,30 +292,20 @@ def update_post(
     if "ai_suggestion_id" in data.model_fields_set and data.ai_suggestion_id is not None:
         raise validation_error("ai_suggestion_id", "AI suggestions are not available yet.")
 
-    if "body" in data.model_fields_set:
-        if data.body is None:
-            raise validation_error("body", "Post body cannot be null.")
-        settings = get_settings()
-        if len(data.body) > settings.POST_MAX_LENGTH * 10:
-            raise validation_error(
-                "body",
-                f"Post body must be at most {settings.POST_MAX_LENGTH} characters.",
-            )
-        sanitized = clean_plain_text(data.body)
-        if len(sanitized) > settings.POST_MAX_LENGTH:
-            raise validation_error(
-                "body",
-                f"Post body must be at most {settings.POST_MAX_LENGTH} characters.",
-            )
-        new_body: str | None = sanitized if sanitized else None
-        if new_body is None and not post.media:
-            raise validation_error(
-                "body",
-                "Post body cannot be empty when the post has no media attachments.",
-            )
-        if new_body != post.body:
-            post.body = new_body
-            post.edited_at = datetime.now(UTC)
+    if "body" not in data.model_fields_set:
+        raise validation_error("body", "At least one field must be provided.")
+    if data.body is None:
+        raise validation_error("body", "Post body cannot be null.")
+
+    new_body = _sanitize_post_body(data.body, get_settings().POST_MAX_LENGTH)
+    if new_body is None and not post.media:
+        raise validation_error(
+            "body",
+            "Post body cannot be empty when the post has no media attachments.",
+        )
+    if new_body != post.body:
+        post.body = new_body
+        post.edited_at = datetime.now(UTC)
 
     try:
         db.commit()
@@ -375,7 +363,7 @@ def list_user_posts(
     viewer_id: uuid.UUID,
     cursor: str | None = None,
     limit: int = 20,
-) -> CursorPage[PostResponse]:
+) -> CursorPage[schemas.PostResponse]:
     """List a user's visible posts newest first with keyset cursor pagination (FR-05, FR-12)."""
     _require_follow_target(db, user_id)
     if not 1 <= limit <= 50:
@@ -402,7 +390,7 @@ def list_user_posts(
 
 def set_follow(
     db: Session, *, follower_id: uuid.UUID, followee_id: uuid.UUID, follow: bool
-) -> tuple[FollowResponse, bool]:
+) -> tuple[schemas.FollowResponse, bool]:
     """Change only the caller's relation; service owns the transaction and idempotency."""
     _require_follow_target(db, followee_id)
     if follow and follower_id == followee_id:
@@ -411,7 +399,7 @@ def set_follow(
         inserted = repository.insert_follow(db, follower_id, followee_id) if follow else False
         if not follow:
             repository.delete_follow(db, follower_id, followee_id)
-        result = FollowResponse(
+        result = schemas.FollowResponse(
             follower_id=follower_id,
             followee_id=followee_id,
             **repository.get_follow_state(db, follower_id, followee_id),
@@ -434,10 +422,10 @@ def list_follows(
     *,
     user_id: uuid.UUID,
     viewer_id: uuid.UUID,
-    kind: RelationList,
+    kind: schemas.RelationList,
     cursor: str | None = None,
     limit: int = 20,
-) -> CursorPage[UserSummary]:
+) -> CursorPage[schemas.UserSummary]:
     """Walk descending (relation timestamp, other user ID), never OFFSET or row lookups."""
     _require_follow_target(db, user_id)
     if not 1 <= limit <= 50:

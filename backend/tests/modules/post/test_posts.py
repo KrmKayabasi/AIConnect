@@ -167,14 +167,15 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
         assert resp.json()["code"] == "validation_error"
         assert resp.json()["errors"][0]["field"] == "body"
 
-    # Text over POST_MAX_LENGTH after sanitizing
-    resp_long = client.post(
-        f"{BASE}/posts",
-        json={"body": "x" * (max_len + 1)},
-        headers=headers,
-    )
-    assert resp_long.status_code == 422
-    assert resp_long.json()["errors"][0]["field"] == "body"
+    # Text over POST_MAX_LENGTH (both post-sanitization and pre-sanitization size cap)
+    for bad_body in ("x" * (max_len + 1), "x" * (max_len * 10 + 1)):
+        resp_long = client.post(
+            f"{BASE}/posts",
+            json={"body": bad_body},
+            headers=headers,
+        )
+        assert resp_long.status_code == 422
+        assert resp_long.json()["errors"][0]["field"] == "body"
 
     # Images mixed with a video
     img = _make_unattached_media(session, author, kind=MediaKind.IMAGE)
@@ -405,6 +406,7 @@ def test_get_and_edit_post_fields_engagement_counts_and_edited_at(
 
     for bad_patch, expected_field in (
         ({}, "body"),
+        ({"ai_suggestion_id": None}, "body"),
         ({"body": None}, "body"),
         ({"body": "   "}, "body"),
         ({"body": "x" * (get_settings().POST_MAX_LENGTH + 1)}, "body"),
