@@ -224,7 +224,10 @@ describe('Post composer (07)', () => {
     await act(async () => {
       publish.resolve(makePost({ id: 'new-post', body: 'Quantized VLM notes' }));
     });
-    await waitFor(() => expect(router.state.location.pathname).toBe('/posts/new-post'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/posts/new-post');
+      expect(screen.getByText('Post detail stub')).toBeInTheDocument();
+    });
   });
 
   it('keeps Post disabled until a failed upload is retried or removed', async () => {
@@ -276,7 +279,10 @@ describe('Post composer (07)', () => {
     fireEvent.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard changes' }),
     );
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+      expect(screen.getByText('Home stub')).toBeInTheDocument();
+    });
   });
 });
 
@@ -311,7 +317,10 @@ describe('Edit post (07, edit mode)', () => {
     fireEvent.change(textarea, { target: { value: 'Updated text' } });
     fireEvent.click(save);
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/posts/p1'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/posts/p1');
+      expect(screen.getByText('Post detail stub')).toBeInTheDocument();
+    });
     expect(patchBody).toEqual({ body: 'Updated text' });
   });
 
@@ -526,7 +535,10 @@ describe('Post detail (08)', () => {
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete post' }),
     );
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/');
+      expect(screen.getByText('Home stub')).toBeInTheDocument();
+    });
     expect(deleteCalls()).toBe(1);
   });
 

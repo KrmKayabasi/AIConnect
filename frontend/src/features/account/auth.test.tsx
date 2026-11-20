@@ -1091,6 +1091,8 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/login');
       expect(router.state.location.search).toBe('?next=%2Fsettings');
+      expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+      expect(screen.getByText('/settings')).toBeInTheDocument();
       expect(screen.queryByText(/session has expired/i)).not.toBeInTheDocument();
     });
   });
@@ -1210,6 +1212,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     });
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/profile');
+      expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
     });
 
     await expect(apiFetch('/protected-503')).rejects.toMatchObject({
@@ -1587,6 +1590,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     resolveSignOut?.(jsonResponse(null, 204));
     await waitFor(() => {
       expect(router2.state.location.pathname).toBe('/login');
+      expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     });
   });
 
@@ -1829,6 +1833,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/profile');
+      expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
     });
 
     const navProfileLink = screen.getByRole('link', { name: 'Your profile' });
@@ -1951,6 +1956,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/profile');
+      expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
       expect(navProfileLink.querySelector('img')).toHaveAttribute(
         'src',
         'https://cdn.example.com/uploaded.webp',
@@ -1969,6 +1975,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/profile');
+      expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
       expect(navProfileLink.querySelector('img')).toBeNull();
       expect(navProfileLink).toHaveTextContent('AK');
     });

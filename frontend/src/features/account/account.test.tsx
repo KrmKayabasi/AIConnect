@@ -635,6 +635,7 @@ describe('WBS-4.4a account pages and forms', () => {
       fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/profile');
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
       });
       expect(patchBody).toEqual({
         display_name: 'Alperen Updated',
@@ -706,7 +707,10 @@ describe('WBS-4.4a account pages and forms', () => {
       fireEvent.click(
         within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard changes' }),
       );
-      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/profile');
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+      });
     });
 
     it('shows local preview on pick without calling PUT, shows Discard dialog on avatar-only Cancel, and revokes preview URL keeping old avatar on Discard', async () => {
@@ -787,7 +791,10 @@ describe('WBS-4.4a account pages and forms', () => {
       fireEvent.click(
         within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard changes' }),
       );
-      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/profile');
+        expect(document.querySelector('.aic-profile-head')).not.toBeNull();
+      });
       expect(revokeUrlSpy).toHaveBeenCalledWith(previewUrl);
       expect(uploadSpy).not.toHaveBeenCalled();
       expect(patchCalls).toBe(0);
@@ -851,7 +858,11 @@ describe('WBS-4.4a account pages and forms', () => {
       ).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
 
-      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/profile');
+        expect(document.querySelector('.aic-profile-head')).not.toBeNull();
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+      });
       expect(removeSpy).not.toHaveBeenCalled();
       const header = document.querySelector('.aic-profile-head') as HTMLElement;
       expect(within(header).getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
@@ -883,7 +894,10 @@ describe('WBS-4.4a account pages and forms', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/profile');
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+      });
     });
 
     it('falls back safely when URL.createObjectURL throws while still tracking dirty state and uploading on Save', async () => {
@@ -955,7 +969,10 @@ describe('WBS-4.4a account pages and forms', () => {
 
       // Save uploads the selected file despite preview URL fallback
       fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
-      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/profile');
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+      });
       expect(uploadSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -1006,7 +1023,10 @@ describe('WBS-4.4a account pages and forms', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/profile');
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+      });
     });
 
     it('revokes replaced preview URL, blocks Back link while upload runs, skips duplicate PUT when retrying failed PATCH, and restores old avatar if DELETE fails', async () => {
@@ -1107,7 +1127,10 @@ describe('WBS-4.4a account pages and forms', () => {
       ).toBeInTheDocument();
       fireEvent.click(within(modal).getByRole('button', { name: 'Discard changes' }));
 
-      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/profile');
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+      });
       expect(revokeUrlSpy).toHaveBeenCalledWith(secondUrl);
       expect(patchCalls).toBe(0);
       expect(uploadDeferred).not.toBeNull();
@@ -1124,7 +1147,10 @@ describe('WBS-4.4a account pages and forms', () => {
       expect(patchCalls).toBe(1);
 
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/profile');
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+      });
       expect(uploadCalls).toBe(2);
       expect(patchCalls).toBe(2);
 
@@ -1265,7 +1291,11 @@ describe('WBS-4.4a account pages and forms', () => {
         currentAvatarUrl = 'https://cdn.example.com/new-avatar.webp';
         uploadDeferred?.resolve({ avatar_url: 'https://cdn.example.com/new-avatar.webp' });
       });
-      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/profile');
+        expect(document.querySelector('.aic-profile-head')).not.toBeNull();
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+      });
       expect(patchCalls).toBe(1);
       expect(
         within(document.querySelector('.aic-profile-head') as HTMLElement).getByRole('img', {
@@ -1281,6 +1311,7 @@ describe('WBS-4.4a account pages and forms', () => {
       await waitFor(() => {
         expect(removeSpy).toHaveBeenCalledTimes(1);
         expect(router.state.location.pathname).toBe('/profile');
+        expect(document.querySelector('.aic-profile-head')).not.toBeNull();
       });
       expect(patchCalls).toBe(2);
       expect(
@@ -1466,6 +1497,7 @@ describe('WBS-4.4a account pages and forms', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/profile');
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
       });
       expect(lastPatch).toEqual({
         display_name: 'Retry Worked',
@@ -1648,7 +1680,10 @@ describe('WBS-4.4a account pages and forms', () => {
           jsonResponse({ ...AUTH_ME, avatar_url: 'https://cdn.example.com/synced-avatar.webp' }),
         );
       });
-      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/profile');
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+      });
 
       // Navigate to Settings and verify repeated empty-password focus + 503 failure keeps modal & session
       await act(async () => {
@@ -1742,16 +1777,16 @@ describe('WBS-4.4a account pages and forms', () => {
       expect(within(tabNav).getByRole('link', { name: 'Following' })).toBeInTheDocument();
 
       fireEvent.click(within(tabNav).getByRole('link', { name: 'Articles' }));
-      await waitFor(() => expect(ownRouter.state.location.pathname).toBe('/profile/articles'));
-      expect(screen.getByRole('heading', { name: 'No articles yet' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'No articles yet' })).toBeInTheDocument();
+      expect(ownRouter.state.location.pathname).toBe('/profile/articles');
       expect(
         screen.getByText(/published technical articles will appear here/i),
       ).toBeInTheDocument();
       expect(screen.queryByText(/Practical Evaluation Checklists/i)).not.toBeInTheDocument();
 
       fireEvent.click(within(tabNav).getByRole('link', { name: 'Issues' }));
-      await waitFor(() => expect(ownRouter.state.location.pathname).toBe('/profile/issues'));
-      expect(screen.getByRole('heading', { name: 'No issues yet' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'No issues yet' })).toBeInTheDocument();
+      expect(ownRouter.state.location.pathname).toBe('/profile/issues');
       expect(screen.getByText(/technical issues you open will appear here/i)).toBeInTheDocument();
       expect(screen.queryByText(/Stabilizing int8 quantization/i)).not.toBeInTheDocument();
 
@@ -1763,12 +1798,14 @@ describe('WBS-4.4a account pages and forms', () => {
       const memberTabNav = screen.getByRole('navigation', { name: 'Profile sections' });
 
       fireEvent.click(within(memberTabNav).getByRole('link', { name: 'Articles' }));
-      await waitFor(() => expect(ownRouter.state.location.pathname).toBe('/u/mira/articles'));
-      expect(screen.getByText('u/mira has not published any articles yet.')).toBeInTheDocument();
+      expect(
+        await screen.findByText('u/mira has not published any articles yet.'),
+      ).toBeInTheDocument();
+      expect(ownRouter.state.location.pathname).toBe('/u/mira/articles');
 
       fireEvent.click(within(memberTabNav).getByRole('link', { name: 'Issues' }));
-      await waitFor(() => expect(ownRouter.state.location.pathname).toBe('/u/mira/issues'));
-      expect(screen.getByText('u/mira has not opened any issues yet.')).toBeInTheDocument();
+      expect(await screen.findByText('u/mira has not opened any issues yet.')).toBeInTheDocument();
+      expect(ownRouter.state.location.pathname).toBe('/u/mira/issues');
 
       // 404 on /u/nobody/articles shows Profile unavailable, never empty Articles state
       await act(async () => {
@@ -1960,7 +1997,10 @@ describe('WBS-4.4a account pages and forms', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      await waitFor(() => expect(memberRouter.state.location.pathname).toBe('/profile'));
+      await waitFor(() => {
+        expect(memberRouter.state.location.pathname).toBe('/profile');
+        expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
+      });
     });
   });
 });

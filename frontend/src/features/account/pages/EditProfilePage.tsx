@@ -181,7 +181,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
   const clearPendingAvatar = () => {
     revokeAvatarPreviewUrl(pendingPreviewUrlRef.current);
     pendingPreviewUrlRef.current = null;
-    setPendingAvatar({ kind: 'none' });
+    setPendingAvatar((prev) => (prev.kind === 'none' ? prev : { kind: 'none' }));
   };
 
   const syncCachesAfterProfileChange = async (updatedProfile?: PublicProfileResponse) => {
@@ -327,6 +327,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
     setIsSubmitting(true);
 
     let latestSavedAvatarUrl = savedAvatarUrl;
+    let didNavigate = false;
 
     try {
       if (pendingAvatar.kind === 'upload') {
@@ -468,6 +469,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
           message: 'Your profile changes have been saved.',
         },
       });
+      didNavigate = true;
     } catch (error) {
       if (!isMountedRef.current || submitSeqRef.current !== submitId) {
         return;
@@ -521,7 +523,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
         setSaveError(unmappedFieldMessage ?? parsed.detail);
       }
     } finally {
-      if (submitSeqRef.current === submitId) {
+      if (submitSeqRef.current === submitId && !didNavigate) {
         submittingRef.current = false;
         if (isMountedRef.current) {
           setIsSubmitting(false);
