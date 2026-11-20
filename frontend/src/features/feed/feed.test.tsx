@@ -20,8 +20,11 @@ vi.mock('./api/feedApi', async (importOriginal) => {
 const uploadMedia = vi.mocked(feedApi.uploadMedia);
 const createPost = vi.mocked(feedApi.createPost);
 const deleteMedia = vi.mocked(feedApi.deleteMedia);
+import { PostMedia } from './components/PostMedia';
 import { ProfileCard } from './components/ProfileCard';
+import { UserList } from './components/UserList';
 import { PostComposerPage } from './pages/PostComposerPage';
+import { PostDetailPage } from './pages/PostDetailPage';
 import { PostEditPage } from './pages/PostEditPage';
 
 const ME: UserResponse = {
@@ -428,5 +431,261 @@ describe('Follow button (04)', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Unfollow' }));
     expect(await screen.findByRole('button', { name: 'Follow Mira Chen' })).toBeInTheDocument();
     expect(screen.getByText('1,208')).toBeInTheDocument();
+  });
+});
+
+function images(prefix: string, count: number): MediaResponse[] {
+  return Array.from({ length: count }, (_, index) => media(`${prefix}-${index + 1}`));
+}
+
+describe('Post detail (08)', () => {
+  const detailRoutes: RouteObject[] = [
+    { path: '/posts/:postId', element: <PostDetailPage /> },
+    { path: '/posts/:postId/edit', element: <div>Edit stub</div> },
+    { path: '/', element: <div>Home stub</div> },
+  ];
+
+  /** Posts by id; the rail's profile and "More from" lists answer 404 so nothing retries. */
+  function stubPosts(posts: PostResponse[], extra?: FetchHandler) {
+    return stubApi((url, init) => {
+      const handled = extra?.(url, init);
+      if (handled) {
+        return handled;
+      }
+      const match = /\/posts\/([^/?]+)$/.exec(url);
+      const post = match ? posts.find((item) => item.id === match[1]) : undefined;
+      if (post && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(post);
+      }
+      if (url.includes('/users/by-username/') || /\/users\/[^/]+\/posts/.test(url)) {
+        return jsonResponse({ detail: 'Not found' }, 404);
+      }
+      return undefined;
+    });
+  }
+
+  it('shows the AI-assisted and edited badges', async () => {
+    stubPosts([
+      makePost({
+        author: { ...MIRA, followed_by_me: false },
+        ai_assisted: true,
+        edited_at: '2026-11-19T12:05:00Z',
+      }),
+    ]);
+    renderRoutes(detailRoutes, ['/posts/p1']);
+
+    expect(await screen.findByText('Original text')).toBeInTheDocument();
+    expect(screen.getByText('AI-assisted')).toBeInTheDocument();
+    expect(screen.getByText('· edited')).toHaveAttribute(
+      'title',
+      expect.stringMatching(/^Edited /),
+    );
+  });
+
+  it('shows Edit and Delete only to the owner', async () => {
+    stubPosts([makePost(), makePost({ id: 'p2', author: { ...MIRA, followed_by_me: false } })]);
+    const router = renderRoutes(detailRoutes, ['/posts/p1']);
+
+    expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute(
+      'href',
+      '/posts/p1/edit',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for this post' }));
+    expect(screen.getByRole('menuitem', { name: 'Delete post' })).toBeInTheDocument();
+
+    await act(async () => {
+      await router.navigate('/posts/p2');
+    });
+    expect(await screen.findByText('Original text')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'More actions for this post' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('deletes only after the confirmation dialog', async () => {
+    const fetchMock = stubPosts([makePost({ media: [media('m1')] })], (url, init) =>
+      url.endsWith('/posts/p1') && init?.method === 'DELETE' ? jsonResponse(null, 204) : undefined,
+    );
+    const deleteCalls = () =>
+      fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').length;
+    const router = renderRoutes(detailRoutes, ['/posts/p1']);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for this post' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete post' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete this post?' });
+    expect(dialog).toHaveTextContent('The post and its media are removed for everyone.');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(deleteCalls()).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for this post' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete post' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete post' }),
+    );
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(deleteCalls()).toBe(1);
+  });
+
+  it('starts the gallery at the first image when moving to another post', async () => {
+    stubPosts([
+      makePost({ media: images('a', 3) }),
+      makePost({ id: 'p2', body: 'Second post', media: images('b', 3) }),
+    ]);
+    const router = renderRoutes(detailRoutes, ['/posts/p1']);
+    expect(await screen.findByText('1 / 3')).toBeInTheDocument();
+
+    await act(async () => {
+      await router.navigate('/posts/p2');
+    });
+    expect(await screen.findByText('Second post')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+
+    // p1 is cached, so the page renders it without a loading state in between.
+    await act(async () => {
+      await router.navigate('/posts/p1');
+    });
+    expect(await screen.findByText('Original text')).toBeInTheDocument();
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+  });
+});
+
+describe('Post media (08)', () => {
+  it('refetches once when an image URL has expired, then shows Reload on a second failure', async () => {
+    const refetch = deferred<void>();
+    const onExpired = vi.fn(() => refetch.promise);
+    render(<PostMedia media={[media('m1')]} ownerLabel="Mira Chen's post" onExpired={onExpired} />);
+
+    fireEvent.error(screen.getByRole('img'));
+    expect(onExpired).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent('Refreshing media…');
+
+    await act(async () => {
+      refetch.resolve();
+    });
+    fireEvent.error(await screen.findByRole('img'));
+
+    expect(onExpired).toHaveBeenCalledTimes(1);
+    const fallback = screen.getByRole('group', { name: 'Media unavailable' });
+    expect(fallback).toHaveTextContent("Image couldn't load");
+    expect(within(fallback).getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+  });
+
+  it('retries again after the refreshed media loaded once', async () => {
+    const onExpired = vi.fn(() => Promise.resolve());
+    render(<PostMedia media={[media('m1')]} ownerLabel="Mira Chen's post" onExpired={onExpired} />);
+
+    fireEvent.error(screen.getByRole('img'));
+    fireEvent.load(await screen.findByRole('img'));
+    fireEvent.error(screen.getByRole('img'));
+
+    expect(onExpired).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('group', { name: 'Media unavailable' })).not.toBeInTheDocument();
+  });
+
+  it('shows the fallback straight away when the video fails and no refresh is possible', () => {
+    const { container } = render(
+      <PostMedia media={[media('v1', 'video')]} ownerLabel="Mira Chen's post" />,
+    );
+
+    fireEvent.error(container.querySelector('video') as HTMLVideoElement);
+    expect(screen.getByRole('group', { name: 'Media unavailable' })).toHaveTextContent(
+      "Video couldn't load",
+    );
+  });
+});
+
+describe('Followers / following list (04)', () => {
+  const ARDA = {
+    id: 'a1',
+    username: 'arda',
+    display_name: 'Arda Y.',
+    avatar_url: null,
+    followed_by_me: false,
+  };
+  const SELIN = { ...ARDA, id: 's1', username: 'selin', display_name: 'Selin K.' };
+
+  function renderList(kind: 'followers' | 'following') {
+    return renderRoutes(
+      [
+        {
+          path: '/',
+          element: <UserList userId={MIRA.id} username="mira" kind={kind} viewerId={ME.id} />,
+        },
+      ],
+      ['/'],
+    );
+  }
+
+  it('pages followers with Load more and marks the viewer as You', async () => {
+    const fetchMock = stubApi((url) => {
+      if (url.includes(`/users/${MIRA.id}/followers`)) {
+        return url.includes('cursor=c2')
+          ? jsonResponse({ items: [SELIN], next_cursor: null })
+          : jsonResponse({
+              items: [ARDA, { ...ME, followed_by_me: false }],
+              next_cursor: 'c2',
+            });
+      }
+      return undefined;
+    });
+    renderList('followers');
+
+    const list = await screen.findByRole('list', { name: 'Followers of u/mira' });
+    expect(within(list).getByRole('link', { name: 'Arda Y.' })).toBeInTheDocument();
+    expect(within(list).getByText('You')).toBeInTheDocument();
+    expect(within(list).queryByRole('link', { name: 'Selin K.' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+
+    expect(await within(list).findByRole('link', { name: 'Selin K.' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('cursor=c2'))).toBe(true);
+  });
+
+  it('shows an empty state when the member follows nobody', async () => {
+    stubApi((url) =>
+      url.includes(`/users/${MIRA.id}/following`)
+        ? jsonResponse({ items: [], next_cursor: null })
+        : undefined,
+    );
+    renderList('following');
+
+    expect(await screen.findByText('Not following anyone yet')).toBeInTheDocument();
+    expect(screen.getByText('u/mira does not follow anyone yet.')).toBeInTheDocument();
+  });
+
+  it('refreshes the open list after following someone in it', async () => {
+    const fetchMock = stubApi((url, init) => {
+      if (url.endsWith(`/users/${ARDA.id}/followers/me`) && init?.method === 'PUT') {
+        return jsonResponse(
+          {
+            follower_id: ME.id,
+            followee_id: ARDA.id,
+            followed_by_me: true,
+            follower_following_count: 19,
+            followee_follower_count: 3,
+          },
+          201,
+        );
+      }
+      if (url.includes(`/users/${MIRA.id}/followers`)) {
+        return jsonResponse({ items: [ARDA], next_cursor: null });
+      }
+      return undefined;
+    });
+    const listCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).includes(`/users/${MIRA.id}/followers`))
+        .length;
+    renderList('followers');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Follow Arda Y.' }));
+
+    expect(await screen.findByRole('button', { name: 'Following Arda Y.' })).toBeInTheDocument();
+    await waitFor(() => expect(listCalls()).toBe(2));
   });
 });
