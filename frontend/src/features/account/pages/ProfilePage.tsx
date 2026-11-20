@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Avatar, EmptyState, ErrorAlert } from '@/components/ui';
-import { ProfileCard, UserList, UserPostList } from '@features/feed';
+import { PostCardSkeleton, ProfileCard, UserList, UserPostList } from '@features/feed';
 import { ApiError } from '@shared/api/client';
 import type { AuthUser, PublicProfileResponse } from '@/types/account';
 import { useAuth } from '../hooks/useAuth';
@@ -93,6 +93,8 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
   const profile = isProfile(query.data) ? query.data : null;
   const notFound = query.error instanceof ApiError && query.error.status === 404;
   const loadFailed = query.isError || (query.isSuccess && !profile);
+  // Skeletons only while the request is still out; after a failure the alert explains the gap.
+  const isLoading = !profile && !loadFailed;
 
   const handleSignOut = async () => {
     if (isSigningOut) {
@@ -156,7 +158,7 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
         ) : null}
 
         <header className="aic-profile-head">
-          {profile || isOwn ? (
+          {profile || isOwn || loadFailed ? (
             <>
               <Avatar name={displayName} src={avatarUrl} size="lg" tone="accent" />
               <div className="min-w-0">
@@ -203,6 +205,13 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
           />
         ) : null}
 
+        {isLoading && section === 'posts' ? (
+          <div className="d-flex flex-column gap-3" aria-busy="true" aria-label="Loading posts">
+            <PostCardSkeleton />
+            <PostCardSkeleton />
+          </div>
+        ) : null}
+
         {profile ? (
           section === 'posts' ? (
             <UserPostList userId={profile.id} username={profile.username} isOwn={isOwn} />
@@ -222,13 +231,13 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
           <ProfileCard profile={profile} isOwn={isOwn} ownActions={ownActions} />
         ) : isOwn && user ? (
           <OwnFallbackCard user={user} actions={ownActions} />
-        ) : (
+        ) : isLoading ? (
           <div className="aic-card aic-skeleton-card" aria-hidden="true">
             <span className="aic-skeleton aic-skeleton-circle aic-skeleton-lg mb-3" />
             <span className="aic-skeleton mb-2" style={{ width: '60%' }} />
             <span className="aic-skeleton" style={{ width: '40%' }} />
           </div>
-        )}
+        ) : null}
       </aside>
     </div>
   );

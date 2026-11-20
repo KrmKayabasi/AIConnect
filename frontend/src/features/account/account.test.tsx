@@ -415,6 +415,61 @@ describe('WBS-4.4a account pages and forms', () => {
       expect(screen.getByRole('link', { name: 'Back to feed' })).toHaveAttribute('href', '/');
     });
 
+    it('shows post skeletons while the profile loads', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          if (url.includes('/users/by-username/mira')) {
+            return new Promise<Response>(() => undefined);
+          }
+          return Promise.resolve(
+            new Response(JSON.stringify({ detail: 'Expired.', code: 'token_invalid' }), {
+              status: 401,
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          );
+        }),
+      );
+
+      renderAccountRoutes(['/u/mira']);
+
+      expect(await screen.findByLabelText('Loading posts')).toHaveAttribute('aria-busy', 'true');
+      expect(screen.getByLabelText('Loading profile')).toBeInTheDocument();
+    });
+
+    it('drops the loading skeletons once the profile fails to load', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          const failed = url.includes('/users/by-username/mira');
+          return Promise.resolve(
+            new Response(
+              JSON.stringify(
+                failed
+                  ? { detail: 'Unavailable.', code: 'service_unavailable' }
+                  : { detail: 'Expired.', code: 'token_invalid' },
+              ),
+              { status: failed ? 503 : 401, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }),
+      );
+
+      renderAccountRoutes(['/u/mira']);
+
+      // useProfile retries a non-404 failure once before giving up.
+      expect(
+        await screen.findByText('Could not load profile', undefined, { timeout: 3000 }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'mira' })).toBeInTheDocument();
+      expect(screen.queryByLabelText('Loading profile')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Loading posts')).not.toBeInTheDocument();
+      expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+      expect(document.querySelector('.aic-skeleton')).toBeNull();
+    });
+
     it('shows read-only username and e-mail on EditProfilePage and supports default, empty, loading, and error states', () => {
       renderAccountRoutes(['/profile/edit']);
 
