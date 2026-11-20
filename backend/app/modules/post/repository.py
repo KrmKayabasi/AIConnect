@@ -1,7 +1,10 @@
 """SQLAlchemy 2.x database queries for the post module."""
 
+from __future__ import annotations
+
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     String,
@@ -23,7 +26,9 @@ from sqlalchemy.orm import Session, aliased, selectinload
 from app.core.pagination import KeysetCursor
 
 from .models import Comment, Follow, Media, Post, PostLike
-from .schemas import RelationList
+
+if TYPE_CHECKING:
+    from .schemas import RelationList
 
 _communities_table = table(
     "communities",
