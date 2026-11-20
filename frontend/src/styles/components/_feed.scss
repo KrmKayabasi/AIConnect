@@ -289,7 +289,10 @@
   height: 2.25rem;
   border: 0;
   border-radius: 50%;
-  background-color: rgba(255, 255, 255, 0.92);
+  // Theme tokens so the chevron keeps contrast in dark mode; the ring separates the button
+  // from bright or dark media behind it.
+  background-color: var(--aic-bg);
+  box-shadow: 0 0 0 1px var(--aic-line);
   color: var(--aic-text);
   transform: translateY(-50%);
   @include aic-focus-ring;
@@ -319,7 +322,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background-color: rgba(14, 14, 16, 0.25);
+  background-color: var(--aic-faint);
+  box-shadow: 0 0 0 1px var(--aic-bg);
 
   &.is-active {
     background-color: var(--aic-text);

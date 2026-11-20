@@ -22,7 +22,7 @@ function ConnectivityCheck() {
           <span className="fw-semibold small">
             Skeleton Connectivity Check (<code>useHealth</code> + <code>apiFetch</code>)
           </span>
-          <div className="text-secondary small">
+          <div className="text-body-secondary small">
             REST API prefix: <code>{API_BASE_URL}</code> &middot; Auth header:{' '}
             <code>{accessToken ? 'Authorization: Bearer <token>' : 'none (guest)'}</code>
           </div>
