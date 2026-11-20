@@ -1,1 +1,328 @@
 """SQLAlchemy 2.x database queries for the post module."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    String,
+    Uuid,
+    column,
+    delete,
+    exists,
+    false,
+    func,
+    or_,
+    select,
+    table,
+    tuple_,
+    update,
+)
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session, aliased, selectinload
+
+from app.core.pagination import KeysetCursor
+
+from .models import Comment, Follow, Media, Post, PostLike
+
+if TYPE_CHECKING:
+    from .schemas import RelationList
+
+_communities_table = table(
+    "communities",
+    column("id", Uuid),
+    column("status", String(20)),
+)
+
+
+def _visible_post_condition():
+    """Only include independent posts or posts belonging to approved communities (FR-50)."""
+    return or_(
+        Post.community_id.is_(None),
+        exists(
+            select(1)
+            .select_from(_communities_table)
+            .where(
+                _communities_table.c.id == Post.community_id,
+                _communities_table.c.status == "approved",
+            )
+        ),
+    )
+
+
+def get_media_for_update(db: Session, media_ids: list[uuid.UUID]) -> dict[uuid.UUID, Media]:
+    """Lock requested media rows in deterministic UUID order to prevent concurrent double-attach."""
+    if not media_ids:
+        return {}
+    stmt = (
+        select(Media)
+        .where(Media.id.in_(media_ids))
+        .order_by(Media.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return {row.id: row for row in db.scalars(stmt).all()}
+
+
+def create_post(
+    db: Session,
+    *,
+    author_id: uuid.UUID,
+    body: str | None,
+    community_id: uuid.UUID | None = None,
+    ai_assisted: bool = False,
+) -> Post:
+    """Insert and flush a new post row."""
+    post = Post(
+        author_id=author_id,
+        body=body,
+        community_id=community_id,
+        ai_assisted=ai_assisted,
+    )
+    db.add(post)
+    db.flush()
+    return post
+
+
+def get_visible_post(
+    db: Session,
+    post_id: uuid.UUID,
+    *,
+    for_update: bool = False,
+) -> Post | None:
+    """Return a visible post with its media attachments, or None if missing/archived."""
+    stmt = (
+        select(Post)
+        .options(selectinload(Post.media))
+        .where(Post.id == post_id, _visible_post_condition())
+    )
+    if for_update:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
+    return db.scalar(stmt)
+
+
+def delete_post(db: Session, post: Post) -> None:
+    """Delete a post row; database cascades remove media rows, likes, and comments."""
+    db.delete(post)
+    db.flush()
+
+
+def list_user_posts(
+    db: Session,
+    *,
+    author_id: uuid.UUID,
+    cursor: KeysetCursor | None,
+    limit: int,
+) -> list[Post]:
+    """Return up to `limit + 1` visible posts by `author_id`, newest first."""
+    stmt = (
+        select(Post)
+        .options(selectinload(Post.media))
+        .where(Post.author_id == author_id, _visible_post_condition())
+    )
+    if cursor is not None:
+        stmt = stmt.where(tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id))
+    stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
+    return list(db.scalars(stmt).all())
+
+
+def get_post_engagement(
+    db: Session,
+    post_ids: list[uuid.UUID],
+    viewer_id: uuid.UUID,
+) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, int], set[uuid.UUID]]:
+    """Return (like_counts, live_comment_counts, liked_by_viewer_ids) for a batch of posts."""
+    if not post_ids:
+        return {}, {}, set()
+
+    like_rows = db.execute(
+        select(PostLike.post_id, func.count().label("cnt"))
+        .where(PostLike.post_id.in_(post_ids))
+        .group_by(PostLike.post_id)
+    ).all()
+    like_counts = {row.post_id: int(row.cnt) for row in like_rows}
+
+    comment_rows = db.execute(
+        select(Comment.post_id, func.count().label("cnt"))
+        .where(Comment.post_id.in_(post_ids), Comment.deleted_at.is_(None))
+        .group_by(Comment.post_id)
+    ).all()
+    comment_counts = {row.post_id: int(row.cnt) for row in comment_rows}
+
+    liked_ids = set(
+        db.scalars(
+            select(PostLike.post_id).where(
+                PostLike.post_id.in_(post_ids),
+                PostLike.user_id == viewer_id,
+            )
+        ).all()
+    )
+    return like_counts, comment_counts, liked_ids
+
+
+def insert_follow(db: Session, follower_id: uuid.UUID, followee_id: uuid.UUID) -> bool:
+    """The unique key arbitrates concurrent requests; only the inserter returns True."""
+    statement = (
+        insert(Follow)
+        .values(follower_id=follower_id, followee_id=followee_id)
+        .on_conflict_do_nothing(index_elements=[Follow.follower_id, Follow.followee_id])
+        .returning(Follow.follower_id)
+    )
+    return db.scalar(statement) is not None
+
+
+def delete_follow(db: Session, follower_id: uuid.UUID, followee_id: uuid.UUID) -> None:
+    db.execute(
+        delete(Follow).where(
+            Follow.follower_id == follower_id,
+            Follow.followee_id == followee_id,
+        )
+    )
+
+
+def _count_follows(column, user_id: uuid.UUID):
+    return select(func.count()).select_from(Follow).where(column == user_id).scalar_subquery()
+
+
+def _is_following(follower_id: uuid.UUID, followee_id: uuid.UUID):
+    return exists(
+        select(Follow.follower_id).where(
+            Follow.follower_id == follower_id,
+            Follow.followee_id == followee_id,
+        )
+    )
+
+
+def get_follow_state(db: Session, follower_id: uuid.UUID, followee_id: uuid.UUID):
+    """One statement gives all response fields the same database snapshot."""
+    return (
+        db.execute(
+            select(
+                _count_follows(Follow.follower_id, follower_id).label("follower_following_count"),
+                _count_follows(Follow.followee_id, followee_id).label("followee_follower_count"),
+                _is_following(follower_id, followee_id).label("followed_by_me"),
+            )
+        )
+        .mappings()
+        .one()
+    )
+
+
+def get_follow_stats(db: Session, user_id: uuid.UUID, viewer_id: uuid.UUID | None):
+    followed = _is_following(viewer_id, user_id) if viewer_id and viewer_id != user_id else false()
+    return (
+        db.execute(
+            select(
+                _count_follows(Follow.followee_id, user_id).label("follower_count"),
+                _count_follows(Follow.follower_id, user_id).label("following_count"),
+                followed.label("followed_by_me"),
+            )
+        )
+        .mappings()
+        .one()
+    )
+
+
+def get_followed_ids(
+    db: Session, viewer_id: uuid.UUID, user_ids: list[uuid.UUID]
+) -> set[uuid.UUID]:
+    if not user_ids:
+        return set()
+    return set(
+        db.scalars(
+            select(Follow.followee_id).where(
+                Follow.follower_id == viewer_id,
+                Follow.followee_id.in_(user_ids),
+            )
+        )
+    )
+
+
+def get_following_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
+    return list(
+        db.scalars(
+            select(Follow.followee_id)
+            .where(Follow.follower_id == user_id)
+            .order_by(Follow.created_at.desc(), Follow.followee_id.desc())
+        )
+    )
+
+
+def list_follow_relations(
+    db: Session,
+    user_id: uuid.UUID,
+    kind: RelationList,
+    cursor: KeysetCursor | None,
+    limit: int,
+):
+    other_id = Follow.follower_id if kind == "followers" else Follow.followee_id
+    target = Follow.followee_id if kind == "followers" else Follow.follower_id
+    statement = select(Follow.created_at, other_id.label("user_id")).where(target == user_id)
+    if cursor is not None:
+        statement = statement.where(
+            tuple_(Follow.created_at, other_id) < tuple_(cursor.created_at, cursor.id)
+        )
+    return db.execute(
+        statement.order_by(Follow.created_at.desc(), other_id.desc()).limit(limit + 1)
+    ).all()
+
+
+def get_user_media_object_keys(db: Session, user_id: uuid.UUID) -> list[str]:
+    """Return distinct MinIO object keys for media owned by `user_id` or attached to their posts."""
+    user_posts = select(Post.id).where(Post.author_id == user_id)
+    stmt = (
+        select(Media.object_key)
+        .where(or_(Media.owner_id == user_id, Media.post_id.in_(user_posts)))
+        .distinct()
+    )
+    return list(db.scalars(stmt).all())
+
+
+def comment_has_replies(db: Session, comment_id: uuid.UUID) -> bool:
+    """Return True if any child comment references `comment_id` as its parent."""
+    return bool(db.scalar(select(exists().where(Comment.parent_id == comment_id))))
+
+
+def delete_or_anonymize_comment(
+    db: Session,
+    comment: Comment,
+    deleted_at: datetime,
+) -> bool:
+    """Apply FR-20: delete a leaf comment (True) or convert to a `[deleted]` placeholder."""
+    if comment_has_replies(db, comment.id):
+        comment.author_id = None
+        comment.body = None
+        comment.deleted_at = deleted_at
+        db.flush()
+        return False
+    db.delete(comment)
+    db.flush()
+    return True
+
+
+def delete_user_leaf_comments(db: Session, user_id: uuid.UUID) -> int:
+    """Iteratively delete comments authored by `user_id` that have no replies."""
+    total_deleted = 0
+    child = aliased(Comment)
+    while True:
+        has_child = exists(select(child.id).where(child.parent_id == Comment.id))
+        result = db.execute(delete(Comment).where(Comment.author_id == user_id, ~has_child))
+        deleted = result.rowcount or 0
+        total_deleted += deleted
+        if deleted == 0:
+            break
+    db.flush()
+    return total_deleted
+
+
+def anonymize_user_comments(db: Session, user_id: uuid.UUID, deleted_at: datetime) -> int:
+    """Turn remaining comments authored by `user_id` (those with replies) into placeholders."""
+    result = db.execute(
+        update(Comment)
+        .where(Comment.author_id == user_id)
+        .values(author_id=None, body=None, deleted_at=deleted_at)
+    )
+    db.flush()
+    return result.rowcount or 0

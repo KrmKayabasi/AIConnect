@@ -1,55 +1,292 @@
-import { useCallback, useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
-import { setAccessToken } from '@shared/api/client';
-import type { AuthUser } from '@/types/account';
 import {
-  AuthContext,
-  STUB_ACCESS_TOKEN,
-  STUB_DEFAULT_USER,
-  type StubLoginInput,
-} from './auth-context';
+  startTransition,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  ApiError,
+  getAccessToken,
+  runSingleFlightRefresh,
+  setAccessToken,
+  setAuthFailureHandler,
+  setTokenRefreshHandler,
+} from '@shared/api/client';
+import type { AuthUser, LoginRequest, RegisterRequest, UserResponse } from '@/types/account';
+import {
+  deriveUserInitials,
+  getMe,
+  login as loginApi,
+  logout as logoutApi,
+  mapUserResponseToAuthUser,
+  refresh as refreshApi,
+  register as registerApi,
+} from '../api/accountApi';
+import { AuthContext, type LogoutOptions } from './auth-context';
 
 export interface AuthProviderProps {
   children: ReactNode;
+  /** Optional callback invoked when mid-session token refresh fails or a session is rejected. */
+  onSessionExpired?: () => void;
 }
 
-function deriveInitials(displayName: string): string {
-  const parts = displayName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) {
-    return 'U';
-  }
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-export function AuthProvider({ children }: AuthProviderProps) {
+/**
+ * Provides in-memory JWT access-token state, cookie-backed session restoration on app start,
+ * single-flight 401 refresh coordination, and explicit sign-out across the application.
+ */
+export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [accessToken, setAccessTokenState] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [sessionExpired, setSessionExpired] = useState<boolean>(false);
 
-  const login = useCallback((input?: StubLoginInput) => {
-    const displayName = input?.displayName?.trim() || STUB_DEFAULT_USER.displayName;
-    const username = input?.username?.trim() || STUB_DEFAULT_USER.username;
-    const email = input?.email?.trim() || STUB_DEFAULT_USER.email;
+  const authEpochRef = useRef(0);
+  const isBootstrappingRef = useRef(true);
+  const isLoggingOutRef = useRef(false);
+  const inFlightLogoutRef = useRef<Promise<void> | null>(null);
+  const pendingLogoutCallbackRef = useRef<(() => void) | undefined>(undefined);
+  const pendingExpiredRedirectRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const onSessionExpiredRef = useRef(onSessionExpired);
+  onSessionExpiredRef.current = onSessionExpired;
 
-    const nextUser: AuthUser = {
-      ...STUB_DEFAULT_USER,
-      displayName,
-      username,
-      email,
-      initials: deriveInitials(displayName),
-    };
-
-    setAccessToken(STUB_ACCESS_TOKEN);
-    setAccessTokenState(STUB_ACCESS_TOKEN);
-    setUser(nextUser);
-  }, []);
-
-  const logout = useCallback(() => {
+  const clearLocalSession = useCallback((markExpired: boolean) => {
     setAccessToken(null);
+    if (!markExpired) {
+      pendingExpiredRedirectRef.current = false;
+    }
+    if (!isMountedRef.current) {
+      return;
+    }
     setAccessTokenState(null);
     setUser(null);
+    setSessionExpired(markExpired);
+  }, []);
+
+  const handleAuthFailure = useCallback(() => {
+    if (isLoggingOutRef.current || isBootstrappingRef.current) {
+      return;
+    }
+    pendingExpiredRedirectRef.current = true;
+    clearLocalSession(true);
+    onSessionExpiredRef.current?.();
+  }, [clearLocalSession]);
+
+  const executeRefreshToken = useCallback(async (): Promise<string | null> => {
+    const refreshStartEpoch = authEpochRef.current;
+    try {
+      const tokenResponse = await refreshApi();
+      if (authEpochRef.current !== refreshStartEpoch) {
+        return null;
+      }
+      if (isMountedRef.current && !isBootstrappingRef.current) {
+        setAccessTokenState(tokenResponse.access_token);
+        if (tokenResponse.user) {
+          const nextUser = mapUserResponseToAuthUser(tokenResponse.user);
+          setUser((prev) => (prev ? { ...prev, ...nextUser } : nextUser));
+        }
+        pendingExpiredRedirectRef.current = false;
+        setSessionExpired(false);
+      }
+      return tokenResponse.access_token;
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 503 || error.status === 0)) {
+        throw error;
+      }
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    setTokenRefreshHandler(executeRefreshToken);
+    setAuthFailureHandler(handleAuthFailure);
+
+    let cancelled = false;
+    const restoreEpoch = authEpochRef.current;
+    isBootstrappingRef.current = true;
+
+    const restoreSession = async () => {
+      try {
+        const refreshedToken = await runSingleFlightRefresh();
+        if (cancelled || restoreEpoch !== authEpochRef.current) {
+          return;
+        }
+        if (!refreshedToken) {
+          clearLocalSession(false);
+          return;
+        }
+
+        const me = await getMe();
+        if (cancelled || restoreEpoch !== authEpochRef.current) {
+          return;
+        }
+        const activeToken = getAccessToken() ?? refreshedToken;
+        isBootstrappingRef.current = false;
+        pendingExpiredRedirectRef.current = false;
+        setAccessTokenState(activeToken);
+        setUser(mapUserResponseToAuthUser(me));
+        setSessionExpired(false);
+      } catch {
+        if (!cancelled && restoreEpoch === authEpochRef.current) {
+          clearLocalSession(false);
+        }
+      } finally {
+        if (!cancelled && restoreEpoch === authEpochRef.current) {
+          isBootstrappingRef.current = false;
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void restoreSession();
+
+    return () => {
+      cancelled = true;
+      isMountedRef.current = false;
+      setTokenRefreshHandler(null);
+      setAuthFailureHandler(null);
+    };
+  }, [clearLocalSession, executeRefreshToken, handleAuthFailure]);
+
+  const login = useCallback(
+    async (payload: LoginRequest): Promise<AuthUser> => {
+      const wasBootstrapping = isBootstrappingRef.current;
+      const wasLoggingOut = isLoggingOutRef.current;
+      const loginEpoch = ++authEpochRef.current;
+      if (wasLoggingOut) {
+        isLoggingOutRef.current = false;
+        inFlightLogoutRef.current = null;
+        pendingLogoutCallbackRef.current = undefined;
+        setAccessToken(null);
+        clearLocalSession(false);
+      }
+      try {
+        const tokenResponse = await loginApi(payload);
+        const mappedUser = mapUserResponseToAuthUser(tokenResponse.user);
+        if (authEpochRef.current !== loginEpoch) {
+          return mappedUser;
+        }
+        isBootstrappingRef.current = false;
+        pendingExpiredRedirectRef.current = false;
+        setAccessToken(tokenResponse.access_token);
+        if (isMountedRef.current) {
+          setAccessTokenState(tokenResponse.access_token);
+          setUser(mappedUser);
+          setSessionExpired(false);
+          setIsLoading(false);
+        }
+        return mappedUser;
+      } catch (error) {
+        if (authEpochRef.current === loginEpoch && wasBootstrapping) {
+          setAccessToken(null);
+        }
+        throw error;
+      } finally {
+        if (authEpochRef.current === loginEpoch) {
+          isBootstrappingRef.current = false;
+          if (isMountedRef.current) {
+            setIsLoading(false);
+          }
+        }
+      }
+    },
+    [clearLocalSession],
+  );
+
+  const register = useCallback(async (payload: RegisterRequest): Promise<UserResponse> => {
+    const createdUser = await registerApi(payload);
+    pendingExpiredRedirectRef.current = false;
+    if (isMountedRef.current) {
+      setSessionExpired(false);
+    }
+    return createdUser;
+  }, []);
+
+  const logout = useCallback(
+    async (options?: LogoutOptions): Promise<void> => {
+      if (inFlightLogoutRef.current) {
+        if (!pendingLogoutCallbackRef.current && options?.onBeforeStateClear) {
+          pendingLogoutCallbackRef.current = options.onBeforeStateClear;
+        }
+        return inFlightLogoutRef.current;
+      }
+
+      pendingLogoutCallbackRef.current = options?.onBeforeStateClear;
+      const logoutEpoch = ++authEpochRef.current;
+      isBootstrappingRef.current = false;
+      isLoggingOutRef.current = true;
+      pendingExpiredRedirectRef.current = false;
+
+      let logoutPromise: Promise<void> | null = null;
+      logoutPromise = (async () => {
+        try {
+          await logoutApi();
+        } catch {
+          // Clear local session even if the server session was already expired or revoked
+        } finally {
+          if (authEpochRef.current === logoutEpoch) {
+            const onBeforeStateClear = pendingLogoutCallbackRef.current;
+            pendingLogoutCallbackRef.current = undefined;
+            setAccessToken(null);
+            startTransition(() => {
+              onBeforeStateClear?.();
+              clearLocalSession(false);
+              if (isMountedRef.current) {
+                setIsLoading(false);
+              }
+            });
+            isLoggingOutRef.current = false;
+          }
+          if (inFlightLogoutRef.current === logoutPromise) {
+            inFlightLogoutRef.current = null;
+          }
+        }
+      })();
+
+      inFlightLogoutRef.current = logoutPromise;
+      return logoutPromise;
+    },
+    [clearLocalSession],
+  );
+
+  const refreshSession = useCallback(async (): Promise<string | null> => {
+    return runSingleFlightRefresh();
+  }, []);
+
+  const clearSessionExpired = useCallback(() => {
+    pendingExpiredRedirectRef.current = false;
+    setSessionExpired(false);
+  }, []);
+
+  const consumeSessionExpiredRedirect = useCallback((): boolean => {
+    if (!pendingExpiredRedirectRef.current) {
+      return false;
+    }
+    pendingExpiredRedirectRef.current = false;
+    return true;
+  }, []);
+
+  const acknowledgeSessionExpiredRedirect = useCallback(() => {
+    pendingExpiredRedirectRef.current = false;
+  }, []);
+
+  const updateCurrentUser = useCallback((patch: Partial<AuthUser>) => {
+    setUser((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      const nextDisplayName = patch.displayName ?? prev.displayName;
+      return {
+        ...prev,
+        ...patch,
+        displayName: nextDisplayName,
+        initials: patch.initials ?? deriveUserInitials(nextDisplayName),
+      };
+    });
   }, []);
 
   const value = useMemo(
@@ -57,10 +294,31 @@ export function AuthProvider({ children }: AuthProviderProps) {
       user,
       accessToken,
       isAuthenticated: Boolean(user && accessToken),
+      isLoading,
+      sessionExpired,
       login,
+      register,
       logout,
+      refreshSession,
+      clearSessionExpired,
+      consumeSessionExpiredRedirect,
+      acknowledgeSessionExpiredRedirect,
+      updateCurrentUser,
     }),
-    [user, accessToken, login, logout],
+    [
+      user,
+      accessToken,
+      isLoading,
+      sessionExpired,
+      login,
+      register,
+      logout,
+      refreshSession,
+      clearSessionExpired,
+      consumeSessionExpiredRedirect,
+      acknowledgeSessionExpiredRedirect,
+      updateCurrentUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -87,6 +87,17 @@ class AppException(Exception):
         self.headers = headers
 
 
+def validation_error(field: str, message: str) -> AppException:
+    """Build a field-specific domain validation error in the shared 422 envelope."""
+    return AppException(
+        message,
+        code="validation_error",
+        error="Validation Error",
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        errors=[FieldError(field=field, message=message)],
+    )
+
+
 class BadRequestError(AppException):
     """Raised when request input violates a domain rule (HTTP 400)."""
 

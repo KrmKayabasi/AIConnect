@@ -1,7 +1,17 @@
 export { AuthProvider } from './context/AuthContext';
 export type { AuthProviderProps } from './context/AuthContext';
-export type { AuthContextValue, StubLoginInput } from './context/auth-context';
+export type { AuthContextValue, LogoutOptions } from './context/auth-context';
 export { useAuth } from './hooks/useAuth';
+export { profileQueryKey, useProfile } from './hooks/useProfile';
+export {
+  getMe,
+  getProfileByUsername,
+  login as loginRequest,
+  logout as logoutRequest,
+  mapUserResponseToAuthUser,
+  refresh as refreshTokenRequest,
+  register as registerRequest,
+} from './api/accountApi';
 export { LoginPage } from './pages/LoginPage';
 export type { LoginPageProps, LoginFormValues } from './pages/LoginPage';
 export { RegisterPage } from './pages/RegisterPage';

@@ -18,6 +18,7 @@ Verifies strict alignment with configured model catalog and vendor endpoints:
 """
 
 import json
+import uuid
 from pathlib import Path
 from typing import Final
 
@@ -26,7 +27,9 @@ from fastapi import status
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
-from app.main import app
+from app.main import create_app
+from app.modules.account import get_current_user
+from app.modules.account.schemas import UserResponse
 from app.modules.ai_assistant.registry import (
     AIModality,
     InvalidModelModalityError,
@@ -224,8 +227,16 @@ OFFICIAL_MODEL_SPECS: Final[dict[str, dict[str, object]]] = {
 
 @pytest.fixture
 def client() -> TestClient:
-    """Synchronous test client for AI assistant routes."""
-    return TestClient(app)
+    """Registry/router tests use a member; real bearer checks live in Account tests."""
+    application = create_app()
+    application.dependency_overrides[get_current_user] = lambda: UserResponse(
+        id=uuid.uuid4(),
+        username="Alperen_KARA",
+        email="alperen@example.com",
+        display_name="Alperen KARA",
+        role="member",
+    )
+    return TestClient(application)
 
 
 # ---------------------------------------------------------------------------

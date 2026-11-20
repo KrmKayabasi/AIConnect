@@ -86,7 +86,7 @@ The following are intentionally pending human review:
 
 Suggested frontend review statement: “I reviewed screens 01–08 and flow 09 against WBS-3.1a. These screens and states can be implemented with the design system; required component changes are listed in this review.” This is a prompt for the reviewer, not an approval already given.
 
-Articles, issues, groups, search, recommendations, full AI suggestion review and optional notifications remain in **WBS-3.4**. They are not introduced into the core navigation here.
+Articles, issues, communities, search, recommendations, full AI suggestion review and optional notifications remain in **WBS-3.4**. They are not introduced into the core navigation here.
 
 ## Re-export and verification
 

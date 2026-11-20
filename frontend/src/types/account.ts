@@ -1,4 +1,6 @@
-export type UserRole = 'member' | 'admin';
+import type { UserRole } from './api';
+
+export type { UserRole };
 
 export interface AuthUser {
   id: string;
@@ -53,6 +55,25 @@ export interface UserProfileResponse {
   is_following?: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface InterestTag {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+/** `GET /users/by-username/{username}` and `/users/{user_id}` (FR-05). Never includes e-mail. */
+export interface PublicProfileResponse {
+  id: string;
+  username: string;
+  display_name: string;
+  bio: string | null;
+  avatar_url: string | null;
+  interest_tags: InterestTag[];
+  follower_count: number;
+  following_count: number;
+  followed_by_me: boolean;
 }
 
 export interface UpdateProfileRequest {

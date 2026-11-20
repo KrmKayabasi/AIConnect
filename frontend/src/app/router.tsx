@@ -14,7 +14,7 @@ import {
 } from '@features/account';
 import { AiAssistantPage } from '@features/ai-assistant';
 import { ArticlesPage } from '@features/article';
-import { HomePage, PostComposerPage, PostDetailPage } from '@features/feed';
+import { HomePage, PostComposerPage, PostDetailPage, PostEditPage } from '@features/feed';
 import { CommunitiesPage } from '@features/community';
 import { IssuesPage } from '@features/issue';
 import { NotificationsPage } from '@features/notification';
@@ -40,8 +40,6 @@ export const appRoutes: RouteObject[] = [
     element: <MainLayout />,
     children: [
       { path: '/', element: <HomePage /> },
-      { path: '/u/:username', element: <ProfilePage /> },
-      { path: '/posts/:postId', element: <PostDetailPage /> },
       { path: '/articles', element: <ArticlesPage /> },
       { path: '/issues', element: <IssuesPage /> },
       { path: '/communities', element: <CommunitiesPage /> },
@@ -50,11 +48,17 @@ export const appRoutes: RouteObject[] = [
       ...devOnlyRoutes,
       {
         element: <ProtectedRoute />,
+        // Post and profile APIs require a signed-in member, so these screens do too.
         children: [
           { path: '/profile', element: <ProfilePage /> },
           { path: '/profile/edit', element: <EditProfilePage /> },
+          { path: '/u/:username', element: <ProfilePage /> },
+          { path: '/u/:username/followers', element: <ProfilePage section="followers" /> },
+          { path: '/u/:username/following', element: <ProfilePage section="following" /> },
           { path: '/settings', element: <SettingsPage /> },
           { path: '/posts/new', element: <PostComposerPage /> },
+          { path: '/posts/:postId', element: <PostDetailPage /> },
+          { path: '/posts/:postId/edit', element: <PostEditPage /> },
           { path: '/ai-assistant', element: <AiAssistantPage /> },
           { path: '/notifications', element: <NotificationsPage /> },
         ],

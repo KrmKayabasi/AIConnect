@@ -1,3 +1,4 @@
+import { extractFieldErrors } from '@shared/api/client';
 import type {
   ApiErrorEnvelope,
   ApiFieldErrorItem,
@@ -296,7 +297,9 @@ export function parseAccountApiError(error: unknown): ParsedAccountError {
       message?: string;
       detail?: string;
       errors?: ApiFieldErrorItem[] | null;
+      fieldErrors?: Record<string, string>;
       retryAfter?: number;
+      retryAfterSeconds?: number;
       retry_after?: number;
       rawBody?: unknown;
     };
@@ -307,10 +310,21 @@ export function parseAccountApiError(error: unknown): ParsedAccountError {
     if (typeof errObj.code === 'string' && errObj.code) {
       code = errObj.code.toLowerCase();
     }
-    if (typeof errObj.retryAfter === 'number') {
+    if (typeof errObj.retryAfterSeconds === 'number') {
+      retryAfterSeconds = errObj.retryAfterSeconds;
+    } else if (typeof errObj.retryAfter === 'number') {
       retryAfterSeconds = errObj.retryAfter;
     } else if (typeof errObj.retry_after === 'number') {
       retryAfterSeconds = errObj.retry_after;
+    }
+
+    if (errObj.fieldErrors && typeof errObj.fieldErrors === 'object') {
+      for (const [key, value] of Object.entries(errObj.fieldErrors)) {
+        if (typeof value === 'string' && value.trim()) {
+          const normalized = key.split('.').pop() || key;
+          fieldErrors[normalized] = value;
+        }
+      }
     }
 
     const envelope: ApiErrorEnvelope | null =
@@ -324,20 +338,23 @@ export function parseAccountApiError(error: unknown): ParsedAccountError {
       }
       if (typeof envelope.detail === 'string' && envelope.detail.trim()) {
         detail = envelope.detail.trim();
+      } else if (typeof errObj.detail === 'string' && errObj.detail.trim()) {
+        detail = errObj.detail.trim();
       } else if (typeof errObj.message === 'string' && errObj.message.trim()) {
         detail = errObj.message.trim();
       }
       if (typeof envelope.retry_after === 'number' && retryAfterSeconds === undefined) {
         retryAfterSeconds = envelope.retry_after;
       }
-      if (Array.isArray(envelope.errors)) {
-        for (const item of envelope.errors) {
-          if (item && typeof item.field === 'string' && typeof item.message === 'string') {
-            const normalizedField = item.field.split('.').pop() || item.field;
-            fieldErrors[normalizedField] = item.message;
-          }
+
+      const envelopeFields = extractFieldErrors(envelope.errors);
+      for (const [key, value] of Object.entries(envelopeFields)) {
+        const normalizedField = key.split('.').pop() || key;
+        if (!fieldErrors[normalizedField]) {
+          fieldErrors[normalizedField] = value;
         }
       }
+
       if (Object.keys(fieldErrors).length === 0 && (status === 409 || code === 'conflict')) {
         const lowerDetail = detail.toLowerCase();
         if (lowerDetail.includes('username')) {
