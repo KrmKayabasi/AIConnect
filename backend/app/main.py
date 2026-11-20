@@ -12,7 +12,7 @@ from app.core.errors import register_exception_handlers
 from app.core.logging import REQUEST_ID_HEADER, configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.redis import close_redis
-from app.modules import MODULES, ModuleInfo, get_openapi_tags
+from app.modules import MODULES, ModuleInfo, get_openapi_tags, load_all_models
 
 
 @asynccontextmanager
@@ -30,6 +30,11 @@ def create_app(
     """Construct and configure the FastAPI application instance."""
     active_settings = settings or get_settings()
     configure_logging(active_settings.LOG_LEVEL)
+
+    # Register every module's tables on Base.metadata, not only those its router happens to
+    # import: a cross-module foreign key (posts.community_id -> communities.id) cannot be
+    # resolved at flush time otherwise, which turned every post insert into a 503.
+    load_all_models()
 
     application = FastAPI(
         title=active_settings.APP_TITLE,
