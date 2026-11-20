@@ -13,6 +13,7 @@ export interface ConfirmModalProps {
   variant?: ConfirmModalVariant;
   isConfirming?: boolean;
   inlinePreview?: boolean;
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -29,6 +30,7 @@ export function ConfirmModal({
   variant = 'danger',
   isConfirming = false,
   inlinePreview = false,
+  children,
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -125,9 +127,14 @@ export function ConfirmModal({
         />
       </div>
 
-      <div id={descriptionId} className="text-body-secondary small mb-4">
+      <div
+        id={descriptionId}
+        className={`text-body-secondary small ${children ? 'mb-3' : 'mb-4'}`.trim()}
+      >
         {description}
       </div>
+
+      {children ? <div className="mb-4">{children}</div> : null}
 
       <div className="d-flex flex-wrap justify-content-end gap-2">
         <button

@@ -896,6 +896,39 @@
   font-weight: 500;
 }
 
+.aic-tag-removable {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-right: 0.375rem;
+  color: var(--aic-text);
+}
+
+.aic-tag-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--aic-muted);
+  font-size: 0.9375rem;
+  line-height: 1;
+  @include aic-focus-ring;
+
+  &:hover:not(:disabled) {
+    background-color: var(--aic-line);
+    color: var(--aic-text);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
 // ---------------------------------------------------------------- follow
 
 .aic-follow-btn {

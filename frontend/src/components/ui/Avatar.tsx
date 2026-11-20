@@ -37,6 +37,55 @@ function computeInitials(name?: string, explicitInitials?: string): string {
   return cleanedName.slice(0, 2).toUpperCase();
 }
 
+const DATA_IMAGE_URL_PATTERN = /^data:image\/[a-z0-9.+-]+(?:;[a-z0-9.+_-]+(?:=[^;,]+)?)*,/i;
+const BLOB_URL_PATTERN = /^blob:(?:https?:\/\/|null\/)/i;
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function sanitizeAvatarSrc(src?: string | null): string | null {
+  if (typeof src !== 'string') {
+    return null;
+  }
+  const trimmed = src.trim();
+  if (!trimmed || hasControlChar(trimmed)) {
+    return null;
+  }
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+      return null;
+    }
+    try {
+      const resolved = new URL(trimmed, 'http://localhost');
+      return resolved.origin === 'http://localhost' ? trimmed : null;
+    } catch {
+      return null;
+    }
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return trimmed;
+    }
+    if (parsed.protocol === 'blob:') {
+      return BLOB_URL_PATTERN.test(trimmed) ? trimmed : null;
+    }
+    if (parsed.protocol === 'data:') {
+      return DATA_IMAGE_URL_PATTERN.test(trimmed) ? trimmed : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function Avatar({
   src,
   name,
@@ -47,9 +96,17 @@ export function Avatar({
   decorative = false,
   className,
 }: AvatarProps) {
+  const normalizedSrc = sanitizeAvatarSrc(src);
+  const [prevSrc, setPrevSrc] = useState<string | null>(normalizedSrc);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  const normalizedSrc = src?.trim() ? src.trim() : null;
+  if (prevSrc !== normalizedSrc) {
+    setPrevSrc(normalizedSrc);
+    if (failedSrc !== null) {
+      setFailedSrc(null);
+    }
+  }
+
   const shouldRenderImage = Boolean(normalizedSrc && normalizedSrc !== failedSrc);
   const resolvedInitials = computeInitials(name, initials);
   const resolvedLabel = alt ?? (name ? `${name} avatar` : `Avatar ${resolvedInitials}`);

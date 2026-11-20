@@ -150,7 +150,7 @@ export function MainLayout() {
     try {
       await logout({
         onBeforeStateClear: () => {
-          navigate('/login', { replace: true });
+          navigate('/login', { replace: true, state: { skipLeaveGuard: true } });
         },
       });
     } finally {
