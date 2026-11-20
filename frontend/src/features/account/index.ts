@@ -2,8 +2,10 @@ export { AuthProvider } from './context/AuthContext';
 export type { AuthProviderProps } from './context/AuthContext';
 export type { AuthContextValue, LogoutOptions } from './context/auth-context';
 export { useAuth } from './hooks/useAuth';
+export { profileQueryKey, useProfile } from './hooks/useProfile';
 export {
   getMe,
+  getProfileByUsername,
   login as loginRequest,
   logout as logoutRequest,
   mapUserResponseToAuthUser,

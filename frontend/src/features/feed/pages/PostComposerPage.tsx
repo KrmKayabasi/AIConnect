@@ -1,82 +1,421 @@
-import { Link } from 'react-router-dom';
-import { Avatar, FormField } from '@/components/ui';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { Avatar, ConfirmModal, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import {
+  ACCEPTED_IMAGE_INPUT,
+  ACCEPTED_VIDEO_INPUT,
+  formatBytes,
+  POST_LIMITS,
+} from '@/config/posts';
 import { useAuth } from '@features/account';
+import { ApiError } from '@shared/api/client';
+import { createPost } from '../api/feedApi';
+import { feedKeys } from '../api/queryKeys';
+import { BodyCounter } from '../components/BodyCounter';
+import { AiSuggestionsCard, PostingRulesCard } from '../components/ComposerRail';
+import { MediaStrip } from '../components/MediaStrip';
+import { useLeaveGuard } from '../hooks/useLeaveGuard';
+import { useMediaUploads } from '../hooks/useMediaUploads';
+import type { MediaRejection } from '../utils/mediaRules';
+import { isPostBodyTooLong, postBodyLimitMessage } from '../utils/bodyLimit';
+import { postPath } from '../utils/postFormat';
 
+type ComposerTab = 'text' | 'images' | 'video';
+
+function TabIcon({ tab }: { tab: ComposerTab }) {
+  const common = {
+    width: 17,
+    height: 17,
+    viewBox: '0 0 24 24',
+    'aria-hidden': true,
+    focusable: false,
+  } as const;
+  if (tab === 'text') {
+    return (
+      <svg {...common}>
+        <path
+          d="M5 6h14M5 12h14M5 18h9"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
+  if (tab === 'images') {
+    return (
+      <svg {...common}>
+        <rect
+          x="3"
+          y="4"
+          width="18"
+          height="16"
+          rx="3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+        />
+        <circle cx="9" cy="10" r="1.8" fill="currentColor" />
+        <path
+          d="M4 18l5-5 4 4 3-3 4 4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg {...common}>
+      <rect
+        x="3"
+        y="5"
+        width="13"
+        height="14"
+        rx="3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+      />
+      <path
+        d="M16 10l5-3v10l-5-3z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <rect
+        x="5"
+        y="10"
+        width="14"
+        height="10"
+        rx="2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+      />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2.2" />
+    </svg>
+  );
+}
+
+function publishErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 0) {
+    return 'We could not reach AI Connect. Your text and media are kept; try again.';
+  }
+  return 'Your post was not published. Your text and media are kept; try again.';
+}
+
+/** Create post (wireframe 07, FR-11) — Reddit-style editor card with Text / Images / Video tabs. */
 export function PostComposerPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const queryClient = useQueryClient();
+  // Opened directly (no in-app history): Cancel goes to the feed instead of leaving the site.
+  const goBack = () => (location.key === 'default' ? navigate('/') : navigate(-1));
+  const bodyId = useId();
+  const uploads = useMediaUploads();
+
+  const [tab, setTab] = useState<ComposerTab>('text');
+  const [body, setBody] = useState('');
+  const [rejections, setRejections] = useState<MediaRejection[]>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const submittingRef = useRef(false);
+
+  const hasContent = body.trim().length > 0 || uploads.items.length > 0;
+  const guard = useLeaveGuard(hasContent && !submitting);
+
+  // Follow the media kind so the tab matches what the draft carries.
+  useEffect(() => {
+    if (uploads.hasVideo) {
+      setTab('video');
+    } else if (uploads.imageCount > 0) {
+      setTab((current) => (current === 'video' ? 'images' : current));
+    }
+  }, [uploads.hasVideo, uploads.imageCount]);
+
+  const bodyTooLong = isPostBodyTooLong(body);
+  const canPublish =
+    (body.trim().length > 0 || uploads.mediaIds.length > 0) &&
+    !bodyTooLong &&
+    uploads.uploadingCount === 0 &&
+    uploads.failedCount === 0 &&
+    !submitting;
+
+  const statusMessage = submitting
+    ? 'Publishing…'
+    : uploads.uploadingCount > 0
+      ? `Waiting for ${uploads.uploadingCount} upload${uploads.uploadingCount === 1 ? '' : 's'} to finish`
+      : uploads.failedCount > 0
+        ? 'Retry or remove the failed upload to post'
+        : bodyTooLong
+          ? postBodyLimitMessage(body)
+          : !hasContent
+            ? 'Write something or add media to post'
+            : '';
+
+  const handleFiles = (files: File[]) => {
+    setRejections(uploads.addFiles(files));
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!canPublish || submittingRef.current) {
+      return;
+    }
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmitError(null);
+    setFieldErrors({});
+
+    try {
+      const trimmed = body.trim();
+      const post = await createPost({
+        ...(trimmed ? { body } : {}),
+        media_ids: uploads.mediaIds,
+      });
+      uploads.releaseAll();
+      queryClient.setQueryData(feedKeys.post(post.id), post);
+      void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
+      guard.allowNextNavigation();
+      navigate(postPath(post.id));
+    } catch (error) {
+      submittingRef.current = false;
+      setSubmitting(false);
+      setSubmitError(publishErrorMessage(error));
+      if (error instanceof ApiError) {
+        setFieldErrors(error.fieldErrors);
+      }
+    }
+  };
+
+  const imagesLocked = uploads.hasVideo;
+  const videoLocked = uploads.imageCount > 0;
+  const imageSlotsLeft = POST_LIMITS.maxImages - uploads.imageCount;
+
+  const tabs: Array<{ id: ComposerTab; label: string; locked: boolean; count?: string }> = [
+    { id: 'text', label: 'Text only', locked: false },
+    {
+      id: 'images',
+      label: 'Images',
+      locked: imagesLocked,
+      count: `${uploads.imageCount}/${POST_LIMITS.maxImages}`,
+    },
+    { id: 'video', label: 'Video', locked: videoLocked },
+  ];
+
+  const addTile =
+    tab === 'images' && !imagesLocked && imageSlotsLeft > 0
+      ? { label: 'Add image', accept: ACCEPTED_IMAGE_INPUT, multiple: true, onFiles: handleFiles }
+      : tab === 'video' && !videoLocked && !uploads.hasVideo
+        ? {
+            label: 'Add video',
+            accept: ACCEPTED_VIDEO_INPUT,
+            multiple: false,
+            onFiles: handleFiles,
+          }
+        : null;
+
+  const bodyError = fieldErrors.body;
+  const mediaError = fieldErrors.media_ids;
+  const counterId = `${bodyId}-counter`;
+  const describedBy = [bodyError ? `${bodyId}-error` : null, counterId].filter(Boolean).join(' ');
 
   return (
-    <section className="aic-reading-width mx-auto">
-      <div className="mb-3">
-        <Link to="/" className="small text-secondary text-decoration-none">
-          &larr; Back to feed
-        </Link>
-      </div>
+    <div className="aic-page-grid">
+      <section className="aic-page-main" aria-labelledby="composer-title">
+        <header className="aic-page-header">
+          <h1 id="composer-title" className="aic-page-title">
+            Create post
+          </h1>
+          {user ? (
+            <span className="aic-account-chip">
+              <Avatar
+                name={user.displayName}
+                src={user.avatarUrl}
+                size="sm"
+                tone="accent"
+                decorative
+              />
+              <span className="fw-semibold">u/{user.username}</span>
+              <span className="text-body-secondary">· your profile</span>
+            </span>
+          ) : null}
+        </header>
 
-      <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
-        <div>
-          <h1 className="h3 mb-1">Create a post</h1>
-          <p className="text-secondary mb-0">Share an idea with your community.</p>
-        </div>
-        <span className="badge bg-secondary-subtle text-secondary-emphasis">
-          D-06 · WBS-5.5 Placeholder (07 / Post composer)
-        </span>
-      </div>
+        <form
+          className="aic-card aic-editor-card"
+          onSubmit={(event) => void handleSubmit(event)}
+          noValidate
+        >
+          <div className="aic-editor-tabs" role="tablist" aria-label="Post type">
+            {tabs.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                aria-controls="composer-panel"
+                disabled={item.locked}
+                title={
+                  item.locked
+                    ? 'A post can have images or a video, not both. Remove the media to switch.'
+                    : undefined
+                }
+                className={`aic-editor-tab ${tab === item.id ? 'is-active' : ''}`.trim()}
+                onClick={() => setTab(item.id)}
+              >
+                <TabIcon tab={item.id} />
+                {item.label}
+                {item.count ? <span className="aic-editor-tab-count">{item.count}</span> : null}
+                {item.locked ? <LockIcon /> : null}
+              </button>
+            ))}
+          </div>
 
-      <div className="card shadow-sm border-0">
-        <div className="card-body p-4">
-          <div className="d-flex align-items-center gap-2 mb-3">
-            <Avatar
-              name={user?.displayName ?? 'Alperen KARA'}
-              initials={user?.initials ?? 'AK'}
-              src={user?.avatarUrl}
-            />
-            <div>
-              <div className="fw-semibold small">{user?.displayName ?? 'Alperen KARA'}</div>
-              <div className="text-secondary small">@{user?.username ?? 'alperen'}</div>
+          <div id="composer-panel" role="tabpanel" className="aic-editor-body">
+            {submitError ? (
+              <ErrorAlert message={submitError} onDismiss={() => setSubmitError(null)} />
+            ) : null}
+
+            <div className="d-flex flex-column gap-1">
+              <label htmlFor={bodyId} className="visually-hidden">
+                Post text
+              </label>
+              <textarea
+                id={bodyId}
+                className={`form-control aic-editor-textarea ${bodyError || bodyTooLong ? 'is-invalid' : ''}`.trim()}
+                rows={5}
+                value={body}
+                onChange={(event) => setBody(event.target.value)}
+                placeholder="What did you build, measure or break?"
+                aria-invalid={bodyError || bodyTooLong ? true : undefined}
+                aria-describedby={describedBy}
+              />
+              {bodyError ? (
+                <div id={`${bodyId}-error`} className="invalid-feedback d-block">
+                  {bodyError}
+                </div>
+              ) : null}
+              <BodyCounter id={counterId} body={body} />
             </div>
-          </div>
 
-          <FormField
-            as="textarea"
-            id="composer-body"
-            label="Post text"
-            rows={4}
-            placeholder="Write about an AI experiment, benchmark, or paper..."
-          />
+            {rejections.length > 0 ? (
+              <div className="aic-rule-alert" role="alert">
+                <div className="d-flex justify-content-between gap-2">
+                  <strong>
+                    {rejections.length === 1
+                      ? '1 file was not added'
+                      : `${rejections.length} files were not added`}
+                  </strong>
+                  <button
+                    type="button"
+                    className="btn-close btn-close-sm"
+                    aria-label="Dismiss"
+                    onClick={() => setRejections([])}
+                  />
+                </div>
+                <ul>
+                  {rejections.map((rejection) => (
+                    <li key={`${rejection.fileName}-${rejection.reason}`}>
+                      <strong>{rejection.fileName}</strong> · {rejection.reason}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
 
-          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <button type="button" className="btn btn-outline-secondary btn-sm" disabled>
-              + Add image / video
-            </button>
-            <span className="small text-secondary">Images and videos supported (WBS-5.1)</span>
-          </div>
+            {mediaError ? (
+              <div className="aic-rule-alert" role="alert">
+                {mediaError}
+              </div>
+            ) : null}
 
-          <div className="p-3 rounded-2 bg-light border d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-            <div>
-              <div className="fw-medium small">Want a second perspective?</div>
-              <div className="text-secondary small">
-                Uses your draft/media. You review every suggestion before publishing.
+            <MediaStrip
+              items={uploads.items}
+              onCancel={uploads.cancel}
+              onRetry={uploads.retry}
+              onRemove={uploads.remove}
+              addTile={addTile}
+            />
+
+            {tab !== 'text' ? (
+              <p className="aic-editor-hint">
+                Up to {POST_LIMITS.maxImages} images (JPEG, PNG, WebP ·{' '}
+                {formatBytes(POST_LIMITS.imageMaxBytes)} each) or 1 MP4 video (
+                {formatBytes(POST_LIMITS.videoMaxBytes)}). Not both.
+              </p>
+            ) : null}
+
+            <div className="aic-editor-footer">
+              <span
+                className={`aic-editor-status ${(uploads.failedCount > 0 || bodyTooLong) && !submitting ? 'is-error' : ''}`.trim()}
+                role="status"
+                aria-live="polite"
+              >
+                {statusMessage}
+              </span>
+              <div className="d-flex gap-2">
+                <button
+                  type="button"
+                  className="btn aic-btn-surface"
+                  onClick={goBack}
+                  disabled={submitting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary px-4"
+                  disabled={!canPublish}
+                  aria-busy={submitting || undefined}
+                >
+                  {submitting ? (
+                    <LoadingSpinner size="sm" variant="inherit" label="Posting…" showLabel inline />
+                  ) : (
+                    'Post'
+                  )}
+                </button>
               </div>
             </div>
-            <Link to="/ai-assistant" className="btn btn-outline-primary btn-sm">
-              AI suggestions
-            </Link>
           </div>
+        </form>
+      </section>
 
-          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
-            <span className="small text-secondary">Only you can publish this post.</span>
-            <div className="d-flex gap-2">
-              <Link to="/" className="btn btn-outline-secondary">
-                Cancel
-              </Link>
-              <Link to="/posts/1" className="btn btn-primary">
-                Publish (Placeholder)
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
+      <aside className="aic-page-rail" aria-label="Posting help">
+        <PostingRulesCard />
+        <AiSuggestionsCard />
+      </aside>
+
+      <ConfirmModal
+        isOpen={guard.isBlocked}
+        title="Discard this post?"
+        description={
+          uploads.uploadingCount > 0
+            ? "Your text and media won't be saved. Uploads in progress will be cancelled."
+            : "Your text and media won't be saved."
+        }
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        variant="danger"
+        onCancel={guard.stay}
+        onConfirm={() => {
+          uploads.discardAll();
+          guard.proceed();
+        }}
+      />
+    </div>
   );
 }

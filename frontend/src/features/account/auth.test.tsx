@@ -118,10 +118,10 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
           element: <MainLayout />,
           children: [
             { path: '/', element: <HomeProbe /> },
-            { path: '/u/:username', element: <ProfilePage /> },
             {
               element: <ProtectedRoute />,
               children: [
+                { path: '/u/:username', element: <ProfilePage /> },
                 { path: '/profile', element: <ProfilePage /> },
                 { path: '/profile/edit', element: <EditProfilePage /> },
                 { path: '/settings', element: <SettingsPage /> },
@@ -133,10 +133,13 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       { initialEntries },
     );
 
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
-      <AuthProvider onSessionExpired={onSessionExpired}>
-        <RouterProvider router={router} />
-      </AuthProvider>,
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider onSessionExpired={onSessionExpired}>
+          <RouterProvider router={router} />
+        </AuthProvider>
+      </QueryClientProvider>,
     );
 
     return router;
@@ -900,7 +903,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     expect(screen.queryByText('Session expired')).not.toBeInTheDocument();
   });
 
-  it('falls back to location.state.from when ?next= is empty and renders guest vs own profile accurately', async () => {
+  it('falls back to location.state.from when ?next= is empty and sends guests from member profiles to sign in', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn((input: RequestInfo | URL) => {
@@ -929,14 +932,13 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       }),
     );
 
-    // 1) Guest visiting /u/alperen must NOT see "Your profile", Edit profile, Settings, or Sign out.
+    // 1) Guests visiting /u/alperen are asked to sign in: member profiles need a session, and
+    //    they never see Edit profile, Settings or Sign out.
     const guestRouter = renderRealLayoutRouter(['/u/alperen']);
-    expect(await screen.findByRole('heading', { name: 'Alperen KARA' })).toBeInTheDocument();
-    expect(screen.getByText('Member profile')).toBeInTheDocument();
-    expect(screen.queryByText('Your profile')).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+    expect(guestRouter.state.location.pathname).toBe('/login');
     expect(screen.queryByRole('link', { name: 'Edit profile' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
-    expect(guestRouter.state.location.pathname).toBe('/u/alperen');
 
     // 2) ?next= empty falls back to location.state.from on LoginPage, and EditProfilePage preserves user displayName/avatarUrl.
     cleanup();
@@ -1663,23 +1665,22 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       </QueryClientProvider>,
     );
 
+    const mainImageSources = () =>
+      Array.from(screen.getByRole('main').querySelectorAll('img')).map((img) =>
+        img.getAttribute('src'),
+      );
+
     await waitFor(() => {
-      const homeAvatars = within(screen.getByRole('main')).getAllByRole('img', {
-        name: 'Kerem Kayabas avatar',
-      });
-      expect(homeAvatars).toHaveLength(2);
-      for (const avatarImg of homeAvatars) {
-        expect(avatarImg).toHaveAttribute('src', 'https://cdn.example.com/kerem.png');
-      }
+      expect(screen.getByRole('link', { name: /create a post/i })).toBeInTheDocument();
+      expect(mainImageSources()).toEqual(['https://cdn.example.com/kerem.png']);
     });
 
     await act(async () => {
       await router2.navigate('/posts/new');
     });
     await waitFor(() => {
-      expect(
-        within(screen.getByRole('main')).getByRole('img', { name: 'Kerem Kayabas avatar' }),
-      ).toHaveAttribute('src', 'https://cdn.example.com/kerem.png');
+      expect(screen.getByRole('heading', { name: 'Create post' })).toBeInTheDocument();
+      expect(mainImageSources()).toEqual(['https://cdn.example.com/kerem.png']);
     });
 
     await act(async () => {

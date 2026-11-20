@@ -21,7 +21,7 @@ The design source is the Paper file **AIConnect → "Design System — Varyasyon
 
 ## 2. Previewing the style guide (dev only)
 
-Run the frontend in development mode (`npm run dev` or `docker compose up -d frontend`) and open `http://localhost:3000/style-guide`. It's also linked from the **Dev: Style guide** badge in the page footer.
+Run the frontend in development mode (`npm run dev` or `docker compose up -d frontend`) and open `http://localhost:3000/style-guide`. It's also linked from **Dev: Style guide** at the bottom of the left navigation.
 
 Use the **Light / Dark** switch at the top of the page to preview the whole guide in either color mode. The route is guarded by `env.isDev` and lazy-loaded through `DevStyleGuideRoute`, so `npm run build` does not include it.
 
@@ -140,6 +140,15 @@ Bootstrap `.btn` with pill radius and 600 weight, plus three theme-aware variant
 
 ---
 
+### 3.6 App shell (v4)
+
+`MainLayout` follows the Reddit-style direction chosen in Paper (**AIConnect → "Feed Pages · WBS-5.5"**). Styles live in `styles/layout/_app.scss`; feed screens add `styles/components/_feed.scss`.
+
+- **Top bar** (60px, full width, white): logo, a search pill (an icon below 768px), **+ Create**, notifications and the account avatar. Guests see Log in / Sign up.
+- **Left navigation** (244px, white): main sections, then Settings and Log out. Below 992px it becomes a drawer opened from the menu button.
+- **Canvas** (`--aic-panel`): pages place white cards (`.aic-card`, radius `xl`) in `.aic-page-grid`, a main column plus a 316px right rail from 1200px. Below 1200px the rail moves under the main column.
+- **Buttons on cards:** primary actions (Post, Follow) are cobalt `.btn-primary`; neutral ones (Cancel, Following, Load more) use the filled `.aic-btn-surface`.
+
 ## 4. Components (`src/components/ui/`)
 
 Always import from `@/components/ui`:
@@ -164,7 +173,7 @@ import {
 
 | Component                               | When to use                                               | Key props and behavior                                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`PostCard`**                          | Every post in home and community feeds and on profiles.   | `author` (`name`, `handle`, `initials`, `avatarSrc`, `avatarTone`), `timestamp`, `dateTime`, `community`, `children` (text), `attachments`, `actions`, `onMore`. X layout: 40px avatar, one "Name @handle · time" row, text directly underneath, attachments, then actions. Renders an `<article>` labeled "Post by …" and a `<time>` element. No borders; posts are separated by spacing. |
+| **`PostCard`**                          | Every post in home and community feeds and on profiles.   | `author` (`name`, `handle`, `initials`, `avatarSrc`, `avatarTone`), `timestamp`, `dateTime`, `community`, `children` (text), `attachments`, `actions`, `onMore`. X layout: 40px avatar, one "Name @handle · time" row, text directly underneath, attachments, then actions. Renders an `<article>` labeled "Post by …" and a `<time>` element. No borders; posts are separated by spacing. `layout="card"` is the v4 feed card (compact "u/handle · time · edited" row above full-width text) and adds `authorHref`, `href`, `edited`, `aiAssisted`, `headerActions` and `leading`. |
 | **`ActionBar`**                         | The footer of a post, and the post detail page.           | `replies`, `reposts`, `likes`, `views`, `liked`, `reposted`, `bookmarked`, `onReply`, `onRepost`, `onLike`, `onBookmark`, `repostLabel` (default "Share to community"). Order: reply · share · like · views · save, evenly spread. Toggles use `aria-pressed`. Counts are compacted (4210 → 4.2k). Active like is red, active share is green, others are cobalt.                           |
 | **`ResultDelta`**                       | Attach to a post that reports an experiment result.       | `metrics` (`label`, `before`, `after`, `delta?`, `trend`), `source`, `compact`. `trend` (`better` / `worse` / `neutral`) is explicit because direction depends on the metric: higher recall is better, higher latency is worse. The delta is computed from numeric values when omitted. Rows wrap instead of overflowing at 375px.                                                     |
 | **`ArtifactChip`** / **`ArtifactList`** | Reference a model, dataset, paper or repo used in a post. | `kind` (`model` / `data` / `paper` / `repo`), `label`, `href`. With `href` it renders an external link (`target="_blank"`, `rel="noopener noreferrer"`) with an accessible name like "Paper: arXiv 2402.03216 (opens in a new tab)".                                                                                                                                                   |

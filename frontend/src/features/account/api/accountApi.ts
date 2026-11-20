@@ -3,6 +3,7 @@ import type {
   AccessTokenResponse,
   AuthUser,
   LoginRequest,
+  PublicProfileResponse,
   RegisterRequest,
   UserResponse,
 } from '@/types/account';
@@ -67,6 +68,16 @@ export function logout(): Promise<void> {
   return apiFetch<void>('/auth/logout', {
     method: 'POST',
     credentials: 'include',
+  });
+}
+
+/** Public profile by username, case-insensitive (`GET /api/v1/users/by-username/{username}`). */
+export function getProfileByUsername(
+  username: string,
+  signal?: AbortSignal,
+): Promise<PublicProfileResponse> {
+  return apiFetch<PublicProfileResponse>(`/users/by-username/${encodeURIComponent(username)}`, {
+    signal,
   });
 }
 

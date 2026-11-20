@@ -1,0 +1,65 @@
+import type { PostAuthor } from '@/components/ui';
+import type { PostResponse, UserSummary } from '@/types/feed';
+
+export function profilePath(username: string): string {
+  return `/u/${encodeURIComponent(username)}`;
+}
+
+export function postPath(postId: string): string {
+  return `/posts/${encodeURIComponent(postId)}`;
+}
+
+export function toPostAuthor(author: UserSummary): PostAuthor {
+  return {
+    name: author.display_name || author.username,
+    handle: author.username,
+    avatarSrc: author.avatar_url,
+    avatarTone: 'accent',
+  };
+}
+
+/** Compact age for meta rows: now, 5m, 3h, 2d, then a short date. */
+export function formatPostAge(isoDate: string, now: number = Date.now()): string {
+  const time = new Date(isoDate).getTime();
+  if (Number.isNaN(time)) {
+    return '';
+  }
+  const seconds = Math.max(0, Math.round((now - time) / 1000));
+  if (seconds < 60) {
+    return 'now';
+  }
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) {
+    return `${hours}h`;
+  }
+  const days = Math.round(hours / 24);
+  if (days < 7) {
+    return `${days}d`;
+  }
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(time);
+}
+
+/** Full timestamp for the detail meta row and the "edited" tooltip, e.g. 14:32 · 19 Nov 2026. */
+export function formatPostTimestamp(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) {
+    return isoDate;
+  }
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(
+    date,
+  );
+  const day = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+  return `${time} · ${day}`;
+}
+
+export function editedTooltip(post: Pick<PostResponse, 'edited_at'>): string | undefined {
+  return post.edited_at ? `Edited ${formatPostTimestamp(post.edited_at)}` : undefined;
+}
