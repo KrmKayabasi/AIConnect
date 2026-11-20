@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type Query } from '@tanstack/react-query';
 import { ApiError } from '@shared/api/client';
 import { follow, unfollow } from '../api/feedApi';
 import { feedKeys, PROFILES_QUERY_KEY } from '../api/queryKeys';
@@ -23,6 +23,16 @@ export interface FollowToggleState {
   setFollowed: (next: boolean) => Promise<void>;
   retry: () => void;
   dismissError: () => void;
+}
+
+/** Matches `feedKeys.follows(ownerId, kind)` for any owner. */
+function isFollowListQuery(query: Query): boolean {
+  const [scope, , kind] = query.queryKey;
+  return (
+    query.queryKey.length === 3 &&
+    scope === 'users' &&
+    (kind === 'followers' || kind === 'following')
+  );
 }
 
 function followErrorMessage(error: unknown, next: boolean, displayName: string): string {
@@ -83,7 +93,13 @@ export function useFollowToggle({
             current.followerCount === undefined ? undefined : result.followee_follower_count,
         }));
         void queryClient.invalidateQueries({ queryKey: PROFILES_QUERY_KEY });
+        // Followee: follower count and followers list.
         void queryClient.invalidateQueries({ queryKey: feedKeys.user(userId) });
+        // Viewer: their own following list and counts.
+        void queryClient.invalidateQueries({ queryKey: feedKeys.user(result.follower_id) });
+        // Any other open followers/following list (e.g. a third member's list the button sits
+        // in) carries `followed_by_me` for this user, so refresh those too.
+        void queryClient.invalidateQueries({ predicate: isFollowListQuery });
       } catch (caught) {
         setState(previous);
         setError(followErrorMessage(caught, next, displayName));
