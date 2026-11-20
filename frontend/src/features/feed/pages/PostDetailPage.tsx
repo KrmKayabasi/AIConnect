@@ -315,6 +315,9 @@ export function PostDetailPage() {
           attachments={
             post.media.length > 0 ? (
               <PostMedia
+                // Remount per post so the carousel index and retry state don't carry over when
+                // the right-rail links move between posts.
+                key={post.id}
                 media={post.media}
                 size="detail"
                 ownerLabel={`${author.name}'s post`}

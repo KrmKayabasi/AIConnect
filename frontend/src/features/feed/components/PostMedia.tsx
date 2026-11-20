@@ -96,6 +96,12 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
     setStatus('failed');
   };
 
+  // A successful load after a refresh means the fresh URLs work; arm the one-time refresh again
+  // so a later expiry (e.g. after the page sits open) is retried too.
+  const handleLoad = () => {
+    refreshedOnce.current = false;
+  };
+
   const classes = `aic-media aic-media-${size}`;
 
   if (status === 'refreshing') {
@@ -133,6 +139,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
           preload="metadata"
           playsInline
           aria-label={`Video in ${ownerLabel}`}
+          onLoadedData={handleLoad}
           onError={handleError}
         />
       </div>
@@ -155,6 +162,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
         src={current.url}
         alt={`Image ${index + 1} of ${count} in ${ownerLabel}`}
         loading="lazy"
+        onLoad={handleLoad}
         onError={handleError}
       />
 
