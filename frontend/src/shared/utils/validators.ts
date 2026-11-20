@@ -27,9 +27,10 @@ export function normalizeProfilePath(input: string): string | null {
     return null;
   }
 
-  const withoutAt = trimmed.startsWith('@') ? `/u/${trimmed.slice(1)}` : trimmed;
-  const candidate = withoutAt.startsWith('/u/') ? withoutAt : `/u/${withoutAt}`;
-  const match = PROFILE_ROUTE_PATTERN.exec(candidate);
+  // Accept every form the UI shows or people paste: "@mira", "mira", "u/mira" (how handles are
+  // displayed) and "/u/mira".
+  const handle = trimmed.replace(/^@/, '').replace(/^\/?u\//, '');
+  const match = PROFILE_ROUTE_PATTERN.exec(`/u/${handle}`);
   if (!match) {
     return null;
   }
