@@ -63,6 +63,10 @@ export interface InterestTag {
   slug: string;
 }
 
+export interface TagListResponse {
+  items: InterestTag[];
+}
+
 /** `GET /users/by-username/{username}` and `/users/{user_id}` (FR-05). Never includes e-mail. */
 export interface PublicProfileResponse {
   id: string;
@@ -77,10 +81,17 @@ export interface PublicProfileResponse {
 }
 
 export interface UpdateProfileRequest {
-  display_name: string;
-  bio: string | null;
-  interests: string[];
-  avatar_url?: string | null;
+  display_name?: string;
+  bio?: string | null;
+  interest_tag_ids?: string[];
+}
+
+export interface AvatarResponse {
+  avatar_url: string;
+}
+
+export interface DeleteAccountRequest {
+  password: string;
 }
 
 export interface ProfilePostSummary {

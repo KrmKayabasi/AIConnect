@@ -51,8 +51,12 @@ export const appRoutes: RouteObject[] = [
         // Post and profile APIs require a signed-in member, so these screens do too.
         children: [
           { path: '/profile', element: <ProfilePage /> },
+          { path: '/profile/articles', element: <ProfilePage section="articles" /> },
+          { path: '/profile/issues', element: <ProfilePage section="issues" /> },
           { path: '/profile/edit', element: <EditProfilePage /> },
           { path: '/u/:username', element: <ProfilePage /> },
+          { path: '/u/:username/articles', element: <ProfilePage section="articles" /> },
+          { path: '/u/:username/issues', element: <ProfilePage section="issues" /> },
           { path: '/u/:username/followers', element: <ProfilePage section="followers" /> },
           { path: '/u/:username/following', element: <ProfilePage section="following" /> },
           { path: '/settings', element: <SettingsPage /> },

@@ -1,66 +1,74 @@
-import { useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Avatar, ConfirmModal, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
-import {
-  getMockOwnProfile,
-  parseAccountApiError,
-  parseMockStateParam,
-  resetMockOwnProfile,
-  type AccountMockState,
-} from '../api/accountMocks';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { QueryClientContext } from '@tanstack/react-query';
+import { Avatar, ConfirmModal, ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
+import { formatRetryAfterMinutes, PASSWORD_MAX_LENGTH } from '@shared/utils/validators';
+import { deleteAccount } from '../api/accountApi';
+import { parseAccountApiError } from '../api/accountErrors';
 import { useAuth } from '../hooks/useAuth';
 
 export interface SettingsPageProps {
-  /** Optional initial mock state ('default' | 'empty' | 'loading' | 'error'). */
-  initialMockState?: AccountMockState;
-  /** Optional custom handler for account deletion (WBS-4.3 / WBS-4.4b). */
-  onDeleteAccount?: () => Promise<void>;
+  /** Optional custom handler for account deletion (used in tests). */
+  onDeleteAccount?: (password: string) => Promise<void>;
   /** Optional custom handler for signing out. */
   onSignOut?: () => Promise<void> | void;
 }
 
-const MOCK_STATES: AccountMockState[] = ['default', 'empty', 'loading', 'error'];
-
-async function defaultDeleteAccountHandler(): Promise<void> {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 25);
-  });
-}
-
-export function SettingsPage({
-  initialMockState,
-  onDeleteAccount,
-  onSignOut,
-}: SettingsPageProps = {}) {
-  const { user, logout } = useAuth();
+export function SettingsPage({ onDeleteAccount, onSignOut }: SettingsPageProps = {}) {
+  const { user, isLoading, logout } = useAuth();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const queryState = searchParams.get('state');
-  const [mockState, setMockState] = useState<AccountMockState>(
-    initialMockState ?? parseMockStateParam(queryState),
-  );
+  const queryClient = useContext(QueryClientContext);
 
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deletePasswordError, setDeletePasswordError] = useState<string | null>(null);
+  const [deleteDialogError, setDeleteDialogError] = useState<{
+    title: string;
+    message: string;
+    variant: 'danger' | 'warning';
+  } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [passwordFocusTick, setPasswordFocusTick] = useState(0);
   const deletingRef = useRef(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const isMountedRef = useRef(true);
 
-  const ownProfile = getMockOwnProfile();
-  const activeUsername = user?.username ?? ownProfile.username;
-  const activeDisplayName = user?.displayName ?? ownProfile.display_name;
-  const activeEmail = user?.email ?? ownProfile.email ?? `${activeUsername}@example.com`;
-  const activeAvatarUrl = user ? (user.avatarUrl ?? null) : ownProfile.avatar_url;
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
-  const handleStateChange = (nextState: AccountMockState) => {
-    setMockState(nextState);
-    const nextParams = new URLSearchParams(searchParams);
-    if (nextState === 'default') {
-      nextParams.delete('state');
-    } else {
-      nextParams.set('state', nextState);
+  useEffect(() => {
+    if (!showDeleteModal) {
+      return;
     }
-    setSearchParams(nextParams, { replace: true });
+    if (deletePasswordError || passwordFocusTick > 0) {
+      const input = document.getElementById('delete-account-password');
+      if (input && typeof input.focus === 'function') {
+        input.focus();
+      }
+    }
+  }, [showDeleteModal, deletePasswordError, passwordFocusTick]);
+
+  const openDeleteModal = () => {
+    setDeletePassword('');
+    setDeletePasswordError(null);
+    setDeleteDialogError(null);
+    setPasswordFocusTick(0);
+    setShowDeleteModal(true);
+  };
+
+  const closeDeleteModal = () => {
+    if (isDeleting) {
+      return;
+    }
+    setShowDeleteModal(false);
+    setDeletePassword('');
+    setDeletePasswordError(null);
+    setDeleteDialogError(null);
+    setPasswordFocusTick(0);
   };
 
   const handleSignOut = async () => {
@@ -72,13 +80,16 @@ export function SettingsPage({
       if (onSignOut) {
         await onSignOut();
       }
+      queryClient?.clear();
       await logout({
         onBeforeStateClear: () => {
           navigate('/login', { replace: true });
         },
       });
     } finally {
-      setIsSigningOut(false);
+      if (isMountedRef.current) {
+        setIsSigningOut(false);
+      }
     }
   };
 
@@ -87,170 +98,161 @@ export function SettingsPage({
       return;
     }
 
+    if (deletePassword.length === 0) {
+      setDeletePasswordError('Password is required.');
+      setPasswordFocusTick((tick) => tick + 1);
+      return;
+    }
+    if (deletePassword.length > PASSWORD_MAX_LENGTH) {
+      setDeletePasswordError(`Password must be at most ${PASSWORD_MAX_LENGTH} characters.`);
+      setPasswordFocusTick((tick) => tick + 1);
+      return;
+    }
+
     deletingRef.current = true;
     setIsDeleting(true);
-    setDeleteError(null);
+    setDeletePasswordError(null);
+    setDeleteDialogError(null);
 
     try {
-      const handler = onDeleteAccount ?? defaultDeleteAccountHandler;
-      await handler();
-      resetMockOwnProfile();
+      const handler = onDeleteAccount ?? deleteAccount;
+      await handler(deletePassword);
+      if (!isMountedRef.current) {
+        return;
+      }
       setShowDeleteModal(false);
+      setDeletePassword('');
+      queryClient?.clear();
       await logout({
+        localOnly: true,
         onBeforeStateClear: () => {
-          navigate('/register', {
+          navigate('/login', {
             replace: true,
             state: {
               accountDeleted: true,
-              message: 'Your account has been permanently deleted.',
+              message: 'Your account was deleted.',
             },
           });
         },
       });
     } catch (error) {
+      if (!isMountedRef.current) {
+        return;
+      }
       const parsed = parseAccountApiError(error);
-      setShowDeleteModal(false);
-      setDeleteError(parsed.detail);
+      if (parsed.fieldErrors.password) {
+        setDeletePasswordError(parsed.fieldErrors.password);
+        setPasswordFocusTick((tick) => tick + 1);
+      } else if (parsed.status === 403 || parsed.code === 'invalid_credentials') {
+        setDeletePassword('');
+        setDeletePasswordError(parsed.detail || 'Invalid password.');
+        setPasswordFocusTick((tick) => tick + 1);
+      } else if (parsed.status === 429 || parsed.code === 'rate_limited') {
+        setDeleteDialogError({
+          title: 'Too many password attempts',
+          message: formatRetryAfterMinutes(parsed.retryAfterSeconds),
+          variant: 'warning',
+        });
+      } else {
+        setDeleteDialogError({
+          title: 'Could not delete account',
+          message: parsed.detail,
+          variant: 'danger',
+        });
+      }
     } finally {
       deletingRef.current = false;
-      setIsDeleting(false);
+      if (isMountedRef.current) {
+        setIsDeleting(false);
+      }
     }
   };
 
   return (
     <section className="aic-reading-width mx-auto" aria-label="Account settings">
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <Link to="/profile" className="small text-secondary text-decoration-none">
+        <Link to="/profile" className="small text-body-secondary text-decoration-none">
           &larr; Back to profile
         </Link>
-
-        <div
-          className="btn-group btn-group-sm"
-          role="group"
-          aria-label="Settings mock state preview"
-        >
-          {MOCK_STATES.map((stateOption) => (
-            <button
-              key={stateOption}
-              type="button"
-              className={
-                mockState === stateOption ? 'btn btn-secondary' : 'btn btn-outline-secondary'
-              }
-              aria-pressed={mockState === stateOption}
-              onClick={() => handleStateChange(stateOption)}
-            >
-              {stateOption.charAt(0).toUpperCase() + stateOption.slice(1)}
-            </button>
-          ))}
-        </div>
       </div>
 
       <div className="mb-3">
         <h1 className="h3 mb-1">Account settings</h1>
-        <p className="text-secondary mb-0">
+        <p className="text-body-secondary mb-0">
           Manage your active session and permanent account actions.
         </p>
       </div>
 
-      {mockState === 'loading' ? (
-        <div className="card shadow-sm border-0 p-4">
+      {isLoading || !user ? (
+        <div className="aic-card p-4">
           <LoadingSpinner size="lg" label="Loading account settings..." />
         </div>
-      ) : null}
-
-      {mockState === 'error' ? (
-        <ErrorAlert
-          title="Could not load account settings"
-          message="We could not load your account settings from the account service. Please try again."
-          onRetry={() => handleStateChange('default')}
-        />
-      ) : null}
-
-      {mockState !== 'loading' && mockState !== 'error' ? (
+      ) : (
         <>
-          {deleteError ? (
-            <ErrorAlert
-              title="Could not delete account"
-              message={deleteError}
-              className="mb-3"
-              retryLabel="Dismiss"
-              onRetry={() => setDeleteError(null)}
-            />
-          ) : null}
-
-          {mockState === 'empty' ? (
-            <EmptyState
-              compact
-              className="mb-3"
-              title="No custom account preferences saved"
-              description="Your account is using default settings. You can still sign out of this session or permanently delete your account below."
-            />
-          ) : (
-            <div className="card shadow-sm border-0 mb-3">
-              <div className="card-body p-3 p-sm-4">
-                <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                  <div className="d-flex align-items-center gap-3">
-                    <Avatar name={activeDisplayName} src={activeAvatarUrl} size="md" />
-                    <div>
-                      <div className="fw-semibold text-break">{activeDisplayName}</div>
-                      <div className="small text-secondary text-break">
-                        @{activeUsername} &middot; {activeEmail}
-                      </div>
-                    </div>
-                  </div>
-                  <Link to="/profile/edit" className="btn btn-outline-secondary btn-sm">
-                    Edit profile
-                  </Link>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="card shadow-sm border-0 mb-3">
-            <div className="card-body p-3 p-sm-4">
-              <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div className="aic-card mb-3">
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+              <div className="d-flex align-items-center gap-3">
+                <Avatar
+                  name={user.displayName}
+                  initials={user.initials}
+                  src={user.avatarUrl}
+                  size="md"
+                  tone="accent"
+                />
                 <div>
-                  <h2 className="h5 mb-1">Session</h2>
-                  <p className="text-secondary small mb-0">
-                    Sign out of your current browser session on this device.
-                  </p>
+                  <div className="fw-semibold text-break">{user.displayName}</div>
+                  <div className="small text-body-secondary text-break">
+                    @{user.username} &middot; {user.email}
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary"
-                  disabled={isSigningOut || isDeleting}
-                  aria-busy={isSigningOut}
-                  onClick={() => void handleSignOut()}
-                >
-                  Sign out
-                </button>
               </div>
+              <Link to="/profile/edit" className="btn aic-btn-surface btn-sm">
+                Edit profile
+              </Link>
             </div>
           </div>
 
-          <div className="card shadow-sm border-danger-subtle">
-            <div className="card-body p-3 p-sm-4">
-              <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div>
-                  <h2 className="h5 text-danger mb-1">Danger zone</h2>
-                  <p className="text-secondary small mb-0">
-                    Permanently delete your account, profile, and authored content. This action
-                    cannot be undone.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-danger"
-                  disabled={isSigningOut || isDeleting}
-                  onClick={() => setShowDeleteModal(true)}
-                >
-                  Delete account
-                </button>
+          <div className="aic-card mb-3">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
+              <div>
+                <h2 className="h5 mb-1">Session</h2>
+                <p className="text-body-secondary small mb-0">
+                  Sign out of your current browser session on this device.
+                </p>
               </div>
+              <button
+                type="button"
+                className="btn aic-btn-surface"
+                disabled={isSigningOut || isDeleting}
+                aria-busy={isSigningOut}
+                onClick={() => void handleSignOut()}
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+
+          <div className="aic-card border border-danger-subtle">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
+              <div>
+                <h2 className="h5 text-danger mb-1">Danger zone</h2>
+                <p className="text-body-secondary small mb-0">
+                  Permanently delete your account, profile, and authored content. This action cannot
+                  be undone.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={isSigningOut || isDeleting}
+                onClick={openDeleteModal}
+              >
+                Delete account
+              </button>
             </div>
           </div>
         </>
-      ) : null}
+      )}
 
       <ConfirmModal
         isOpen={showDeleteModal}
@@ -261,12 +263,49 @@ export function SettingsPage({
         variant="danger"
         isConfirming={isDeleting}
         onConfirm={() => void handleConfirmDelete()}
-        onCancel={() => {
-          if (!isDeleting) {
-            setShowDeleteModal(false);
-          }
-        }}
-      />
+        onCancel={closeDeleteModal}
+      >
+        <div>
+          {deleteDialogError ? (
+            <ErrorAlert
+              variant={deleteDialogError.variant}
+              title={deleteDialogError.title}
+              message={deleteDialogError.message}
+              className="mb-3"
+            />
+          ) : null}
+
+          <FormField
+            id="delete-account-password"
+            name="password"
+            label="Current password"
+            type="password"
+            enablePasswordToggle
+            value={deletePassword}
+            onChange={(event) => {
+              setDeletePassword(event.target.value);
+              if (deletePasswordError) {
+                setDeletePasswordError(null);
+              }
+              if (deleteDialogError) {
+                setDeleteDialogError(null);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                void handleConfirmDelete();
+              }
+            }}
+            autoComplete="current-password"
+            hint="Enter your current password to confirm permanent deletion."
+            error={deletePasswordError}
+            wrapperClassName="mb-0"
+            disabled={isDeleting}
+            required
+          />
+        </div>
+      </ConfirmModal>
     </section>
   );
 }
