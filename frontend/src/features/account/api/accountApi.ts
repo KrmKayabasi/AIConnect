@@ -1,5 +1,6 @@
 import { apiFetch } from '@shared/api/client';
 import { uploadFile, type UploadProgress } from '@shared/api/upload';
+import { sanitizeAvatarUrl } from '@shared/utils/avatarUrl';
 import type {
   AccessTokenResponse,
   AuthUser,
@@ -13,43 +14,7 @@ import type {
   UserResponse,
 } from '@/types/account';
 
-function hasControlChar(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || code === 0x7f) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Accept only `http:`, `https:`, or safe single-slash relative `/` avatar URLs from the API. */
-export function sanitizeAvatarUrl(candidate: unknown): string | null {
-  if (typeof candidate !== 'string') {
-    return null;
-  }
-  const trimmed = candidate.trim();
-  if (!trimmed || hasControlChar(trimmed)) {
-    return null;
-  }
-  if (trimmed.startsWith('/')) {
-    if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
-      return null;
-    }
-    try {
-      const resolved = new URL(trimmed, 'http://localhost');
-      return resolved.origin === 'http://localhost' ? trimmed : null;
-    } catch {
-      return null;
-    }
-  }
-  try {
-    const parsed = new URL(trimmed);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? trimmed : null;
-  } catch {
-    return null;
-  }
-}
+export { sanitizeAvatarUrl, type SanitizeAvatarUrlOptions } from '@shared/utils/avatarUrl';
 
 function sanitizeUserResponseAvatar(user: UserResponse): UserResponse {
   if (user && typeof user === 'object' && 'avatar_url' in user) {

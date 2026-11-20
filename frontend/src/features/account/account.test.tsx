@@ -709,22 +709,97 @@ describe('WBS-4.4a account pages and forms', () => {
       await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
     });
 
-    it('handles avatar upload progress, cancellation, failed upload preserving old avatar, and removal', async () => {
-      let uploadDeferred: {
-        resolve: (value: { avatar_url: string }) => void;
-        reject: (reason: unknown) => void;
-      } | null = null;
-      const uploadSpy = vi
-        .spyOn(accountApi, 'uploadAvatar')
-        .mockImplementation((_file, options) => {
-          options?.onProgress?.({ loaded: 50, total: 100, percent: 50 });
-          return new Promise((resolve, reject) => {
-            uploadDeferred = { resolve, reject };
-            options?.signal?.addEventListener('abort', () => {
-              reject(new DOMException('The upload was cancelled.', 'AbortError'));
-            });
-          });
-        });
+    it('shows local preview on pick without calling PUT, shows Discard dialog on avatar-only Cancel, and revokes preview URL keeping old avatar on Discard', async () => {
+      const createUrlSpy = vi.spyOn(URL, 'createObjectURL');
+      const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL');
+      const uploadSpy = vi.spyOn(accountApi, 'uploadAvatar');
+      let patchCalls = 0;
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          if (url.endsWith('/auth/refresh')) {
+            return Promise.resolve(
+              jsonResponse({
+                access_token: 'discard-avatar-jwt',
+                token_type: 'bearer',
+                expires_in: 900,
+                user: { ...AUTH_ME, avatar_url: OWN_PROFILE.avatar_url },
+              }),
+            );
+          }
+          if (url.endsWith('/users/me') && (!init?.method || init.method === 'GET')) {
+            return Promise.resolve(
+              jsonResponse({ ...AUTH_ME, avatar_url: OWN_PROFILE.avatar_url }),
+            );
+          }
+          if (url.endsWith('/users/by-username/alperen')) {
+            return Promise.resolve(jsonResponse(OWN_PROFILE));
+          }
+          if (url.endsWith('/tags')) {
+            return Promise.resolve(jsonResponse({ items: [TAG_LLM] }));
+          }
+          if (url.endsWith('/users/me') && init?.method === 'PATCH') {
+            patchCalls += 1;
+            return Promise.resolve(jsonResponse(OWN_PROFILE));
+          }
+          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+            return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
+          }
+          return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
+        }),
+      );
+
+      const router = renderAccountRoutes(['/profile/edit']);
+      const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
+        'src',
+        'https://cdn.example.com/old-avatar.webp',
+      );
+
+      // Pick photo -> local blob: preview shown immediately, NO PUT /users/me/avatar call yet
+      const validFile = new File(['pngbytes'], 'avatar.png', { type: 'image/png' });
+      fireEvent.change(fileInput, { target: { files: [validFile] } });
+
+      expect(uploadSpy).not.toHaveBeenCalled();
+      expect(createUrlSpy).toHaveBeenCalledTimes(1);
+      const previewUrl = createUrlSpy.mock.results[0]?.value as string;
+      expect(previewUrl).toMatch(/^blob:/);
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
+        'src',
+        previewUrl,
+      );
+
+      // Avatar-only change -> Cancel opens Discard dialog; Keep editing keeps preview
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(revokeUrlSpy).not.toHaveBeenCalled();
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
+        'src',
+        previewUrl,
+      );
+
+      // Discard -> revokes object URL, does NOT call PUT or PATCH, and old avatar is still shown
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard changes' }),
+      );
+      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      expect(revokeUrlSpy).toHaveBeenCalledWith(previewUrl);
+      expect(uploadSpy).not.toHaveBeenCalled();
+      expect(patchCalls).toBe(0);
+
+      const header = document.querySelector('.aic-profile-head') as HTMLElement;
+      expect(within(header).getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
+        'src',
+        'https://cdn.example.com/old-avatar.webp',
+      );
+    });
+
+    it('marks Remove photo as pending until Save (showing Discard dialog on Cancel) and supports Keep current photo', async () => {
       const removeSpy = vi.spyOn(accountApi, 'removeAvatar').mockResolvedValue();
 
       vi.stubGlobal(
@@ -734,7 +809,7 @@ describe('WBS-4.4a account pages and forms', () => {
           if (url.endsWith('/auth/refresh')) {
             return Promise.resolve(
               jsonResponse({
-                access_token: 'avatar-jwt',
+                access_token: 'remove-discard-jwt',
                 token_type: 'bearer',
                 expires_in: 900,
                 user: { ...AUTH_ME, avatar_url: OWN_PROFILE.avatar_url },
@@ -752,11 +827,379 @@ describe('WBS-4.4a account pages and forms', () => {
           if (url.endsWith('/tags')) {
             return Promise.resolve(jsonResponse({ items: [TAG_LLM] }));
           }
+          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+            return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
+          }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
         }),
       );
 
-      renderAccountRoutes(['/profile/edit']);
+      const router = renderAccountRoutes(['/profile/edit']);
+      expect(await screen.findByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
+        'src',
+        'https://cdn.example.com/old-avatar.webp',
+      );
+
+      // Click Remove photo -> DELETE not called yet, preview shows initials, Cancel opens Discard dialog
+      fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+      expect(removeSpy).not.toHaveBeenCalled();
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' }).tagName).toBe('SPAN');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(
+        await screen.findByRole('dialog', { name: 'Discard unsaved changes?' }),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      expect(removeSpy).not.toHaveBeenCalled();
+      const header = document.querySelector('.aic-profile-head') as HTMLElement;
+      expect(within(header).getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
+        'src',
+        'https://cdn.example.com/old-avatar.webp',
+      );
+
+      // Re-open, Remove photo -> invalid file error keeps pending removal status & Keep current photo button visible
+      fireEvent.click(screen.getByRole('link', { name: 'Edit profile' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
+      const badFile = new File(['<svg/>'], 'bad.svg', { type: 'image/svg+xml' });
+      fireEvent.change(screen.getByLabelText(/profile photo/i), {
+        target: { files: [badFile] },
+      });
+      expect(
+        screen.getByText('Avatar must be a PNG, JPEG, or WebP image (max 5 MB).'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Photo will be removed when you save changes.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Keep current photo' })).toBeInTheDocument();
+
+      // Keep current photo restores clean state (Cancel exits without dialog)
+      fireEvent.click(screen.getByRole('button', { name: 'Keep current photo' }));
+      expect(
+        screen.queryByText('Avatar must be a PNG, JPEG, or WebP image (max 5 MB).'),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
+        'src',
+        'https://cdn.example.com/old-avatar.webp',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+    });
+
+    it('falls back safely when URL.createObjectURL throws while still tracking dirty state and uploading on Save', async () => {
+      vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+        throw new Error('Object URL unsupported');
+      });
+      const uploadSpy = vi
+        .spyOn(accountApi, 'uploadAvatar')
+        .mockResolvedValueOnce({ avatar_url: 'https://cdn.example.com/fallback-uploaded.webp' });
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          if (url.endsWith('/auth/refresh')) {
+            return Promise.resolve(
+              jsonResponse({
+                access_token: 'obj-url-fallback-jwt',
+                token_type: 'bearer',
+                expires_in: 900,
+                user: { ...AUTH_ME, avatar_url: OWN_PROFILE.avatar_url },
+              }),
+            );
+          }
+          if (url.endsWith('/users/me') && (!init?.method || init.method === 'GET')) {
+            return Promise.resolve(
+              jsonResponse({ ...AUTH_ME, avatar_url: OWN_PROFILE.avatar_url }),
+            );
+          }
+          if (url.endsWith('/users/by-username/alperen')) {
+            return Promise.resolve(jsonResponse(OWN_PROFILE));
+          }
+          if (url.endsWith('/tags')) {
+            return Promise.resolve(jsonResponse({ items: [TAG_LLM] }));
+          }
+          if (url.endsWith('/users/me') && init?.method === 'PATCH') {
+            return Promise.resolve(
+              jsonResponse({
+                ...OWN_PROFILE,
+                avatar_url: 'https://cdn.example.com/fallback-uploaded.webp',
+              }),
+            );
+          }
+          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+            return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
+          }
+          return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
+        }),
+      );
+
+      const router = renderAccountRoutes(['/profile/edit']);
+      const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
+      const validFile = new File(['pngbytes'], 'fallback.png', { type: 'image/png' });
+      fireEvent.change(fileInput, { target: { files: [validFile] } });
+
+      expect(
+        screen.getByText('Selected fallback.png. Save changes to upload.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
+        'src',
+        'https://cdn.example.com/old-avatar.webp',
+      );
+      expect(uploadSpy).not.toHaveBeenCalled();
+
+      // Still considered dirty -> Cancel prompts Discard dialog; Keep editing keeps selection
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+
+      // Save uploads the selected file despite preview URL fallback
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      expect(uploadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('resets dirty state when picking a photo then clicking Remove photo on a null-avatar profile', async () => {
+      const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL');
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          if (url.endsWith('/auth/refresh')) {
+            return Promise.resolve(
+              jsonResponse({
+                access_token: 'null-avatar-jwt',
+                token_type: 'bearer',
+                expires_in: 900,
+                user: { ...AUTH_ME, avatar_url: null },
+              }),
+            );
+          }
+          if (url.endsWith('/users/me')) {
+            return Promise.resolve(jsonResponse({ ...AUTH_ME, avatar_url: null }));
+          }
+          if (url.endsWith('/users/by-username/alperen')) {
+            return Promise.resolve(jsonResponse({ ...OWN_PROFILE, avatar_url: null }));
+          }
+          if (url.endsWith('/tags')) {
+            return Promise.resolve(jsonResponse({ items: [TAG_LLM] }));
+          }
+          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+            return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
+          }
+          return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
+        }),
+      );
+
+      const router = renderAccountRoutes(['/profile/edit']);
+      const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' }).tagName).toBe('SPAN');
+
+      const validFile = new File(['pngbytes'], 'avatar.png', { type: 'image/png' });
+      fireEvent.change(fileInput, { target: { files: [validFile] } });
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' }).tagName).toBe('IMG');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+      expect(revokeUrlSpy).toHaveBeenCalled();
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' }).tagName).toBe('SPAN');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+    });
+
+    it('revokes replaced preview URL, blocks Back link while upload runs, skips duplicate PUT when retrying failed PATCH, and restores old avatar if DELETE fails', async () => {
+      const createUrlSpy = vi.spyOn(URL, 'createObjectURL');
+      const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL');
+      let uploadCalls = 0;
+      let patchCalls = 0;
+      let uploadDeferred: {
+        resolve: (value: { avatar_url: string }) => void;
+        reject: (reason: unknown) => void;
+      } | null = null;
+      let currentAvatarUrl: string | null = OWN_PROFILE.avatar_url;
+
+      vi.spyOn(accountApi, 'uploadAvatar').mockImplementation((_file, options) => {
+        uploadCalls += 1;
+        if (uploadCalls === 1) {
+          return new Promise((resolve, reject) => {
+            uploadDeferred = { resolve, reject };
+            options?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('The upload was cancelled.', 'AbortError'));
+            });
+          });
+        }
+        currentAvatarUrl = 'https://cdn.example.com/saved-before-patch-fail.webp';
+        return Promise.resolve({ avatar_url: currentAvatarUrl });
+      });
+
+      const removeSpy = vi
+        .spyOn(accountApi, 'removeAvatar')
+        .mockRejectedValueOnce({
+          status: 503,
+          code: 'service_unavailable',
+          detail: 'Avatar store offline.',
+        })
+        .mockResolvedValue();
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          if (url.endsWith('/auth/refresh')) {
+            return Promise.resolve(
+              jsonResponse({
+                access_token: 'edge-avatar-jwt',
+                token_type: 'bearer',
+                expires_in: 900,
+                user: { ...AUTH_ME, avatar_url: currentAvatarUrl },
+              }),
+            );
+          }
+          if (url.endsWith('/users/me') && (!init?.method || init.method === 'GET')) {
+            return Promise.resolve(jsonResponse({ ...AUTH_ME, avatar_url: currentAvatarUrl }));
+          }
+          if (url.endsWith('/users/by-username/alperen')) {
+            return Promise.resolve(jsonResponse({ ...OWN_PROFILE, avatar_url: currentAvatarUrl }));
+          }
+          if (url.endsWith('/tags')) {
+            return Promise.resolve(jsonResponse({ items: [TAG_LLM] }));
+          }
+          if (url.endsWith('/users/me') && init?.method === 'PATCH') {
+            patchCalls += 1;
+            if (patchCalls === 1) {
+              return Promise.resolve(
+                jsonResponse({ detail: 'Profile DB busy.', code: 'service_unavailable' }, 503),
+              );
+            }
+            return Promise.resolve(jsonResponse({ ...OWN_PROFILE, avatar_url: currentAvatarUrl }));
+          }
+          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+            return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
+          }
+          return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
+        }),
+      );
+
+      // 1) Picking file A then file B revokes file A's URL; starting upload and clicking Back link opens upload-in-progress Discard modal
+      const router = renderAccountRoutes(['/profile/edit']);
+      const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
+
+      fireEvent.change(fileInput, {
+        target: { files: [new File(['a'], 'first.png', { type: 'image/png' })] },
+      });
+      const firstUrl = createUrlSpy.mock.results[0]?.value as string;
+
+      fireEvent.change(fileInput, {
+        target: { files: [new File(['b'], 'second.png', { type: 'image/png' })] },
+      });
+      const secondUrl = createUrlSpy.mock.results[1]?.value as string;
+      expect(revokeUrlSpy).toHaveBeenCalledWith(firstUrl);
+
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+      await screen.findByRole('progressbar', { name: 'Uploading profile photo' });
+
+      fireEvent.click(screen.getByRole('link', { name: /back to profile/i }));
+      const modal = await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
+      expect(
+        within(modal).getByText(/avatar upload in progress or unsaved edits/i),
+      ).toBeInTheDocument();
+      fireEvent.click(within(modal).getByRole('button', { name: 'Discard changes' }));
+
+      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      expect(revokeUrlSpy).toHaveBeenCalledWith(secondUrl);
+      expect(patchCalls).toBe(0);
+      expect(uploadDeferred).not.toBeNull();
+
+      // 2) Upload succeeds then PATCH fails with 503 -> Retry retries ONLY PATCH without a duplicate upload
+      fireEvent.click(screen.getByRole('link', { name: 'Edit profile' }));
+      const fileInput2 = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
+      fireEvent.change(fileInput2, {
+        target: { files: [new File(['c'], 'third.png', { type: 'image/png' })] },
+      });
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+      expect(await screen.findByText('Could not save profile changes')).toBeInTheDocument();
+      expect(uploadCalls).toBe(2);
+      expect(patchCalls).toBe(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      expect(uploadCalls).toBe(2);
+      expect(patchCalls).toBe(2);
+
+      // 3) Remove photo -> Save when DELETE fails keeps old avatar, skips extra PATCH, and shows error
+      fireEvent.click(screen.getByRole('link', { name: 'Edit profile' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
+
+      expect(await screen.findByText('Avatar store offline.')).toBeInTheDocument();
+      expect(removeSpy).toHaveBeenCalledTimes(1);
+      expect(patchCalls).toBe(2);
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
+        'src',
+        'https://cdn.example.com/saved-before-patch-fail.webp',
+      );
+    });
+
+    it('handles deferred avatar upload progress, cancellation, failed upload preserving old avatar, and removal on Save', async () => {
+      let uploadDeferred: {
+        resolve: (value: { avatar_url: string }) => void;
+        reject: (reason: unknown) => void;
+      } | null = null;
+      let currentAvatarUrl: string | null = OWN_PROFILE.avatar_url;
+      let patchCalls = 0;
+
+      const uploadSpy = vi
+        .spyOn(accountApi, 'uploadAvatar')
+        .mockImplementation((_file, options) => {
+          options?.onProgress?.({ loaded: 50, total: 100, percent: 50 });
+          return new Promise((resolve, reject) => {
+            uploadDeferred = { resolve, reject };
+            options?.signal?.addEventListener('abort', () => {
+              reject(new DOMException('The upload was cancelled.', 'AbortError'));
+            });
+          });
+        });
+      const removeSpy = vi.spyOn(accountApi, 'removeAvatar').mockImplementation(async () => {
+        currentAvatarUrl = null;
+      });
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === 'string' ? input : input.toString();
+          if (url.endsWith('/auth/refresh')) {
+            return Promise.resolve(
+              jsonResponse({
+                access_token: 'avatar-jwt',
+                token_type: 'bearer',
+                expires_in: 900,
+                user: { ...AUTH_ME, avatar_url: currentAvatarUrl },
+              }),
+            );
+          }
+          if (url.endsWith('/users/me') && (!init?.method || init.method === 'GET')) {
+            return Promise.resolve(jsonResponse({ ...AUTH_ME, avatar_url: currentAvatarUrl }));
+          }
+          if (url.endsWith('/users/by-username/alperen')) {
+            return Promise.resolve(jsonResponse({ ...OWN_PROFILE, avatar_url: currentAvatarUrl }));
+          }
+          if (url.endsWith('/tags')) {
+            return Promise.resolve(jsonResponse({ items: [TAG_LLM] }));
+          }
+          if (url.endsWith('/users/me') && init?.method === 'PATCH') {
+            patchCalls += 1;
+            return Promise.resolve(jsonResponse({ ...OWN_PROFILE, avatar_url: currentAvatarUrl }));
+          }
+          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+            return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
+          }
+          return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
+        }),
+      );
+
+      const router = renderAccountRoutes(['/profile/edit']);
       const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
       expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
         'src',
@@ -775,9 +1218,15 @@ describe('WBS-4.4a account pages and forms', () => {
         'https://cdn.example.com/old-avatar.webp',
       );
 
-      // 2) Valid file starts upload with progress bar and can be cancelled keeping old avatar
+      // 2) Valid file shows preview without uploading; Save starts upload with progress and Cancel upload aborts keeping old avatar
       const validFile = new File(['pngbytes'], 'avatar.png', { type: 'image/png' });
       fireEvent.change(fileInput, { target: { files: [validFile] } });
+      expect(uploadSpy).not.toHaveBeenCalled();
+      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' }).getAttribute('src')).toMatch(
+        /^blob:/,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
       expect(
         await screen.findByRole('progressbar', { name: 'Uploading profile photo' }),
       ).toHaveAttribute('aria-valuenow', '50');
@@ -785,13 +1234,15 @@ describe('WBS-4.4a account pages and forms', () => {
       await waitFor(() => {
         expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
       });
+      expect(patchCalls).toBe(0);
       expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
         'src',
         'https://cdn.example.com/old-avatar.webp',
       );
 
-      // 3) Server 422 failure keeps old avatar and shows field error on picker
+      // 3) Server 422 failure on Save keeps old avatar, skips PATCH, and shows field error on picker
       fireEvent.change(fileInput, { target: { files: [validFile] } });
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
       await act(async () => {
         uploadDeferred?.reject({
           status: 422,
@@ -801,28 +1252,42 @@ describe('WBS-4.4a account pages and forms', () => {
         });
       });
       expect(await screen.findByText('Image exceeds the 5 MiB limit.')).toBeInTheDocument();
+      expect(patchCalls).toBe(0);
       expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
         'src',
         'https://cdn.example.com/old-avatar.webp',
       );
 
-      // 4) Successful upload updates avatar, and Remove photo clears it
+      // 4) Successful upload on Save runs PUT first then PATCH, and Remove photo runs DELETE then PATCH on Save
       fireEvent.change(fileInput, { target: { files: [validFile] } });
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
       await act(async () => {
+        currentAvatarUrl = 'https://cdn.example.com/new-avatar.webp';
         uploadDeferred?.resolve({ avatar_url: 'https://cdn.example.com/new-avatar.webp' });
       });
-      await waitFor(() => {
-        expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
-          'src',
-          'https://cdn.example.com/new-avatar.webp',
-        );
-      });
+      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
+      expect(patchCalls).toBe(1);
+      expect(
+        within(document.querySelector('.aic-profile-head') as HTMLElement).getByRole('img', {
+          name: 'Alperen KARA avatar',
+        }),
+      ).toHaveAttribute('src', 'https://cdn.example.com/new-avatar.webp');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+      fireEvent.click(screen.getByRole('link', { name: 'Edit profile' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
+      expect(removeSpy).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
       await waitFor(() => {
         expect(removeSpy).toHaveBeenCalledTimes(1);
-        expect(screen.getByText('Profile photo removed.')).toBeInTheDocument();
+        expect(router.state.location.pathname).toBe('/profile');
       });
+      expect(patchCalls).toBe(2);
+      expect(
+        within(document.querySelector('.aic-profile-head') as HTMLElement).getByRole('img', {
+          name: 'Alperen KARA avatar',
+        }).tagName,
+      ).toBe('SPAN');
     });
 
     it('requires password in ConfirmModal for Delete account, keeps dialog open & user signed in on wrong password, and redirects to /login on success', async () => {
@@ -1079,9 +1544,10 @@ describe('WBS-4.4a account pages and forms', () => {
       expect(getAccessToken()).toBeNull();
     });
 
-    it('handles empty GET /tags, unmapped 422 save errors, syncing upload state, and repeated Settings modal password focus / 503 failure', async () => {
+    it('handles empty GET /tags, unmapped 422 save errors, post-PUT submitting state, and repeated Settings modal password focus / 503 failure', async () => {
       let resolveMeSync: ((res: Response) => void) | undefined;
       let meCalls = 0;
+      let patchAttempt = 0;
 
       vi.spyOn(accountApi, 'uploadAvatar').mockResolvedValueOnce({
         avatar_url: 'https://cdn.example.com/synced-avatar.webp',
@@ -1117,16 +1583,28 @@ describe('WBS-4.4a account pages and forms', () => {
             return Promise.resolve(jsonResponse({ items: [] }));
           }
           if (url.endsWith('/users/me') && init?.method === 'PATCH') {
+            patchAttempt += 1;
+            if (patchAttempt === 1) {
+              return Promise.resolve(
+                jsonResponse(
+                  {
+                    detail: 'Request validation failed.',
+                    code: 'validation_error',
+                    errors: [{ field: 'body', message: 'At least one field must be provided.' }],
+                  },
+                  422,
+                ),
+              );
+            }
             return Promise.resolve(
-              jsonResponse(
-                {
-                  detail: 'Request validation failed.',
-                  code: 'validation_error',
-                  errors: [{ field: 'body', message: 'At least one field must be provided.' }],
-                },
-                422,
-              ),
+              jsonResponse({
+                ...OWN_PROFILE,
+                avatar_url: 'https://cdn.example.com/synced-avatar.webp',
+              }),
             );
+          }
+          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+            return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           if (url.endsWith('/users/me/deletion') && init?.method === 'POST') {
             return Promise.resolve(
@@ -1153,11 +1631,12 @@ describe('WBS-4.4a account pages and forms', () => {
       fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
       expect(await screen.findByText('At least one field must be provided.')).toBeInTheDocument();
 
-      // Avatar upload transitions out of 'uploading' immediately once PUT resolves, even while GET /users/me syncs
+      // On Save, avatar upload transitions out of 'uploading' once PUT resolves, while PATCH/GET sync keeps controls disabled
       const fileInput = screen.getByLabelText(/profile photo/i) as HTMLInputElement;
       const validFile = new File(['pngbytes'], 'avatar.png', { type: 'image/png' });
+      fireEvent.change(fileInput, { target: { files: [validFile] } });
       await act(async () => {
-        fireEvent.change(fileInput, { target: { files: [validFile] } });
+        fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
       });
       expect(await screen.findByText('Profile photo updated.')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Cancel upload' })).not.toBeInTheDocument();
@@ -1169,7 +1648,7 @@ describe('WBS-4.4a account pages and forms', () => {
           jsonResponse({ ...AUTH_ME, avatar_url: 'https://cdn.example.com/synced-avatar.webp' }),
         );
       });
-      await waitFor(() => expect(fileInput).toBeEnabled());
+      await waitFor(() => expect(router.state.location.pathname).toBe('/profile'));
 
       // Navigate to Settings and verify repeated empty-password focus + 503 failure keeps modal & session
       await act(async () => {
@@ -1365,9 +1844,10 @@ describe('WBS-4.4a account pages and forms', () => {
       expect(saveBtn).toBeEnabled();
       expect(removeBtn).toBeEnabled();
 
-      // Start an upload -> both Save changes and Remove photo become disabled and PATCH/DELETE are blocked
+      // Pick a file then Save changes -> during active upload, Save changes and Remove photo become disabled and PATCH/DELETE are blocked
       const validFile = new File(['pngbytes'], 'avatar.png', { type: 'image/png' });
       fireEvent.change(fileInput, { target: { files: [validFile] } });
+      fireEvent.click(saveBtn);
 
       expect(
         await screen.findByRole('progressbar', { name: 'Uploading profile photo' }),
@@ -1380,12 +1860,13 @@ describe('WBS-4.4a account pages and forms', () => {
       expect(patchCalls).toBe(0);
       expect(removeSpy).not.toHaveBeenCalled();
 
-      // Unsafe avatar_url returned by server is rejected, keeping the old avatar and re-enabling controls
+      // Unsafe avatar_url returned by server is rejected, keeping the old avatar, skipping PATCH, and re-enabling controls
       await act(async () => {
         uploadDeferred?.resolve({ avatar_url: 'javascript:alert(1)' });
       });
 
       expect(await screen.findByText('The uploaded photo URL is invalid.')).toBeInTheDocument();
+      expect(patchCalls).toBe(0);
       expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
         'src',
         'https://cdn.example.com/old-avatar.webp',
@@ -1394,14 +1875,8 @@ describe('WBS-4.4a account pages and forms', () => {
       expect(removeBtn).toBeEnabled();
     });
 
-    it('uses authoritative null avatar_url from profile over stale AuthContext avatarUrl, shows loading on non-posts tabs, and lets Cancel exit during background syncing', async () => {
+    it('uses authoritative null avatar_url from profile over stale AuthContext avatarUrl, shows loading on non-posts tabs, and exits cleanly when unmodified', async () => {
       let resolveMiraProfile: ((res: Response) => void) | undefined;
-      let resolveMeSync: ((res: Response) => void) | undefined;
-      let meCalls = 0;
-
-      vi.spyOn(accountApi, 'uploadAvatar').mockResolvedValueOnce({
-        avatar_url: 'https://cdn.example.com/fresh-avatar.webp',
-      });
 
       vi.stubGlobal(
         'fetch',
@@ -1418,18 +1893,12 @@ describe('WBS-4.4a account pages and forms', () => {
             );
           }
           if (url.endsWith('/users/me') && (!init?.method || init.method === 'GET')) {
-            meCalls += 1;
-            if (meCalls === 1) {
-              return Promise.resolve(
-                jsonResponse({
-                  ...AUTH_ME,
-                  avatar_url: 'https://cdn.example.com/stale-auth-avatar.webp',
-                }),
-              );
-            }
-            return new Promise<Response>((resolve) => {
-              resolveMeSync = resolve;
-            });
+            return Promise.resolve(
+              jsonResponse({
+                ...AUTH_ME,
+                avatar_url: 'https://cdn.example.com/stale-auth-avatar.webp',
+              }),
+            );
           }
           if (url.endsWith('/users/by-username/alperen')) {
             return Promise.resolve(jsonResponse({ ...OWN_PROFILE, avatar_url: null }));
@@ -1481,29 +1950,17 @@ describe('WBS-4.4a account pages and forms', () => {
       );
 
       // 3) EditProfilePage with authoritative profile.avatar_url === null also renders initials,
-      //    and Cancel during background 'syncing' (not dirty) exits without a bogus discard dialog.
+      //    and Cancel without changes exits directly without a Discard dialog.
       await act(async () => {
         await memberRouter.navigate('/profile/edit');
       });
-      const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
-      expect(screen.getByRole('img', { name: 'Alperen KARA avatar' }).tagName).toBe('SPAN');
-
-      const validFile = new File(['pngbytes'], 'avatar.png', { type: 'image/png' });
-      await act(async () => {
-        fireEvent.change(fileInput, { target: { files: [validFile] } });
-      });
-      expect(await screen.findByText('Profile photo updated.')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /save changes/i })).toBeDisabled();
+      expect((await screen.findByRole('img', { name: 'Alperen KARA avatar' })).tagName).toBe(
+        'SPAN',
+      );
 
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       await waitFor(() => expect(memberRouter.state.location.pathname).toBe('/profile'));
-
-      await act(async () => {
-        resolveMeSync?.(
-          jsonResponse({ ...AUTH_ME, avatar_url: 'https://cdn.example.com/fresh-avatar.webp' }),
-        );
-      });
     });
   });
 });

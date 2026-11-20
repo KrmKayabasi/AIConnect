@@ -15,6 +15,6 @@ export {
   updateMe,
   uploadAvatar,
 } from './accountApi';
-export type { UploadAvatarOptions } from './accountApi';
+export type { SanitizeAvatarUrlOptions, UploadAvatarOptions } from './accountApi';
 export { parseAccountApiError } from './accountErrors';
 export type { ParsedAccountError } from './accountErrors';

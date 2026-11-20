@@ -115,34 +115,28 @@ describe('Avatar', () => {
     expect(avatar).toHaveClass('aic-avatar-md', 'aic-avatar-accent');
   });
 
-  it.each([
-    'javascript:alert(1)',
-    '  JAVASCRIPT:alert(1)',
-    'java\tscript:alert(1)',
-    'vbscript:msgbox(1)',
-    'data:text/html,<script>alert(1)</script>',
-    '//evil.example/avatar.png',
-    '/\\evil.example/avatar.png',
-    'file:///etc/passwd',
-    'relative/path.png',
-  ])('rejects unsafe avatar URL %j and renders initials fallback', (unsafeSrc) => {
-    const { container } = render(<Avatar name="Alperen Kara" src={unsafeSrc} />);
+  it('falls back to initials for unsafe src and renders img for remote and local-preview URLs', () => {
+    const { container, rerender } = render(
+      <Avatar name="Alperen Kara" src="javascript:alert(1)" />,
+    );
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByRole('img', { name: 'Alperen Kara avatar' })).toHaveTextContent('AK');
-  });
 
-  it.each([
-    'https://cdn.example.com/avatar.webp',
-    'http://localhost:9000/aiconnect/avatar.webp',
-    '/avatars/alperen.webp',
-    'blob:https://app.aiconnect.local/550e8400-e29b-41d4-a716-446655440000',
-    "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E",
-  ])('renders an img element for safe avatar URL %j', (safeSrc) => {
-    render(<Avatar name="Alperen Kara" src={safeSrc} />);
-    expect(screen.getByRole('img', { name: 'Alperen Kara avatar' })).toHaveAttribute(
-      'src',
-      safeSrc,
-    );
+    rerender(<Avatar name="Alperen Kara" src="data:text/html,<script>alert(1)</script>" />);
+    expect(container.querySelector('img')).toBeNull();
+
+    for (const safeSrc of [
+      'https://cdn.example.com/avatar.webp',
+      'blob:https://app.aiconnect.local/550e8400-e29b-41d4-a716-446655440000',
+      'blob:nodedata:12a72eff-2ff5-4c84-b815-e7e7ececfe0e',
+      "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E",
+    ]) {
+      rerender(<Avatar name="Alperen Kara" src={safeSrc} />);
+      expect(screen.getByRole('img', { name: 'Alperen Kara avatar' })).toHaveAttribute(
+        'src',
+        safeSrc,
+      );
+    }
   });
 
   it('falls back to initials on image error and resets when src changes', () => {

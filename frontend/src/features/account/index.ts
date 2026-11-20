@@ -20,7 +20,7 @@ export {
   updateMe,
   uploadAvatar,
 } from './api/accountApi';
-export type { UploadAvatarOptions } from './api/accountApi';
+export type { SanitizeAvatarUrlOptions, UploadAvatarOptions } from './api/accountApi';
 export { parseAccountApiError } from './api/accountErrors';
 export type { ParsedAccountError } from './api/accountErrors';
 export { LoginPage } from './pages/LoginPage';

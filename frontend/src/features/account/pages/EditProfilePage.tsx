@@ -31,6 +31,26 @@ export interface EditProfilePageProps {
   onSubmitProfile?: (payload: UpdateProfileRequest) => Promise<PublicProfileResponse | void>;
 }
 
+type PendingAvatarState =
+  { kind: 'none' } | { kind: 'upload'; file: File; previewUrl: string | null } | { kind: 'remove' };
+
+function createAvatarPreviewUrl(file: File): string | null {
+  if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return null;
+  }
+  try {
+    return URL.createObjectURL(file);
+  } catch {
+    return null;
+  }
+}
+
+function revokeAvatarPreviewUrl(url: string | null) {
+  if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    URL.revokeObjectURL(url);
+  }
+}
+
 function isProfile(value: unknown): value is PublicProfileResponse {
   return Boolean(
     value &&
@@ -70,10 +90,11 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
   const [selectedTags, setSelectedTags] = useState<InterestTag[]>(initialTags);
   const [selectedTagIdToAdd, setSelectedTagIdToAdd] = useState('');
 
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(sanitizeAvatarUrl(profile.avatar_url));
-  const [avatarStatus, setAvatarStatus] = useState<'idle' | 'uploading' | 'syncing' | 'removing'>(
-    'idle',
+  const [savedAvatarUrl, setSavedAvatarUrl] = useState<string | null>(() =>
+    sanitizeAvatarUrl(profile.avatar_url),
   );
+  const [pendingAvatar, setPendingAvatar] = useState<PendingAvatarState>({ kind: 'none' });
+  const [avatarStatus, setAvatarStatus] = useState<'idle' | 'uploading' | 'removing'>('idle');
   const [avatarUploadProgress, setAvatarUploadProgress] = useState(0);
   const [uploadingFileName, setUploadingFileName] = useState('');
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -92,8 +113,10 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
   const [showDiscardModal, setShowDiscardModal] = useState(false);
 
   const submittingRef = useRef(false);
+  const submitSeqRef = useRef(0);
   const uploadAbortRef = useRef<AbortController | null>(null);
   const uploadSeqRef = useRef(0);
+  const pendingPreviewUrlRef = useRef<string | null>(null);
   const isMountedRef = useRef(true);
   const formRef = useRef<HTMLFormElement>(null);
   const pendingFocusFieldsRef = useRef<string[]>([]);
@@ -104,6 +127,8 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
       isMountedRef.current = false;
       uploadAbortRef.current?.abort();
       uploadAbortRef.current = null;
+      revokeAvatarPreviewUrl(pendingPreviewUrlRef.current);
+      pendingPreviewUrlRef.current = null;
     };
   }, []);
 
@@ -120,6 +145,14 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
   const isRemovingAvatar = avatarStatus === 'removing';
   const hasPendingAvatarTransfer = isUploadingAvatar || isRemovingAvatar;
   const avatarBusy = avatarStatus !== 'idle';
+  const hasPendingAvatarChange = pendingAvatar.kind !== 'none';
+
+  const displayedAvatarUrl =
+    pendingAvatar.kind === 'upload'
+      ? (pendingAvatar.previewUrl ?? savedAvatarUrl)
+      : pendingAvatar.kind === 'remove'
+        ? null
+        : savedAvatarUrl;
 
   const displayNameClientError = validateDisplayName(displayName);
   const bioClientError = validateBio(bio);
@@ -133,19 +166,25 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
   const isDirty =
     displayName !== initialDisplayName ||
     bio !== initialBio ||
-    !sameTagIds(selectedTags, initialTags);
+    !sameTagIds(selectedTags, initialTags) ||
+    hasPendingAvatarChange;
 
-  const guard = useLeaveGuard((isDirty || hasPendingAvatarTransfer) && !isSubmitting);
+  const guard = useLeaveGuard(
+    (isDirty || hasPendingAvatarTransfer) && (!isSubmitting || hasPendingAvatarTransfer),
+  );
 
   const allTags = tagsQuery.data ?? [];
   const selectedTagIds = new Set(selectedTags.map((tag) => tag.id));
   const availableTagChoices = allTags.filter((tag) => !selectedTagIds.has(tag.id));
   const atTagLimit = selectedTags.length >= MAX_INTEREST_TAGS;
 
-  const syncCachesAfterProfileChange = async (
-    updatedProfile?: PublicProfileResponse,
-    avatarPatch?: string | null,
-  ) => {
+  const clearPendingAvatar = () => {
+    revokeAvatarPreviewUrl(pendingPreviewUrlRef.current);
+    pendingPreviewUrlRef.current = null;
+    setPendingAvatar({ kind: 'none' });
+  };
+
+  const syncCachesAfterProfileChange = async (updatedProfile?: PublicProfileResponse) => {
     if (updatedProfile) {
       const safeAvatar = sanitizeAvatarUrl(updatedProfile.avatar_url);
       updateCurrentUser({
@@ -156,13 +195,6 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
         ...updatedProfile,
         avatar_url: safeAvatar,
       });
-    } else if (avatarPatch !== undefined) {
-      const safeAvatar = sanitizeAvatarUrl(avatarPatch);
-      updateCurrentUser({ avatarUrl: safeAvatar });
-      queryClient.setQueryData<PublicProfileResponse | undefined>(
-        profileQueryKey(profile.username),
-        (cached) => (cached ? { ...cached, avatar_url: safeAvatar } : cached),
-      );
     }
 
     if (getAccessToken()) {
@@ -172,7 +204,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
     void queryClient.invalidateQueries({ queryKey: ['users'] });
   };
 
-  const handleAvatarFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarFileChange = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     event.target.value = '';
     if (!file || avatarBusy || isSubmitting) {
@@ -187,100 +219,53 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
       return;
     }
 
-    const uploadId = ++uploadSeqRef.current;
-    const controller = new AbortController();
-    uploadAbortRef.current = controller;
+    revokeAvatarPreviewUrl(pendingPreviewUrlRef.current);
+    const previewUrl = createAvatarPreviewUrl(file);
+    pendingPreviewUrlRef.current = previewUrl;
+    setPendingAvatar({ kind: 'upload', file, previewUrl });
     setAvatarError(null);
     setAvatarNotice(null);
-    setUploadingFileName(file.name);
-    setAvatarUploadProgress(0);
-    setAvatarStatus('uploading');
-
-    try {
-      const result = await uploadAvatar(file, {
-        signal: controller.signal,
-        onProgress: ({ percent }) => {
-          if (!controller.signal.aborted && uploadSeqRef.current === uploadId) {
-            setAvatarUploadProgress(percent);
-          }
-        },
-      });
-      if (controller.signal.aborted || uploadSeqRef.current !== uploadId) {
-        return;
-      }
-      const safeAvatarUrl = sanitizeAvatarUrl(result.avatar_url);
-      if (!safeAvatarUrl) {
-        if (isMountedRef.current) {
-          setAvatarError('The uploaded photo URL is invalid.');
-        }
-        return;
-      }
-      uploadAbortRef.current = null;
-      if (isMountedRef.current) {
-        setAvatarStatus('syncing');
-        setAvatarUploadProgress(0);
-        setUploadingFileName('');
-        setAvatarUrl(safeAvatarUrl);
-        setAvatarNotice('Profile photo updated.');
-      }
-      await syncCachesAfterProfileChange(undefined, safeAvatarUrl);
-    } catch (error) {
-      if (
-        isAbortError(error) ||
-        controller.signal.aborted ||
-        uploadSeqRef.current !== uploadId ||
-        !isMountedRef.current
-      ) {
-        return;
-      }
-      const parsed = parseAccountApiError(error);
-      setAvatarError(parsed.fieldErrors.file ?? parsed.detail);
-    } finally {
-      if (uploadSeqRef.current === uploadId && isMountedRef.current) {
-        uploadAbortRef.current = null;
-        setAvatarStatus('idle');
-        setAvatarUploadProgress(0);
-        setUploadingFileName('');
-      }
-    }
   };
 
   const handleCancelAvatarUpload = () => {
+    ++submitSeqRef.current;
     ++uploadSeqRef.current;
     uploadAbortRef.current?.abort();
     uploadAbortRef.current = null;
+    submittingRef.current = false;
+    setIsSubmitting(false);
+    clearPendingAvatar();
     setAvatarStatus('idle');
     setAvatarUploadProgress(0);
     setUploadingFileName('');
     setAvatarError(null);
+    setAvatarNotice(null);
   };
 
-  const handleRemoveAvatar = async () => {
-    if (avatarBusy || isSubmitting || !avatarUrl) {
+  const handleRemoveAvatar = () => {
+    if (avatarBusy || isSubmitting || (!displayedAvatarUrl && pendingAvatar.kind !== 'upload')) {
       return;
     }
     setAvatarError(null);
     setAvatarNotice(null);
-    setAvatarStatus('removing');
-
-    try {
-      await removeAvatar();
-      if (isMountedRef.current) {
-        setAvatarUrl(null);
-        setAvatarNotice('Profile photo removed.');
-      }
-      await syncCachesAfterProfileChange(undefined, null);
-    } catch (error) {
-      if (!isMountedRef.current) {
-        return;
-      }
-      const parsed = parseAccountApiError(error);
-      setAvatarError(parsed.detail);
-    } finally {
-      if (isMountedRef.current) {
-        setAvatarStatus('idle');
-      }
+    if (pendingAvatar.kind === 'upload') {
+      revokeAvatarPreviewUrl(pendingPreviewUrlRef.current);
+      pendingPreviewUrlRef.current = null;
     }
+    if (savedAvatarUrl) {
+      setPendingAvatar({ kind: 'remove' });
+    } else {
+      setPendingAvatar({ kind: 'none' });
+    }
+  };
+
+  const handleKeepCurrentAvatar = () => {
+    if (avatarBusy || isSubmitting) {
+      return;
+    }
+    setAvatarError(null);
+    setAvatarNotice(null);
+    setPendingAvatar({ kind: 'none' });
   };
 
   const handleAddInterest = () => {
@@ -311,6 +296,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
       setShowDiscardModal(true);
       return;
     }
+    clearPendingAvatar();
     navigate('/profile');
   };
 
@@ -321,6 +307,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
 
     setHasAttemptedSubmit(true);
     setSaveError(null);
+    setAvatarError(null);
     setApiFieldErrors({});
 
     const invalidClientFields: string[] = [];
@@ -335,23 +322,133 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
       return;
     }
 
+    const submitId = ++submitSeqRef.current;
     submittingRef.current = true;
     setIsSubmitting(true);
 
-    const payload: UpdateProfileRequest = {
-      display_name: displayName.trim(),
-      bio: bio.trim() ? bio.trim() : null,
-      interest_tag_ids: selectedTags.map((tag) => tag.id),
-    };
+    let latestSavedAvatarUrl = savedAvatarUrl;
 
     try {
+      if (pendingAvatar.kind === 'upload') {
+        const fileToUpload = pendingAvatar.file;
+        const uploadId = ++uploadSeqRef.current;
+        const controller = new AbortController();
+        uploadAbortRef.current = controller;
+        setUploadingFileName(fileToUpload.name);
+        setAvatarUploadProgress(0);
+        setAvatarStatus('uploading');
+
+        try {
+          const result = await uploadAvatar(fileToUpload, {
+            signal: controller.signal,
+            onProgress: ({ percent }) => {
+              if (!controller.signal.aborted && uploadSeqRef.current === uploadId) {
+                setAvatarUploadProgress(percent);
+              }
+            },
+          });
+          if (
+            controller.signal.aborted ||
+            uploadSeqRef.current !== uploadId ||
+            submitSeqRef.current !== submitId
+          ) {
+            return;
+          }
+          const safeAvatarUrl = sanitizeAvatarUrl(result.avatar_url);
+          if (!safeAvatarUrl) {
+            if (isMountedRef.current) {
+              clearPendingAvatar();
+              setAvatarError('The uploaded photo URL is invalid.');
+            }
+            return;
+          }
+          uploadAbortRef.current = null;
+          latestSavedAvatarUrl = safeAvatarUrl;
+          if (isMountedRef.current) {
+            clearPendingAvatar();
+            setSavedAvatarUrl(safeAvatarUrl);
+            setAvatarStatus('idle');
+            setAvatarUploadProgress(0);
+            setUploadingFileName('');
+            setAvatarNotice('Profile photo updated.');
+          }
+          updateCurrentUser({ avatarUrl: safeAvatarUrl });
+          queryClient.setQueryData<PublicProfileResponse | undefined>(
+            profileQueryKey(profile.username),
+            (cached) => (cached ? { ...cached, avatar_url: safeAvatarUrl } : cached),
+          );
+        } catch (error) {
+          if (
+            isAbortError(error) ||
+            controller.signal.aborted ||
+            uploadSeqRef.current !== uploadId ||
+            submitSeqRef.current !== submitId ||
+            !isMountedRef.current
+          ) {
+            return;
+          }
+          clearPendingAvatar();
+          const parsed = parseAccountApiError(error);
+          setAvatarError(parsed.fieldErrors.file ?? parsed.detail);
+          return;
+        } finally {
+          if (uploadSeqRef.current === uploadId && isMountedRef.current) {
+            uploadAbortRef.current = null;
+            setAvatarStatus('idle');
+            setAvatarUploadProgress(0);
+            setUploadingFileName('');
+          }
+        }
+      } else if (pendingAvatar.kind === 'remove') {
+        setAvatarStatus('removing');
+        try {
+          await removeAvatar();
+          if (submitSeqRef.current !== submitId) {
+            return;
+          }
+          latestSavedAvatarUrl = null;
+          if (isMountedRef.current) {
+            clearPendingAvatar();
+            setSavedAvatarUrl(null);
+            setAvatarStatus('idle');
+            setAvatarNotice('Profile photo removed.');
+          }
+          updateCurrentUser({ avatarUrl: null });
+          queryClient.setQueryData<PublicProfileResponse | undefined>(
+            profileQueryKey(profile.username),
+            (cached) => (cached ? { ...cached, avatar_url: null } : cached),
+          );
+        } catch (error) {
+          if (submitSeqRef.current !== submitId || !isMountedRef.current) {
+            return;
+          }
+          clearPendingAvatar();
+          const parsed = parseAccountApiError(error);
+          setAvatarError(parsed.detail);
+          return;
+        } finally {
+          if (submitSeqRef.current === submitId && isMountedRef.current) {
+            setAvatarStatus('idle');
+          }
+        }
+      }
+
+      const payload: UpdateProfileRequest = {
+        display_name: displayName.trim(),
+        bio: bio.trim() ? bio.trim() : null,
+        interest_tag_ids: selectedTags.map((tag) => tag.id),
+      };
+
       const saved = onSubmitProfile ? await onSubmitProfile(payload) : await updateMe(payload);
+      if (submitSeqRef.current !== submitId) {
+        return;
+      }
       if (saved && isProfile(saved)) {
         await syncCachesAfterProfileChange(saved);
       } else {
         updateCurrentUser({
           displayName: payload.display_name ?? displayName.trim(),
-          avatarUrl: sanitizeAvatarUrl(avatarUrl),
+          avatarUrl: sanitizeAvatarUrl(latestSavedAvatarUrl),
         });
         if (getAccessToken()) {
           await refreshUser().catch(() => undefined);
@@ -360,7 +457,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
         void queryClient.invalidateQueries({ queryKey: ['posts'] });
         void queryClient.invalidateQueries({ queryKey: ['users'] });
       }
-      if (!isMountedRef.current) {
+      if (!isMountedRef.current || submitSeqRef.current !== submitId) {
         return;
       }
       guard.allowNextNavigation();
@@ -372,7 +469,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
         },
       });
     } catch (error) {
-      if (!isMountedRef.current) {
+      if (!isMountedRef.current || submitSeqRef.current !== submitId) {
         return;
       }
       const parsed = parseAccountApiError(error);
@@ -424,9 +521,11 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
         setSaveError(unmappedFieldMessage ?? parsed.detail);
       }
     } finally {
-      submittingRef.current = false;
-      if (isMountedRef.current) {
-        setIsSubmitting(false);
+      if (submitSeqRef.current === submitId) {
+        submittingRef.current = false;
+        if (isMountedRef.current) {
+          setIsSubmitting(false);
+        }
       }
     }
   };
@@ -439,9 +538,16 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
   const discardOpen = showDiscardModal || guard.isBlocked;
 
   const handleConfirmDiscard = () => {
+    ++submitSeqRef.current;
     ++uploadSeqRef.current;
     uploadAbortRef.current?.abort();
     uploadAbortRef.current = null;
+    submittingRef.current = false;
+    clearPendingAvatar();
+    setAvatarStatus('idle');
+    setAvatarUploadProgress(0);
+    setUploadingFileName('');
+    setIsSubmitting(false);
     if (guard.isBlocked) {
       setShowDiscardModal(false);
       guard.proceed();
@@ -477,7 +583,12 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
       <div className="aic-card">
         <form ref={formRef} onSubmit={handleSubmit} noValidate aria-label="Edit profile form">
           <div className="d-flex flex-wrap align-items-start gap-3 mb-4">
-            <Avatar name={displayName || user.username} src={avatarUrl} size="lg" tone="accent" />
+            <Avatar
+              name={displayName || user.username}
+              src={displayedAvatarUrl}
+              size="lg"
+              tone="accent"
+            />
             <div className="flex-grow-1" style={{ minWidth: 0 }}>
               <FormField
                 id="edit-avatar-file"
@@ -485,7 +596,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
                 label="Profile photo"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
-                onChange={(event) => void handleAvatarFileChange(event)}
+                onChange={handleAvatarFileChange}
                 hint="Accepted formats: PNG, JPEG, or WebP (max 5 MB)."
                 error={avatarError}
                 wrapperClassName="mb-2"
@@ -519,17 +630,39 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
                 </div>
               ) : null}
 
-              {avatarNotice && !avatarError && !isUploadingAvatar ? (
+              {pendingAvatar.kind === 'upload' && !isUploadingAvatar ? (
+                <div className="small text-body-secondary mb-2" role="status">
+                  Selected {pendingAvatar.file.name}. Save changes to upload.
+                </div>
+              ) : null}
+
+              {pendingAvatar.kind === 'remove' && !isRemovingAvatar ? (
+                <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+                  <span className="small text-body-secondary" role="status">
+                    Photo will be removed when you save changes.
+                  </span>
+                  <button
+                    type="button"
+                    className="btn aic-btn-surface btn-sm"
+                    onClick={handleKeepCurrentAvatar}
+                    disabled={avatarBusy || isSubmitting}
+                  >
+                    Keep current photo
+                  </button>
+                </div>
+              ) : null}
+
+              {avatarNotice && !avatarError && !isUploadingAvatar && !hasPendingAvatarChange ? (
                 <div className="small text-success-emphasis mb-2" role="status">
                   {avatarNotice}
                 </div>
               ) : null}
 
-              {avatarUrl ? (
+              {displayedAvatarUrl || pendingAvatar.kind === 'upload' || isRemovingAvatar ? (
                 <button
                   type="button"
                   className="btn aic-btn-surface btn-sm"
-                  onClick={() => void handleRemoveAvatar()}
+                  onClick={handleRemoveAvatar}
                   disabled={avatarBusy || isSubmitting}
                   aria-busy={isRemovingAvatar || undefined}
                 >
@@ -742,7 +875,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
         description={
           isUploadingAvatar
             ? 'You have an avatar upload in progress or unsaved edits. Leaving this page will cancel the upload and discard your edits.'
-            : isRemovingAvatar && !isDirty
+            : isRemovingAvatar
               ? 'Your profile photo removal is still in progress. Leave this page anyway?'
               : 'You changed your profile details. Leaving this page will discard your edits.'
         }

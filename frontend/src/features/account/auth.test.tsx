@@ -1840,7 +1840,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     expect(setItemSpy).not.toHaveBeenCalled();
   });
 
-  it('refreshes AuthContext navbar avatar after uploadAvatar and removeAvatar, and keeps old navbar avatar on failed upload', async () => {
+  it('refreshes AuthContext navbar avatar after Save with uploadAvatar and removeAvatar, and keeps old navbar avatar on failed upload', async () => {
     let currentServerUser: UserResponse = {
       ...SAMPLE_USER,
       avatar_url: 'https://cdn.example.com/initial.webp',
@@ -1877,6 +1877,21 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       if (url.endsWith('/users/me') && (!init?.method || init.method === 'GET')) {
         return Promise.resolve(jsonResponse(currentServerUser));
       }
+      if (url.endsWith('/users/me') && init?.method === 'PATCH') {
+        return Promise.resolve(
+          jsonResponse({
+            id: currentServerUser.id,
+            username: currentServerUser.username,
+            display_name: currentServerUser.display_name,
+            bio: null,
+            avatar_url: currentServerUser.avatar_url,
+            interest_tags: [],
+            follower_count: 0,
+            following_count: 0,
+            followed_by_me: false,
+          }),
+        );
+      }
       if (url.endsWith('/users/by-username/alperen')) {
         return Promise.resolve(
           jsonResponse({
@@ -1899,11 +1914,14 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
         currentServerUser = { ...currentServerUser, avatar_url: null };
         return Promise.resolve(jsonResponse(null, 204));
       }
+      if (url.includes(`/users/${currentServerUser.id}/posts`)) {
+        return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
+      }
       return Promise.resolve(jsonResponse({ detail: 'Unexpected call' }, 500));
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    renderRealLayoutRouter(['/profile/edit']);
+    const router = renderRealLayoutRouter(['/profile/edit']);
     const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
     const navProfileLink = screen.getByRole('link', { name: 'Your profile' });
     expect(navProfileLink.querySelector('img')).toHaveAttribute(
@@ -1913,17 +1931,26 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
 
     const pngFile = new File(['pngbytes'], 'photo.png', { type: 'image/png' });
 
-    // 1) Failed upload keeps old avatar in both form and navbar
+    // 1) Picking file shows preview locally without uploading or changing navbar yet; Save with failed upload keeps old avatar in both form and navbar
     fireEvent.change(fileInput, { target: { files: [pngFile] } });
+    expect(uploadSpy).not.toHaveBeenCalled();
+    expect(navProfileLink.querySelector('img')).toHaveAttribute(
+      'src',
+      'https://cdn.example.com/initial.webp',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
     expect(await screen.findByText('Corrupt image file.')).toBeInTheDocument();
     expect(navProfileLink.querySelector('img')).toHaveAttribute(
       'src',
       'https://cdn.example.com/initial.webp',
     );
 
-    // 2) Successful upload refreshes navbar avatar via AuthContext
+    // 2) Successful upload on Save refreshes navbar avatar via AuthContext
     fireEvent.change(fileInput, { target: { files: [pngFile] } });
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
     await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/profile');
       expect(navProfileLink.querySelector('img')).toHaveAttribute(
         'src',
         'https://cdn.example.com/uploaded.webp',
@@ -1931,9 +1958,17 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     });
     expect(uploadSpy).toHaveBeenCalledTimes(2);
 
-    // 3) Removing avatar clears navbar image back to initials fallback
-    fireEvent.click(screen.getByRole('button', { name: 'Remove photo' }));
+    // 3) Removing avatar and clicking Save clears navbar image back to initials fallback
+    fireEvent.click(screen.getByRole('link', { name: 'Edit profile' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
+    expect(navProfileLink.querySelector('img')).toHaveAttribute(
+      'src',
+      'https://cdn.example.com/uploaded.webp',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
     await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/profile');
       expect(navProfileLink.querySelector('img')).toBeNull();
       expect(navProfileLink).toHaveTextContent('AK');
     });
