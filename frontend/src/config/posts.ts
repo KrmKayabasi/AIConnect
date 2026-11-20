@@ -14,10 +14,11 @@ export const POST_LIMITS = {
   imageTypes: ['image/jpeg', 'image/png', 'image/webp'],
   videoTypes: ['video/mp4'],
   /**
-   * Character limit shown to the user. `null` means the composer shows no counter;
-   * the backend still rejects very long text and its message is shown on the field.
+   * Post text limit in characters (Unicode code points), matching `POST_MAX_LENGTH`. The composer
+   * and the edit form show a counter and block posting past it. `null` hides the counter; the
+   * backend still rejects long text and its message is shown on the field.
    */
-  bodyMaxLength: null as number | null,
+  bodyMaxLength: 2000 as number | null,
 } as const;
 
 export const ACCEPTED_IMAGE_INPUT = POST_LIMITS.imageTypes.join(',');

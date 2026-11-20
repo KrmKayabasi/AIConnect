@@ -2,16 +2,23 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Avatar, ConfirmModal, ErrorAlert, LoadingSpinner } from '@/components/ui';
-import { ACCEPTED_IMAGE_INPUT, ACCEPTED_VIDEO_INPUT, POST_LIMITS } from '@/config/posts';
+import {
+  ACCEPTED_IMAGE_INPUT,
+  ACCEPTED_VIDEO_INPUT,
+  formatBytes,
+  POST_LIMITS,
+} from '@/config/posts';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
 import { createPost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
+import { BodyCounter } from '../components/BodyCounter';
 import { AiSuggestionsCard, PostingRulesCard } from '../components/ComposerRail';
 import { MediaStrip } from '../components/MediaStrip';
 import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { useMediaUploads } from '../hooks/useMediaUploads';
 import type { MediaRejection } from '../utils/mediaRules';
+import { isPostBodyTooLong, postBodyLimitMessage } from '../utils/bodyLimit';
 import { postPath } from '../utils/postFormat';
 
 type ComposerTab = 'text' | 'images' | 'video';
@@ -139,8 +146,10 @@ export function PostComposerPage() {
     }
   }, [uploads.hasVideo, uploads.imageCount]);
 
+  const bodyTooLong = isPostBodyTooLong(body);
   const canPublish =
     (body.trim().length > 0 || uploads.mediaIds.length > 0) &&
+    !bodyTooLong &&
     uploads.uploadingCount === 0 &&
     uploads.failedCount === 0 &&
     !submitting;
@@ -151,9 +160,11 @@ export function PostComposerPage() {
       ? `Waiting for ${uploads.uploadingCount} upload${uploads.uploadingCount === 1 ? '' : 's'} to finish`
       : uploads.failedCount > 0
         ? 'Retry or remove the failed upload to post'
-        : !hasContent
-          ? 'Write something or add media to post'
-          : '';
+        : bodyTooLong
+          ? postBodyLimitMessage(body)
+          : !hasContent
+            ? 'Write something or add media to post'
+            : '';
 
   const handleFiles = (files: File[]) => {
     setRejections(uploads.addFiles(files));
@@ -219,6 +230,8 @@ export function PostComposerPage() {
 
   const bodyError = fieldErrors.body;
   const mediaError = fieldErrors.media_ids;
+  const counterId = `${bodyId}-counter`;
+  const describedBy = [bodyError ? `${bodyId}-error` : null, counterId].filter(Boolean).join(' ');
 
   return (
     <div className="aic-page-grid">
@@ -283,19 +296,20 @@ export function PostComposerPage() {
               </label>
               <textarea
                 id={bodyId}
-                className={`form-control aic-editor-textarea ${bodyError ? 'is-invalid' : ''}`.trim()}
+                className={`form-control aic-editor-textarea ${bodyError || bodyTooLong ? 'is-invalid' : ''}`.trim()}
                 rows={5}
                 value={body}
                 onChange={(event) => setBody(event.target.value)}
                 placeholder="What did you build, measure or break?"
-                aria-invalid={bodyError ? true : undefined}
-                aria-describedby={bodyError ? `${bodyId}-error` : undefined}
+                aria-invalid={bodyError || bodyTooLong ? true : undefined}
+                aria-describedby={describedBy}
               />
               {bodyError ? (
                 <div id={`${bodyId}-error`} className="invalid-feedback d-block">
                   {bodyError}
                 </div>
               ) : null}
+              <BodyCounter id={counterId} body={body} />
             </div>
 
             {rejections.length > 0 ? (
@@ -339,14 +353,15 @@ export function PostComposerPage() {
 
             {tab !== 'text' ? (
               <p className="aic-editor-hint">
-                Up to {POST_LIMITS.maxImages} images (JPEG, PNG, WebP · 10 MB each) or 1 MP4 video
-                (100 MB). Not both.
+                Up to {POST_LIMITS.maxImages} images (JPEG, PNG, WebP ·{' '}
+                {formatBytes(POST_LIMITS.imageMaxBytes)} each) or 1 MP4 video (
+                {formatBytes(POST_LIMITS.videoMaxBytes)}). Not both.
               </p>
             ) : null}
 
             <div className="aic-editor-footer">
               <span
-                className={`aic-editor-status ${uploads.failedCount > 0 && !submitting ? 'is-error' : ''}`.trim()}
+                className={`aic-editor-status ${(uploads.failedCount > 0 || bodyTooLong) && !submitting ? 'is-error' : ''}`.trim()}
                 role="status"
                 aria-live="polite"
               >

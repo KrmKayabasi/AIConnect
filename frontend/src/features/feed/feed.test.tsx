@@ -242,6 +242,23 @@ describe('Post composer (07)', () => {
     expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled();
   });
 
+  it('counts characters against the 2,000 limit and blocks posting past it', async () => {
+    renderRoutes(composerRoutes, ['/posts/new']);
+    const textarea = await screen.findByLabelText('Post text');
+    const postButton = screen.getByRole('button', { name: 'Post' });
+
+    // Emoji count once, like the backend's code point count.
+    fireEvent.change(textarea, { target: { value: '🚀'.repeat(2000) } });
+    expect(screen.getByText(/2,000 \/ 2,000/)).toHaveClass('is-near');
+    expect(postButton).toBeEnabled();
+
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(2003) } });
+    expect(screen.getByText(/2,003 \/ 2,000/)).toHaveClass('is-over');
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Shorten the text by 3 characters to post')).toBeInTheDocument();
+    expect(postButton).toBeDisabled();
+  });
+
   it('asks Discard changes / Keep editing when leaving with content', async () => {
     const router = renderRoutes(composerRoutes, ['/', '/posts/new']);
     fireEvent.change(await screen.findByLabelText('Post text'), { target: { value: 'Draft' } });
@@ -306,6 +323,21 @@ describe('Edit post (07, edit mode)', () => {
     expect(
       await screen.findByRole('heading', { name: 'You can only edit your own posts' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('Edit post body limit', () => {
+  it('disables Save changes while the text is over the limit', async () => {
+    stubApi((url) => (url.endsWith('/posts/p1') ? jsonResponse(makePost()) : undefined));
+    renderRoutes([{ path: '/posts/:postId/edit', element: <PostEditPage /> }], ['/posts/p1/edit']);
+
+    const textarea = await screen.findByLabelText('Post text');
+    fireEvent.change(textarea, { target: { value: 'b'.repeat(2001) } });
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    expect(screen.getByText('Shorten the text by 1 character to post')).toBeInTheDocument();
+
+    fireEvent.change(textarea, { target: { value: 'b'.repeat(2000) } });
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled();
   });
 });
 

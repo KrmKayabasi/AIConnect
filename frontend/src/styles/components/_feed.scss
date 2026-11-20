@@ -424,6 +424,22 @@
   resize: vertical;
 }
 
+.aic-editor-counter {
+  align-self: flex-end;
+  color: var(--aic-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+
+  &.is-near {
+    color: var(--aic-caution);
+  }
+
+  &.is-over {
+    color: var(--aic-critical-on-soft);
+    font-weight: 600;
+  }
+}
+
 .aic-editor-hint {
   margin: 0;
   color: var(--aic-muted);

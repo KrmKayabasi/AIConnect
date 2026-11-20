@@ -7,9 +7,11 @@ import { ApiError } from '@shared/api/client';
 import type { PostResponse } from '@/types/feed';
 import { deletePost, updatePost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
+import { BodyCounter } from '../components/BodyCounter';
 import { LockedMediaStrip } from '../components/MediaStrip';
 import { usePost } from '../hooks/feedQueries';
 import { useLeaveGuard } from '../hooks/useLeaveGuard';
+import { isPostBodyTooLong, postBodyLimitMessage } from '../utils/bodyLimit';
 import { formatPostAge, formatPostTimestamp, postPath } from '../utils/postFormat';
 
 function postedLabel(createdAt: string): string {
@@ -38,7 +40,10 @@ function EditPostForm({ post }: { post: PostResponse }) {
   const isDirty = body !== original;
   const guard = useLeaveGuard(isDirty && !saving && !deleting);
   const isEmpty = body.trim().length === 0 && post.media.length === 0;
-  const canSave = isDirty && !isEmpty && !saving;
+  const bodyTooLong = isPostBodyTooLong(body);
+  const canSave = isDirty && !isEmpty && !bodyTooLong && !saving;
+  const counterId = `${bodyId}-counter`;
+  const describedBy = [fieldError ? `${bodyId}-error` : null, counterId].filter(Boolean).join(' ');
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -132,27 +137,34 @@ function EditPostForm({ post }: { post: PostResponse }) {
               </label>
               <textarea
                 id={bodyId}
-                className={`form-control aic-editor-textarea ${fieldError ? 'is-invalid' : ''}`.trim()}
+                className={`form-control aic-editor-textarea ${fieldError || bodyTooLong ? 'is-invalid' : ''}`.trim()}
                 rows={6}
                 value={body}
                 onChange={(event) => setBody(event.target.value)}
-                aria-invalid={fieldError ? true : undefined}
-                aria-describedby={fieldError ? `${bodyId}-error` : undefined}
+                aria-invalid={fieldError || bodyTooLong ? true : undefined}
+                aria-describedby={describedBy}
               />
               {fieldError ? (
                 <div id={`${bodyId}-error`} className="invalid-feedback d-block">
                   {fieldError}
                 </div>
               ) : null}
+              <BodyCounter id={counterId} body={body} />
             </div>
 
             <LockedMediaStrip media={post.media} />
 
             <div className="aic-editor-footer">
-              <span className="aic-editor-status" role="status" aria-live="polite">
+              <span
+                className={`aic-editor-status ${bodyTooLong ? 'is-error' : ''}`.trim()}
+                role="status"
+                aria-live="polite"
+              >
                 {isEmpty
                   ? 'A post without media needs some text.'
-                  : 'Saved posts show an “edited” label.'}
+                  : bodyTooLong
+                    ? postBodyLimitMessage(body)
+                    : 'Saved posts show an “edited” label.'}
               </span>
               <div className="d-flex gap-2">
                 <button
