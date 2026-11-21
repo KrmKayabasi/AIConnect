@@ -158,18 +158,17 @@ def taxonomy():
         b.box(x, 346, 504, 338)
         b.text(x+24, 369, title, 23, w=260)
         b.button(x+328, 366, action, 152)
-        b.text(x+24, 430, 'NAME / USAGE', 11, MUTED, w=270)
+        b.text(x+24, 430, 'NAME', 11, MUTED, w=270)
         b.text(x+340, 430, 'ACTIONS', 11, MUTED, w=140, align='right')
-    for i, (topic, count, tag, usage) in enumerate([
-        ('Computer vision', '4 articles', 'Evaluation', '4 articles · 2 issues · 6 profiles'),
-        ('Machine learning', '3 articles', 'LLMs', '8 articles · 3 issues · 12 profiles'),
-        ('Robotics', '0 articles', 'Robotics', '0 articles · 0 issues · 0 profiles'),
+    for i, (topic, tag) in enumerate([
+        ('Computer vision', 'Evaluation'),
+        ('Machine learning', 'LLMs'),
+        ('Robotics', 'Robotics'),
     ]):
         y = 468+i*68
-        for x, name, uses in [(104, topic, count), (632, tag, usage)]:
-            b.text(x, y, name, 16, w=292)
-            b.text(x, y+27, uses, 12, MUTED, w=308)
-            b.text(x+326, y+6, 'Rename · Delete', 12, w=130, align='right')
+        for x, name in [(104, topic), (632, tag)]:
+            b.text(x, y+12, name, 16, w=292)
+            b.text(x+326, y+15, 'Rename · Delete', 12, w=130, align='right')
             if i < 2:
                 b.line(x, y+56, x+456, y+56)
     b.box(80, 712, 504, 282)
@@ -180,12 +179,12 @@ def taxonomy():
     disabled_button(b, 424, 922, 'Save', 136)
     b.box(608, 712, 504, 282, SOFT, SOFT)
     b.text(632, 734, 'Cannot delete “LLMs”', 22, w=450)
-    b.text(632, 782, 'Used by 8 articles, 3 issues and 12 profiles.\nNo tag or assignments have been removed.', 15, w=450)
-    b.text(632, 852, 'Review usage before trying again.', 14, MUTED, w=450)
+    b.text(632, 782, 'This tag is in use and cannot be deleted.\nNo tag or assignments have been removed.', 15, w=450)
+    b.text(632, 852, 'Close this message to return to the list.', 14, MUTED, w=450)
     b.button(944, 922, 'Close', 144)
     b.notes('No topics/tags: show an EmptyState and the relevant Create action. New-name forms start blank.',
             'Skeleton rows while loading. Disable only the pending row/form; retain names and list data during writes.',
-            'Duplicate name: inline field error. In-use delete: refuse and show current article/issue/profile counts (FR-29). Retry service errors; keep existing rows.',
+            'Duplicate name: inline field error. In-use delete: show the refusal without usage counts; the API does not expose them. Retry service errors; keep existing rows.',
             '375px: Topics/Tags tabs; stacked row actions. 768px: one list at a time. 1280px: two lists. Confirm unused-item deletion. Non-admins get an access-denied view.',
             'FormField, Button, EmptyState, LoadingSpinner, ErrorAlert, ConfirmModal; Bootstrap list/grid/tabs. Create and Rename share the labeled name form.')
     b.save()

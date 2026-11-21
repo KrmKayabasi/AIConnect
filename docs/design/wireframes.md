@@ -29,7 +29,7 @@ The v2 layouts use compact 40px controls, 384px-wide authentication fields, alig
 | 10 | [Article list — UI-09](wireframes/10-article-list.png) | [Excalidraw](wireframes/10-article-list.excalidraw) | Topic/tag intersection filters, newest-first excerpt cards, Write article → 12, Read article → 11, Load more (FR-26, FR-27). |
 | 11 | [Article detail — UI-10](wireframes/11-article-detail.png) | [Excalidraw](wireframes/11-article-detail.excalidraw) | Safe rendered Markdown, author/date/topic/tags, author-only Edit/Delete; entry from the profile Articles tabs of [PR #82](https://github.com/KrmKayabasi/AIConnect/pull/82) → 11 (FR-24–26). |
 | 12 | [Article editor — UI-11](wireframes/12-article-editor.png) | [Excalidraw](wireframes/12-article-editor.excalidraw) | Title, Markdown/live preview, one topic, 1–5 existing tags, field errors, Publish/Save and discard guard (FR-22–24). |
-| 13 | [Taxonomy admin — UI-20, part](wireframes/13-taxonomy-admin.png) | [Excalidraw](wireframes/13-taxonomy-admin.excalidraw) | Platform-admin topic/tag lists, Create/Rename/Delete, duplicate-name feedback and in-use refusal with article/issue/profile counts (FR-09, FR-28, FR-29). |
+| 13 | [Taxonomy admin — UI-20, part](wireframes/13-taxonomy-admin.png) | [Excalidraw](wireframes/13-taxonomy-admin.excalidraw) | Platform-admin topic/tag lists, Create/Rename/Delete, duplicate-name feedback and in-use deletion refusal without unsupported usage counts (FR-09, FR-28, FR-29). |
 
 ## State and interaction contract
 
@@ -48,7 +48,7 @@ These notes are also embedded in the screen boards. “Empty” is the initial b
 | 10 Article list | No articles offers Write article; no filter matches retains selections and offers Clear filters. | Initial skeleton cards; Load more retains existing cards and disables duplicate requests. | Retry initial load or next page independently; filter failures retain selections. |
 | 11 Article detail | Missing optional metadata is omitted; required published title/body/topic/tags are never replaced with a blank article. | Skeleton title, author and body; actions wait for ownership data. | Failed load offers Retry; missing/deleted article offers Back to articles; failed deletion leaves content intact. |
 | 12 Article editor | Blank new form; Publish disabled until title/body, one topic and 1–5 existing tags are valid. | Load taxonomy/saved article before edits; Publishing/Saving prevents duplicate submit and preserves draft. | Field errors associate with inputs; summary focuses first error; failed writes retain all edits; dirty navigation offers Keep editing / Discard changes. |
-| 13 Taxonomy admin | Empty topic/tag list offers Create; name form starts blank. | Skeleton rows; pending create/rename/delete disables that form/row and retains the list. | Duplicate name shows field feedback; in-use deletion refuses with usage counts and changes nothing; service errors offer Retry; non-admins see access denied. |
+| 13 Taxonomy admin | Empty topic/tag list offers Create; name form starts blank. | Skeleton rows; pending create/rename/delete disables that form/row and retains the list. | Duplicate name shows field feedback; in-use deletion shows a refusal and changes nothing; service errors offer Retry; non-admins see access denied. |
 
 ### Article and taxonomy handoff (10–13)
 
@@ -73,16 +73,16 @@ not permanent page sections or simultaneous dialogs. Actual field feedback sits
 beside its input. `ConfirmModal` handles discard/destructive confirmation with
 focus management; native browser exit uses the browser's unsaved-change prompt.
 In **13**, Create/Rename share a name form. Delete first asks for confirmation;
-an in-use topic reports article count, and an in-use tag reports article, issue
-and profile counts under current FR-29. A refusal removes neither the taxonomy
-entry nor its assignments. Unused-item deletion refreshes the list on success.
+an in-use topic or tag shows the server refusal. Usage counts are not displayed:
+the current taxonomy API does not expose related article, issue or profile totals
+(review alignment). A refusal removes neither the taxonomy entry nor its assignments. Unused-item deletion refreshes the list on success.
 
 | Board | 375 px | 768 px | 1280 px |
 |---|---|---|---|
 | 10 Article list | Collapse navigation; stack full-width topic/tag controls; one excerpt card per row; wrap metadata. | Two filter columns above a single list. | Wide single list with aligned filters and compact Load more. |
 | 11 Article detail | One reading column; wrap author/actions and tags; constrain code/tables to local scrolling. | Centered reading column and wrapped metadata. | Capped reading width with author actions aligned beside identity. |
 | 12 Article editor | Write/Preview tabs preserve text and scroll position; stack topic/tags and actions. | Retain Write/Preview tabs for usable editor width. | Side-by-side Markdown/preview; title spans both columns. |
-| 13 Taxonomy admin | Topics/Tags tabs; name/usage/actions stack; dialogs fit the viewport. | One selected list at a time; dialogs remain centered. | Topic and tag lists side by side; usage/actions align by row. |
+| 13 Taxonomy admin | Topics/Tags tabs; name/actions stack; dialogs fit the viewport. | One selected list at a time; dialogs remain centered. | Topic and tag lists side by side; names/actions align by row. |
 
 These are responsive design notes for NFR-16, not claims of implemented browser
 tests. At each viewport, preserve labels, keyboard focus, readable text and
@@ -148,7 +148,7 @@ Issues, communities, review queue, search, recommendations, full AI suggestion
 review, notifications and settings remain in WBS-3.4b and later activities.
 
 For the article walkthrough, open **10 → 11 → 12**, discuss the phone tabs and
-discard guard, then show **13** with its usage-count refusal. Frontend lead
+discard guard, then show **13** with its in-use deletion refusal. Frontend lead
 approval and customer feedback remain pending PR/meeting outcomes.
 
 ## Re-export and verification
