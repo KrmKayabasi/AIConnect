@@ -15,6 +15,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -26,7 +27,7 @@ from app.modules.community.models import (
     CommunityRole,
     CommunityStatus,
 )
-from app.modules.post.models import Media, MediaKind
+from app.modules.post.models import Media, MediaKind, Post
 from tests.postgres import requires_postgres
 
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -44,6 +45,8 @@ class Rule(StrEnum):
     MEMBER = "member"
     SELF = "self"
     AUTHOR = "author"
+    # Community post deletion (FR-85): the author or a community admin of the post's community.
+    AUTHOR_OR_COMMUNITY_ADMIN = "author_or_community_admin"
     ADMIN = "admin"
     COMMUNITY_MEMBER = "community_member"
     COMMUNITY_ADMIN = "community_admin"
@@ -74,6 +77,8 @@ class AuthorizationRow:
     # of another community. Neither may grant a platform role.
     enroll_member: CommunityActorFactory | None = None
     enroll_other_admin: CommunityActorFactory | None = None
+    # Enrolls an actor as community admin of the target community; author_or_community_admin.
+    enroll_admin: CommunityActorFactory | None = None
     success_status: int = 200
     authentication: Literal["bearer", "refresh_cookie"] = "bearer"
 
@@ -121,14 +126,6 @@ def post_update_request(session: Session, owner: User) -> Request:
     return Request(f"/posts/{post.id}", {"json": {"body": "Updated post text"}})
 
 
-def post_delete_request(session: Session, owner: User) -> Request:
-    """Create a visible post owned by `owner` and target it for deletion (WBS-5.1a)."""
-    from tests.factories import make_post
-
-    post = make_post(session, owner)
-    return Request(f"/posts/{post.id}")
-
-
 def _approved_community(session: Session) -> Community:
     from tests.factories import make_community
 
@@ -145,13 +142,20 @@ def _enroll(session: Session, community_id: uuid.UUID, user: User, role: Communi
     session.flush()
 
 
-def _community_id(request: Request) -> uuid.UUID:
-    """Community factories put the community ID right after `/communities/`."""
-    return uuid.UUID(request.path.split("/")[2])
+def _community_id(session: Session, request: Request) -> uuid.UUID:
+    """The ID after `/communities/`, or the community of the post after `/posts/`."""
+    resource_id = uuid.UUID(request.path.split("/")[2])
+    if request.path.startswith("/posts/"):
+        return session.scalar(select(Post.community_id).where(Post.id == resource_id))
+    return resource_id
 
 
 def enroll_community_member(session: Session, request: Request, actor: User) -> None:
-    _enroll(session, _community_id(request), actor, CommunityRole.MEMBER)
+    _enroll(session, _community_id(session, request), actor, CommunityRole.MEMBER)
+
+
+def enroll_community_admin(session: Session, request: Request, actor: User) -> None:
+    _enroll(session, _community_id(session, request), actor, CommunityRole.ADMIN)
 
 
 def enroll_other_community_admin(session: Session, request: Request, actor: User) -> None:
@@ -198,6 +202,27 @@ def _managed_member(session: Session, owner: User) -> tuple[Community, User]:
     _enroll(session, community.id, owner, CommunityRole.ADMIN)
     _enroll(session, community.id, target, CommunityRole.MEMBER)
     return community, target
+
+
+def community_post_delete_request(session: Session, owner: User) -> Request:
+    """A post by `owner`, a member of an approved community; FR-85 lets its admins delete it."""
+    from tests.factories import make_post
+
+    community = _approved_community(session)
+    _enroll(session, community.id, owner, CommunityRole.MEMBER)
+    post = make_post(session, owner, community_id=community.id)
+    return Request(f"/posts/{post.id}")
+
+
+def community_delete_request(session: Session, owner: User) -> Request:
+    """An approved community with a member and a post, deleted by a platform admin (FR-87)."""
+    from tests.factories import make_post, make_user
+
+    community = _approved_community(session)
+    member = make_user(session)
+    _enroll(session, community.id, member, CommunityRole.ADMIN)
+    make_post(session, member, community_id=community.id)
+    return Request(f"/communities/{community.id}")
 
 
 def member_role_request(session: Session, owner: User) -> Request:
@@ -300,8 +325,18 @@ AUTHORIZATION_MATRIX = (
     AuthorizationRow(
         "DELETE",
         "/posts/{post_id}",
-        Rule.AUTHOR,
-        factory=post_delete_request,
+        Rule.AUTHOR_OR_COMMUNITY_ADMIN,
+        factory=community_post_delete_request,
+        enroll_member=enroll_community_member,
+        enroll_other_admin=enroll_other_community_admin,
+        enroll_admin=enroll_community_admin,
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/communities/{community_id}",
+        Rule.ADMIN,
+        factory=community_delete_request,
         success_status=204,
     ),
     AuthorizationRow(
@@ -386,13 +421,20 @@ def assert_write_route_coverage(
         assert isinstance(row.rule, Rule), f"Unknown rule: {row.id}"
         if "{" in row.path or row.rule in {
             Rule.AUTHOR,
+            Rule.AUTHOR_OR_COMMUNITY_ADMIN,
             Rule.COMMUNITY_MEMBER,
             Rule.COMMUNITY_ADMIN,
             Rule.COMMUNITY_ADMIN_OR_ADMIN,
         }:
             assert row.factory is not None, f"Resource factory required: {row.id}"
-        if row.rule in {Rule.COMMUNITY_ADMIN, Rule.COMMUNITY_ADMIN_OR_ADMIN}:
+        if row.rule in {
+            Rule.COMMUNITY_ADMIN,
+            Rule.COMMUNITY_ADMIN_OR_ADMIN,
+            Rule.AUTHOR_OR_COMMUNITY_ADMIN,
+        }:
             assert row.enroll_member and row.enroll_other_admin, row.id
+        if row.rule == Rule.AUTHOR_OR_COMMUNITY_ADMIN:
+            assert row.enroll_admin, row.id
         assert row.authentication != "refresh_cookie" or row.rule == Rule.SELF, row.id
 
 
@@ -552,5 +594,39 @@ def test_community_edits_allow_the_community_admin_and_platform_admins(
     owner = make_member()
     request = prepared(row, session, owner)
     actor = owner if actor_kind == "community_admin" else make_admin()
+    response = send(client, row, request, headers=auth_headers(actor))
+    assert response.status_code == row.success_status, response.text
+
+
+@requires_postgres
+@pytest.mark.parametrize("row", rows_for(Rule.AUTHOR_OR_COMMUNITY_ADMIN), ids=lambda r: r.id)
+@pytest.mark.parametrize(
+    "actor_kind",
+    ["other_member", "platform_admin", "plain_member", "admin_of_other_community"],
+)
+def test_community_post_writes_deny_everyone_but_author_and_its_admins(
+    row, actor_kind, client, session, make_member, make_admin, auth_headers
+):
+    request = prepared(row, session, make_member())
+    actor = make_admin() if actor_kind == "platform_admin" else make_member()
+    if actor_kind == "plain_member":
+        row.enroll_member(session, request, actor)
+    elif actor_kind == "admin_of_other_community":
+        row.enroll_other_admin(session, request, actor)
+    assert_denied(send(client, row, request, headers=auth_headers(actor)), 403)
+
+
+@requires_postgres
+@pytest.mark.parametrize("row", rows_for(Rule.AUTHOR_OR_COMMUNITY_ADMIN), ids=lambda r: r.id)
+@pytest.mark.parametrize("actor_kind", ["author", "community_admin"])
+def test_community_post_writes_allow_author_and_community_admin(
+    row, actor_kind, client, session, make_member, auth_headers
+):
+    owner = make_member()
+    request = prepared(row, session, owner)
+    actor = owner
+    if actor_kind == "community_admin":
+        actor = make_member()
+        row.enroll_admin(session, request, actor)
     response = send(client, row, request, headers=auth_headers(actor))
     assert response.status_code == row.success_status, response.text

@@ -133,6 +133,18 @@ def update_community(
     return service.update_community(db, user=user, community_id=community_id, data=data)
 
 
+@router.delete(
+    "/communities/{community_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses=_errors(403, 404),
+    summary="Delete a community with its memberships and posts (FR-09, FR-87)",
+)
+def delete_community(community_id: uuid.UUID, db: DbSession, user: CurrentUser) -> Response:
+    service.delete_community(db, user=user, community_id=community_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.put(
     "/communities/{community_id}/status",
     response_model=CommunityResponse,

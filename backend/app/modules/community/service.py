@@ -144,6 +144,26 @@ def ensure_community_admin(db: Session, community_id: uuid.UUID, user_id: uuid.U
         raise ForbiddenError("Only a community admin of this community may do this.")
 
 
+def handle_user_deletion(db: Session, user_id: uuid.UUID) -> None:
+    """Keep a community admin in every approved community the user administers (FR-86).
+
+    Account deletion calls this in its transaction, before it deletes the user row. Where
+    the user is the last community admin, the longest-standing remaining member becomes
+    community admin; with no member left, the community is archived. Never commits.
+    """
+    with _reading():
+        for community in repository.lock_administered_approved(db, user_id):
+            if repository.count_admins(db, community.id) > 1:
+                continue
+            successor = repository.earliest_other_member(db, community.id, user_id)
+            if successor is not None:
+                successor.role = CommunityRole.ADMIN
+            else:
+                community.status = CommunityStatus.ARCHIVED
+                community.archived_at = datetime.now(UTC)
+        db.flush()
+
+
 def is_available(db: Session, community_id: uuid.UUID) -> bool:
     """True for approved communities; pending, rejected, archived and missing are not."""
     with _reading():
@@ -629,3 +649,20 @@ def remove_member(
             raise ConflictError("Demote a community admin before removing them.")
         repository.delete_membership(db, community.id, member_id)
         db.commit()
+
+
+def delete_community(db: Session, *, user: UserResponse, community_id: uuid.UUID) -> None:
+    """Delete a community with its memberships and posts, then their media objects (FR-87).
+
+    The lock on the community row makes a concurrent post insert wait and then fail its
+    foreign key, so no media can be attached after the object keys are read.
+    """
+    with _transaction(db):
+        community = repository.get_community(db, community_id, lock=True)
+        if community is None:
+            raise _community_not_found()
+        _ensure_platform_admin(user)
+        object_keys = post_service.community_media_keys(db, community.id)
+        repository.delete_community(db, community.id)
+        db.commit()
+    post_service.delete_media_objects(object_keys, context=f"deleting community {community_id}")

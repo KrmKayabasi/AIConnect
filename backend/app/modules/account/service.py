@@ -485,8 +485,13 @@ def delete_account(
     object_keys: list[str] = [avatar_key] if avatar_key else []
     try:
         # Communities the user requested stay (FR-10, ON DELETE SET NULL on requested_by).
-        # Articles, issues and issue replies are added to the cleanup by their owners in
-        # WBS-6.1 and WBS-7.1.
+        # A community whose last community admin this is gets a new one, or is archived
+        # (FR-86). Articles, issues and issue replies are added to the cleanup by their
+        # owners in WBS-6.1 and WBS-7.1.
+        # Imported here: Community's schemas build on Post's, which import Account.
+        from app.modules.community import handle_user_deletion
+
+        handle_user_deletion(db, user_id)
         media_keys = post_service.delete_user_content(db, user_id)
         object_keys.extend(media_keys)
         repository.delete_user(db, user_id)
