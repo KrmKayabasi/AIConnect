@@ -1,6 +1,6 @@
 # Endpoint catalogue — WBS-3.3b
 
-AI Connect · issue #32 · revised 14 November 2026 · **Review draft**
+AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04) · **Review draft**
 
 This catalogue connects the [Requirements Specification](../requirement_spec_v1.0.md#21-functional-requirements)
 to resource endpoints for the nine backend modules. Read it with the
@@ -27,12 +27,21 @@ See also [FRs without their own endpoint](#frs-without-an-endpoint-of-their-own)
 
 - **Paths:** prepend `/api/v1` to every path below, including the WebSocket path.
   Root `/health` and `/ping` probes are infrastructure operations, outside the FR catalogue.
-- **Roles:** `member` means any signed-in member, including an `admin`.
-  “Administrator” means global role `admin`. “Author” means the author of the
-  resource being changed; “issue author” means the parent issue's author.
-  Administrators gain no right to edit/delete another author's content or account.
-  A community member is an ordinary member who joined that community, not a third
-  global role. There is no community owner or moderator role.
+- **Roles:** there are two kinds of role. The **platform role** (`users.role_id`,
+  `member` or `admin`) applies to the whole platform; the **community role**
+  (`community_memberships.role`, `member` or `admin`) applies to one community.
+  Neither grants the rights of the other, and there is no moderator role.
+  - `member` means any signed-in member, including a platform `admin`.
+  - “Administrator” or “platform administrator” means platform role `admin`.
+    Platform administrators gain no right to edit/delete another author's content
+    or account, and no community-admin right in a community they do not administer.
+  - “Community member” means a member who joined that community (community role
+    `member` or `admin`).
+  - “Community admin” means a member whose community role is `admin` in **that**
+    community. A community admin moderates only inside it: they manage its members
+    and may delete its posts; they have no extra right anywhere else.
+  - “Author” means the author of the resource being changed; “issue author” means
+    the parent issue's author.
 - **Authentication:** all REST operations require bearer access authentication
   except register/login and cookie-authenticated refresh. Request bodies never
   select the caller's user ID, role, owner or notification recipient.
@@ -152,7 +161,7 @@ shared public APIs used by profiles and the upcoming feed.
 | POST | `/posts` | Member; also joined community member when `community_id` is supplied | `PostCreate {body?, media_ids?, community_id?, ai_suggestion_id?}` | **201** `PostResponse` | `validation_error`; `forbidden`; `not_found`; `conflict` | FR-11, FR-48, FR-68 |
 | GET | `/posts/{post_id}` | Member | Path post UUID | **200** `PostResponse` | `not_found` | FR-12 |
 | PATCH | `/posts/{post_id}` | Author | `PostUpdate {body?, ai_suggestion_id?}`; text/provenance only; at least one field | **200** `PostResponse` | `forbidden`; `not_found`; `validation_error`; `conflict` | FR-08, FR-13, FR-68 |
-| DELETE | `/posts/{post_id}` | Author | None | **204**, no body | `forbidden`; `not_found` | FR-08, FR-14 |
+| DELETE | `/posts/{post_id}` | Author, or a community admin of the post's community | None | **204**, no body; deletes the post with its comments | `forbidden`; `not_found` | FR-08, FR-14, FR-85 |
 | GET | `/users/{user_id}/posts` | Member | `C`; path author UUID | **200** `CursorPage[PostResponse]` | `not_found` | FR-05, FR-12, FR-48, FR-50 |
 | GET | `/feed` | Member | `C` | **200** `CursorPage[PostResponse]` | Common only | FR-21 |
 | PUT | `/users/{user_id}/followers/me` | Member, following another user | None; caller becomes follower of target | **201** new / **200** existing `FollowResponse` | `not_found`; `validation_error` for self-follow | FR-15 |
@@ -346,31 +355,54 @@ becomes the community ID when approved. The public resource name is `community`.
 |---|---|---|---|---|---|---|
 | POST | `/community-requests` | Member | `CommunityRequestCreate {name, description}` | **201** `CommunityRequestResponse`, `status=pending` | `conflict` for reserved name; `validation_error` | FR-41 |
 | GET | `/users/me/community-requests` | Member, own requests | `C` | **200** `CursorPage[CommunityRequestResponse]` | Common only | FR-42 |
-| GET | `/community-requests/{request_id}` | Requester or administrator | Path request/community UUID | **200** `CommunityRequestResponse` | `not_found` when missing or not visible | FR-42 |
-| GET | `/admin/community-requests` | Administrator | `P`, `status?` (`pending`, `approved`, `rejected`, `archived`); omitted means all; oldest first | **200** `Page[CommunityRequestResponse]` | `forbidden` | FR-09, FR-43 |
-| PATCH | `/admin/community-requests/{request_id}` | Administrator | `CommunityReview {status: approved or rejected, rejection_reason?}` | **200** `CommunityRequestResponse` | `forbidden`; `not_found`; `conflict` if no longer pending; `validation_error` | FR-09, FR-43, FR-44 |
+| GET | `/community-requests/{request_id}` | Requester or platform administrator | Path request/community UUID | **200** `CommunityRequestResponse` | `not_found` when missing or not visible | FR-42 |
+| GET | `/admin/community-requests` | Platform administrator | `P`, `status?` (`pending`, `approved`, `rejected`, `archived`); omitted means all; oldest first | **200** `Page[CommunityRequestResponse]` | `forbidden` | FR-09, FR-43 |
+| PATCH | `/admin/community-requests/{request_id}` | Platform administrator | `CommunityReview {status: approved or rejected, rejection_reason?}` | **200** `CommunityRequestResponse` | `forbidden`; `not_found`; `conflict` if no longer pending; `validation_error` | FR-09, FR-43, FR-44 |
 | GET | `/communities` | Member | `C`; approved, non-archived only | **200** `CursorPage[CommunityResponse]` | Common only | FR-45, FR-50 |
 | GET | `/communities/{community_id}` | Member, whether joined or not | Path approved community UUID | **200** `CommunityResponse` | `not_found` for pending/rejected/archived | FR-46, FR-50 |
 | PUT | `/communities/{community_id}/members/me` | Member | None | **201** new / **200** existing `MembershipResponse` | `not_found` for unavailable community | FR-47 |
-| DELETE | `/communities/{community_id}/members/me` | Member, own membership | None | **204**, no body; repeated leave has no effect | `not_found` for missing community | FR-47 |
-| PATCH | `/communities/{community_id}` | Administrator; approved community | `CommunityUpdate {name?, description?}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict`; `validation_error` | FR-09, FR-49 |
-| PUT | `/communities/{community_id}/status` | Administrator | `CommunityArchive {status: archived}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict` unless approved/already archived | FR-09, FR-50 |
+| DELETE | `/communities/{community_id}/members/me` | Member, own membership | None | **204**, no body; repeated leave has no effect | `not_found` for missing community; `conflict` if the caller is the last community admin | FR-47, FR-86 |
+| GET | `/communities/{community_id}/members` | Member | `C`; newest joined first | **200** `CursorPage[MemberResponse]` | `not_found` for unavailable community | FR-84 |
+| PUT | `/communities/{community_id}/members/{user_id}/role` | Community admin of this community | `CommunityRoleUpdate {role: member or admin}` | **200** `MembershipResponse`; repeating the current role has no effect | `forbidden`; `not_found` for unavailable community or non-member; `conflict` if it would demote the last community admin | FR-83, FR-86 |
+| DELETE | `/communities/{community_id}/members/{user_id}` | Community admin of this community | None | **204**, no body | `forbidden`; `not_found` for unavailable community or non-member; `conflict` if the target is a community admin (including the last one) | FR-84, FR-86 |
+| PATCH | `/communities/{community_id}` | Platform administrator or community admin of this community; approved community | `CommunityUpdate {name?, description?}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict`; `validation_error` | FR-09, FR-49 |
+| PUT | `/communities/{community_id}/status` | Platform administrator | `CommunityArchive {status: archived}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict` unless approved/already archived | FR-09, FR-50 |
+| DELETE | `/communities/{community_id}` | Platform administrator | None; the UI asks for confirmation (NFR-17) | **204**, no body; deletes the community with its memberships and community posts, with their media, likes and comments | `forbidden`; `not_found` | FR-09, FR-87 |
 
 **Community payloads and behavior**
 
 - `CommunityResponse` contains `{id, name, slug, description, status, member_count,
-  joined_by_me, created_at}`. `CommunityRequestResponse` also includes requester,
-  reviewer, review time and nullable rejection reason, visible only to requester
-  or administrator. Own-request history may show the final `archived` state too.
+  joined_by_me, my_role, created_at}`. `my_role` is the caller's community role:
+  `null` when not joined, otherwise `member` or `admin`. `CommunityRequestResponse`
+  also includes requester, reviewer, review time and nullable rejection reason,
+  visible only to requester or platform administrator. Own-request history may
+  show the final `archived` state too.
+- `MembershipResponse` contains `{community_id, user_id, role, joined_at}`.
+  `MemberResponse` is `UserSummary` plus `role` and `joined_at`.
 - Statuses are exactly `pending`, `approved`, `rejected`, `archived`. Names are
   reserved by pending/approved communities under case-insensitive comparison;
   rejected/archived rows free their names. Only pending requests can be reviewed.
   Rejection requires a nonblank reason. Approval adds the requester as the first
-  ordinary member. If the requester was deleted, approval returns `conflict`
-  rather than assigning membership to another person; rejection remains possible.
-- Every joined member has equal rights. Anyone signed in can read an approved
-  community/feed; only joined members can create its posts through `POST /posts`
-  with `community_id`. The community feed is in the Post & Feed table.
+  member **and community admin** (`role=admin`). If the requester was deleted,
+  approval returns `conflict` rather than assigning membership to another person;
+  rejection remains possible.
+- Joining always gives `role=member`. A member becomes a community admin only on
+  approval of their own request or by promotion from a community admin of that
+  community. Anyone signed in can read an approved community/feed and its member
+  list; only joined members can create its posts through `POST /posts` with
+  `community_id`. The community feed is in the Post & Feed table.
+- A community admin, in their own community only, edits its name and description
+  (the name stays reserved under the rules above), promotes a member, demotes
+  another admin or themselves while another admin remains, removes a member, and
+  deletes any of its posts with their comments (`DELETE /posts/{post_id}`). An
+  admin must be demoted before removal; a removed member can join again. A
+  platform administrator may edit the community but cannot promote, demote,
+  remove members or delete posts unless they are a community admin of it.
+- Every approved community keeps at least one community admin (FR-86). The last
+  community admin cannot leave, be demoted or be removed; those requests return
+  `conflict` until another member is promoted. If the last admin's account is
+  deleted, the longest-standing member (earliest join time) becomes community
+  admin; with no member left, the community is archived.
 - Archive retains the row, memberships and posts but hides community content from
   directory, detail, search, profiles and feeds; new joins/posts are unavailable.
   Existing posts and their comment/reply trees also reject all reads and writes
@@ -586,10 +618,10 @@ behavior, background work or shared rules, so they do not imply extra action API
 ## Validation snapshot
 
 Initial baseline: `origin/main` at `e60c2f2`. Revised on 14 November 2026 for
-the backend review of PR #50:
+the backend review of PR #50, and on 21 November 2026 for community admins (#29):
 
-- Nine module tables, 93 unique method/path contracts (92 REST and one WebSocket).
-- **82/82 FRs covered:** 80 appear in endpoint rows; FR-23 and FR-53 appear only
+- Nine module tables, 97 unique method/path contracts (96 REST and one WebSocket).
+- **87/87 FRs covered:** 85 appear in endpoint rows; FR-23 and FR-53 appear only
   in the explicit no-endpoint list. No unknown/out-of-range FR IDs.
 - All six implemented non-probe operations are represented. The four implemented
   Account methods/paths, required JSON fields, success statuses and response schema
