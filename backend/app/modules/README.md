@@ -63,13 +63,15 @@ Keep the two role scopes separate:
 
 - Platform role: `users.role_id → roles`, exactly `member` or `admin`. Platform
   administrators review community requests and manage platform resources/taxonomy.
-- Community membership: `community_memberships`, scoped to one community. Issue
-  #29 retains community roles `member`/`admin`; their column/migration is separate
-  work. A community admin is not a third platform role. The guards
-  `ensure_community_member` and `ensure_community_admin` belong to Community in
-  WBS-8.1. A platform admin or another community's admin does not qualify
-  automatically. Community-admin post moderation uses an explicit Community
-  rule; do not weaken `ensure_author` to implement it.
+- Community membership: `community_memberships`, scoped to one community, with
+  the community role `member` or `admin` (#29). A community admin is not a third
+  platform role. Import Community's public API from its package root:
+  `from app.modules.community import ensure_community_admin, ensure_member,
+  get_member_role, is_available`. The guards raise 403 `forbidden`; check
+  `is_available` first so an unavailable community stays 404. A platform admin or
+  another community's admin does not qualify automatically. Community-admin post
+  moderation uses an explicit Community rule; do not weaken `ensure_author` to
+  implement it.
 
 After authentication (401), services check an existing resource in this order:
 **missing or hidden → 404**, **not allowed → 403**, **business rules → 409/422**.
@@ -106,7 +108,8 @@ Every new POST/PUT/PATCH/DELETE under `API_V1_PREFIX` needs a row in
 [`tests/core/test_authorization_matrix.py`](../../tests/core/test_authorization_matrix.py).
 The gate enumerates FastAPI routes, including those hidden from OpenAPI, and
 rejects missing, stale or duplicate rows. Rules are `guest`, `member`, `self`,
-`author`, `admin`, `community_member` and `community_admin`. Refresh is `self`
+`author`, `admin`, `community_member`, `community_admin` and
+`community_admin_or_admin` (the community edit, FR-49). Refresh is `self`
 with `authentication="refresh_cookie"`, not bearer authentication.
 
 For resource routes, supply `factory(db, owner) -> Request(path, kwargs)` that
@@ -114,9 +117,11 @@ creates a visible resource owned by that member and a valid request. Author rows
 deny another member and a platform admin (403). Admin rows deny members and allow
 admins. Community factories make the supplied owner an eligible member/admin.
 Community-admin rows also supply `enroll_member(db, request, actor)` and
-`enroll_other_admin(db, request, actor)`. Prepared tests deny non-members and
-non-member platform admins, plus plain members/another community's admins for
-admin-only actions. Community cases stay skipped until WBS-8.1 adds rows.
+`enroll_other_admin(db, request, actor)`. Community-admin rows deny non-members,
+non-member platform admins, plain members and another community's admins, and
+allow the owner. `community_admin_or_admin` rows deny non-members, plain members
+and another community's admins, and allow the owner and a non-member platform
+admin.
 
 Media and follow routes have real authorization rows/factories. WBS-5.1a must
 add post factories alongside its endpoints. Test-only post/admin probes exercise
