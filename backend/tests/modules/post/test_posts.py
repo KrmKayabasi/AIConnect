@@ -263,15 +263,13 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
     assert resp_reuse.status_code == 422
     assert resp_reuse.json()["errors"][0]["field"] == "media_ids"
 
-    # community_id and ai_suggestion_id not available yet (WBS-8.1, WBS-10.3)
+    # An unknown community is 404 (WBS-8.1b); AI suggestions are not available yet (WBS-10.3)
     resp_comm = client.post(
         f"{BASE}/posts",
         json={"body": "Hello", "community_id": str(uuid.uuid4())},
         headers=headers,
     )
-    assert resp_comm.status_code == 422
-    assert resp_comm.json()["errors"][0]["field"] == "community_id"
-    assert "not available yet" in resp_comm.json()["errors"][0]["message"].lower()
+    assert resp_comm.status_code == 404
 
     resp_ai = client.post(
         f"{BASE}/posts",

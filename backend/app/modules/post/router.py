@@ -96,3 +96,21 @@ def list_user_posts(
     return service.list_user_posts(
         db, user_id=user_id, viewer_id=user.id, cursor=cursor, limit=limit
     )
+
+
+@router.get(
+    "/communities/{community_id}/posts",
+    response_model=CursorPage[PostResponse],
+    responses={code: {"model": ErrorResponse} for code in (401, 404, 422, 503)},
+    summary="List a community's posts newest first (FR-46, FR-48, FR-50)",
+)
+def list_community_posts(
+    community_id: uuid.UUID,
+    db: DbSession,
+    user: CurrentUser,
+    cursor: Annotated[str | None, Query(max_length=1024)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> CursorPage[PostResponse]:
+    return service.list_community_posts(
+        db, community_id=community_id, viewer_id=user.id, cursor=cursor, limit=limit
+    )

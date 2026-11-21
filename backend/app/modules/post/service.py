@@ -12,7 +12,12 @@ from sqlalchemy.orm import Session
 
 from app.core import storage
 from app.core.config import get_settings
-from app.core.errors import NotFoundError, ServiceUnavailableError, validation_error
+from app.core.errors import (
+    ForbiddenError,
+    NotFoundError,
+    ServiceUnavailableError,
+    validation_error,
+)
 from app.core.pagination import CursorPage, decode_cursor, encode_cursor
 from app.core.sanitize import clean_plain_text
 from app.modules.account import service as account_service
@@ -23,6 +28,17 @@ from . import repository, schemas
 from .models import Media, MediaKind, Post
 
 logger = logging.getLogger("app.modules.post")
+
+
+def _community():
+    """Community's public API, imported on use.
+
+    Community's schemas build on Post's, and Post's schemas import Account, which imports
+    this module; a module-level import would close that cycle.
+    """
+    from app.modules import community
+
+    return community
 
 
 def _to_media_response(media: Media) -> schemas.MediaResponse:
@@ -150,10 +166,16 @@ def create_post(
     author: UserResponse,
     data: schemas.PostCreate,
 ) -> schemas.PostResponse:
-    """Validate text and attachments, attach media atomically, and create a post (FR-11)."""
-    # WBS-8.1 will implement community membership checks and community post creation.
-    if "community_id" in data.model_fields_set and data.community_id is not None:
-        raise validation_error("community_id", "Community posts are not available yet.")
+    """Validate text and attachments, attach media atomically, and create a post (FR-11).
+
+    A community post needs an approved community (404) and a member of it (403, FR-48);
+    the text and media rules are the same as for a home post.
+    """
+    community_id = data.community_id
+    if community_id is not None:
+        if not _community().is_available(db, community_id):
+            raise NotFoundError("Community not found.")
+        _community().ensure_member(db, community_id, author.id)
 
     # WBS-10.3 will implement AI suggestion provenance claiming on post creation.
     if "ai_suggestion_id" in data.model_fields_set and data.ai_suggestion_id is not None:
@@ -205,7 +227,9 @@ def create_post(
                     "Attachments must be either images or a single video, never mixed.",
                 )
 
-        post = repository.create_post(db, author_id=author.id, body=cleaned_body)
+        post = repository.create_post(
+            db, author_id=author.id, body=cleaned_body, community_id=community_id
+        )
         for position, media_row in enumerate(ordered_media):
             media_row.post_id = post.id
             media_row.position = position
@@ -221,7 +245,10 @@ def create_post(
     except IntegrityError as exc:
         db.rollback()
         if getattr(exc.orig, "pgcode", None) == "23503":
-            raise NotFoundError("User not found.") from None
+            # The author's account or the community was deleted meanwhile.
+            raise NotFoundError(
+                "Community not found." if community_id else "User not found."
+            ) from None
         raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
     except SQLAlchemyError:
         db.rollback()
@@ -324,7 +351,11 @@ def delete_post(
     post_id: uuid.UUID,
     actor: UserResponse,
 ) -> None:
-    """Delete a post after checking visibility (404) and authorship (403), then remove objects."""
+    """Delete a post after checking visibility (404) and permission (403), then remove objects.
+
+    The author may delete their post. A community admin of the post's community may delete
+    any post in it (FR-85); a platform administrator gains nothing from the platform role.
+    """
     try:
         post = repository.get_visible_post(db, post_id, for_update=True)
     except SQLAlchemyError:
@@ -332,7 +363,14 @@ def delete_post(
     if post is None:
         raise NotFoundError("Post not found.")
 
-    ensure_author(post.author_id, actor)
+    if post.community_id is None:
+        ensure_author(post.author_id, actor)
+    elif post.author_id != actor.id and (
+        _community().get_member_role(db, post.community_id, actor.id) != "admin"
+    ):
+        raise ForbiddenError(
+            "Only the author or a community admin of this community may delete this post."
+        )
 
     object_keys = [item.object_key for item in post.media]
     try:
@@ -342,16 +380,7 @@ def delete_post(
         db.rollback()
         raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
 
-    if object_keys:
-        try:
-            storage.delete_objects(object_keys)
-        except Exception:
-            logger.warning(
-                "Failed to delete media objects from storage after deleting post %s; keys=%s",
-                post_id,
-                object_keys,
-                exc_info=True,
-            )
+    delete_media_objects(object_keys, context=f"deleting post {post_id}")
 
 
 def list_user_posts(
@@ -384,6 +413,61 @@ def list_user_posts(
     )
     items = _hydrate_posts(db, page, viewer_id=viewer_id)
     return CursorPage(items=items, next_cursor=next_cursor)
+
+
+def list_community_posts(
+    db: Session,
+    *,
+    community_id: uuid.UUID,
+    viewer_id: uuid.UUID,
+    cursor: str | None = None,
+    limit: int = 20,
+) -> CursorPage[schemas.PostResponse]:
+    """An approved community's posts newest first, for every signed-in member (FR-46)."""
+    if not _community().is_available(db, community_id):
+        raise NotFoundError("Community not found.")
+    if not 1 <= limit <= 50:
+        raise validation_error("limit", "Limit must be between 1 and 50.")
+    scope = f"community_posts:{community_id}"
+    marker = decode_cursor(cursor, scope)
+    try:
+        rows = repository.list_community_posts(
+            db, community_id=community_id, cursor=marker, limit=limit
+        )
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+
+    page = rows[:limit]
+    next_cursor = (
+        encode_cursor(scope, page[-1].created_at, page[-1].id) if len(rows) > limit else None
+    )
+    return CursorPage(items=_hydrate_posts(db, page, viewer_id=viewer_id), next_cursor=next_cursor)
+
+
+def community_media_keys(db: Session, community_id: uuid.UUID) -> list[str]:
+    """MinIO keys of the media on a community's posts, read before the community is deleted.
+
+    Never commits; the caller deletes the objects after its own commit (FR-87).
+    """
+    try:
+        return repository.get_community_media_object_keys(db, community_id)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+
+
+def delete_media_objects(object_keys: list[str], *, context: str) -> None:
+    """Best-effort removal of stored objects after a commit; a failure is only logged."""
+    if not object_keys:
+        return
+    try:
+        storage.delete_objects(object_keys)
+    except Exception:
+        logger.warning(
+            "Failed to delete media objects from storage after %s; keys=%s",
+            context,
+            object_keys,
+            exc_info=True,
+        )
 
 
 def set_follow(
