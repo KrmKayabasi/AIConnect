@@ -11,7 +11,8 @@ it does not claim that every endpoint is implemented.
 The current [OpenAPI file](openapi.json) remains the source of truth for implemented
 operations. WBS-4.1a implements registration, login, refresh and current user;
 WBS-4.1b adds logout, session revocation, refresh rotation and login rate limiting.
-WBS-8.1 implements the Community table except community deletion (FR-87).
+WBS-8.1 implements the Community table, community posts, the community feed and
+post deletion by a community admin (FR-85).
 The AI model-selection helpers require bearer authentication as of WBS-4.2;
 their remaining error-contract discrepancy is recorded in [Review items](#review-items).
 All other operations below are planned. Proposed schema names describe payloads;

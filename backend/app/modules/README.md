@@ -108,8 +108,9 @@ Every new POST/PUT/PATCH/DELETE under `API_V1_PREFIX` needs a row in
 [`tests/core/test_authorization_matrix.py`](../../tests/core/test_authorization_matrix.py).
 The gate enumerates FastAPI routes, including those hidden from OpenAPI, and
 rejects missing, stale or duplicate rows. Rules are `guest`, `member`, `self`,
-`author`, `admin`, `community_member`, `community_admin` and
-`community_admin_or_admin` (the community edit, FR-49). Refresh is `self`
+`author`, `author_or_community_admin` (post deletion, FR-85), `admin`,
+`community_member`, `community_admin` and `community_admin_or_admin` (the
+community edit, FR-49). Refresh is `self`
 with `authentication="refresh_cookie"`, not bearer authentication.
 
 For resource routes, supply `factory(db, owner) -> Request(path, kwargs)` that
@@ -121,7 +122,10 @@ Community-admin rows also supply `enroll_member(db, request, actor)` and
 non-member platform admins, plain members and another community's admins, and
 allow the owner. `community_admin_or_admin` rows deny non-members, plain members
 and another community's admins, and allow the owner and a non-member platform
-admin.
+admin. `author_or_community_admin` rows also supply `enroll_admin(db, request,
+actor)`; they deny another member, a platform admin, a plain member and another
+community's admin, and allow the author and a community admin of the post's
+community.
 
 Media and follow routes have real authorization rows/factories. WBS-5.1a must
 add post factories alongside its endpoints. Test-only post/admin probes exercise
