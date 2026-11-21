@@ -12,7 +12,7 @@
 | **Instructors** | Tolga Ovatman, Ayşe Tosun Kühn |
 | **Submission date** | 2026-11-08 |
 | **Document version** | 1.1 |
-| **Revision note** | Version 1.1 (2026-11-16, issue #29) reverses the "equal rights, no owner" decision of PR #26: communities now have their own community admins. It adds UT-06, FR-83 – FR-86, US-36 and UC-31, adds community deletion by platform administrators (FR-87), and changes FR-08, FR-09, FR-43, FR-47 and FR-49. |
+| **Revision note** | Version 1.1 (2026-11-16, issue #29) reverses the "equal rights, no owner" decision of PR #26: communities now have their own community admins. It adds UT-06, FR-83 – FR-86, US-36 and UC-31, adds community deletion by platform administrators (FR-87), and changes FR-08, FR-09, FR-43, FR-47 and FR-49. It also changes NFR-04 and the use case flows of UC-11, UC-12, UC-15, UC-17 and UC-18: user text is stored as entered and rendered safely instead of being sanitized before storage. |
 
 ---
 
@@ -102,7 +102,7 @@ The document has three goals:
 | Mock provider | A stand-in for the external model API that returns fixed answers, used in tests and as a demo fallback. |
 | Demo setup | The full system running on a single team laptop with 16 GB RAM, with demo seed data (see the notes in Section 2.2). |
 | Moderation | Removing or editing other users' content because it breaks platform rules. Platform administrators do not moderate. Community admins moderate only inside their own community, by deleting posts and removing members (FR-84, FR-85). Nobody edits another user's content. |
-| Sanitization | Removing unsafe HTML, scripts and links from user text on the server before it is stored. |
+| Safe rendering | Showing user text so that it can never run as code: plain text is rendered as text, and Markdown is rendered without raw HTML and with only http, https and mailto links (NFR-04). |
 | p95 | 95th-percentile response time. |
 | MoSCoW | Priority scale: **Must** (required for release), **Should** (important but not release-blocking), **Could** (optional, dropped first). |
 | Gherkin | The `Given / When / Then` format used for acceptance criteria in Section 3.2. |
@@ -249,7 +249,7 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 - **Platform administrator accounts** are created by seeding, not through registration. Platform administrators have all member rights plus FR-09. They have no community-admin rights in a community unless they are a community admin of it, and they cannot edit or delete other users' content or accounts (moderation by platform administrators is out of scope).
 - **Community admins** act only inside their own community (FR-49, FR-83 – FR-86). A member becomes a community admin only on approval of their own request (FR-43) or by promotion (FR-83).
 - **Shared taxonomy.** Articles (FR-22), issues (FR-30) and interest tags (FR-06) use the taxonomy maintained under FR-28 and FR-29, owned by the Article module (D-07).
-- **Markdown** is allowed in article bodies, issue descriptions, issue replies and proposed solutions. All other user text (posts, comments, bios, community descriptions) is plain text. All user text is sanitized (NFR-04).
+- **Markdown** is allowed in article bodies, issue descriptions, issue replies and proposed solutions. All other user text (posts, comments, bios, community descriptions) is plain text. All user text is stored as entered and rendered safely (NFR-04).
 - **Closed issues** are read-only: no new replies or solutions (FR-32, FR-33) and no edits (FR-36). Deleting one's own content is still allowed (FR-37 – FR-39).
 - **Deletion cascades.** Deleting content (FR-10, FR-14, FR-85, FR-87, FR-20, FR-25, FR-37 – FR-39) or archiving a community (FR-50) also removes it from feeds, profiles, recommendations and the search index (FR-53).
 - **Values left to the Design Specification (WBS-1.4).** This document requires these limits to exist and be enforced; their values are set there:
@@ -269,7 +269,7 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 | NFR-01 | Security | The system shall store passwords only as salted hashes produced by an adaptive one-way hashing algorithm (TC-04). | FR-01, FR-02 | Code review and a database inspection test: no plaintext or reversible passwords. |
 | NFR-02 | Security | The system shall give access tokens a fixed lifetime shorter than that of refresh tokens, and shall reject revoked or expired tokens. | FR-02 – FR-04, FR-10 | Tests with expired and revoked tokens are rejected. The lifetimes match the values set in the Design Specification. |
 | NFR-03 | Security | The system shall check authorization on the server for every create, edit, delete and administrator operation. | FR-08, FR-09, FR-83 – FR-87, every write operation | Authorization tests for every write operation (WBS-4.2, WBS-12.3). |
-| NFR-04 | Security | The system shall sanitize all user-supplied text on the server before storing it, removing unsafe HTML, scripts and links. Markdown is rendered without unsafe content, and plain text is escaped on output. | FR-06, FR-11, FR-18, FR-19, FR-22, FR-24, FR-30, FR-32, FR-33, FR-36, FR-41, FR-49, FR-83 – FR-86 | XSS tests with script tags, event handlers and `javascript:` links in every text field (WBS-12.3): none survive storage or rendering. |
+| NFR-04 | Security | The system shall store user-supplied text as entered, after normalization (line endings, control characters, length), and shall render it safely: plain text is always rendered as text, never as HTML, and Markdown is rendered with raw HTML disabled, keeping only http, https and mailto link and image targets. | FR-06, FR-11, FR-18, FR-19, FR-22, FR-24, FR-30, FR-32, FR-33, FR-36, FR-41, FR-49, FR-83 – FR-86 | Every payload of `tests/security/xss_payloads.txt` is shown as literal text or dropped, and none executes or adds an element, attribute or link outside the allow-list (WBS-12.3). |
 | NFR-05 | Security | The system shall accept uploads only within the allowed types and sizes and serve stored media only through time-limited links. | FR-07, FR-11, FR-57 | Upload-abuse tests (wrong type, oversized, renamed files) are rejected. An expired media link no longer works. |
 | NFR-06 | Security | The system shall keep secrets (API keys, database credentials, signing keys) out of the source repository and read them from environment configuration. | Whole system | A secret scan of the repository finds no secrets. |
 | NFR-07 | Security | The system shall limit the rate of sign-in attempts and AI requests per user, and refuse requests over the limit with a "try again later" message. | FR-02, FR-57 – FR-59 | A test exceeding the limit is refused (429) and succeeds again after the limit window. |
@@ -510,7 +510,7 @@ The diagrams are written in Mermaid flowchart syntax, which GitHub renders direc
 - Use cases are rounded nodes inside the system-boundary box.
 - «include» and «extend» are labels on dashed arrows. An «include» arrow points from the base use case to the included one; an «extend» arrow points from the extending use case to the base.
 - Dashed arrows labeled "is a" show actor generalization.
-- Only numbered use cases are drawn. Steps that are always part of a use case are written in its flow, not drawn as separate nodes. Examples are the Markdown preview in UC-11, sanitization, and indexing.
+- Only numbered use cases are drawn. Steps that are always part of a use case are written in its flow, not drawn as separate nodes. Examples are the Markdown preview in UC-11 and indexing.
 
 #### 3.3.1 Whole-System Use Case Diagram
 
@@ -692,7 +692,7 @@ flowchart LR
 ```
 
 **Functionality covered:** T-06 / FR-22 – FR-29 / UC-11 – UC-14  
-**Diagram notes:** The live Markdown preview and server-side sanitization are always performed in UC-11 and UC-12, so they are steps of those flows rather than separate nodes.
+**Diagram notes:** The live Markdown preview is always performed in UC-11 and UC-12, so it is a step of those flows rather than a separate node.
 
 #### 3.3.5 Functionality-Specific Use Case Diagram — Issues
 
@@ -1264,7 +1264,7 @@ The member is signed in, and at least one topic and one tag exist.
 1. **Actor:** Opens the article editor and enters a title and a Markdown body.
 2. **System:** Shows a live preview of the rendered Markdown that updates as the text changes.
 3. **Actor:** Selects one topic and one or more tags from the taxonomy and selects "Publish".
-4. **System:** Checks the fields and sanitizes the text, removing unsafe content.
+4. **System:** Checks the fields and stores the text as entered.
 5. **System:** Stores the article, lists it under its topic and tags, and makes it searchable.
 
 **Alternative flows:**
@@ -1279,7 +1279,7 @@ The member is signed in, and at least one topic and one tag exist.
 - **E2 — Unsafe content (occurs at step 4):** Unsafe HTML, scripts and links are removed, and the article is published without them.
 
 **Post-condition(s):**  
-The sanitized article is published, listed by topic and tag, and searchable within 5 s.
+The article is published, listed by topic and tag, and searchable within 5 s.
 
 #### 3.4.13 UC-12 — Edit or Delete Own Article
 
@@ -1300,7 +1300,7 @@ The member is signed in and is the author of the article.
 1. **Actor:** Opens the article and selects "Edit".
 2. **System:** Opens the editor with the current title, body, topic and tags, and the live preview.
 3. **Actor:** Changes the content and saves.
-4. **System:** Checks authorship, sanitizes and stores the changes, and updates the search index.
+4. **System:** Checks authorship, stores the changes and updates the search index.
 
 **Alternative flows:**
 
@@ -1413,7 +1413,7 @@ The member is signed in.
 
 1. **Actor:** Selects "New issue" on the issue list.
 2. **Actor:** Enters a title and a Markdown description and selects one or more tags.
-3. **System:** Checks and sanitizes the input and creates the issue with status *open*, with the member as issue author.
+3. **System:** Checks the input and creates the issue with status *open*, with the member as issue author.
 4. **System:** Shows the new issue, lists it first on the issue list and makes it searchable.
 
 **Alternative flows:**
@@ -1482,7 +1482,7 @@ The member is signed in, and the issue is *open*.
 **Main success flow:**
 
 1. **Actor:** Opens the issue and writes a reply.
-2. **System:** Sanitizes and stores the reply and shows it in chronological order.
+2. **System:** Stores the reply and shows it in chronological order.
 
 **Alternative flows:**
 
@@ -1520,7 +1520,7 @@ The member is signed in and is the author of the issue, reply or solution.
 1. **Actor:** Opens their open issue and selects "Edit".
 2. **System:** Shows the title, description and tags in an edit form.
 3. **Actor:** Changes them and saves.
-4. **System:** Checks authorship and the issue status, sanitizes and stores the changes, marks the issue as edited, and updates the search index.
+4. **System:** Checks authorship and the issue status, stores the changes, marks the issue as edited, and updates the search index.
 
 **Alternative flows:**
 
