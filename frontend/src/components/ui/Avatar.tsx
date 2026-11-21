@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { sanitizeAvatarUrl } from '@shared/utils/avatarUrl';
 
 export type AvatarSize = 'sm' | 'md' | 'lg';
 /** Fill of the initials fallback: neutral wash, cobalt tint, or solid ink. */
@@ -47,9 +48,17 @@ export function Avatar({
   decorative = false,
   className,
 }: AvatarProps) {
+  const normalizedSrc = sanitizeAvatarUrl(src, { allowLocalPreview: true });
+  const [prevSrc, setPrevSrc] = useState<string | null>(normalizedSrc);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  const normalizedSrc = src?.trim() ? src.trim() : null;
+  if (prevSrc !== normalizedSrc) {
+    setPrevSrc(normalizedSrc);
+    if (failedSrc !== null) {
+      setFailedSrc(null);
+    }
+  }
+
   const shouldRenderImage = Boolean(normalizedSrc && normalizedSrc !== failedSrc);
   const resolvedInitials = computeInitials(name, initials);
   const resolvedLabel = alt ?? (name ? `${name} avatar` : `Avatar ${resolvedInitials}`);

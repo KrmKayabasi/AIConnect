@@ -2,6 +2,8 @@
 
 from fastapi import APIRouter, HTTPException, Query, status
 
+from app.core.errors import ErrorResponse
+from app.modules.account import CurrentUser
 from app.modules.ai_assistant import service
 from app.modules.ai_assistant.registry import AIModality, InvalidModelModalityError
 from app.modules.ai_assistant.schemas import (
@@ -10,7 +12,10 @@ from app.modules.ai_assistant.schemas import (
     ModelValidateResponse,
 )
 
-router = APIRouter(prefix="/ai")
+router = APIRouter(
+    prefix="/ai",
+    responses={401: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
 
 
 @router.get(
@@ -19,6 +24,7 @@ router = APIRouter(prefix="/ai")
     summary="List selectable AI models categorized by modality",
 )
 def list_models(
+    user: CurrentUser,
     modality: AIModality | None = Query(default=None, description="Filter by modality"),
     provider: str | None = Query(default=None, description="Filter by provider"),
 ) -> ModalityModelsResponse:
@@ -33,6 +39,7 @@ def list_models(
 )
 def validate_model(
     payload: ModelValidateRequest,
+    user: CurrentUser,
 ) -> ModelValidateResponse:
     """Validate whether an AI model can be selected for the requested modality."""
     try:

@@ -359,6 +359,97 @@ function toApiError(response: Response, rawBody: unknown): ApiError {
   });
 }
 
+/** Absolute URL for an API path, using the same base and normalization as `apiFetch`. */
+export function buildApiUrl(path: string, baseUrl: string = API_BASE_URL): string {
+  return buildUrl(path, baseUrl);
+}
+
+/** Parse a `Response` body exactly like `apiFetch` does (JSON when possible, text otherwise). */
+export function parseApiPayload(response: Response): Promise<unknown> {
+  return parseResponsePayload(response);
+}
+
+/** Map a failed `Response` and its parsed body to the normalized `ApiError`. */
+export function apiErrorFromResponse(response: Response, payload: unknown): ApiError {
+  return toApiError(response, payload);
+}
+
+/** Token and session a request started under; captured before the first send. */
+export interface AuthAttempt {
+  token: string | null;
+  epoch: number;
+}
+
+/**
+ * Snapshot the current token and session for a request made outside `apiFetch`. Take it before
+ * the first send so a 401 that arrives after logout/login is not retried under the new session.
+ */
+export function beginAuthAttempt(): AuthAttempt {
+  return { token: currentAccessToken, epoch: sessionEpoch };
+}
+
+/**
+ * 401 recovery for transports that cannot go through `apiFetch` (XHR uploads with progress).
+ * Mirrors `apiFetch`: refreshes once behind the single-flight lock and notifies the auth-failure
+ * handler when the session cannot be recovered. Returns the token to retry with, or `null`.
+ */
+export async function recoverAccessTokenAfter401(
+  attempt: AuthAttempt,
+  payload: unknown,
+): Promise<string | null> {
+  const { token: tokenUsed, epoch: startedEpoch } = attempt;
+  // The session changed while the request was in flight (logout, or another login).
+  if (!tokenUsed || sessionEpoch !== startedEpoch) {
+    return null;
+  }
+
+  if (!shouldAttemptRefresh(extractErrorCode(payload))) {
+    if (currentAccessToken === tokenUsed) {
+      currentAccessToken = null;
+      notifyAuthFailureOnce(startedEpoch, tokenUsed);
+    }
+    return null;
+  }
+  if (!currentAccessToken) {
+    return null;
+  }
+  if (currentAccessToken !== tokenUsed) {
+    return currentAccessToken;
+  }
+
+  let outcome: RefreshOutcome;
+  try {
+    outcome = await runSingleFlightRefreshDetailed();
+  } catch (refreshError) {
+    if (sessionEpoch === startedEpoch && !isTransientServiceError(refreshError)) {
+      currentAccessToken = null;
+      notifyAuthFailureOnce(startedEpoch, tokenUsed);
+    }
+    throw refreshError;
+  }
+
+  if (outcome.status === 'superseded' || sessionEpoch !== startedEpoch) {
+    return null;
+  }
+  if (outcome.status === 'failed' || !outcome.token) {
+    notifyAuthFailureOnce(startedEpoch, tokenUsed);
+    return null;
+  }
+  return outcome.token;
+}
+
+/**
+ * The retry after a refresh was rejected with 401 too. Like `apiFetch`, the session is treated
+ * as gone: the token is cleared and the auth-failure handler runs, unless the session already
+ * changed or another request swapped the token meanwhile.
+ */
+export function reportRetried401(attempt: AuthAttempt, retryToken: string): void {
+  if (sessionEpoch === attempt.epoch && currentAccessToken === retryToken) {
+    currentAccessToken = null;
+    notifyAuthFailureOnce(attempt.epoch, retryToken);
+  }
+}
+
 async function executeFetch(
   path: string,
   options: ApiFetchOptions,

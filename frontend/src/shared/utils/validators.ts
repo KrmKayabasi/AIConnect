@@ -8,7 +8,8 @@ export const EMAIL_MAX_LENGTH = 254;
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 export const DISPLAY_NAME_MAX_LENGTH = 50;
-export const BIO_MAX_LENGTH = 500;
+export const BIO_MAX_LENGTH = 300;
+export const MAX_INTEREST_TAGS = 10;
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 export const ALLOWED_AVATAR_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 
@@ -27,9 +28,10 @@ export function normalizeProfilePath(input: string): string | null {
     return null;
   }
 
-  const withoutAt = trimmed.startsWith('@') ? `/u/${trimmed.slice(1)}` : trimmed;
-  const candidate = withoutAt.startsWith('/u/') ? withoutAt : `/u/${withoutAt}`;
-  const match = PROFILE_ROUTE_PATTERN.exec(candidate);
+  // Accept every form the UI shows or people paste: "@mira", "mira", "u/mira" (how handles are
+  // displayed) and "/u/mira".
+  const handle = trimmed.replace(/^@/, '').replace(/^\/?u\//, '');
+  const match = PROFILE_ROUTE_PATTERN.exec(`/u/${handle}`);
   if (!match) {
     return null;
   }
@@ -120,31 +122,41 @@ export function validateLoginPassword(password: string): string | null {
   return null;
 }
 
+export function codePointLength(value: string): number {
+  return Array.from(value).length;
+}
+
 export function validateDisplayName(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) {
     return 'Display name is required.';
   }
-  if (trimmed.length > DISPLAY_NAME_MAX_LENGTH) {
+  if (codePointLength(trimmed) > DISPLAY_NAME_MAX_LENGTH) {
     return 'Display name must be at most 50 characters.';
   }
   return null;
 }
 
 export function validateBio(value: string): string | null {
-  if (value.length > BIO_MAX_LENGTH) {
-    return 'Bio must be at most 500 characters.';
+  if (codePointLength(value) > BIO_MAX_LENGTH) {
+    return `Bio must be at most ${BIO_MAX_LENGTH} characters.`;
   }
   return null;
 }
 
 export function validateAvatarFile(file: { type: string; size: number }): string | null {
+  const normalizedType = file.type.trim().toLowerCase();
   if (
-    !ALLOWED_AVATAR_MIME_TYPES.includes(file.type as (typeof ALLOWED_AVATAR_MIME_TYPES)[number])
+    !ALLOWED_AVATAR_MIME_TYPES.includes(
+      normalizedType as (typeof ALLOWED_AVATAR_MIME_TYPES)[number],
+    )
   ) {
     return 'Avatar must be a PNG, JPEG, or WebP image (max 5 MB).';
   }
-  if (file.size <= 0 || file.size > AVATAR_MAX_BYTES) {
+  if (file.size <= 0) {
+    return 'Avatar file cannot be empty (PNG, JPEG, or WebP, max 5 MB).';
+  }
+  if (file.size > AVATAR_MAX_BYTES) {
     return 'Avatar file size must not exceed 5 MB (PNG, JPEG, or WebP).';
   }
   return null;

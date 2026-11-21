@@ -57,11 +57,41 @@ export interface UserProfileResponse {
   updated_at: string;
 }
 
-export interface UpdateProfileRequest {
+export interface InterestTag {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface TagListResponse {
+  items: InterestTag[];
+}
+
+/** `GET /users/by-username/{username}` and `/users/{user_id}` (FR-05). Never includes e-mail. */
+export interface PublicProfileResponse {
+  id: string;
+  username: string;
   display_name: string;
   bio: string | null;
-  interests: string[];
-  avatar_url?: string | null;
+  avatar_url: string | null;
+  interest_tags: InterestTag[];
+  follower_count: number;
+  following_count: number;
+  followed_by_me: boolean;
+}
+
+export interface UpdateProfileRequest {
+  display_name?: string;
+  bio?: string | null;
+  interest_tag_ids?: string[];
+}
+
+export interface AvatarResponse {
+  avatar_url: string;
+}
+
+export interface DeleteAccountRequest {
+  password: string;
 }
 
 export interface ProfilePostSummary {

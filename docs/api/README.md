@@ -7,6 +7,8 @@ Values marked *provisional* are fixed in the Design Specification (WBS-1.4). Unt
 The [endpoint catalogue](endpoints.md) lists every module's resource endpoints,
 caller permissions, payloads, errors and FR traceability. The [Account contract](account.md)
 provides the implemented authentication examples.
+The [follow contract](follows.md) describes idempotent relation writes, cursor
+lists and the Post module's shared follow APIs (WBS-5.2).
 
 ## Contents
 
@@ -63,6 +65,47 @@ Every request needs `Authorization: Bearer <access token>`, except these three:
 - `POST /api/v1/auth/refresh` (authenticated by the cookie instead)
 
 A request without a valid token gets `401` (see [section 3](#3-error-format)). A request with a valid token for an action the user may not perform gets `403 forbidden`.
+
+### Who may call what (WBS-4.2)
+
+The **platform role** lives in `users.role_id → roles`: exactly `member` or
+`admin`. A **community role** belongs to membership in one community, not the
+global account. Issue #29 retains community `member`/`admin` roles; their schema
+alignment and Community's guards are separate work, not extra platform roles.
+
+| Rule | Who qualifies |
+| --- | --- |
+| `guest` | No token: register and login. |
+| `member` | Any signed-in user, including a platform admin. |
+| `self` | The caller's own account/session/relation; refresh uses its cookie. |
+| `author` | The resource's author only, including when the caller is a platform admin. |
+| `admin` | A platform admin: community review/platform management and taxonomy. |
+| `community_member` | A member of the target community; platform role alone is insufficient (FR-48). |
+| `community_admin` | An admin of that community under #29; another community's admin or a non-member platform admin is insufficient. |
+
+`AdminUser` builds on `CurrentUser` and uses the current database-backed role.
+A token still claiming `admin` does not preserve a demoted user's privileges.
+Feature services use Account's public `ensure_author` for author-only operations;
+platform admins cannot edit/delete other members' content (US-03). Community
+moderation uses a separate scoped rule, never an exception in `ensure_author`.
+Community guard implementations and route rows belong to WBS-8.1.
+
+After authentication (401), services resolve an existing resource and visibility
+first (404 `not_found`), then permissions (403 `forbidden`), then business rules
+(409 `conflict` or 422 `validation_error`). This applies to writes as well as
+reads, including hidden archived-community posts. Framework body/path validation
+can return 422 before service execution. The
+[module guide](../../backend/app/modules/README.md#authorization-on-every-write-wbs-42)
+shows this ordering and how resource loading precedes an admin gate.
+
+Both AI helpers now require bearer authentication: `GET /ai/models` and
+`POST /ai/models/validate`. Their existing model-selection errors remain 400
+`bad_request` until the AI owner implements the planned 422 contract.
+
+The executable [authorization matrix](../../backend/tests/core/test_authorization_matrix.py)
+lists every implemented write route and fails when a new one has no rule. It
+tests 401/403 behavior with real accounts and sessions. The temporary unlisted
+route proves the gate for POST/PUT/PATCH/DELETE and never ships in production.
 
 ### Auth endpoints
 
@@ -167,7 +210,11 @@ Services raise a subclass of `AppException` from `app.core.errors`; the exceptio
 | `BadRequestError` | `bad_request` |
 | `UnauthorizedError` | `unauthorized` |
 
-`validation_error` comes from FastAPI's request validation and needs no class. A `409` that names the field is raised like this:
+`validation_error` comes from FastAPI's request validation. For a domain rule
+checked by a service, raise `validation_error(field, message)` from
+`app.core.errors`; it returns an `AppException` with status 422 and the field in
+`errors`, and uses the explanatory message as `detail`. Do not copy the error
+envelope into individual modules. A `409` that names the field is raised like this:
 
 ```python
 raise ConflictError(
@@ -208,6 +255,16 @@ Response (`CursorPage[T]` in `app/core/pagination.py`):
 `next_cursor` is `null` on the last page. There is no `has_more` field; `next_cursor !== null` means there are more items. A page may hold fewer than `limit` items and still have a `next_cursor`.
 
 In the backend, the cursor encodes the sort key of the last item returned (`created_at` plus `id` as a tie-breaker), and the next query reads the rows strictly after it.
+
+All timeline modules reuse `encode_cursor(scope, created_at, id)` and
+`decode_cursor(value, scope)` from `app.core.pagination`. Decoding returns a
+`KeysetCursor` with `created_at` and `id`, or `None` for the first page. Scope is
+a server-chosen string identifying the list, for example `followers:<user_id>`,
+`comments:<post_id>` or `feed:<viewer_id>`; include relevant filters/order in it
+when those change which list is being paged. Malformed or foreign cursors raise
+a shared 422 `validation_error` naming `cursor`. Cursors are opaque positions,
+not credentials; never put access tokens in the scope. Keep scope identifiers
+within 128 characters; use a deterministic digest for long filter combinations.
 
 ### Page pagination: search and administrator queues only
 

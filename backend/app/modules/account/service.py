@@ -2,29 +2,54 @@
 
 import logging
 import uuid
+from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any
 
+from fastapi import UploadFile
 from redis import Redis
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core import rate_limit
+from app.core import images, rate_limit, storage, uploads
 from app.core.config import get_settings
 from app.core.errors import (
     ConflictError,
     FieldError,
+    ForbiddenError,
     InvalidCredentialsError,
+    NotFoundError,
     ServiceUnavailableError,
     TokenInvalidError,
+    validation_error,
 )
 from app.core.rate_limit import RateLimit
+from app.modules.article import service as article_service
+from app.modules.article.schemas import TagResponse
+from app.modules.post import service as post_service
 
 from . import repository, security, sessions
 from .models import User
-from .schemas import AccessTokenResponse, LoginRequest, RegisterRequest, UserResponse
+from .schemas import (
+    AccessTokenResponse,
+    AvatarResponse,
+    DeleteAccountRequest,
+    LoginRequest,
+    ProfileUpdate,
+    PublicUser,
+    RegisterRequest,
+    UserProfileResponse,
+    UserResponse,
+)
 
 logger = logging.getLogger("app.modules.account")
+
+
+def _avatar_url(avatar_key: str | None) -> str | None:
+    if not avatar_key:
+        return None
+    return storage.presigned_get_url(avatar_key)
 
 
 def _user_response(user: User) -> UserResponse:
@@ -34,8 +59,16 @@ def _user_response(user: User) -> UserResponse:
         email=user.email,
         display_name=user.display_name,
         role=user.role.name,
-        # Presigned avatar URLs are supplied by WBS-4.3; never expose avatar_key.
-        avatar_url=None,
+        avatar_url=_avatar_url(user.avatar_key),
+    )
+
+
+def _public_user(user: User) -> PublicUser:
+    return PublicUser(
+        id=user.id,
+        username=user.username,
+        display_name=user.display_name,
+        avatar_url=_avatar_url(user.avatar_key),
     )
 
 
@@ -96,6 +129,14 @@ class AuthResult:
     refresh_token: str = field(repr=False)
 
 
+@dataclass(frozen=True)
+class AvatarResult:
+    """Avatar response plus whether this upload created the user's first avatar (201 vs 200)."""
+
+    response: AvatarResponse
+    created: bool
+
+
 def _invalid_token() -> TokenInvalidError:
     return TokenInvalidError("Invalid authentication token.", headers=security.BEARER_HEADERS)
 
@@ -109,9 +150,26 @@ def _login_rule() -> RateLimit:
     )
 
 
+def _deletion_rule() -> RateLimit:
+    settings = get_settings()
+    return RateLimit(
+        name="account_deletion",
+        limit=settings.LOGIN_RATE_LIMIT_ATTEMPTS,
+        window_seconds=settings.LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+    )
+
+
 def login_rate_limit_keys(identifier: str, client_ip: str | None) -> list[str]:
     """Counters for one sign-in attempt: one per client IP, one per identifier (NFR-07)."""
     keys = [f"identifier:{identifier.strip().casefold()}"]
+    if client_ip:
+        keys.insert(0, f"ip:{client_ip}")
+    return keys
+
+
+def deletion_rate_limit_keys(user_id: uuid.UUID, client_ip: str | None) -> list[str]:
+    """Counters for account-deletion password checks: one per client IP, one per user."""
+    keys = [f"user:{user_id}"]
     if client_ip:
         keys.insert(0, f"ip:{client_ip}")
     return keys
@@ -150,9 +208,13 @@ def _claims(token: str | None, expected_type: security.TokenType) -> dict[str, A
     return security.decode_token(token, expected_type=expected_type)
 
 
-def _load_user(db: Session, user_id: uuid.UUID) -> User:
+def _load_user(db: Session, user_id: uuid.UUID, *, for_update: bool = False) -> User:
     try:
-        user = repository.get_by_id(db, user_id)
+        user = (
+            repository.get_by_id(db, user_id, for_update=True)
+            if for_update
+            else repository.get_by_id(db, user_id)
+        )
     except SQLAlchemyError:
         raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
     if user is None:
@@ -205,3 +267,247 @@ def revoke_all_sessions(redis: Redis, user_id: uuid.UUID) -> int:
     count = sessions.revoke_all(redis, user_id)
     logger.info("Ended all %d sessions of user %s", count, user_id)
     return count
+
+
+def get_public_users(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, PublicUser]:
+    """Return minimal public user summaries keyed by user ID (the sole cross-module read API)."""
+    unique_ids = list(dict.fromkeys(ids))
+    if not unique_ids:
+        return {}
+    try:
+        users = repository.get_by_ids(db, unique_ids)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+    return {user.id: _public_user(user) for user in users}
+
+
+def _profile_response(
+    db: Session,
+    user: User,
+    *,
+    viewer_id: uuid.UUID,
+    tags_by_id: dict[uuid.UUID, TagResponse] | None = None,
+) -> UserProfileResponse:
+    if tags_by_id is None:
+        try:
+            tag_ids = repository.get_interest_tag_ids(db, user.id)
+        except SQLAlchemyError:
+            raise ServiceUnavailableError(
+                "Account service is unavailable. Try again later."
+            ) from None
+        tags_by_id = article_service.get_tags(db, tag_ids)
+
+    interest_tags = sorted(tags_by_id.values(), key=lambda tag: (tag.name.casefold(), tag.id))
+    stats = post_service.follow_stats(db, user.id, viewer_id=viewer_id)
+    return UserProfileResponse(
+        id=user.id,
+        username=user.username,
+        display_name=user.display_name,
+        bio=user.bio,
+        avatar_url=_avatar_url(user.avatar_key),
+        interest_tags=interest_tags,
+        follower_count=stats.follower_count,
+        following_count=stats.following_count,
+        followed_by_me=stats.followed_by_me,
+    )
+
+
+def get_profile_by_id(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    viewer_id: uuid.UUID,
+) -> UserProfileResponse:
+    """Return a member's public profile by UUID (without email)."""
+    try:
+        user = repository.get_by_id(db, user_id)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+    if user is None:
+        raise NotFoundError("User not found.")
+    return _profile_response(db, user, viewer_id=viewer_id)
+
+
+def get_profile_by_username(
+    db: Session,
+    username: str,
+    *,
+    viewer_id: uuid.UUID,
+) -> UserProfileResponse:
+    """Return a member's public profile by username, ignoring case (without email)."""
+    try:
+        user = repository.get_by_username(db, username)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+    if user is None:
+        raise NotFoundError("User not found.")
+    return _profile_response(db, user, viewer_id=viewer_id)
+
+
+def update_profile(
+    db: Session,
+    user_id: uuid.UUID,
+    data: ProfileUpdate,
+) -> UserProfileResponse:
+    """Update the caller's display name, bio, and/or interest tags (FR-06)."""
+    tags_by_id: dict[uuid.UUID, TagResponse] | None = None
+    if "interest_tag_ids" in data.model_fields_set:
+        tag_ids = data.interest_tag_ids or []
+        tags_by_id = article_service.get_tags(db, tag_ids)
+        missing = [str(tid) for tid in tag_ids if tid not in tags_by_id]
+        if missing:
+            missing_list = ", ".join(missing)
+            raise validation_error(
+                "interest_tag_ids",
+                f"Unknown interest tag IDs: {missing_list}.",
+            )
+
+    user = _load_user(db, user_id, for_update=True)
+    try:
+        if "display_name" in data.model_fields_set and data.display_name is not None:
+            user.display_name = data.display_name
+        if "bio" in data.model_fields_set:
+            user.bio = data.bio
+        if "interest_tag_ids" in data.model_fields_set:
+            repository.replace_user_interests(db, user.id, data.interest_tag_ids or [])
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+
+    return _profile_response(db, user, viewer_id=user.id, tags_by_id=tags_by_id)
+
+
+_AVATAR_MAX_EDGE = 256
+
+
+def upload_avatar(db: Session, user_id: uuid.UUID, upload: UploadFile) -> AvatarResult:
+    """Validate, normalize to 256x256 WebP, and store a new avatar (FR-07)."""
+    settings = get_settings()
+    try:
+        _detected, raw_buffer, _raw_size = uploads.check_upload(
+            upload.file,
+            allowed_kinds=settings.AVATAR_ALLOWED_KINDS,
+            image_max_bytes=settings.AVATAR_MAX_BYTES,
+            video_max_bytes=0,
+        )
+    except uploads.UploadRejected as exc:
+        raise validation_error("file", str(exc)) from None
+
+    try:
+        stream, size = images.normalize_image(raw_buffer, max_edge=_AVATAR_MAX_EDGE, square=True)
+    except images.InvalidImageError as exc:
+        raise validation_error("file", str(exc)) from None
+    finally:
+        raw_buffer.close()
+
+    try:
+        user = _load_user(db, user_id, for_update=True)
+        old_key = user.avatar_key
+        new_key = uploads.avatar_object_key(user_id, "webp")
+        try:
+            storage.put_object(new_key, stream, size, "image/webp")
+        except Exception:
+            with suppress(SQLAlchemyError):
+                db.rollback()
+            raise
+    finally:
+        stream.close()
+
+    try:
+        user.avatar_key = new_key
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        try:
+            storage.delete_objects([new_key])
+        except Exception:
+            logger.exception(
+                "Failed to clean up newly uploaded avatar after DB error; key=%s",
+                new_key,
+            )
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+
+    if old_key and old_key != new_key:
+        try:
+            storage.delete_objects([old_key])
+        except Exception:
+            logger.warning(
+                "Failed to delete previous avatar object after replacement; key=%s",
+                old_key,
+            )
+
+    return AvatarResult(
+        response=AvatarResponse(avatar_url=storage.presigned_get_url(new_key)),
+        created=old_key is None,
+    )
+
+
+def delete_avatar(db: Session, user_id: uuid.UUID) -> None:
+    """Remove the caller's avatar reference and delete the stored object (FR-07)."""
+    user = _load_user(db, user_id, for_update=True)
+    old_key = user.avatar_key
+    if old_key is None:
+        return
+    try:
+        user.avatar_key = None
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+
+    try:
+        storage.delete_objects([old_key])
+    except Exception:
+        logger.warning("Failed to delete avatar object after removal; key=%s", old_key)
+
+
+def delete_account(
+    db: Session,
+    redis: Redis,
+    user_id: uuid.UUID,
+    data: DeleteAccountRequest,
+    client_ip: str | None,
+) -> None:
+    """Re-authenticate, delete user & authored content atomically, then clean sessions/storage."""
+    rate_limit.enforce(
+        redis,
+        _deletion_rule(),
+        deletion_rate_limit_keys(user_id, client_ip),
+        detail="Too many password attempts. Try again later.",
+    )
+    user = _load_user(db, user_id)
+    if not security.verify_password(data.password.get_secret_value(), user.password_hash):
+        raise ForbiddenError("Invalid password.", code="invalid_credentials")
+
+    user = _load_user(db, user_id, for_update=True)
+    avatar_key = user.avatar_key
+    object_keys: list[str] = [avatar_key] if avatar_key else []
+    try:
+        # Communities the user requested stay (FR-10, ON DELETE SET NULL on requested_by).
+        # Articles, issues and issue replies are added to the cleanup by their owners in
+        # WBS-6.1 and WBS-7.1.
+        media_keys = post_service.delete_user_content(db, user_id)
+        object_keys.extend(media_keys)
+        repository.delete_user(db, user_id)
+        db.commit()
+        db.expire_all()
+    except SQLAlchemyError:
+        db.rollback()
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+
+    try:
+        revoke_all_sessions(redis, user_id)
+    except ServiceUnavailableError:
+        logger.exception("Failed to revoke sessions after deleting user %s", user_id)
+
+    unique_keys = list(dict.fromkeys(object_keys))
+    if unique_keys:
+        try:
+            storage.delete_objects(unique_keys)
+        except Exception:
+            logger.exception(
+                "Failed to delete storage objects after deleting user %s; keys=%s",
+                user_id,
+                unique_keys,
+            )

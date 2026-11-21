@@ -114,4 +114,47 @@ describe('Avatar', () => {
     expect(avatar).toHaveTextContent('AK');
     expect(avatar).toHaveClass('aic-avatar-md', 'aic-avatar-accent');
   });
+
+  it('falls back to initials for unsafe src and renders img for remote and local-preview URLs', () => {
+    const { container, rerender } = render(
+      <Avatar name="Alperen Kara" src="javascript:alert(1)" />,
+    );
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Alperen Kara avatar' })).toHaveTextContent('AK');
+
+    rerender(<Avatar name="Alperen Kara" src="data:text/html,<script>alert(1)</script>" />);
+    expect(container.querySelector('img')).toBeNull();
+
+    for (const safeSrc of [
+      'https://cdn.example.com/avatar.webp',
+      'blob:https://app.aiconnect.local/550e8400-e29b-41d4-a716-446655440000',
+      'blob:nodedata:12a72eff-2ff5-4c84-b815-e7e7ececfe0e',
+      "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E",
+    ]) {
+      rerender(<Avatar name="Alperen Kara" src={safeSrc} />);
+      expect(screen.getByRole('img', { name: 'Alperen Kara avatar' })).toHaveAttribute(
+        'src',
+        safeSrc,
+      );
+    }
+  });
+
+  it('falls back to initials on image error and resets when src changes', () => {
+    const { rerender, container } = render(
+      <Avatar name="Alperen Kara" src="https://cdn.example.com/broken.webp" />,
+    );
+    const img = screen.getByRole('img', { name: 'Alperen Kara avatar' });
+    fireEvent.error(img);
+
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Alperen Kara avatar' })).toHaveTextContent('AK');
+
+    // Switching away and back (e.g. after recovery) clears the prior failure state.
+    rerender(<Avatar name="Alperen Kara" src={null} />);
+    rerender(<Avatar name="Alperen Kara" src="https://cdn.example.com/broken.webp" />);
+    expect(screen.getByRole('img', { name: 'Alperen Kara avatar' })).toHaveAttribute(
+      'src',
+      'https://cdn.example.com/broken.webp',
+    );
+  });
 });
