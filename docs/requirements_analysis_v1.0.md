@@ -162,7 +162,7 @@ Grouped by module; `member` includes `admin`. Task/deliverable mapping is in the
 | FR-81 | Newest-first, paginated list linking to the content. | Could | Order/links correct. |
 | FR-82 | Unread counter; mark one or all read. | Could | Resets on read. |
 
-**Notes.** Except FR-01–FR-03, every requirement needs a signed-in user. Platform admins are seeded and never edit others' content. Markdown is allowed in article/issue text, replies and solutions; all text is sanitized (NFR-04). Design-Spec values: password policy, token lifetimes, rate limits, upload limits, post length, suggestion retention.
+**Notes.** Except FR-01–FR-03, every requirement needs a signed-in user. Platform admins are seeded and never edit others' content. Markdown is allowed in article/issue text, replies and solutions; all text is stored as entered and rendered safely (NFR-04). Design-Spec values: password policy, token lifetimes, rate limits, upload limits, post length, suggestion retention.
 
 ### 2.2 Non-functional Requirements
 
@@ -171,7 +171,7 @@ Grouped by module; `member` includes `admin`. Task/deliverable mapping is in the
 | NFR-01 | Security | Store passwords only as salted adaptive one-way hashes (TC-04). | DB inspection. |
 | NFR-02 | Security | Access tokens live shorter than refresh; reject revoked/expired. | Token tests. |
 | NFR-03 | Security | Authorize every write and admin operation on the server. | Per-op tests. |
-| NFR-04 | Security | Sanitize all user text server-side; render Markdown safely; escape plain text. | XSS tests. |
+| NFR-04 | Security | Stored as entered after normalization; plain text rendered as text; Markdown without raw HTML, only `http`/`https`/`mailto` links. | Every payload of `tests/security/xss_payloads.txt` shows as text or is dropped; none executes. |
 | NFR-05 | Security | Accept uploads only within allowed type/size; serve media via time-limited links. | Abuse tests. |
 | NFR-06 | Security | Keep secrets out of the repo; read from environment. | Secret scan. |
 | NFR-07 | Security | Rate-limit sign-in and AI requests; refuse over-limit (429). | Limit test. |
@@ -590,13 +590,13 @@ One row per use case: actor, FRs, pre-condition, main flow and the key exception
 | UC-08 | Follow/unfollow | Member | FR-15 | Sees a user | Follow → relation, counts, posts enter feed; unfollow reverses. | Self/duplicate → rejected. |
 | UC-09 | Like and comment | Member | FR-08, 17–20 | Sees post | Like (±1) → comment/reply threaded → edit/delete own (→ remove or `[deleted]`). | Empty → none; other's → refused. |
 | UC-10 | Read home feed | Member | FR-12, 21 | Signed in | Open home → own+followed non-community posts newest first → pages without gaps → open a post's thread. | Empty → prompt + recommendations. |
-| UC-11 | Publish article | Member | FR-22, 23, 53 | Signed in | Write title + Markdown (preview), pick topic/tags → publish → sanitize, store, list, index. | Missing field/unknown taxonomy → rejected. |
+| UC-11 | Publish article | Member | FR-22, 23, 53 | Signed in | Write title + Markdown (preview), pick topic/tags → publish → store, list, index. | Missing field/unknown taxonomy → rejected. |
 | UC-12 | Edit/delete own article | Member (author) | FR-08, 24, 25, 53 | Author | Edit fields → save; or delete → gone from lists/search. | Non-author → refused. |
 | UC-13 | Browse/read articles | Member | FR-26, 27 | Signed in | List newest first → filter by topic/tag → open one formatted. | Deleted → unavailable. |
 | UC-14 | Manage topics/tags | Administrator | FR-09, 28, 29 | Platform admin | Create/rename a unique topic/tag → appears in pickers → delete an unused one. | Duplicate/in-use/non-admin → refused. |
 | UC-15 | Open issue | Member | FR-30, 53 | Signed in | Write title + Markdown + tags → submit → store *open*, list, index. | Missing field → rejected. |
 | UC-16 | Browse/filter issues | Member | FR-31, 40 | Signed in | List newest first → filter by tag/status → open with replies/solutions, accepted first. | Deleted → unavailable. |
-| UC-17 | Reply / propose solution | Member | FR-32, 33, 53 | Issue *open* | Reply threaded, or propose a solution (separate) → sanitize, store, index. | Closed/empty → refused. |
+| UC-17 | Reply / propose solution | Member | FR-32, 33, 53 | Issue *open* | Reply threaded, or propose a solution (separate) → store, index. | Closed/empty → refused. |
 | UC-18 | Edit/delete issue content | Member (author) | FR-08, 36–39 | Author; edit needs *open* | Edit own issue/reply/solution; or delete (reply → `[deleted]`, solution clears acceptance). | Non-author or closed edit → refused. |
 | UC-19 | Manage issue status | Member (issue author) | FR-31, 34, 35 | Issue author | Accept one solution (first) → close → reopen keeps acceptance; new acceptance replaces. | Non-author → refused. |
 | UC-20 | Request community | Member | FR-41–43 | Signed in | Submit name + description → check name, store *pending* → on approval, requester is first admin. | Name taken → rejected. |
