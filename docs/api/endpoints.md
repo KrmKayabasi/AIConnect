@@ -404,8 +404,9 @@ becomes the community ID when approved. The public resource name is `community`.
   In `CommunityUpdate`, an empty `description` clears it and `null` is rejected.
   `rejection_reason` has 1–500 characters and is accepted only with `rejected`.
   The server derives `slug` from the name and adds a short suffix when another
-  pending or approved community already holds it; a rename keeps the slug when
-  only case or punctuation changes.
+  pending or approved community already holds it, also when a parallel request
+  takes the slug first; a rename keeps the slug when only case or punctuation
+  changes.
 - `MembershipResponse` contains `{community_id, user_id, role, joined_at}`.
   `MemberResponse` is `UserSummary` plus `role` and `joined_at`.
 - Statuses are exactly `pending`, `approved`, `rejected`, `archived`. Names are

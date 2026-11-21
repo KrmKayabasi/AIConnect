@@ -187,6 +187,71 @@ def test_slug_gets_a_suffix_when_another_name_has_the_same_slug(
     assert second.json()["slug"].startswith("ai-lab-")
 
 
+def _hold_slug(session: Session, name: str, slug: str) -> Community:
+    community = Community(name=name, slug=slug)
+    session.add(community)
+    session.flush()
+    return community
+
+
+def test_lost_slug_race_retries_with_a_suffix(
+    client: TestClient, session: Session, make_member, auth_headers, monkeypatch
+) -> None:
+    """The pre-check misses a parallel insert, so the slug index rejects the first try."""
+    _hold_slug(session, "AI Lab", "ai-lab")
+    monkeypatch.setattr(repository, "slug_taken", lambda *_args, **_kwargs: False)
+
+    response = client.post(
+        f"{BASE}/community-requests",
+        json={"name": "AI-Lab", "description": ""},
+        headers=auth_headers(make_member()),
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["name"] == "AI-Lab"
+    assert response.json()["slug"].startswith("ai-lab-")
+
+
+def test_lost_slug_race_on_rename_keeps_every_change(
+    client: TestClient, session: Session, make_member, auth_headers, monkeypatch
+) -> None:
+    admin = make_member()
+    community = _community(session, name="Vision Lab")
+    _join(session, community, admin, CommunityRole.ADMIN)
+    _hold_slug(session, "AI Lab", "ai-lab")
+    monkeypatch.setattr(repository, "slug_taken", lambda *_args, **_kwargs: False)
+
+    response = client.patch(
+        f"{BASE}/communities/{community.id}",
+        json={"name": "AI-Lab", "description": "Renamed"},
+        headers=auth_headers(admin),
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["slug"].startswith("ai-lab-")
+    assert response.json()["name"] == "AI-Lab"
+    assert response.json()["description"] == "Renamed"
+
+
+def test_slug_race_that_never_settles_is_a_slug_conflict_not_a_name_conflict(
+    client: TestClient, session: Session, make_member, auth_headers, monkeypatch
+) -> None:
+    _hold_slug(session, "AI Lab", "ai-lab")
+    _hold_slug(session, "AI.Lab", "ai-lab-000000")
+    monkeypatch.setattr(repository, "slug_taken", lambda *_args, **_kwargs: False)
+    monkeypatch.setattr(service, "_suffixed_slug", lambda _name: "ai-lab-000000")
+
+    response = client.post(
+        f"{BASE}/community-requests",
+        json={"name": "AI-Lab", "description": ""},
+        headers=auth_headers(make_member()),
+    )
+
+    assert response.status_code == 409, response.text
+    assert "address" in response.json()["detail"]
+    assert "errors" not in response.json()
+
+
 @pytest.mark.parametrize(
     ("name", "slug"),
     [("Yapay Zekâ Işık", "yapay-zeka-isik"), ("🤖🤖🤖", "community"), ("C++ & Rust", "c-rust")],
@@ -856,10 +921,15 @@ def test_parallel_requests_with_the_same_name_return_one_conflict(
         application.dependency_overrides[get_redis] = lambda: test_redis
 
         barrier = threading.Barrier(2)
+        waited = threading.local()
         original_create = repository.create_request
 
         def synchronized_create(db: Session, **kwargs):
-            barrier.wait(timeout=15)
+            # Only the first insert of each request waits. The names also share a slug,
+            # and PostgreSQL may report the slug index first; the retry must not wait again.
+            if not getattr(waited, "done", False):
+                waited.done = True
+                barrier.wait(timeout=15)
             return original_create(db, **kwargs)
 
         monkeypatch.setattr(repository, "create_request", synchronized_create)

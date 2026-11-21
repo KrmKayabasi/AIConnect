@@ -11,9 +11,10 @@ first, so two of them cannot both see "another admin remains".
 import re
 import unicodedata
 import uuid
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from typing import TypeVar
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -33,6 +34,8 @@ from app.modules.post import service as post_service
 
 from . import repository, schemas
 from .models import Community, CommunityMembership, CommunityRole, CommunityStatus
+
+_T = TypeVar("_T")
 
 _UNAVAILABLE = "Community service is unavailable. Try again later."
 _NAME_INDEX = "ix_communities_name_lower_active"
@@ -58,16 +61,25 @@ def _requester_gone() -> ConflictError:
     )
 
 
+def _slug_conflict() -> ConflictError:
+    return ConflictError("Another community took the same address at the same time. Try again.")
+
+
 def _community_not_found() -> NotFoundError:
     return NotFoundError("Community not found.")
 
 
+def _constraint_name(exc: IntegrityError) -> str | None:
+    return getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+
+
 def _integrity_error(exc: IntegrityError, missing_user: AppException) -> AppException:
-    diag = getattr(exc.orig, "diag", None)
-    constraint = getattr(diag, "constraint_name", None)
-    if constraint in {_NAME_INDEX, _SLUG_INDEX}:
+    constraint = _constraint_name(exc)
+    if constraint == _NAME_INDEX:
         # A parallel request with the same name won the unique index (FR-41).
         return _name_conflict()
+    if constraint == _SLUG_INDEX:
+        return _slug_conflict()
     if getattr(exc.orig, "pgcode", None) == _FOREIGN_KEY_VIOLATION:
         return missing_user
     return ServiceUnavailableError(_UNAVAILABLE)
@@ -157,15 +169,46 @@ def _slugify(name: str) -> str:
     return slug[:_SLUG_MAX_BASE].strip("-") or "community"
 
 
+def _suffixed_slug(name: str) -> str:
+    return f"{_slugify(name)}-{uuid.uuid4().hex[:6]}"
+
+
 def _unique_slug(db: Session, name: str, *, exclude_id: uuid.UUID | None = None) -> str:
     """The name's slug, with a short suffix when another active community holds it."""
-    base = _slugify(name)
-    candidate = base
+    candidate = _slugify(name)
     for _ in range(_SLUG_ATTEMPTS):
         if not repository.slug_taken(db, candidate, exclude_id=exclude_id):
             return candidate
-        candidate = f"{base}-{uuid.uuid4().hex[:6]}"
-    return f"{base}-{uuid.uuid4().hex[:8]}"
+        candidate = _suffixed_slug(name)
+    return candidate
+
+
+def _write_with_unique_slug(
+    db: Session,
+    name: str,
+    write: Callable[[str], _T],
+    *,
+    exclude_id: uuid.UUID | None = None,
+) -> _T:
+    """Run `write(slug)` in a savepoint until the slug index accepts the slug.
+
+    The check in `_unique_slug` can lose a race: a parallel request whose different name
+    has the same slug ("AI Lab" and "AI-Lab") may insert first. Only the savepoint is
+    rolled back, and the write is retried with a suffixed slug. A clash on the name index
+    is not retried; it stays a name conflict.
+    """
+    slug = _unique_slug(db, name, exclude_id=exclude_id)
+    for _ in range(_SLUG_ATTEMPTS):
+        try:
+            with db.begin_nested():
+                result = write(slug)
+                db.flush()
+            return result
+        except IntegrityError as exc:
+            if _constraint_name(exc) != _SLUG_INDEX:
+                raise
+            slug = _suffixed_slug(name)
+    raise _slug_conflict()
 
 
 def _approved_community(db: Session, community_id: uuid.UUID, *, lock: bool = False) -> Community:
@@ -278,12 +321,16 @@ def create_request(
     with _transaction(db):
         if repository.name_taken(db, data.name):
             raise _name_conflict()
-        community = repository.create_request(
+        community = _write_with_unique_slug(
             db,
-            name=data.name,
-            slug=_unique_slug(db, data.name),
-            description=data.description,
-            requested_by=user.id,
+            data.name,
+            lambda slug: repository.create_request(
+                db,
+                name=data.name,
+                slug=slug,
+                description=data.description,
+                requested_by=user.id,
+            ),
         )
         db.commit()
     return _request_response(db, community, user.id)
@@ -425,16 +472,25 @@ def update_community(
         community = _approved_community(db, community_id, lock=True)
         if user.role != "admin":
             _require_community_admin(db, community.id, user.id)
-        if "name" in data.model_fields_set and data.name != community.name:
-            if repository.name_taken(db, data.name, exclude_id=community.id):
-                raise _name_conflict()
-            # A change of case or punctuation keeps the slug; a new name gets a new one.
-            if _slugify(data.name) != _slugify(community.name):
-                community.slug = _unique_slug(db, data.name, exclude_id=community.id)
-            community.name = data.name
-        if "description" in data.model_fields_set:
-            community.description = data.description
-        db.flush()
+        rename = "name" in data.model_fields_set and data.name != community.name
+        if rename and repository.name_taken(db, data.name, exclude_id=community.id):
+            raise _name_conflict()
+
+        def write(slug: str | None) -> None:
+            # A rolled-back savepoint expires the row, so every change is applied again.
+            if rename:
+                community.name = data.name
+            if slug is not None:
+                community.slug = slug
+            if "description" in data.model_fields_set:
+                community.description = data.description
+
+        # A change of case or punctuation keeps the slug; a new name gets a new one.
+        if rename and _slugify(data.name) != _slugify(community.name):
+            _write_with_unique_slug(db, data.name, write, exclude_id=community.id)
+        else:
+            write(None)
+            db.flush()
         db.commit()
     return _community_response(db, community, user.id)
 
