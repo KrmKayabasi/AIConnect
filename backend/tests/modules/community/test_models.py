@@ -3,9 +3,15 @@
 from datetime import UTC, datetime
 
 import pytest
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.modules.community.models import Community, CommunityMembership, CommunityStatus
+from app.modules.community.models import (
+    Community,
+    CommunityMembership,
+    CommunityRole,
+    CommunityStatus,
+)
 from tests.factories import make_community, make_user, violates
 from tests.postgres import requires_postgres
 
@@ -99,3 +105,39 @@ def test_user_joins_a_community_only_once(session: Session) -> None:
 
     with violates(session, "pk_community_memberships"):
         session.add(CommunityMembership(community_id=community.id, user_id=member.id))
+
+
+def test_membership_without_a_role_is_a_member(session: Session) -> None:
+    community = make_community(session, name="MLOps", **_reviewed(CommunityStatus.APPROVED))
+    orm_member, sql_member = make_user(session), make_user(session)
+    session.add(CommunityMembership(community_id=community.id, user_id=orm_member.id))
+    session.flush()
+
+    sql_role = session.scalar(
+        text(
+            "INSERT INTO community_memberships (community_id, user_id) "
+            "VALUES (:community_id, :user_id) RETURNING role",
+        ),
+        {"community_id": community.id, "user_id": sql_member.id},
+    )
+    session.expunge_all()
+    orm_role = session.scalar(
+        select(CommunityMembership.role).where(CommunityMembership.user_id == orm_member.id),
+    )
+
+    assert orm_role == CommunityRole.MEMBER
+    assert sql_role == CommunityRole.MEMBER.value
+
+
+def test_membership_role_is_member_or_admin(session: Session) -> None:
+    member = make_user(session)
+    community = make_community(session, name="MLOps", **_reviewed(CommunityStatus.APPROVED))
+
+    with violates(session, "ck_community_memberships_role_valid"):
+        session.execute(
+            text(
+                "INSERT INTO community_memberships (community_id, user_id, role) "
+                "VALUES (:community_id, :user_id, 'moderator')",
+            ),
+            {"community_id": community.id, "user_id": member.id},
+        )

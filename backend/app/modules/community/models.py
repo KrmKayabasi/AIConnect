@@ -20,8 +20,19 @@ class CommunityStatus(StrEnum):
     ARCHIVED = "archived"
 
 
+class CommunityRole(StrEnum):
+    """A member's role inside one community; separate from the platform role in ``roles``."""
+
+    MEMBER = "member"
+    ADMIN = "admin"
+
+
 class Community(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Public community; starts as a member's request that an administrator reviews."""
+    """Public community; starts as a member's request that a platform administrator reviews.
+
+    On approval the requester becomes the first member and the first community admin.
+    The service keeps at least one community admin in every approved community (WBS-8.1).
+    """
 
     __tablename__ = "communities"
     __table_args__ = (
@@ -78,7 +89,11 @@ class Community(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class CommunityMembership(CreatedAtMixin, Base):
-    """A user's membership in a community; all members have the same rights."""
+    """A user's membership in a community and their community role.
+
+    Community admins edit the community, manage its members and delete its posts. The
+    role grants nothing outside this community, and the platform role grants nothing here.
+    """
 
     __tablename__ = "community_memberships"
 
@@ -90,6 +105,11 @@ class CommunityMembership(CreatedAtMixin, Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
         index=True,
+    )
+    role: Mapped[CommunityRole] = mapped_column(
+        string_enum(CommunityRole, name="role_valid", length=20),
+        default=CommunityRole.MEMBER,
+        server_default=CommunityRole.MEMBER.value,
     )
 
     community: Mapped[Community] = relationship(back_populates="memberships")
