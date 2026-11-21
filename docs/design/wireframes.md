@@ -1,6 +1,9 @@
-# Core-screen wireframes
+# Screen wireframes
 
 AI Connect · WBS-3.1 core screens · Review draft v2 · 2 November 2026
+
+Extension: **WBS-3.4a / issue #85 · 21 November 2026** adds article and taxonomy
+boards 10–13; the core 01–09 source/export pairs retain their existing layouts.
 
 This pack supports the Sprint 2 account UI and Sprint 3 feed UI. It makes the core journey reviewable before implementation and supports customer feedback for [R-04 in the Project Plan](../project_plan_v1.1.md#6-risks). It follows the React + Bootstrap constraint in both project-plan versions. All sample names and content are illustrative.
 
@@ -23,6 +26,10 @@ The v2 layouts use compact 40px controls, 384px-wide authentication fields, alig
 | 07 | [Post composer](wireframes/07-post-composer.png) | [Excalidraw](wireframes/07-post-composer.excalidraw) | Textarea, image/video picker, media preview/removal, upload progress/cancel, AI suggestions entry, Publish, Cancel. |
 | 08 | [Post detail with comments](wireframes/08-post-detail.png) | [Excalidraw](wireframes/08-post-detail.excalidraw) | Back to feed, author, timestamp, body, optional media, Like, comment list/count, Load more comments, reply field, Comment, own post Edit/Delete. |
 | 09 | [User flow](wireframes/09-user-flow.png) | [Excalidraw](wireframes/09-user-flow.excalidraw) | Visitor → register → feed → create post → view a profile → follow; publication/detail bridge and recovery notes. |
+| 10 | [Article list — UI-09](wireframes/10-article-list.png) | [Excalidraw](wireframes/10-article-list.excalidraw) | Topic/tag intersection filters, newest-first excerpt cards, Write article → 12, Read article → 11, Load more (FR-26, FR-27). |
+| 11 | [Article detail — UI-10](wireframes/11-article-detail.png) | [Excalidraw](wireframes/11-article-detail.excalidraw) | Safe rendered Markdown, author/date/topic/tags, author-only Edit/Delete; entry from the profile Articles tabs of [PR #82](https://github.com/KrmKayabasi/AIConnect/pull/82) → 11 (FR-24–26). |
+| 12 | [Article editor — UI-11](wireframes/12-article-editor.png) | [Excalidraw](wireframes/12-article-editor.excalidraw) | Title, Markdown/live preview, one topic, 1–5 existing tags, field errors, Publish/Save and discard guard (FR-22–24). |
+| 13 | [Taxonomy admin — UI-20, part](wireframes/13-taxonomy-admin.png) | [Excalidraw](wireframes/13-taxonomy-admin.excalidraw) | Platform-admin topic/tag lists, Create/Rename/Delete, duplicate-name feedback and in-use refusal with article/issue/profile counts (FR-09, FR-28, FR-29). |
 
 ## State and interaction contract
 
@@ -38,6 +45,49 @@ These notes are also embedded in the screen boards. “Empty” is the initial b
 | 06 Feed | Welcome message and Create your first post; explain that following people adds their posts. | Initial skeleton cards; pagination spinner retains existing cards. | Retry initial load or Load more independently; failed Like restores its previous state/count. |
 | 07 Composer | No text/media: Publish disabled; enable when text is valid or media is uploaded and valid. | Upload progress with Cancel; Publish disabled while uploads are pending; Publishing prevents duplicate submit. | Invalid file explains type/size problem; Retry/Remove failed upload; publication failure preserves draft/media; unavailable AI leaves manual posting usable. |
 | 08 Post detail | No comments invites the first reply; blank reply disables Comment; no media hides that region. | Skeleton post/comments; pending comment keeps text and prevents duplicate submit. | Missing/deleted post offers Back to feed; comments retry independently; failed comment retains text; failed Like restores its state/count. |
+| 10 Article list | No articles offers Write article; no filter matches retains selections and offers Clear filters. | Initial skeleton cards; Load more retains existing cards and disables duplicate requests. | Retry initial load or next page independently; filter failures retain selections. |
+| 11 Article detail | Missing optional metadata is omitted; required published title/body/topic/tags are never replaced with a blank article. | Skeleton title, author and body; actions wait for ownership data. | Failed load offers Retry; missing/deleted article offers Back to articles; failed deletion leaves content intact. |
+| 12 Article editor | Blank new form; Publish disabled until title/body, one topic and 1–5 existing tags are valid. | Load taxonomy/saved article before edits; Publishing/Saving prevents duplicate submit and preserves draft. | Field errors associate with inputs; summary focuses first error; failed writes retain all edits; dirty navigation offers Keep editing / Discard changes. |
+| 13 Taxonomy admin | Empty topic/tag list offers Create; name form starts blank. | Skeleton rows; pending create/rename/delete disables that form/row and retains the list. | Duplicate name shows field feedback; in-use deletion refuses with usage counts and changes nothing; service errors offer Retry; non-admins see access denied. |
+
+### Article and taxonomy handoff (10–13)
+
+Each index description is one line for Sami Kaan's WBS-1.3c Section 4 handoff.
+Profile Articles tabs (`/profile/articles` and `/u/:username/articles`, PR #82)
+are entry points to **11** when populated; their existing empty placeholders
+remain until article UI wiring. **10 → 11 → Edit → 12 → Save → 11** is the read/edit
+journey; Write article opens a blank **12**, and Publish opens **11**. Editing
+uses Save changes rather than Publish article. Delete is visible only to the
+article author (a platform admin has no author bypass) and uses `ConfirmModal`;
+successful deletion returns to **10**. The five-tag cap follows this issue's
+UI scope; the implementing schema must enforce the same limit.
+
+Both topic and tag selected in **10** mean intersection, not union; changing
+filters resets the cursor and keeps newest publication first. Live preview in
+**12** is local (FR-23), uses the same safe Markdown renderer as **11**, disables
+raw HTML and permits only allowed link targets. A dirty form guards Cancel,
+internal navigation and browser exit; failed writes retain the draft.
+
+Lower panels on **12/13** illustrate alternative validation/confirmation states,
+not permanent page sections or simultaneous dialogs. Actual field feedback sits
+beside its input. `ConfirmModal` handles discard/destructive confirmation with
+focus management; native browser exit uses the browser's unsaved-change prompt.
+In **13**, Create/Rename share a name form. Delete first asks for confirmation;
+an in-use topic reports article count, and an in-use tag reports article, issue
+and profile counts under current FR-29. A refusal removes neither the taxonomy
+entry nor its assignments. Unused-item deletion refreshes the list on success.
+
+| Board | 375 px | 768 px | 1280 px |
+|---|---|---|---|
+| 10 Article list | Collapse navigation; stack full-width topic/tag controls; one excerpt card per row; wrap metadata. | Two filter columns above a single list. | Wide single list with aligned filters and compact Load more. |
+| 11 Article detail | One reading column; wrap author/actions and tags; constrain code/tables to local scrolling. | Centered reading column and wrapped metadata. | Capped reading width with author actions aligned beside identity. |
+| 12 Article editor | Write/Preview tabs preserve text and scroll position; stack topic/tags and actions. | Retain Write/Preview tabs for usable editor width. | Side-by-side Markdown/preview; title spans both columns. |
+| 13 Taxonomy admin | Topics/Tags tabs; name/usage/actions stack; dialogs fit the viewport. | One selected list at a time; dialogs remain centered. | Topic and tag lists side by side; usage/actions align by row. |
+
+These are responsive design notes for NFR-16, not claims of implemented browser
+tests. At each viewport, preserve labels, keyboard focus, readable text and
+44px mobile touch targets; only long code/table regions may scroll horizontally.
+The annotation rail is documentation and never part of the product UI.
 
 ### Navigation and write actions
 
@@ -57,7 +107,14 @@ AI suggestions is an explicit optional entry in **07**. Explain that the current
 
 ## Component reuse and responsive handoff
 
-No WBS-3.1a component library, Bootstrap theme, token file or frontend implementation exists in this checkout at preparation time (`frontend/` contains only `.gitkeep`). These are **proposed Bootstrap mappings**, not claims of reuse of an existing component implementation. The frontend lead should replace provisional mappings with the actual WBS-3.1a component names during review; keep the layouts if those components support them.
+The original 01–09 mappings below were provisional at preparation time.
+WBS-3.1a now exists: **10–13** map to the actual [design system](design-system.md)
+`Button`, `FormField`, `Avatar`, `EmptyState`, `LoadingSpinner`, `ErrorAlert` and
+`ConfirmModal`, with Bootstrap grid/tabs and placeholder skeletons. Tag selection
+and Markdown preview are article-specific compositions of these primitives.
+The grayscale boards preserve 01–09's presentation style; frontend implementation
+uses the design system's Editorial/Notebook tokens and surfaces. Human frontend
+review must confirm composition/accessibility; these artifacts do not constitute approval.
 
 | Shared pattern | Proposed Bootstrap / reusable component | Screens |
 |---|---|---|
@@ -86,7 +143,13 @@ The following are intentionally pending human review:
 
 Suggested frontend review statement: “I reviewed screens 01–08 and flow 09 against WBS-3.1a. These screens and states can be implemented with the design system; required component changes are listed in this review.” This is a prompt for the reviewer, not an approval already given.
 
-Articles, issues, communities, search, recommendations, full AI suggestion review and optional notifications remain in **WBS-3.4**. They are not introduced into the core navigation here.
+Articles and taxonomy administration are covered by **10–13 / WBS-3.4a**.
+Issues, communities, review queue, search, recommendations, full AI suggestion
+review, notifications and settings remain in WBS-3.4b and later activities.
+
+For the article walkthrough, open **10 → 11 → 12**, discuss the phone tabs and
+discard guard, then show **13** with its usage-count refusal. Frontend lead
+approval and customer feedback remain pending PR/meeting outcomes.
 
 ## Re-export and verification
 
@@ -105,6 +168,12 @@ python -m pip install -r tools/design/requirements.txt
 python tools/design/generate_wireframes.py
 ```
 
+Generate only boards **10–13**, preserving 01–09:
+
+```sh
+python tools/design/generate_article_wireframes.py
+```
+
 To render a single existing board without regenerating its editable source:
 
 ```sh
@@ -119,6 +188,12 @@ Windows remains supported through Git for Windows (which provides `sh`), Python 
 
 If you edit a board in Excalidraw, export its PNG there as well; port edits back to the generator before rerunning it, because regeneration overwrites the generated boards. Keep each source/export pair in the same PR.
 
-Keep both scripts and `requirements.txt` in version control under `tools/design/`; they allow the team to reproduce and revise the whole pack. The deliverable folder contains only the nine `.excalidraw` sources and nine PNGs. The scripts are not needed to open or present the boards.
+Keep the generators, renderer and `requirements.txt` under `tools/design/` in
+version control. The [article generator](../../tools/design/generate_article_wireframes.py)
+reuses existing board primitives and renderer. The deliverable folder contains
+13 editable sources and 13 PNG exports; scripts are not needed for presentation.
 
-Delivery checks: nine source/export pairs (eight screens plus one flow), readable state notes on all eight screen boards, valid Excalidraw scene data and PNG dimensions, and visual inspection of the exported boards. Frontend and Product Owner approval remain separate PR review steps above.
+Delivery checks: 13 source/export pairs (12 screens and one flow), readable state
+notes on each screen, valid scene data, 1600 × 1100 PNG dimensions, no text overflow
+in the strict renderer, and visual inspection of new exports. The 10–13 index and
+state rows plus responsive notes cover issue #85; human approvals remain separate.
