@@ -426,8 +426,10 @@ becomes the community ID when approved. The public resource name is `community`.
   Existing posts and their comment/reply trees also reject all reads and writes
   with `not_found`, as specified in Post & Feed.
   Repeating archive on an archived row is a no-op. Leaving keeps earlier posts.
-  There is no hard-delete-community route: FR-50 requires archive/data retention,
-  despite the ERD's description of database cascade behavior on physical deletion.
+  Archive keeps the data (FR-50); deletion does not. `DELETE /communities/{community_id}`
+  (FR-87) removes the community through the cascade in the ERD's
+  [Delete behavior](../design/ERD.md#delete-behavior); afterwards no operation
+  returns the community or its posts.
 
 ## Search
 
