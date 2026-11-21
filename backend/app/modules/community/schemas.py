@@ -1,1 +1,184 @@
 """Pydantic request and response schemas for the community module."""
+
+import uuid
+from datetime import datetime
+from typing import Any, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.sanitize import clean_plain_text
+from app.modules.post.schemas import UserSummary
+
+NAME_MIN_LENGTH = 3
+NAME_MAX_LENGTH = 80
+DESCRIPTION_MAX_LENGTH = 500
+REJECTION_REASON_MAX_LENGTH = 500
+# Raw input may carry markup that cleaning removes; bound the work before cleaning.
+_RAW_LENGTH_FACTOR = 10
+
+CommunityRoleValue = Literal["member", "admin"]
+CommunityStatusValue = Literal["pending", "approved", "rejected", "archived"]
+
+
+def _clean(value: Any, field: str, *, max_length: int, allow_newlines: bool) -> str:
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string.")
+    if len(value) > max_length * _RAW_LENGTH_FACTOR:
+        raise ValueError(f"{field} must be at most {max_length} characters.")
+    cleaned = clean_plain_text(value, allow_newlines=allow_newlines)
+    if len(cleaned) > max_length:
+        raise ValueError(f"{field} must be at most {max_length} characters.")
+    return cleaned
+
+
+def clean_name(value: Any) -> str:
+    """Plain text on one line, 3-80 characters after trimming (FR-41, NFR-04)."""
+    if value is None:
+        raise ValueError("Name cannot be null.")
+    cleaned = _clean(value, "Name", max_length=NAME_MAX_LENGTH, allow_newlines=False)
+    if len(cleaned) < NAME_MIN_LENGTH:
+        raise ValueError(
+            f"Name must be between {NAME_MIN_LENGTH} and {NAME_MAX_LENGTH} characters "
+            "after trimming."
+        )
+    return cleaned
+
+
+def clean_description(value: Any) -> str | None:
+    """Plain text up to 500 characters; blank text is stored as no description."""
+    if value is None:
+        raise ValueError("Description cannot be null; send an empty string to clear it.")
+    cleaned = _clean(value, "Description", max_length=DESCRIPTION_MAX_LENGTH, allow_newlines=True)
+    return cleaned or None
+
+
+class CommunityRequestCreate(BaseModel):
+    """A member's request for a new community (FR-41)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(description="3-80 characters after trimming; unique among active ones.")
+    description: str | None = Field(description="Up to 500 characters; may be empty.")
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _clean_name(cls, value: Any) -> str:
+        return clean_name(value)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _clean_description(cls, value: Any) -> str | None:
+        return clean_description(value)
+
+
+class CommunityReview(BaseModel):
+    """A platform administrator's decision on a pending request (FR-43, FR-44)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["approved", "rejected"]
+    rejection_reason: str | None = Field(
+        default=None,
+        description="Required when rejecting: 1-500 characters after trimming.",
+    )
+
+    @field_validator("rejection_reason", mode="before")
+    @classmethod
+    def clean_reason(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        cleaned = _clean(
+            value,
+            "Rejection reason",
+            max_length=REJECTION_REASON_MAX_LENGTH,
+            allow_newlines=True,
+        )
+        return cleaned or None
+
+
+class CommunityUpdate(BaseModel):
+    """Edit of an approved community's name or description (FR-49)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, description="3-80 characters; cannot be null.")
+    description: str | None = Field(
+        default=None, description="Up to 500 characters; an empty string clears it."
+    )
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _clean_name(cls, value: Any) -> str:
+        return clean_name(value)
+
+    @field_validator("description", mode="before")
+    @classmethod
+    def _clean_description(cls, value: Any) -> str | None:
+        return clean_description(value)
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided.")
+        return self
+
+
+class CommunityArchive(BaseModel):
+    """Archive an approved community (FR-50); archiving is the only status change."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["archived"]
+
+
+class CommunityRoleUpdate(BaseModel):
+    """Promote a member to community admin or demote a community admin (FR-83)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: CommunityRoleValue
+
+
+class CommunityRequestResponse(BaseModel):
+    """A community request as its requester or a platform administrator sees it (FR-42)."""
+
+    id: uuid.UUID
+    name: str
+    slug: str
+    description: str | None
+    status: CommunityStatusValue
+    requester: UserSummary | None
+    reviewer: UserSummary | None
+    reviewed_at: datetime | None
+    rejection_reason: str | None
+    created_at: datetime
+
+
+class CommunityResponse(BaseModel):
+    """An approved community in the directory or on its detail page (FR-45, FR-46)."""
+
+    id: uuid.UUID
+    name: str
+    slug: str
+    description: str | None
+    status: CommunityStatusValue
+    member_count: int = Field(ge=0)
+    joined_by_me: bool
+    my_role: CommunityRoleValue | None
+    created_at: datetime
+
+
+class MembershipResponse(BaseModel):
+    """One user's membership and community role (FR-47, FR-83)."""
+
+    community_id: uuid.UUID
+    user_id: uuid.UUID
+    role: CommunityRoleValue
+    joined_at: datetime
+
+
+class MemberResponse(UserSummary):
+    """A community member in the member list (FR-84)."""
+
+    role: CommunityRoleValue
+    joined_at: datetime

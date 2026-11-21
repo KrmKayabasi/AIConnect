@@ -7,6 +7,7 @@ valid request as the supplied owner, so a 403 cannot be a masked 404/422.
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
@@ -19,6 +20,12 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.main import create_app
 from app.modules.account.models import User
+from app.modules.community.models import (
+    Community,
+    CommunityMembership,
+    CommunityRole,
+    CommunityStatus,
+)
 from app.modules.post.models import Media, MediaKind
 from tests.postgres import requires_postgres
 
@@ -39,8 +46,9 @@ class Rule(StrEnum):
     AUTHOR = "author"
     ADMIN = "admin"
     COMMUNITY_MEMBER = "community_member"
-    # Retained by the decision in issue #29; implementation belongs to WBS-8.1.
     COMMUNITY_ADMIN = "community_admin"
+    # Community edits (FR-49): a community admin of that community or a platform admin.
+    COMMUNITY_ADMIN_OR_ADMIN = "community_admin_or_admin"
 
 
 @dataclass(frozen=True)
@@ -119,6 +127,89 @@ def post_delete_request(session: Session, owner: User) -> Request:
 
     post = make_post(session, owner)
     return Request(f"/posts/{post.id}")
+
+
+def _approved_community(session: Session) -> Community:
+    from tests.factories import make_community
+
+    return make_community(
+        session,
+        name=f"Matrix {uuid.uuid4().hex[:8]}",
+        status=CommunityStatus.APPROVED,
+        reviewed_at=datetime.now(UTC),
+    )
+
+
+def _enroll(session: Session, community_id: uuid.UUID, user: User, role: CommunityRole) -> None:
+    session.add(CommunityMembership(community_id=community_id, user_id=user.id, role=role))
+    session.flush()
+
+
+def _community_id(request: Request) -> uuid.UUID:
+    """Community factories put the community ID right after `/communities/`."""
+    return uuid.UUID(request.path.split("/")[2])
+
+
+def enroll_community_member(session: Session, request: Request, actor: User) -> None:
+    _enroll(session, _community_id(request), actor, CommunityRole.MEMBER)
+
+
+def enroll_other_community_admin(session: Session, request: Request, actor: User) -> None:
+    _enroll(session, _approved_community(session).id, actor, CommunityRole.ADMIN)
+
+
+def community_review_request(session: Session, owner: User) -> Request:
+    """A pending request of another member; approval makes that member community admin."""
+    from tests.factories import make_community, make_user
+
+    pending = make_community(
+        session, name=f"Matrix {uuid.uuid4().hex[:8]}", requested_by=make_user(session).id
+    )
+    return Request(f"/admin/community-requests/{pending.id}", {"json": {"status": "approved"}})
+
+
+def community_archive_request(session: Session, owner: User) -> Request:
+    community = _approved_community(session)
+    return Request(f"/communities/{community.id}/status", {"json": {"status": "archived"}})
+
+
+def community_join_request(session: Session, owner: User) -> Request:
+    return Request(f"/communities/{_approved_community(session).id}/members/me")
+
+
+def community_leave_request(session: Session, owner: User) -> Request:
+    community = _approved_community(session)
+    _enroll(session, community.id, owner, CommunityRole.MEMBER)
+    return Request(f"/communities/{community.id}/members/me")
+
+
+def community_edit_request(session: Session, owner: User) -> Request:
+    community = _approved_community(session)
+    _enroll(session, community.id, owner, CommunityRole.ADMIN)
+    return Request(f"/communities/{community.id}", {"json": {"description": "Matrix edit"}})
+
+
+def _managed_member(session: Session, owner: User) -> tuple[Community, User]:
+    """An approved community administered by `owner`, with one plain member to manage."""
+    from tests.factories import make_user
+
+    community = _approved_community(session)
+    target = make_user(session)
+    _enroll(session, community.id, owner, CommunityRole.ADMIN)
+    _enroll(session, community.id, target, CommunityRole.MEMBER)
+    return community, target
+
+
+def member_role_request(session: Session, owner: User) -> Request:
+    community, target = _managed_member(session, owner)
+    return Request(
+        f"/communities/{community.id}/members/{target.id}/role", {"json": {"role": "admin"}}
+    )
+
+
+def member_remove_request(session: Session, owner: User) -> Request:
+    community, target = _managed_member(session, owner)
+    return Request(f"/communities/{community.id}/members/{target.id}")
 
 
 AUTHORIZATION_MATRIX = (
@@ -213,6 +304,64 @@ AUTHORIZATION_MATRIX = (
         factory=post_delete_request,
         success_status=204,
     ),
+    AuthorizationRow(
+        "POST",
+        "/community-requests",
+        Rule.MEMBER,
+        success_status=201,
+        kwargs={"json": {"name": "Matrix Community", "description": "Matrix probe"}},
+    ),
+    AuthorizationRow(
+        "PATCH",
+        "/admin/community-requests/{request_id}",
+        Rule.ADMIN,
+        factory=community_review_request,
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/communities/{community_id}/status",
+        Rule.ADMIN,
+        factory=community_archive_request,
+    ),
+    AuthorizationRow(
+        "PATCH",
+        "/communities/{community_id}",
+        Rule.COMMUNITY_ADMIN_OR_ADMIN,
+        factory=community_edit_request,
+        enroll_member=enroll_community_member,
+        enroll_other_admin=enroll_other_community_admin,
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/communities/{community_id}/members/me",
+        Rule.SELF,
+        factory=community_join_request,
+        success_status=201,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/communities/{community_id}/members/me",
+        Rule.SELF,
+        factory=community_leave_request,
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/communities/{community_id}/members/{user_id}/role",
+        Rule.COMMUNITY_ADMIN,
+        factory=member_role_request,
+        enroll_member=enroll_community_member,
+        enroll_other_admin=enroll_other_community_admin,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/communities/{community_id}/members/{user_id}",
+        Rule.COMMUNITY_ADMIN,
+        factory=member_remove_request,
+        enroll_member=enroll_community_member,
+        enroll_other_admin=enroll_other_community_admin,
+        success_status=204,
+    ),
 )
 
 
@@ -239,9 +388,10 @@ def assert_write_route_coverage(
             Rule.AUTHOR,
             Rule.COMMUNITY_MEMBER,
             Rule.COMMUNITY_ADMIN,
+            Rule.COMMUNITY_ADMIN_OR_ADMIN,
         }:
             assert row.factory is not None, f"Resource factory required: {row.id}"
-        if row.rule == Rule.COMMUNITY_ADMIN:
+        if row.rule in {Rule.COMMUNITY_ADMIN, Rule.COMMUNITY_ADMIN_OR_ADMIN}:
             assert row.enroll_member and row.enroll_other_admin, row.id
         assert row.authentication != "refresh_cookie" or row.rule == Rule.SELF, row.id
 
@@ -364,3 +514,43 @@ def test_community_admin_writes_require_admin_of_that_community(
     assert enroll is not None
     enroll(session, request, actor)
     assert_denied(send(client, row, request, headers=auth_headers(actor)), 403)
+
+
+@requires_postgres
+@pytest.mark.parametrize("row", rows_for(Rule.COMMUNITY_ADMIN), ids=lambda r: r.id)
+def test_community_admin_writes_allow_the_community_admin(
+    row, client, session, make_member, auth_headers
+):
+    """The factory's owner is the community admin, so the denials above are not masked 404s."""
+    owner = make_member()
+    request = prepared(row, session, owner)
+    response = send(client, row, request, headers=auth_headers(owner))
+    assert response.status_code == row.success_status, response.text
+
+
+@requires_postgres
+@pytest.mark.parametrize("row", rows_for(Rule.COMMUNITY_ADMIN_OR_ADMIN), ids=lambda r: r.id)
+@pytest.mark.parametrize("actor_kind", ["non_member", "plain_member", "admin_of_other_community"])
+def test_community_edits_deny_members_without_either_admin_role(
+    row, actor_kind, client, session, make_member, auth_headers
+):
+    request = prepared(row, session, make_member())
+    actor = make_member()
+    if actor_kind == "plain_member":
+        row.enroll_member(session, request, actor)
+    elif actor_kind == "admin_of_other_community":
+        row.enroll_other_admin(session, request, actor)
+    assert_denied(send(client, row, request, headers=auth_headers(actor)), 403)
+
+
+@requires_postgres
+@pytest.mark.parametrize("row", rows_for(Rule.COMMUNITY_ADMIN_OR_ADMIN), ids=lambda r: r.id)
+@pytest.mark.parametrize("actor_kind", ["community_admin", "non_member_platform_admin"])
+def test_community_edits_allow_the_community_admin_and_platform_admins(
+    row, actor_kind, client, session, make_member, make_admin, auth_headers
+):
+    owner = make_member()
+    request = prepared(row, session, owner)
+    actor = owner if actor_kind == "community_admin" else make_admin()
+    response = send(client, row, request, headers=auth_headers(actor))
+    assert response.status_code == row.success_status, response.text
