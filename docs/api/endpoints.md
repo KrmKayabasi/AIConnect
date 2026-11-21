@@ -82,6 +82,23 @@ See also [FRs without their own endpoint](#frs-without-an-endpoint-of-their-own)
   session data. The richer `UserResponse` is restricted to authentication and
   the caller's own user.
 
+### Rendering user text (NFR-04)
+
+- User text is stored as entered, after normalization only (line endings, control
+  characters, trimming, length). The backend never returns HTML built from user text.
+- Plain-text fields (post and comment bodies, display names, bios, titles, community
+  names and descriptions, topic and tag names) are rendered as React text, never
+  through `dangerouslySetInnerHTML`; the frontend ESLint rule `react/no-danger`
+  enforces this.
+- Markdown fields (article bodies, issue descriptions, replies and solutions) are
+  rendered by one shared component, used for the editor preview and the published
+  view (FR-23). Raw HTML in the Markdown is not rendered, and link and image targets
+  other than `http`, `https` and `mailto` are dropped.
+- Search highlights never contain raw HTML from user text: the highlighter escapes
+  the text (`encoder: "html"`), or the API returns highlight ranges and the
+  frontend adds the marks.
+- Test payloads: `tests/security/xss_payloads.txt`.
+
 ## Account
 
 Owning module/tag: `account`. The first four rows below match WBS-4.1a and the
@@ -269,8 +286,9 @@ administrator does not confer article edit/delete rights.
 
 - Publication requires a nonblank title/body, one existing topic and at least one
   existing tag. `ArticleResponse` includes `{id, author, title, body_md, topic,
-  tags, status, published_at, created_at, edited_at}`; the UI renders sanitized
-  Markdown. Lists contain summaries/excerpts rather than full bodies. Applying
+  tags, status, published_at, created_at, edited_at}`; the UI renders the
+  Markdown as described in [Rendering user text](#rendering-user-text-nfr-04).
+  Lists contain summaries/excerpts rather than full bodies. Applying
   both topic and tag filters means intersection. Lists are newest published first,
   using `(published_at, id)` as their publication-order cursor key; the same
   no-duplicate cursor principle applies as for creation-time lists.
@@ -424,7 +442,7 @@ content may leak through snippets or highlights.
 `SearchHit` contains `{type, id, title_or_excerpt, author?, created_at, highlights}`
 and enough identity to open the corresponding resource. Results sort by relevance,
 then creation time descending, with ID as a deterministic tie-breaker. Highlights
-are sanitized for safe display. Tag filtering applies to articles/issues only:
+follow [Rendering user text](#rendering-user-text-nfr-04). Tag filtering applies to articles/issues only:
 without `type`, `tag_id` restricts results to those two types; combining a tag
 with another explicit type is a field-specific validation error. An empty match
 set is a successful empty page. Index updates are driven by writes/events (FR-53),
@@ -599,7 +617,8 @@ Every FR is referenced above or explicitly below. The following describe client
 behavior, background work or shared rules, so they do not imply extra action APIs:
 
 - **FR-23:** live Markdown preview runs in the article editor, using the same
-  rendering/sanitization policy as the published view. No `/preview` endpoint.
+  render component as the published view
+  ([Rendering user text](#rendering-user-text-nfr-04)). No `/preview` endpoint.
 - **FR-53:** indexing consumes create/update/delete/archive/approval events from
   the owning modules. No member-facing `/reindex` endpoint.
 - **FR-08, FR-09:** shared authorization rules, traced again on author/admin

@@ -153,7 +153,7 @@ erDiagram
         uuid author_id FK
         uuid topic_id FK "nullable while draft"
         varchar title
-        text body_md "sanitized Markdown"
+        text body_md "Markdown source"
         varchar status "draft | published"
         timestamptz published_at "nullable"
         timestamptz created_at
@@ -169,7 +169,7 @@ erDiagram
         uuid id PK
         uuid author_id FK
         varchar title
-        text body_md "sanitized Markdown"
+        text body_md "Markdown source"
         varchar status "open | closed"
         timestamptz closed_at "nullable"
         timestamptz edited_at "nullable, set when the author edits the text"
@@ -196,7 +196,7 @@ erDiagram
         uuid id PK
         uuid issue_id FK
         uuid author_id FK
-        text body_md "sanitized Markdown"
+        text body_md "Markdown source"
         boolean is_accepted
         timestamptz accepted_at "nullable"
         timestamptz edited_at "nullable, set when the author edits the text"
@@ -453,7 +453,7 @@ These rules depend on application state or on several tables, so the services en
 - The post service sets `posts.ai_assisted` when a post is created or edited from an accepted or edited suggestion (FR-68).
 - The AI service accepts a request only from a user whose `ai_notice_acknowledged_at` is set (FR-69).
 - Only a `pending` or `running` AI request can be cancelled. A cancelled request is not changed again: a provider answer that arrives later is discarded and creates no suggestion (FR-63).
-- Markdown in `articles.body_md`, `issues.body_md` and `issue_solutions.body_md` is sanitized before it is stored.
+- `articles.body_md`, `issues.body_md` and `issue_solutions.body_md` store the Markdown source as entered; it is rendered as described in [Rendering user text](../api/endpoints.md#rendering-user-text-nfr-04).
 
 ## Review checklist
 

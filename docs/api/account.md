@@ -203,8 +203,8 @@ counts; `followed_by_me` is always false on the caller's own profile. See the
 
 - `PATCH /users/me` updates one or more of `display_name`, `bio`, and
   `interest_tag_ids` and returns the updated `UserProfileResponse`.
-  - `display_name`: plain-text sanitized, trimmed, 1–50 characters (cannot be `null`).
-  - `bio`: plain-text sanitized, up to 300 characters (`null` or blank clears it).
+  - `display_name`: plain text, normalized and trimmed, 1–50 characters (cannot be `null`).
+  - `bio`: plain text, normalized, up to 300 characters (`null` or blank clears it).
   - `interest_tag_ids`: up to 10 unique UUIDs existing in the shared `tags`
     taxonomy (picker list available via `GET /tags`; `[]` clears interests;
     cannot be `null`).
