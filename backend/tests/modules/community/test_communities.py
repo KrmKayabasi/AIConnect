@@ -84,14 +84,14 @@ def _role_in(session: Session, community: Community, user: User) -> CommunityRol
 # --- Requests (FR-41, FR-42) ----------------------------------------------------------------
 
 
-def test_request_is_stored_pending_with_clean_text(
+def test_request_is_stored_pending_with_normalized_text(
     client: TestClient, session: Session, make_member, auth_headers
 ) -> None:
     member = make_member()
 
     response = client.post(
         f"{BASE}/community-requests",
-        json={"name": "  <b>Computer</b> Vision  ", "description": "Images <script>x</script>"},
+        json={"name": "  Computer\tVision  ", "description": " Images\r\nand\x00 video\r "},
         headers=auth_headers(member),
     )
 
@@ -99,7 +99,7 @@ def test_request_is_stored_pending_with_clean_text(
     body = response.json()
     assert body["name"] == "Computer Vision"
     assert body["slug"] == "computer-vision"
-    assert body["description"] == "Images"
+    assert body["description"] == "Images\nand video"
     assert body["status"] == "pending"
     assert body["requester"]["id"] == str(member.id)
     assert body["reviewer"] is None and body["rejection_reason"] is None
@@ -112,7 +112,7 @@ def test_request_is_stored_pending_with_clean_text(
     [
         ({"name": "  ab  ", "description": ""}, "name"),
         ({"name": "x" * 81, "description": ""}, "name"),
-        ({"name": "<i></i>", "description": ""}, "name"),
+        ({"name": "\x00\x01 \x02", "description": ""}, "name"),
         ({"name": None, "description": ""}, "name"),
         ({"name": "Valid name", "description": "d" * 501}, "description"),
         ({"name": "Valid name"}, "description"),
@@ -121,7 +121,7 @@ def test_request_is_stored_pending_with_clean_text(
     ids=[
         "short",
         "long",
-        "markup-only",
+        "control-only",
         "null-name",
         "long-description",
         "no-description",
@@ -416,7 +416,7 @@ def test_rejection_needs_a_reason_and_shows_it_to_the_requester(
 
     rejected = client.patch(
         path,
-        json={"status": "rejected", "rejection_reason": " Duplicate of <b>NLP</b> "},
+        json={"status": "rejected", "rejection_reason": " Duplicate of NLP\r\n "},
         headers=headers,
     )
     assert rejected.status_code == 200, rejected.text
@@ -745,7 +745,7 @@ def test_community_admin_and_platform_admin_edit_name_and_description(
     case_only = client.patch(path, json={"name": "VISION lab"}, headers=auth_headers(admin))
     renamed = client.patch(
         path,
-        json={"name": "Robotics <i>Lab</i>", "description": "Arms\nand legs"},
+        json={"name": "  Robotics\tLab ", "description": "Arms\r\nand legs"},
         headers=auth_headers(admin),
     )
     cleared = client.patch(path, json={"description": ""}, headers=auth_headers(make_admin()))

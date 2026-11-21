@@ -13,43 +13,47 @@ NAME_MIN_LENGTH = 3
 NAME_MAX_LENGTH = 80
 DESCRIPTION_MAX_LENGTH = 500
 REJECTION_REASON_MAX_LENGTH = 500
-# Raw input may carry markup that cleaning removes; bound the work before cleaning.
+# Normalization only shortens text (line endings, control characters, trimming), so raw
+# input far over the limit can be refused before it runs.
 _RAW_LENGTH_FACTOR = 10
 
 CommunityRoleValue = Literal["member", "admin"]
 CommunityStatusValue = Literal["pending", "approved", "rejected", "archived"]
 
 
-def _clean(value: Any, field: str, *, max_length: int, allow_newlines: bool) -> str:
+def _normalize(value: Any, field: str, *, max_length: int, allow_newlines: bool) -> str:
+    """Store text as entered after normalization only (NFR-04); the client renders it as text."""
     if not isinstance(value, str):
         raise ValueError(f"{field} must be a string.")
     if len(value) > max_length * _RAW_LENGTH_FACTOR:
         raise ValueError(f"{field} must be at most {max_length} characters.")
-    cleaned = clean_plain_text(value, allow_newlines=allow_newlines)
-    if len(cleaned) > max_length:
+    normalized = clean_plain_text(value, allow_newlines=allow_newlines)
+    if len(normalized) > max_length:
         raise ValueError(f"{field} must be at most {max_length} characters.")
-    return cleaned
+    return normalized
 
 
-def clean_name(value: Any) -> str:
+def normalize_name(value: Any) -> str:
     """Plain text on one line, 3-80 characters after trimming (FR-41, NFR-04)."""
     if value is None:
         raise ValueError("Name cannot be null.")
-    cleaned = _clean(value, "Name", max_length=NAME_MAX_LENGTH, allow_newlines=False)
-    if len(cleaned) < NAME_MIN_LENGTH:
+    normalized = _normalize(value, "Name", max_length=NAME_MAX_LENGTH, allow_newlines=False)
+    if len(normalized) < NAME_MIN_LENGTH:
         raise ValueError(
             f"Name must be between {NAME_MIN_LENGTH} and {NAME_MAX_LENGTH} characters "
             "after trimming."
         )
-    return cleaned
+    return normalized
 
 
-def clean_description(value: Any) -> str | None:
+def normalize_description(value: Any) -> str | None:
     """Plain text up to 500 characters; blank text is stored as no description."""
     if value is None:
         raise ValueError("Description cannot be null; send an empty string to clear it.")
-    cleaned = _clean(value, "Description", max_length=DESCRIPTION_MAX_LENGTH, allow_newlines=True)
-    return cleaned or None
+    normalized = _normalize(
+        value, "Description", max_length=DESCRIPTION_MAX_LENGTH, allow_newlines=True
+    )
+    return normalized or None
 
 
 class CommunityRequestCreate(BaseModel):
@@ -62,13 +66,13 @@ class CommunityRequestCreate(BaseModel):
 
     @field_validator("name", mode="before")
     @classmethod
-    def _clean_name(cls, value: Any) -> str:
-        return clean_name(value)
+    def _normalize_name(cls, value: Any) -> str:
+        return normalize_name(value)
 
     @field_validator("description", mode="before")
     @classmethod
-    def _clean_description(cls, value: Any) -> str | None:
-        return clean_description(value)
+    def _normalize_description(cls, value: Any) -> str | None:
+        return normalize_description(value)
 
 
 class CommunityReview(BaseModel):
@@ -84,16 +88,16 @@ class CommunityReview(BaseModel):
 
     @field_validator("rejection_reason", mode="before")
     @classmethod
-    def clean_reason(cls, value: Any) -> str | None:
+    def normalize_reason(cls, value: Any) -> str | None:
         if value is None:
             return None
-        cleaned = _clean(
+        normalized = _normalize(
             value,
             "Rejection reason",
             max_length=REJECTION_REASON_MAX_LENGTH,
             allow_newlines=True,
         )
-        return cleaned or None
+        return normalized or None
 
 
 class CommunityUpdate(BaseModel):
@@ -108,13 +112,13 @@ class CommunityUpdate(BaseModel):
 
     @field_validator("name", mode="before")
     @classmethod
-    def _clean_name(cls, value: Any) -> str:
-        return clean_name(value)
+    def _normalize_name(cls, value: Any) -> str:
+        return normalize_name(value)
 
     @field_validator("description", mode="before")
     @classmethod
-    def _clean_description(cls, value: Any) -> str | None:
-        return clean_description(value)
+    def _normalize_description(cls, value: Any) -> str | None:
+        return normalize_description(value)
 
     @model_validator(mode="after")
     def require_at_least_one_field(self) -> Self:

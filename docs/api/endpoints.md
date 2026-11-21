@@ -398,8 +398,9 @@ becomes the community ID when approved. The public resource name is `community`.
   administrator. `requester` and `reviewer` are `UserSummary`, or `null` once
   that account is deleted. Own-request history may show the final `archived`
   state too.
-- Text is plain text cleaned on the server (NFR-04). `name` has 3–80 characters
-  after trimming, on one line. `description` has up to 500 characters; it is
+- Names, descriptions and rejection reasons are plain text, stored as entered after
+  normalization only ([Rendering user text](#rendering-user-text-nfr-04)).
+  `name` has 3–80 characters after trimming, on one line. `description` has up to 500 characters; it is
   required on a request but may be empty, and blank text is stored as `null`.
   In `CommunityUpdate`, an empty `description` clears it and `null` is rejected.
   `rejection_reason` has 1–500 characters and is accepted only with `rejected`.
