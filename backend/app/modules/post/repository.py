@@ -128,6 +128,28 @@ def list_user_posts(
     return list(db.scalars(stmt).all())
 
 
+def list_community_posts(
+    db: Session,
+    *,
+    community_id: uuid.UUID,
+    cursor: KeysetCursor | None,
+    limit: int,
+) -> list[Post]:
+    """Up to `limit + 1` posts of one community, newest first (ix_posts_community_feed)."""
+    stmt = select(Post).options(selectinload(Post.media)).where(Post.community_id == community_id)
+    if cursor is not None:
+        stmt = stmt.where(tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id))
+    stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
+    return list(db.scalars(stmt).all())
+
+
+def get_community_media_object_keys(db: Session, community_id: uuid.UUID) -> list[str]:
+    """Distinct MinIO object keys of the media attached to a community's posts."""
+    community_posts = select(Post.id).where(Post.community_id == community_id)
+    stmt = select(Media.object_key).where(Media.post_id.in_(community_posts)).distinct()
+    return list(db.scalars(stmt).all())
+
+
 def get_post_engagement(
     db: Session,
     post_ids: list[uuid.UUID],

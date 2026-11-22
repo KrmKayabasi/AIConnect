@@ -219,3 +219,41 @@ def list_members(
         CommunityMembership.created_at.desc(), CommunityMembership.user_id.desc()
     )
     return list(db.scalars(statement.limit(limit + 1)))
+
+
+def delete_community(db: Session, community_id: uuid.UUID) -> None:
+    """Delete the row; the database cascades to memberships and community posts (FR-87)."""
+    db.execute(delete(Community).where(Community.id == community_id))
+
+
+def lock_administered_approved(db: Session, user_id: uuid.UUID) -> list[Community]:
+    """Approved communities the user administers, locked in a fixed order (no deadlocks)."""
+    statement = (
+        select(Community)
+        .join(CommunityMembership, CommunityMembership.community_id == Community.id)
+        .where(
+            CommunityMembership.user_id == user_id,
+            CommunityMembership.role == CommunityRole.ADMIN,
+            Community.status == CommunityStatus.APPROVED,
+        )
+        .order_by(Community.id)
+        .with_for_update(of=Community)
+        .execution_options(populate_existing=True)
+    )
+    return list(db.scalars(statement))
+
+
+def earliest_other_member(
+    db: Session, community_id: uuid.UUID, user_id: uuid.UUID
+) -> CommunityMembership | None:
+    """The longest-standing member other than `user_id` (earliest join, then user ID)."""
+    return db.scalar(
+        select(CommunityMembership)
+        .where(
+            CommunityMembership.community_id == community_id,
+            CommunityMembership.user_id != user_id,
+        )
+        .order_by(CommunityMembership.created_at.asc(), CommunityMembership.user_id.asc())
+        .limit(1)
+        .execution_options(populate_existing=True)
+    )

@@ -79,6 +79,7 @@ community admin is not a third platform role.
 | `member` | Any signed-in user, including a platform admin. |
 | `self` | The caller's own account/session/relation; refresh uses its cookie. |
 | `author` | The resource's author only, including when the caller is a platform admin. |
+| `author_or_community_admin` | The post's author, or a community admin of the post's community (FR-85). A platform admin, a plain member or another community's admin is insufficient. |
 | `admin` | A platform admin: community review/platform management and taxonomy. |
 | `community_member` | A member of the target community; platform role alone is insufficient (FR-48). |
 | `community_admin` | An admin of that community; another community's admin or a non-member platform admin is insufficient. |
