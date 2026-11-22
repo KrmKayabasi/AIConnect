@@ -11,6 +11,7 @@ it does not claim that every endpoint is implemented.
 The current [OpenAPI file](openapi.json) remains the source of truth for implemented
 operations. WBS-4.1a implements registration, login, refresh and current user;
 WBS-4.1b adds logout, session revocation, refresh rotation and login rate limiting.
+WBS-8.1 implements the Community table except community deletion (FR-87).
 The AI model-selection helpers require bearer authentication as of WBS-4.2;
 their remaining error-contract discrepancy is recorded in [Review items](#review-items).
 All other operations below are planned. Proposed schema names describe payloads;
@@ -379,7 +380,7 @@ becomes the community ID when approved. The public resource name is `community`.
 | GET | `/communities` | Member | `C`; approved, non-archived only | **200** `CursorPage[CommunityResponse]` | Common only | FR-45, FR-50 |
 | GET | `/communities/{community_id}` | Member, whether joined or not | Path approved community UUID | **200** `CommunityResponse` | `not_found` for pending/rejected/archived | FR-46, FR-50 |
 | PUT | `/communities/{community_id}/members/me` | Member | None | **201** new / **200** existing `MembershipResponse` | `not_found` for unavailable community | FR-47 |
-| DELETE | `/communities/{community_id}/members/me` | Member, own membership | None | **204**, no body; repeated leave has no effect | `not_found` for missing community; `conflict` if the caller is the last community admin | FR-47, FR-86 |
+| DELETE | `/communities/{community_id}/members/me` | Member, own membership | None | **204**, no body; repeated leave has no effect; members of an archived community can still leave | `not_found` for a missing, pending or rejected community; `conflict` if the caller is the last community admin of an approved community | FR-47, FR-86 |
 | GET | `/communities/{community_id}/members` | Member | `C`; newest joined first | **200** `CursorPage[MemberResponse]` | `not_found` for unavailable community | FR-84 |
 | PUT | `/communities/{community_id}/members/{user_id}/role` | Community admin of this community | `CommunityRoleUpdate {role: member or admin}` | **200** `MembershipResponse`; repeating the current role has no effect | `forbidden`; `not_found` for unavailable community or non-member; `conflict` if it would demote the last community admin | FR-83, FR-86 |
 | DELETE | `/communities/{community_id}/members/{user_id}` | Community admin of this community | None | **204**, no body | `forbidden`; `not_found` for unavailable community or non-member; `conflict` if the target is a community admin (including the last one) | FR-84, FR-86 |
@@ -392,9 +393,21 @@ becomes the community ID when approved. The public resource name is `community`.
 - `CommunityResponse` contains `{id, name, slug, description, status, member_count,
   joined_by_me, my_role, created_at}`. `my_role` is the caller's community role:
   `null` when not joined, otherwise `member` or `admin`. `CommunityRequestResponse`
-  also includes requester, reviewer, review time and nullable rejection reason,
-  visible only to requester or platform administrator. Own-request history may
-  show the final `archived` state too.
+  contains `{id, name, slug, description, status, requester, reviewer, reviewed_at,
+  rejection_reason, created_at}`, visible only to requester or platform
+  administrator. `requester` and `reviewer` are `UserSummary`, or `null` once
+  that account is deleted. Own-request history may show the final `archived`
+  state too.
+- Names, descriptions and rejection reasons are plain text, stored as entered after
+  normalization only ([Rendering user text](#rendering-user-text-nfr-04)).
+  `name` has 3–80 characters after trimming, on one line. `description` has up to 500 characters; it is
+  required on a request but may be empty, and blank text is stored as `null`.
+  In `CommunityUpdate`, an empty `description` clears it and `null` is rejected.
+  `rejection_reason` has 1–500 characters and is accepted only with `rejected`.
+  The server derives `slug` from the name and adds a short suffix when another
+  pending or approved community already holds it, also when a parallel request
+  takes the slug first; a rename keeps the slug when only case or punctuation
+  changes.
 - `MembershipResponse` contains `{community_id, user_id, role, joined_at}`.
   `MemberResponse` is `UserSummary` plus `role` and `joined_at`.
 - Statuses are exactly `pending`, `approved`, `rejected`, `archived`. Names are
