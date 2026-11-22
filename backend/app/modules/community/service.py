@@ -149,19 +149,19 @@ def handle_user_deletion(db: Session, user_id: uuid.UUID) -> None:
 
     Account deletion calls this in its transaction, before it deletes the user row. Where
     the user is the last community admin, the longest-standing remaining member becomes
-    community admin; with no member left, the community is archived. Never commits.
+    community admin; with no member left, the community is archived. Never commits, and
+    database errors reach the caller unchanged so that its transaction rolls back.
     """
-    with _reading():
-        for community in repository.lock_administered_approved(db, user_id):
-            if repository.count_admins(db, community.id) > 1:
-                continue
-            successor = repository.earliest_other_member(db, community.id, user_id)
-            if successor is not None:
-                successor.role = CommunityRole.ADMIN
-            else:
-                community.status = CommunityStatus.ARCHIVED
-                community.archived_at = datetime.now(UTC)
-        db.flush()
+    for community in repository.lock_administered_approved(db, user_id):
+        if repository.count_admins(db, community.id) > 1:
+            continue
+        successor = repository.earliest_other_member(db, community.id, user_id)
+        if successor is not None:
+            successor.role = CommunityRole.ADMIN
+        else:
+            community.status = CommunityStatus.ARCHIVED
+            community.archived_at = datetime.now(UTC)
+    db.flush()
 
 
 def is_available(db: Session, community_id: uuid.UUID) -> bool:
