@@ -81,6 +81,21 @@ def delete_post(
 
 
 @router.get(
+    "/feed",
+    response_model=CursorPage[PostResponse],
+    responses={code: {"model": ErrorResponse} for code in (401, 422, 503)},
+    summary="List the caller's home feed newest first (FR-21)",
+)
+def list_feed(
+    db: DbSession,
+    user: CurrentUser,
+    cursor: Annotated[str | None, Query(max_length=1024)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> CursorPage[PostResponse]:
+    return service.list_feed(db, viewer_id=user.id, cursor=cursor, limit=limit)
+
+
+@router.get(
     "/users/{user_id}/posts",
     response_model=CursorPage[PostResponse],
     responses={code: {"model": ErrorResponse} for code in (401, 404, 422, 503)},
