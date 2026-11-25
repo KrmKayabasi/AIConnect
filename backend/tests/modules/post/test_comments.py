@@ -151,14 +151,15 @@ def test_delete_leaf_removes_and_delete_with_replies_leaves_placeholder(
     author, replier = make_member(), make_member()
     post = make_post(session, author)
     parent_id = _create(client, post.id, auth_headers(author), "parent").json()["id"]
-    reply_id = _create(
-        client, post.id, auth_headers(replier), "reply", parent_id=parent_id
-    ).json()["id"]
+    reply_id = _create(client, post.id, auth_headers(replier), "reply", parent_id=parent_id).json()[
+        "id"
+    ]
 
     # Parent has a reply -> becomes a [deleted] placeholder, replies kept.
     assert client.delete(comment_url(parent_id), headers=auth_headers(author)).status_code == 204
     placeholder = next(
-        i for i in client.get(comments_url(post.id), headers=auth_headers(author)).json()["items"]
+        i
+        for i in client.get(comments_url(post.id), headers=auth_headers(author)).json()["items"]
         if i["id"] == parent_id
     )
     assert placeholder["author"] is None and placeholder["body"] is None
@@ -166,8 +167,9 @@ def test_delete_leaf_removes_and_delete_with_replies_leaves_placeholder(
 
     # Editing, re-deleting or replying to a placeholder is 409.
     assert (
-        client.patch(comment_url(parent_id), json={"body": "x"}, headers=auth_headers(author))
-        .status_code
+        client.patch(
+            comment_url(parent_id), json={"body": "x"}, headers=auth_headers(author)
+        ).status_code
         == 409
     )
     assert client.delete(comment_url(parent_id), headers=auth_headers(author)).status_code == 409

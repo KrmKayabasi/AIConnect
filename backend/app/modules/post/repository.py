@@ -365,9 +365,7 @@ def insert_like(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> bool:
 
 
 def delete_like(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> None:
-    db.execute(
-        delete(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == user_id)
-    )
+    db.execute(delete(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == user_id))
 
 
 def get_like_state(db: Session, post_id: uuid.UUID, user_id: uuid.UUID):
@@ -385,9 +383,7 @@ def get_like_state(db: Session, post_id: uuid.UUID, user_id: uuid.UUID):
         )
     )
     return (
-        db.execute(
-            select(like_count.label("like_count"), liked.label("liked_by_me"))
-        )
+        db.execute(select(like_count.label("like_count"), liked.label("liked_by_me")))
         .mappings()
         .one()
     )

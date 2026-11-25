@@ -30,9 +30,7 @@ def list_comments(
     cursor: Annotated[str | None, Query(max_length=1024)] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> CursorPage[CommentResponse]:
-    return service.list_comments(
-        db, post_id=post_id, viewer_id=user.id, cursor=cursor, limit=limit
-    )
+    return service.list_comments(db, post_id=post_id, viewer_id=user.id, cursor=cursor, limit=limit)
 
 
 @comment_router.post(
