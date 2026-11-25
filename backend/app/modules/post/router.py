@@ -11,13 +11,17 @@ from app.core.pagination import CursorPage
 from app.modules.account import CurrentUser
 
 from . import service
+from .comments import comment_router
 from .follows import follow_router
+from .likes import like_router
 from .media import media_router
 from .schemas import PostCreate, PostResponse, PostUpdate
 
 router = APIRouter()
 router.include_router(media_router)
 router.include_router(follow_router)
+router.include_router(like_router)
+router.include_router(comment_router)
 
 
 @router.post(

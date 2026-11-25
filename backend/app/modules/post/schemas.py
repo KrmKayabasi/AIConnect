@@ -86,3 +86,41 @@ class PostResponse(BaseModel):
     like_count: int
     comment_count: int
     liked_by_me: bool
+
+
+class LikeResponse(BaseModel):
+    """Resulting like state for a post, returned by both PUT and DELETE (FR-17)."""
+
+    post_id: uuid.UUID
+    liked_by_me: bool
+    like_count: int = Field(ge=0)
+
+
+class CommentCreate(BaseModel):
+    """Request payload for adding a comment or a reply (FR-18)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    body: str
+    parent_id: uuid.UUID | None = None
+
+
+class CommentUpdate(BaseModel):
+    """Request payload for editing a comment's text (FR-19)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    body: str
+
+
+class CommentResponse(BaseModel):
+    """A comment; `author` and `body` are null for a `[deleted]` placeholder (FR-20)."""
+
+    id: uuid.UUID
+    parent_id: uuid.UUID | None
+    author: UserSummary | None
+    body: str | None
+    created_at: datetime
+    edited_at: datetime | None
+    deleted_at: datetime | None
+    reply_count: int = Field(ge=0)

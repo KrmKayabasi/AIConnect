@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 from app.core import storage
 from app.core.config import get_settings
 from app.core.errors import (
+    AppException,
+    ConflictError,
     ForbiddenError,
     NotFoundError,
     ServiceUnavailableError,
@@ -25,7 +27,7 @@ from app.modules.account.authorization import ensure_author
 from app.modules.account.schemas import UserResponse
 
 from . import repository, schemas
-from .models import Media, MediaKind, Post
+from .models import Comment, Media, MediaKind, Post
 
 logger = logging.getLogger("app.modules.post")
 
@@ -541,3 +543,245 @@ def delete_user_content(db: Session, user_id: uuid.UUID) -> list[str]:
     repository.delete_user_leaf_comments(db, user_id)
     repository.anonymize_user_comments(db, user_id, datetime.now(UTC))
     return object_keys
+
+
+# --- Likes (FR-17) ------------------------------------------------------------
+
+
+def set_like(
+    db: Session, *, post_id: uuid.UUID, user_id: uuid.UUID, like: bool
+) -> tuple[schemas.LikeResponse, bool]:
+    """Change only the caller's like; visibility (404) is checked before the write."""
+    try:
+        post = repository.get_visible_post(db, post_id)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+    if post is None:
+        raise NotFoundError("Post not found.")
+    try:
+        inserted = repository.insert_like(db, post_id, user_id) if like else False
+        if not like:
+            repository.delete_like(db, post_id, user_id)
+        result = schemas.LikeResponse(
+            post_id=post_id, **repository.get_like_state(db, post_id, user_id)
+        )
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+    return result, inserted
+
+
+# --- Comments (FR-18, FR-19, FR-20) -------------------------------------------
+
+
+def _require_visible_post(db: Session, post_id: uuid.UUID) -> Post:
+    """Resolve post visibility first: missing or archived-community posts are 404."""
+    try:
+        post = repository.get_visible_post(db, post_id)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+    if post is None:
+        raise NotFoundError("Post not found.")
+    return post
+
+
+def _sanitize_comment_body(raw_body: str) -> str:
+    """Sanitize a comment and require 1 - COMMENT_MAX_LENGTH characters afterwards."""
+    max_length = get_settings().COMMENT_MAX_LENGTH
+    message = f"A comment must be between 1 and {max_length} characters after sanitization."
+    if len(raw_body) > max_length * 10:
+        raise validation_error("body", message)
+    cleaned = clean_plain_text(raw_body)
+    if not 1 <= len(cleaned) <= max_length:
+        raise validation_error("body", message)
+    return cleaned
+
+
+def _comment_response(
+    comment: Comment,
+    author: schemas.UserSummary | None,
+    reply_count: int,
+) -> schemas.CommentResponse:
+    return schemas.CommentResponse(
+        id=comment.id,
+        parent_id=comment.parent_id,
+        author=author,
+        body=comment.body,
+        created_at=comment.created_at,
+        edited_at=comment.edited_at,
+        deleted_at=comment.deleted_at,
+        reply_count=reply_count,
+    )
+
+
+def _hydrate_comments(db: Session, viewer_id: uuid.UUID, rows) -> list[schemas.CommentResponse]:
+    comments = [row[0] for row in rows]
+    author_ids = [c.author_id for c in comments if c.author_id is not None]
+    users = build_user_summaries(db, viewer_id, author_ids)
+    return [
+        _comment_response(
+            c,
+            users.get(c.author_id) if c.author_id is not None else None,
+            int(row.reply_count),
+        )
+        for row, c in zip(rows, comments, strict=True)
+    ]
+
+
+def list_comments(
+    db: Session,
+    *,
+    post_id: uuid.UUID,
+    viewer_id: uuid.UUID,
+    cursor: str | None = None,
+    limit: int = 20,
+) -> CursorPage[schemas.CommentResponse]:
+    """Root comments of a post, newest first, keyset-paginated (FR-18)."""
+    _require_visible_post(db, post_id)
+    if not 1 <= limit <= 50:
+        raise validation_error("limit", "Limit must be between 1 and 50.")
+    scope = f"post_comments:{post_id}"
+    marker = decode_cursor(cursor, scope)
+    try:
+        rows = repository.list_root_comments(db, post_id, marker, limit)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+    page = rows[:limit]
+    next_cursor = (
+        encode_cursor(scope, page[-1][0].created_at, page[-1][0].id) if len(rows) > limit else None
+    )
+    return CursorPage(items=_hydrate_comments(db, viewer_id, page), next_cursor=next_cursor)
+
+
+def list_replies(
+    db: Session,
+    *,
+    comment_id: uuid.UUID,
+    viewer_id: uuid.UUID,
+    cursor: str | None = None,
+    limit: int = 20,
+) -> CursorPage[schemas.CommentResponse]:
+    """Direct replies of a comment, oldest first, forward keyset cursor (FR-18)."""
+    if not 1 <= limit <= 50:
+        raise validation_error("limit", "Limit must be between 1 and 50.")
+    try:
+        comment = repository.get_comment(db, comment_id)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+    if comment is None:
+        raise NotFoundError("Comment not found.")
+    _require_visible_post(db, comment.post_id)
+    scope = f"comment_replies:{comment_id}"
+    marker = decode_cursor(cursor, scope)
+    try:
+        rows = repository.list_comment_replies(db, comment_id, marker, limit)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+    page = rows[:limit]
+    next_cursor = (
+        encode_cursor(scope, page[-1][0].created_at, page[-1][0].id) if len(rows) > limit else None
+    )
+    return CursorPage(items=_hydrate_comments(db, viewer_id, page), next_cursor=next_cursor)
+
+
+def create_comment(
+    db: Session,
+    *,
+    post_id: uuid.UUID,
+    author: UserResponse,
+    data: schemas.CommentCreate,
+) -> schemas.CommentResponse:
+    """Add a comment or a threaded reply after visibility and parent checks (FR-18)."""
+    _require_visible_post(db, post_id)
+    cleaned = _sanitize_comment_body(data.body)
+    try:
+        parent_id: uuid.UUID | None = None
+        if data.parent_id is not None:
+            parent = repository.lock_comment(db, data.parent_id)
+            if parent is None or parent.post_id != post_id:
+                raise validation_error("parent_id", "The parent comment must belong to this post.")
+            if parent.deleted_at is not None:
+                raise ConflictError("Cannot reply to a deleted comment.")
+            parent_id = parent.id
+        comment = repository.create_comment(
+            db, post_id=post_id, author_id=author.id, parent_id=parent_id, body=cleaned
+        )
+        db.commit()
+        db.refresh(comment)
+    except AppException:
+        db.rollback()
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        if getattr(exc.orig, "pgcode", None) == "23503":
+            raise NotFoundError("Post not found.") from None
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+    except SQLAlchemyError:
+        db.rollback()
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+
+    author_summary = build_user_summaries(db, author.id, [author.id]).get(author.id)
+    if author_summary is None:
+        raise NotFoundError("User not found.")
+    return _comment_response(comment, author_summary, 0)
+
+
+def update_comment(
+    db: Session,
+    *,
+    comment_id: uuid.UUID,
+    editor: UserResponse,
+    data: schemas.CommentUpdate,
+) -> schemas.CommentResponse:
+    """Edit a comment's text; `edited_at` is set only when the text really changes (FR-19)."""
+    try:
+        comment = repository.lock_comment(db, comment_id)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+    if comment is None:
+        raise NotFoundError("Comment not found.")
+    _require_visible_post(db, comment.post_id)
+    if comment.deleted_at is not None:
+        raise ConflictError("A deleted comment cannot be edited.")
+    ensure_author(comment.author_id, editor)
+
+    cleaned = _sanitize_comment_body(data.body)
+    try:
+        if cleaned != comment.body:
+            comment.body = cleaned
+            comment.edited_at = datetime.now(UTC)
+        db.commit()
+        db.refresh(comment)
+    except SQLAlchemyError:
+        db.rollback()
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+
+    reply_count = repository.get_comment_reply_count(db, comment.id)
+    author_summary = build_user_summaries(db, editor.id, [comment.author_id]).get(comment.author_id)
+    return _comment_response(comment, author_summary, reply_count)
+
+
+def delete_comment(
+    db: Session,
+    *,
+    comment_id: uuid.UUID,
+    actor: UserResponse,
+) -> None:
+    """Delete a leaf comment or convert one with replies to `[deleted]` (FR-20)."""
+    try:
+        comment = repository.lock_comment(db, comment_id)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+    if comment is None:
+        raise NotFoundError("Comment not found.")
+    _require_visible_post(db, comment.post_id)
+    if comment.deleted_at is not None:
+        raise ConflictError("This comment is already deleted.")
+    ensure_author(comment.author_id, actor)
+    try:
+        repository.delete_or_anonymize_comment(db, comment, datetime.now(UTC))
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
