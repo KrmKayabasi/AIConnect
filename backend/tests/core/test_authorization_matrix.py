@@ -237,6 +237,40 @@ def member_remove_request(session: Session, owner: User) -> Request:
     return Request(f"/communities/{community.id}/members/{target.id}")
 
 
+def post_like_request(session: Session, owner: User) -> Request:
+    """A visible post owned by `owner`; the like relation is always the caller's own (FR-17)."""
+    from tests.factories import make_post
+
+    post = make_post(session, owner)
+    return Request(f"/posts/{post.id}/likes/me")
+
+
+def comment_create_request(session: Session, owner: User) -> Request:
+    """A visible post owned by `owner` and a valid comment body (FR-18)."""
+    from tests.factories import make_post
+
+    post = make_post(session, owner)
+    return Request(f"/posts/{post.id}/comments", {"json": {"body": "Matrix comment"}})
+
+
+def comment_update_request(session: Session, owner: User) -> Request:
+    """A comment authored by `owner` on a visible post, with a valid PATCH body (FR-19)."""
+    from tests.factories import make_comment, make_post
+
+    post = make_post(session, owner)
+    comment = make_comment(session, post, owner)
+    return Request(f"/comments/{comment.id}", {"json": {"body": "Updated matrix comment"}})
+
+
+def comment_delete_request(session: Session, owner: User) -> Request:
+    """A comment authored by `owner` on a visible post (FR-20)."""
+    from tests.factories import make_comment, make_post
+
+    post = make_post(session, owner)
+    comment = make_comment(session, post, owner)
+    return Request(f"/comments/{comment.id}")
+
+
 AUTHORIZATION_MATRIX = (
     AuthorizationRow(
         "POST",
@@ -395,6 +429,41 @@ AUTHORIZATION_MATRIX = (
         factory=member_remove_request,
         enroll_member=enroll_community_member,
         enroll_other_admin=enroll_other_community_admin,
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/posts/{post_id}/likes/me",
+        Rule.MEMBER,
+        factory=post_like_request,
+        success_status=201,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/posts/{post_id}/likes/me",
+        Rule.MEMBER,
+        factory=post_like_request,
+        success_status=200,
+    ),
+    AuthorizationRow(
+        "POST",
+        "/posts/{post_id}/comments",
+        Rule.MEMBER,
+        factory=comment_create_request,
+        success_status=201,
+    ),
+    AuthorizationRow(
+        "PATCH",
+        "/comments/{comment_id}",
+        Rule.AUTHOR,
+        factory=comment_update_request,
+        success_status=200,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/comments/{comment_id}",
+        Rule.AUTHOR,
+        factory=comment_delete_request,
         success_status=204,
     ),
 )
