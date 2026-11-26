@@ -11,6 +11,6 @@ redis==8.1.0
 sqlalchemy==2.0.49
 uvicorn[standard]==0.44.0
 minio==7.2.15
-nh3==0.2.21
+markdown-it-py==4.3.0
 python-multipart==0.0.31
 pillow==13.0.0

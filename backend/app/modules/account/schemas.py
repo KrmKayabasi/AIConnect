@@ -14,7 +14,7 @@ from pydantic import (
     model_validator,
 )
 
-from app.core.sanitize import sanitize_plain_text
+from app.core.sanitize import clean_plain_text
 from app.modules.article.schemas import TagResponse
 
 
@@ -136,7 +136,7 @@ class ProfileUpdate(BaseModel):
             raise ValueError("Display name cannot be null.")
         if not isinstance(value, str):
             raise ValueError("Display name must be a string.")
-        cleaned = sanitize_plain_text(value, allow_newlines=False)
+        cleaned = clean_plain_text(value, allow_newlines=False)
         if not (1 <= len(cleaned) <= 50):
             raise ValueError("Display name must be between 1 and 50 characters after trimming.")
         return cleaned
@@ -148,7 +148,7 @@ class ProfileUpdate(BaseModel):
             return None
         if not isinstance(value, str):
             raise ValueError("Bio must be a string or null.")
-        cleaned = sanitize_plain_text(value, allow_newlines=True)
+        cleaned = clean_plain_text(value, allow_newlines=True)
         if not cleaned:
             return None
         if len(cleaned) > 300:

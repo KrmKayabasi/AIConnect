@@ -271,7 +271,80 @@ def comment_delete_request(session: Session, owner: User) -> Request:
     return Request(f"/comments/{comment.id}")
 
 
+def article_create_request(session: Session, owner: User) -> Request:
+    from tests.factories import make_tag, make_topic
+
+    return Request(
+        "/articles",
+        {
+            "json": {
+                "title": "Matrix",
+                "body_md": "Text",
+                "topic_id": str(make_topic(session).id),
+                "tag_ids": [str(make_tag(session).id)],
+            }
+        },
+    )
+
+
+def article_edit_request(session: Session, owner: User) -> Request:
+    from tests.factories import make_article
+
+    return Request(f"/articles/{make_article(session, owner).id}", {"json": {"title": "Edited"}})
+
+
+def article_delete_request(session: Session, owner: User) -> Request:
+    from tests.factories import make_article
+
+    return Request(f"/articles/{make_article(session, owner).id}")
+
+
+def taxonomy_request(kind: str, rename: bool) -> ResourceFactory:
+    from tests.factories import make_tag, make_topic
+
+    def prepare(session: Session, owner: User) -> Request:
+        entry = (make_topic if kind == "topics" else make_tag)(session)
+        return Request(f"/{kind}/{entry.id}", {"json": {"name": "Renamed"}} if rename else {})
+
+    return prepare
+
+
 AUTHORIZATION_MATRIX = (
+    AuthorizationRow(
+        "POST", "/articles", Rule.MEMBER, factory=article_create_request, success_status=201
+    ),
+    AuthorizationRow("PATCH", "/articles/{article_id}", Rule.AUTHOR, factory=article_edit_request),
+    AuthorizationRow(
+        "DELETE",
+        "/articles/{article_id}",
+        Rule.AUTHOR,
+        factory=article_delete_request,
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "POST", "/topics", Rule.ADMIN, kwargs={"json": {"name": "Matrix"}}, success_status=201
+    ),
+    AuthorizationRow(
+        "PATCH", "/topics/{topic_id}", Rule.ADMIN, factory=taxonomy_request("topics", True)
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/topics/{topic_id}",
+        Rule.ADMIN,
+        factory=taxonomy_request("topics", False),
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "POST", "/tags", Rule.ADMIN, kwargs={"json": {"name": "Matrix"}}, success_status=201
+    ),
+    AuthorizationRow("PATCH", "/tags/{tag_id}", Rule.ADMIN, factory=taxonomy_request("tags", True)),
+    AuthorizationRow(
+        "DELETE",
+        "/tags/{tag_id}",
+        Rule.ADMIN,
+        factory=taxonomy_request("tags", False),
+        success_status=204,
+    ),
     AuthorizationRow(
         "POST",
         "/auth/register",

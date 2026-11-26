@@ -125,6 +125,10 @@ class Settings(BaseSettings):
     AVATAR_ALLOWED_KINDS: ClassVar[frozenset[str]] = frozenset({"image"})
     POST_MAX_LENGTH: int = Field(default=POST_MAX_LENGTH, ge=1)
     COMMENT_MAX_LENGTH: int = Field(default=COMMENT_MAX_LENGTH, ge=1)
+    ARTICLE_TITLE_MAX_LENGTH: int = Field(default=200, ge=1, le=200)
+    ARTICLE_BODY_MAX_LENGTH: int = Field(default=50000, ge=1)
+    ARTICLE_MAX_TAGS: int = Field(default=5, ge=1)
+    ARTICLE_EXCERPT_LENGTH: int = Field(default=200, ge=1)
     POST_MAX_IMAGES: int = Field(default=POST_MAX_IMAGES, ge=1)
 
     @model_validator(mode="after")

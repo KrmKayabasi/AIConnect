@@ -1,0 +1,167 @@
+"""Article publication, author edits and newest-first reads."""
+
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.errors import NotFoundError, validation_error
+from app.core.markdown import markdown_to_text
+from app.core.pagination import CursorPage, decode_cursor, encode_cursor
+from app.modules.account import ensure_author
+from app.modules.account.schemas import UserResponse
+from app.modules.account.service import get_public_users
+from app.modules.post import build_user_summaries
+from app.modules.post.schemas import UserSummary
+
+from . import repository
+from .models import Article, ArticleStatus, Topic
+from .responses import ArticleResponse, ArticleSummary
+from .schemas import ArticleCreate, ArticleUpdate
+from .service import database_operation, validate_tag_ids
+
+
+def _metadata(article: Article, author: UserSummary) -> dict:
+    return dict(
+        id=article.id,
+        author=author,
+        title=article.title,
+        topic=article.topic,
+        tags=article.tags,
+        status=article.status,
+        published_at=article.published_at,
+        created_at=article.created_at,
+        edited_at=article.edited_at,
+    )
+
+
+def _detail(db: Session, article: Article, viewer: UserResponse) -> ArticleResponse:
+    author = build_user_summaries(db, viewer.id, [article.author_id]).get(article.author_id)
+    if author is None:
+        raise NotFoundError("Article not found.")
+    return ArticleResponse(**_metadata(article, author), body_md=article.body_md)
+
+
+def _visible(
+    db: Session, article_id: uuid.UUID, viewer: UserResponse, *, lock: bool = False
+) -> Article:
+    article = repository.find_article(db, article_id, lock=lock)
+    if article is None or (
+        article.status == ArticleStatus.DRAFT and article.author_id != viewer.id
+    ):
+        raise NotFoundError("Article not found.")
+    return article
+
+
+def _topic(db: Session, topic_id: uuid.UUID) -> Topic:
+    topic = repository.taxonomy_entry(db, Topic, topic_id)
+    if topic is None:
+        raise validation_error("topic_id", "Choose an existing topic.")
+    return topic
+
+
+def publish(db: Session, user: UserResponse, data: ArticleCreate) -> ArticleResponse:
+    with database_operation(db):
+        topic = _topic(db, data.topic_id)
+        validate_tag_ids(db, data.tag_ids)
+        article = Article(
+            author_id=user.id,
+            title=data.title,
+            body_md=data.body_md,
+            topic=topic,
+            status=ArticleStatus.PUBLISHED,
+            published_at=datetime.now(UTC),
+        )
+        db.add(article)
+        db.flush()
+        repository.replace_tags(db, article, data.tag_ids)
+        result = _detail(db, article, user)
+        db.commit()
+        return result
+
+
+def detail(db: Session, user: UserResponse, article_id: uuid.UUID) -> ArticleResponse:
+    with database_operation(db):
+        return _detail(db, _visible(db, article_id, user), user)
+
+
+def update(
+    db: Session, user: UserResponse, article_id: uuid.UUID, data: ArticleUpdate
+) -> ArticleResponse:
+    with database_operation(db):
+        article = _visible(db, article_id, user, lock=True)
+        ensure_author(article.author_id, user)
+        changed = False
+        if data.topic_id is not None and data.topic_id != article.topic_id:
+            topic = _topic(db, data.topic_id)
+        else:
+            topic = None
+        if data.tag_ids is not None and set(data.tag_ids) != {tag.id for tag in article.tags}:
+            validate_tag_ids(db, data.tag_ids)
+            repository.replace_tags(db, article, data.tag_ids)
+            changed = True
+        if topic is not None:
+            article.topic = topic
+            changed = True
+        for field in ("title", "body_md"):
+            value = getattr(data, field)
+            if value is not None and value != getattr(article, field):
+                setattr(article, field, value)
+                changed = True
+        if changed:
+            article.edited_at = datetime.now(UTC)
+        result = _detail(db, article, user)
+        db.commit()
+        return result
+
+
+def delete_article(db: Session, user: UserResponse, article_id: uuid.UUID) -> None:
+    with database_operation(db):
+        article = _visible(db, article_id, user, lock=True)
+        ensure_author(article.author_id, user)
+        db.delete(article)
+        db.commit()
+
+
+def _excerpt(body: str) -> str:
+    text = markdown_to_text(body)
+    limit = get_settings().ARTICLE_EXCERPT_LENGTH
+    if len(text) <= limit:
+        return text
+    # Include a word ending exactly at the cutoff. Omit an incomplete first word.
+    prefix = text[:limit]
+    if text[limit] != " ":
+        prefix = prefix.rpartition(" ")[0]
+    return prefix.rstrip()
+
+
+def list_articles(
+    db: Session,
+    user: UserResponse,
+    *,
+    cursor: str | None,
+    limit: int,
+    topic_id: uuid.UUID | None = None,
+    tag_id: uuid.UUID | None = None,
+    author_id: uuid.UUID | None = None,
+) -> CursorPage[ArticleSummary]:
+    scope = f"author_articles:{author_id}" if author_id else f"articles:{topic_id}:{tag_id}"
+    after = decode_cursor(cursor, scope)
+    with database_operation(db):
+        if author_id is not None and author_id not in get_public_users(db, [author_id]):
+            raise NotFoundError("User not found.")
+        rows = repository.published_page(
+            db, author_id=author_id, topic_id=topic_id, tag_id=tag_id, after=after, limit=limit + 1
+        )
+        page = rows[:limit]
+        authors = build_user_summaries(db, user.id, [row.author_id for row in page])
+        items = [
+            ArticleSummary(**_metadata(row, authors[row.author_id]), excerpt=_excerpt(row.body_md))
+            for row in page
+            if row.author_id in authors
+        ]
+        next_cursor = (
+            encode_cursor(scope, page[-1].published_at, page[-1].id) if len(rows) > limit else None
+        )
+        return CursorPage(items=items, next_cursor=next_cursor)
