@@ -6,6 +6,7 @@ Tests may import any module's models; the module boundary rule applies to app/mo
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -13,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.account.models import Role, User
 from app.modules.ai_assistant.models import AIRequest, AIRequestKind
-from app.modules.article.models import Tag, Topic
+from app.modules.article.models import Article, ArticleStatus, ArticleTag, Tag, Topic
 from app.modules.community.models import Community
 from app.modules.issue.models import Issue
 from app.modules.post.models import Comment, Post
@@ -69,6 +70,22 @@ def make_tag(session: Session) -> Tag:
     session.add(tag)
     session.flush()
     return tag
+
+
+def make_article(session: Session, author: User) -> Article:
+    article = Article(
+        author_id=author.id,
+        title="Attention",
+        body_md="## Introduction",
+        topic_id=make_topic(session).id,
+        status=ArticleStatus.PUBLISHED,
+        published_at=datetime.now(UTC),
+    )
+    session.add(article)
+    session.flush()
+    session.add(ArticleTag(article_id=article.id, tag_id=make_tag(session).id))
+    session.flush()
+    return article
 
 
 def make_post(session: Session, author: User, **fields: object) -> Post:

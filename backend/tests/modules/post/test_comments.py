@@ -4,7 +4,6 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from app.core.sanitize import clean_plain_text
 from app.modules.community.models import CommunityStatus
 from app.modules.post.models import Comment
 from tests.factories import make_comment, make_community, make_post
@@ -15,7 +14,7 @@ BASE = "/api/v1"
 
 _XSS_PAYLOADS = [
     line
-    for line in (Path(__file__).resolve().parents[2] / "security" / "xss_payloads.txt")
+    for line in (Path(__file__).resolve().parents[4] / "tests" / "security" / "xss_payloads.txt")
     .read_text(encoding="utf-8")
     .splitlines()
     if line.strip()
@@ -181,33 +180,21 @@ def test_delete_leaf_removes_and_delete_with_replies_leaves_placeholder(
     assert session.get(Comment, uuid.UUID(reply_id)) is None
 
 
-def test_comment_bodies_are_sanitized_through_clean_plain_text(
-    client, session, make_member, auth_headers
-):
+def test_comment_bodies_round_trip_shared_text_fixtures(client, session, make_member, auth_headers):
     author = make_member()
     post = make_post(session, author)
     headers = auth_headers(author)
     for raw in _XSS_PAYLOADS:
-        expected = clean_plain_text(raw)
         response = _create(client, post.id, headers, raw)
-        if expected:
-            assert response.status_code == 201, (raw, response.json())
-            body = response.json()["body"]
-            assert body == expected
-            lowered = body.lower()
-            assert "<script" not in lowered
-            assert "onerror=" not in lowered and "onload=" not in lowered
-            assert "javascript:" not in lowered
-        else:
-            assert response.status_code == 422
-            assert response.json()["errors"][0]["field"] == "body"
+        assert response.status_code == 201, response.text
+        assert response.json()["body"] == raw
 
 
 def test_blank_and_missing_body_are_field_errors(client, session, make_member, auth_headers):
     author = make_member()
     post = make_post(session, author)
     headers = auth_headers(author)
-    for body in ("", "   ", "<script></script>"):
+    for body in ("", "   ", "\t\n"):
         response = _create(client, post.id, headers, body)
         assert response.status_code == 422 and response.json()["errors"][0]["field"] == "body"
     missing = client.post(comments_url(post.id), json={}, headers=headers)

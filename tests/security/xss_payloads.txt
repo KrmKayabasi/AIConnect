@@ -10,3 +10,17 @@
 javascript:alert(1) in the middle of a sentence
 normal comment about List<int> and a < b in Python
 a perfectly ordinary comment with no markup
+<script></script>
+<img onerror="">
+<svg onload=""></svg>
+[link](javascript:)
+![image](javascript:)
+[link](data:,marker)
+![image](data:,marker)
+<!-- hidden marker -->
+<span><b>nested</b></span>
+<scr<script>ipt>
+<unfinished
+Box<dyn Error>
+a<b
+javascript: in a sentence

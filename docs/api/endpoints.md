@@ -96,6 +96,11 @@ See also [FRs without their own endpoint](#frs-without-an-endpoint-of-their-own)
   rendered by one shared component, used for the editor preview and the published
   view (FR-23). Raw HTML in the Markdown is not rendered, and link and image targets
   other than `http`, `https` and `mailto` are dropped.
+- WBS-6.2 and WBS-7.2 should use `react-markdown` to build React elements with
+  raw HTML skipped and URL targets restricted to the schemes above. This works
+  with `react/no-danger`. If the shared renderer instead produces an HTML string,
+  sanitize it with DOMPurify using the same scheme allow-list. Only that component
+  may have a scoped lint exception.
 - Search highlights never contain raw HTML from user text: the highlighter escapes
   the text (`encoder: "html"`), or the API returns highlight ranges and the
   frontend adds the marks.
@@ -269,7 +274,7 @@ administrator does not confer article edit/delete rights.
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
-| POST | `/articles` | Member | `ArticleCreate {title, body_md, topic_id, tag_ids}` | **201** `ArticleResponse`, published | `validation_error`; `not_found` for taxonomy references | FR-22 |
+| POST | `/articles` | Member | `ArticleCreate {title, body_md, topic_id, tag_ids}` | **201** `ArticleResponse`, published | `validation_error` (including unknown topic/tag IDs) | FR-22 |
 | GET | `/articles/{article_id}` | Member; author only for a draft | Path article UUID | **200** `ArticleResponse` | `not_found` | FR-26 |
 | PATCH | `/articles/{article_id}` | Author | `ArticleUpdate {title?, body_md?, topic_id?, tag_ids?}` | **200** `ArticleResponse` | `forbidden`; `not_found`; `validation_error` | FR-08, FR-24 |
 | DELETE | `/articles/{article_id}` | Author | None | **204**, no body | `forbidden`; `not_found` | FR-08, FR-25 |
@@ -287,7 +292,9 @@ administrator does not confer article edit/delete rights.
 **Article payloads and behavior**
 
 - Publication requires a nonblank title/body, one existing topic and at least one
-  existing tag. `ArticleResponse` includes `{id, author, title, body_md, topic,
+  existing tag, with up to five distinct tags by default. The default limits are
+  200 characters for a title, 50,000 for the normalized Markdown source and 200
+  for its plain-text excerpt. `ArticleResponse` includes `{id, author, title, body_md, topic,
   tags, status, published_at, created_at, edited_at}`; the UI renders the
   Markdown as described in [Rendering user text](#rendering-user-text-nfr-04).
   Lists contain summaries/excerpts rather than full bodies. Applying
@@ -699,11 +706,10 @@ implementation tests or reviewer approval.
   If the team adopts the proposal, amend FR-29 and UC-14 together with this row:
   retain 409 for article/issue usage, otherwise atomically remove profile-interest
   links and the tag. Do not silently change the requirement in a catalogue PR.
-- [ ] **Future persistence alignment:** Article needs a separate nullable
-  `edited_at` marker; its current `updated_at` alone cannot implement the target
-  edit semantics. AI needs durable source-post binding and a single-use guard
-  that survives resulting-post deletion. Add these in the owning implementation
-  and schema-migration activities; this catalogue does not claim they exist yet.
+- [x] **Article persistence alignment:** Nullable `articles.edited_at` records changes
+  to title, Markdown body, topic or tag set. Publication and no-op edits leave it alone.
+- [ ] **AI persistence alignment:** Add durable source-post binding and a single-use
+  guard that survives resulting-post deletion.
 
 Before merge, record reviewer decisions in the PR and update this catalogue when
 an agreed contract changes. Re-export OpenAPI only when implementation routes or
