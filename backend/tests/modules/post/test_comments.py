@@ -2,7 +2,6 @@
 
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 
 from app.modules.community.models import CommunityStatus
 from app.modules.post.models import Comment
@@ -11,14 +10,6 @@ from tests.postgres import requires_postgres
 
 pytestmark = requires_postgres
 BASE = "/api/v1"
-
-_XSS_PAYLOADS = [
-    line
-    for line in (Path(__file__).resolve().parents[4] / "tests" / "security" / "xss_payloads.txt")
-    .read_text(encoding="utf-8")
-    .splitlines()
-    if line.strip()
-]
 
 
 def comments_url(post_id) -> str:
@@ -180,11 +171,13 @@ def test_delete_leaf_removes_and_delete_with_replies_leaves_placeholder(
     assert session.get(Comment, uuid.UUID(reply_id)) is None
 
 
-def test_comment_bodies_round_trip_shared_text_fixtures(client, session, make_member, auth_headers):
+def test_comment_bodies_round_trip_shared_text_fixtures(
+    client, session, make_member, auth_headers, shared_text_inputs
+):
     author = make_member()
     post = make_post(session, author)
     headers = auth_headers(author)
-    for raw in _XSS_PAYLOADS:
+    for raw in shared_text_inputs:
         response = _create(client, post.id, headers, raw)
         assert response.status_code == 201, response.text
         assert response.json()["body"] == raw

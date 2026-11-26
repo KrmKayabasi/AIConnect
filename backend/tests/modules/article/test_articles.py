@@ -2,7 +2,6 @@
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -17,7 +16,6 @@ from tests.postgres import requires_postgres
 pytestmark = requires_postgres
 BASE = "/api/v1"
 ARTICLES = BASE + "/articles"
-FIXTURES = Path(__file__).resolve().parents[4] / "tests/security/xss_payloads.txt"
 
 
 @pytest.fixture
@@ -166,10 +164,10 @@ def test_filter_intersection_scoped_cursor_and_draft_visibility(
 
 
 def test_shared_inputs_round_trip_as_json_in_articles_and_posts(
-    client, make_member, auth_headers, publication
+    client, make_member, auth_headers, publication, shared_text_inputs
 ):
     headers = auth_headers(make_member())
-    cases = FIXTURES.read_text("utf-8").splitlines() + ["~~~python\nitems: Box<dyn Error>\n~~~"]
+    cases = (*shared_text_inputs, "~~~python\nitems: Box<dyn Error>\n~~~")
     for source in cases:
         created = publish(client, headers, {**publication, "body_md": source})
         post = client.post(f"{BASE}/posts", headers=headers, json={"body": source})

@@ -6,6 +6,7 @@ import re
 import socket
 import uuid
 from collections.abc import Generator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -32,6 +33,13 @@ from app.modules.account.security import (
 )
 from tests.factories import seed_roles
 from tests.postgres import resolve_test_database_url
+
+
+@pytest.fixture(scope="session")
+def shared_text_inputs() -> tuple[str, ...]:
+    source = Path(__file__).resolve().parents[2] / "tests/security/xss_payloads.txt"
+    return tuple(source.read_text(encoding="utf-8").splitlines())
+
 
 _SAFE_DB_IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
