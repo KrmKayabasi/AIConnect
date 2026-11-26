@@ -261,7 +261,7 @@ def run_feed_benchmark(
         select(Follow.followee_id).where(Follow.follower_id == viewer_id),
     )
     first_stmt = (
-        select(Post.id)
+        select(Post.id, Post.created_at)
         .where(
             Post.community_id.is_(None),
             Post.author_id == any_(func.array(author_ids.scalar_subquery())),
@@ -281,7 +281,7 @@ def run_feed_benchmark(
     if first_page.items:
         anchor = first_page.items[-1]
         cursor_stmt = (
-            select(Post.id)
+            select(Post.id, Post.created_at)
             .where(
                 Post.community_id.is_(None),
                 Post.author_id == any_(func.array(author_ids.scalar_subquery())),

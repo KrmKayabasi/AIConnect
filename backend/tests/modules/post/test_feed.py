@@ -432,24 +432,30 @@ def test_cache_seam_list_feed_post_ids_and_fresh_hydration(
     session.add(media)
     session.flush()
 
-    # 1. repository.list_feed_post_ids returns ordered UUID keys (up to limit + 1).
-    ids_page_1 = repository.list_feed_post_ids(session, viewer.id, None, 1)
-    assert ids_page_1 == [newer_post.id, older_post.id]
+    # 1. repository.list_feed_post_ids returns ordered (id, created_at) pairs (up to limit + 1).
+    keys_page_1 = repository.list_feed_post_ids(session, viewer.id, None, 1)
+    assert keys_page_1 == [
+        (newer_post.id, newer_post.created_at),
+        (older_post.id, older_post.created_at),
+    ]
 
     cursor_marker = decode_cursor(
         encode_cursor(f"feed:{viewer.id}", newer_post.created_at, newer_post.id),
         f"feed:{viewer.id}",
     )
-    ids_page_2 = repository.list_feed_post_ids(session, viewer.id, cursor_marker, 1)
-    assert ids_page_2 == [older_post.id]
+    keys_page_2 = repository.list_feed_post_ids(session, viewer.id, cursor_marker, 1)
+    assert keys_page_2 == [(older_post.id, older_post.created_at)]
     assert repository.get_posts_by_ids(session, []) == []
 
     # 2. Simulate WBS-5.4b caching list_feed_post_ids while likes, comments, and URLs change.
-    cached_ids = [newer_post.id, older_post.id]
+    cached_keys = [
+        (newer_post.id, newer_post.created_at),
+        (older_post.id, older_post.created_at),
+    ]
     monkeypatch.setattr(
         repository,
         "list_feed_post_ids",
-        lambda _db, _viewer_id, _cursor, _limit: cached_ids,
+        lambda _db, _viewer_id, _cursor, _limit: cached_keys,
     )
 
     page_before = service.list_feed(session, viewer_id=viewer.id, limit=2)
@@ -476,6 +482,27 @@ def test_cache_seam_list_feed_post_ids_and_fresh_hydration(
     assert page_after.items[0].liked_by_me is True
     # Presigned URL is freshly generated on each hydration call.
     assert page_after.items[0].media[0].url != first_url
+
+    # 3. If a cached page's posts are deleted before hydration, next_cursor is still built from
+    # the last (id, created_at) pair returned by list_feed_post_ids so paging does not stop early.
+    ghost_id = uuid.uuid4()
+    ghost_created_at = base_time + timedelta(minutes=5)
+    stale_page_keys = [
+        (ghost_id, ghost_created_at),
+        (newer_post.id, newer_post.created_at),
+    ]
+    monkeypatch.setattr(
+        repository,
+        "list_feed_post_ids",
+        lambda _db, _viewer_id, _cursor, _limit: stale_page_keys,
+    )
+    dropped_page = service.list_feed(session, viewer_id=viewer.id, limit=1)
+    assert dropped_page.items == []
+    assert dropped_page.next_cursor == encode_cursor(
+        f"feed:{viewer.id}",
+        ghost_created_at,
+        ghost_id,
+    )
 
 
 @pytest.mark.parametrize(

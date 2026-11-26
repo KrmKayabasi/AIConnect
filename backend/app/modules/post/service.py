@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -116,27 +116,15 @@ def _require_follow_target(db: Session, user_id: uuid.UUID) -> None:
 
 def _hydrate_posts(
     db: Session,
-    posts: Sequence[Post | uuid.UUID],
+    posts: list[Post],
     *,
     viewer_id: uuid.UUID,
 ) -> list[schemas.PostResponse]:
     """Build PostResponse objects in batch using public user summaries and engagement counts."""
     if not posts:
         return []
-    if isinstance(posts[0], uuid.UUID):
-        try:
-            resolved_posts = repository.get_posts_by_ids(
-                db, [post_id for post_id in posts if isinstance(post_id, uuid.UUID)]
-            )
-        except SQLAlchemyError:
-            raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
-    else:
-        resolved_posts = [post for post in posts if isinstance(post, Post)]
-    if not resolved_posts:
-        return []
-
-    users = build_user_summaries(db, viewer_id, (post.author_id for post in resolved_posts))
-    post_ids = [post.id for post in resolved_posts]
+    users = build_user_summaries(db, viewer_id, (post.author_id for post in posts))
+    post_ids = [post.id for post in posts]
     try:
         like_counts, comment_counts, liked_ids = repository.get_post_engagement(
             db, post_ids, viewer_id
@@ -145,7 +133,7 @@ def _hydrate_posts(
         raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
 
     responses: list[schemas.PostResponse] = []
-    for post in resolved_posts:
+    for post in posts:
         author_summary = users.get(post.author_id)
         if author_summary is None:
             continue
@@ -404,8 +392,9 @@ def list_feed(
 ) -> CursorPage[schemas.PostResponse]:
     """List the caller's home feed newest first with keyset cursor pagination (FR-21).
 
-    Queries ordered post IDs via `repository.list_feed_post_ids` (the WBS-5.4b cache seam)
-    and hydrates them through `_hydrate_posts` so counts, `liked_by_me`, and presigned URLs
+    Queries ordered `(id, created_at)` keys via `repository.list_feed_post_ids` (the
+    WBS-5.4b cache seam), loads the page's posts via `repository.get_posts_by_ids`, and
+    hydrates them through `_hydrate_posts` so counts, `liked_by_me`, and presigned URLs
     stay fresh on every request.
     """
     if not 1 <= limit <= 50:
@@ -413,17 +402,16 @@ def list_feed(
     scope = f"feed:{viewer_id}"
     marker = decode_cursor(cursor, scope)
     try:
-        post_ids = repository.list_feed_post_ids(db, viewer_id, marker, limit)
+        rows = repository.list_feed_post_ids(db, viewer_id, marker, limit)
+        page_keys = rows[:limit]
+        posts = repository.get_posts_by_ids(db, [post_id for post_id, _ in page_keys])
     except SQLAlchemyError:
         raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
 
-    page_ids = post_ids[:limit]
-    items = _hydrate_posts(db, page_ids, viewer_id=viewer_id)
     next_cursor = (
-        encode_cursor(scope, items[-1].created_at, items[-1].id)
-        if len(post_ids) > limit and items
-        else None
+        encode_cursor(scope, page_keys[-1][1], page_keys[-1][0]) if len(rows) > limit else None
     )
+    items = _hydrate_posts(db, posts, viewer_id=viewer_id)
     return CursorPage(items=items, next_cursor=next_cursor)
 
 

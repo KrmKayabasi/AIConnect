@@ -152,8 +152,8 @@ def list_feed_post_ids(
     viewer_id: uuid.UUID,
     cursor: KeysetCursor | None = None,
     limit: int = 20,
-) -> list[uuid.UUID]:
-    """Return up to `limit + 1` home-feed post IDs for `viewer_id` and their followees (FR-21).
+) -> list[tuple[uuid.UUID, datetime]]:
+    """Return up to `limit + 1` `(id, created_at)` keys for `viewer_id` and their followees (FR-21).
 
     Uses one SQL statement over the caller and their current followees backed by
     `ix_posts_author_feed` and `pk_follows`, excluding all community posts.
@@ -162,14 +162,14 @@ def list_feed_post_ids(
         select(literal(viewer_id, type_=Uuid)),
         select(Follow.followee_id).where(Follow.follower_id == viewer_id),
     )
-    stmt = select(Post.id).where(
+    stmt = select(Post.id, Post.created_at).where(
         Post.community_id.is_(None),
         Post.author_id == any_(func.array(author_ids.scalar_subquery())),
     )
     if cursor is not None:
         stmt = stmt.where(tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id))
     stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
-    return list(db.scalars(stmt).all())
+    return [(row.id, row.created_at) for row in db.execute(stmt).all()]
 
 
 def get_posts_by_ids(
