@@ -1,0 +1,1161 @@
+import type { ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  RouterProvider,
+  type RouteObject,
+} from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { COMMENT_MAX_LENGTH } from '@/config/posts';
+import { AuthProvider } from '@features/account';
+import type { UserResponse } from '@/types/account';
+import type { CommentResponse, PostResponse, UserSummary } from '@/types/feed';
+import { HomePage } from './pages/HomePage';
+import { PostComposerPage } from './pages/PostComposerPage';
+import { PostDetailPage } from './pages/PostDetailPage';
+import { PostActionPills } from './components/PostActionPills';
+
+const ME: UserResponse = {
+  id: 'bb836d8e-e204-48cc-a120-64b18bedf6e1',
+  username: 'alperen',
+  email: 'alperen@example.com',
+  display_name: 'Alperen KARA',
+  role: 'member',
+  avatar_url: null,
+};
+
+const ME_SUMMARY: UserSummary = {
+  id: ME.id,
+  username: ME.username,
+  display_name: ME.display_name,
+  avatar_url: ME.avatar_url,
+  followed_by_me: false,
+};
+
+const MIRA_SUMMARY: UserSummary = {
+  id: 'e12d08af-a4c4-438c-a27b-1d034bc8e3fe',
+  username: 'mira',
+  display_name: 'Mira Chen',
+  avatar_url: null,
+  followed_by_me: true,
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function makePost(overrides: Partial<PostResponse> = {}): PostResponse {
+  return {
+    id: 'p1',
+    author: MIRA_SUMMARY,
+    body: 'Feed post body',
+    media: [],
+    created_at: '2026-11-26T12:00:00Z',
+    edited_at: null,
+    community_id: null,
+    ai_assisted: false,
+    like_count: 2,
+    comment_count: 0,
+    liked_by_me: false,
+    ...overrides,
+  };
+}
+
+function makeComment(overrides: Partial<CommentResponse> = {}): CommentResponse {
+  return {
+    id: 'cm1',
+    parent_id: null,
+    author: ME_SUMMARY,
+    body: 'A thoughtful comment',
+    created_at: '2026-11-26T12:10:00Z',
+    edited_at: null,
+    deleted_at: null,
+    reply_count: 0,
+    ...overrides,
+  };
+}
+
+type FetchHandler = (url: string, init?: RequestInit) => Response | Promise<Response> | undefined;
+
+function stubApi(handler: FetchHandler, { signedIn = true }: { signedIn?: boolean } = {}) {
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    const handled = handler(url, init);
+    if (handled) {
+      return Promise.resolve(handled);
+    }
+    if (url.endsWith('/auth/refresh')) {
+      return Promise.resolve(
+        signedIn
+          ? jsonResponse({ access_token: 'jwt', token_type: 'bearer', expires_in: 900, user: ME })
+          : jsonResponse({ detail: 'No session', code: 'token_invalid' }, 401),
+      );
+    }
+    if (url.endsWith('/users/me')) {
+      return Promise.resolve(
+        signedIn ? jsonResponse(ME) : jsonResponse({ detail: 'Unauthorized' }, 401),
+      );
+    }
+    if (url.endsWith('/health')) {
+      return Promise.resolve(jsonResponse({ status: 'ok' }));
+    }
+    if (url.includes('/users/by-username/') || /\/users\/[^/]+\/posts/.test(url)) {
+      return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404));
+    }
+    return Promise.resolve(jsonResponse({ detail: `Unexpected call: ${url}` }, 500));
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function renderRoutes(routes: RouteObject[], initialEntries: string[]) {
+  const router = createMemoryRouter(routes, { initialEntries });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  return { router, queryClient };
+}
+
+describe('Home feed (wireframe 06, FR-21)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('shows skeleton cards while loading, then renders the welcome empty state with profile-link shortcut usable', async () => {
+    const feedRequest = deferred<Response>();
+    stubApi((url) => (url.includes('/api/v1/feed') ? feedRequest.promise : undefined));
+
+    const { router } = renderRoutes(
+      [
+        { path: '/', element: <HomePage /> },
+        { path: '/posts/new', element: <div>Composer stub</div> },
+        { path: '/u/:username', element: <div>Member profile stub</div> },
+      ],
+      ['/'],
+    );
+
+    expect(screen.getByLabelText('Loading home feed')).toHaveAttribute('aria-busy', 'true');
+
+    await act(async () => {
+      feedRequest.resolve(jsonResponse({ items: [], next_cursor: null }));
+    });
+
+    expect(await screen.findByText('Welcome to AI Connect')).toBeInTheDocument();
+    expect(screen.getByText(/follow members/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Create your first post' })).toHaveAttribute(
+      'href',
+      '/posts/new',
+    );
+
+    // Direct profile-link entry stays usable in the empty state.
+    fireEvent.click(screen.getByRole('button', { name: 'Open profile' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/u/mira'));
+  });
+
+  it('retries initial load and Load more independently and deduplicates items across pages', async () => {
+    let firstPageAttempts = 0;
+    let secondPageAttempts = 0;
+    const p3 = makePost({ id: 'p3', body: 'Newest post' });
+    const p2 = makePost({ id: 'p2', body: 'Middle post' });
+    const p1 = makePost({ id: 'p1', body: 'Oldest post' });
+
+    const fetchMock = stubApi((url) => {
+      if (!url.includes('/api/v1/feed')) {
+        return undefined;
+      }
+      if (url.includes('cursor=c2')) {
+        secondPageAttempts += 1;
+        if (secondPageAttempts === 1) {
+          return jsonResponse({ detail: 'Temporary error' }, 503);
+        }
+        // Deliberately repeat p2 to verify client-side deduplication across pages.
+        return jsonResponse({ items: [p2, p1], next_cursor: null });
+      }
+      firstPageAttempts += 1;
+      if (firstPageAttempts === 1) {
+        return jsonResponse({ detail: 'Unavailable' }, 503);
+      }
+      return jsonResponse({ items: [p3, p2], next_cursor: 'c2' });
+    });
+
+    renderRoutes([{ path: '/', element: <HomePage /> }], ['/']);
+
+    const initialAlert = await screen.findByRole('alert');
+    expect(initialAlert).toHaveTextContent('Could not load your home feed');
+
+    fireEvent.click(within(initialAlert).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Newest post')).toBeInTheDocument();
+    expect(screen.getByText('Middle post')).toBeInTheDocument();
+
+    // Load more fails first — existing posts must remain visible while next-page error offers Retry.
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    const nextAlert = await screen.findByRole('alert');
+    expect(nextAlert).toHaveTextContent('More posts did not load.');
+    expect(screen.getByText('Newest post')).toBeInTheDocument();
+    expect(screen.getByText('Middle post')).toBeInTheDocument();
+
+    const firstPageCallsBeforeNextRetry = firstPageAttempts;
+    fireEvent.click(within(nextAlert).getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('Oldest post')).toBeInTheDocument();
+    // Initial page was NOT re-fetched when retrying Load more.
+    expect(firstPageAttempts).toBe(firstPageCallsBeforeNextRetry);
+    expect(secondPageAttempts).toBe(2);
+    // p2 appeared in both responses but renders only once.
+    expect(screen.getAllByText('Middle post')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('cursor=c2'))).toBe(true);
+  });
+
+  it('places a newly published post at the top of the home feed without a reload', async () => {
+    const olderPost = makePost({ id: 'p-old', body: 'Earlier followed post' });
+    const feedItems: PostResponse[] = [olderPost];
+
+    stubApi((url, init) => {
+      if (url.includes('/api/v1/feed') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({ items: [...feedItems], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/posts') && init?.method === 'POST') {
+        const created = makePost({
+          id: 'p-new',
+          author: ME_SUMMARY,
+          body: 'Fresh benchmark result',
+          created_at: '2026-11-26T15:00:00Z',
+        });
+        feedItems.unshift(created);
+        return jsonResponse(created, 201);
+      }
+      if (url.endsWith('/api/v1/posts/p-new')) {
+        return jsonResponse(feedItems[0]);
+      }
+      if (url.includes('/api/v1/posts/p-new/comments')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      return undefined;
+    });
+
+    const { router } = renderRoutes(
+      [
+        { path: '/', element: <HomePage /> },
+        { path: '/posts/new', element: <PostComposerPage /> },
+        { path: '/posts/:postId', element: <PostDetailPage /> },
+      ],
+      ['/'],
+    );
+
+    expect(await screen.findByText('Earlier followed post')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('link', { name: /create a post/i }));
+    const textarea = await screen.findByLabelText('Post text');
+    fireEvent.change(textarea, { target: { value: 'Fresh benchmark result' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+
+    expect(await screen.findByText('Fresh benchmark result')).toBeInTheDocument();
+    await act(async () => {
+      await router.navigate('/');
+    });
+
+    const articles = await screen.findAllByRole('article');
+    expect(articles).toHaveLength(2);
+    expect(articles[0]).toHaveTextContent('Fresh benchmark result');
+    expect(articles[1]).toHaveTextContent('Earlier followed post');
+  });
+
+  it('does not fetch /feed for guests and offers sign-in actions', async () => {
+    const fetchMock = stubApi(() => undefined, { signedIn: false });
+    renderRoutes([{ path: '/', element: <HomePage /> }], ['/']);
+
+    expect(await screen.findByText('Join AI Connect')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/feed'))).toBe(false);
+  });
+});
+
+describe('Likes on feed cards and post detail (FR-17)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('updates optimistically, disables repeated clicks while pending, adopts LikeResponse count, and supports unlike', async () => {
+    const likeReq = deferred<Response>();
+    const post = makePost({ id: 'p1', like_count: 2, liked_by_me: false });
+
+    const fetchMock = stubApi((url, init) => {
+      if (url.includes('/api/v1/feed')) {
+        return jsonResponse({ items: [post], next_cursor: null });
+      }
+      if (url.endsWith('/posts/p1/likes/me') && init?.method === 'PUT') {
+        return likeReq.promise;
+      }
+      if (url.endsWith('/posts/p1/likes/me') && init?.method === 'DELETE') {
+        return jsonResponse({ post_id: 'p1', liked_by_me: false, like_count: 4 }, 200);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/', element: <HomePage /> }], ['/']);
+
+    const likeBtn = await screen.findByRole('button', { name: 'Like, 2 likes' });
+    expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Double click while pending: button disables and only one PUT leaves the browser.
+    fireEvent.click(likeBtn);
+    fireEvent.click(likeBtn);
+
+    expect(likeBtn).toBeDisabled();
+    expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(likeBtn).toHaveAccessibleName('Like, 3 likes');
+    expect(
+      fetchMock.mock.calls.filter(
+        ([url, init]) => String(url).endsWith('/posts/p1/likes/me') && init?.method === 'PUT',
+      ),
+    ).toHaveLength(1);
+
+    // Server returns authoritative count (5) different from optimistic (3).
+    await act(async () => {
+      likeReq.resolve(jsonResponse({ post_id: 'p1', liked_by_me: true, like_count: 5 }, 201));
+    });
+
+    await waitFor(() => expect(likeBtn).toBeEnabled());
+    expect(likeBtn).toHaveAccessibleName('Like, 5 likes');
+    expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Unlike removes one and adopts LikeResponse.
+    fireEvent.click(likeBtn);
+    await waitFor(() => expect(likeBtn).toHaveAccessibleName('Like, 4 likes'));
+    expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('rolls back count and state with an alert message when like fails', async () => {
+    const failedLike = deferred<Response>();
+    const post = makePost({ id: 'p1', like_count: 7, liked_by_me: false });
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(post);
+      }
+      if (url.includes('/api/v1/posts/p1/comments')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      if (url.endsWith('/posts/p1/likes/me') && init?.method === 'PUT') {
+        return failedLike.promise;
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    const likeBtn = await screen.findByRole('button', { name: 'Like, 7 likes' });
+    fireEvent.click(likeBtn);
+
+    // Optimistic flip to 8.
+    expect(likeBtn).toHaveAccessibleName('Like, 8 likes');
+    expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(likeBtn).toBeDisabled();
+
+    await act(async () => {
+      failedLike.reject(new TypeError('Failed to fetch'));
+    });
+
+    await waitFor(() => expect(likeBtn).toBeEnabled());
+    expect(likeBtn).toHaveAccessibleName('Like, 7 likes');
+    expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't like this post");
+  });
+
+  it('rolls back unlike with an alert message when DELETE fails', async () => {
+    const failedUnlike = deferred<Response>();
+    const post = makePost({ id: 'p1', like_count: 3, liked_by_me: true });
+
+    stubApi((url, init) => {
+      if (url.includes('/api/v1/feed')) {
+        return jsonResponse({ items: [post], next_cursor: null });
+      }
+      if (url.endsWith('/posts/p1/likes/me') && init?.method === 'DELETE') {
+        return failedUnlike.promise;
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/', element: <HomePage /> }], ['/']);
+
+    const likeBtn = await screen.findByRole('button', { name: 'Like, 3 likes' });
+    expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(likeBtn);
+
+    expect(likeBtn).toHaveAccessibleName('Like, 2 likes');
+    expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(likeBtn).toBeDisabled();
+
+    await act(async () => {
+      failedUnlike.resolve(jsonResponse({ detail: 'Unavailable' }, 503));
+    });
+
+    await waitFor(() => expect(likeBtn).toBeEnabled());
+    expect(likeBtn).toHaveAccessibleName('Like, 3 likes');
+    expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't remove your like");
+  });
+});
+
+describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('creates, edits (with edited marker), replies, and deletes leaf vs non-leaf comments while updating comment_count', async () => {
+    const post = makePost({ id: 'p1', comment_count: 1 });
+    const otherComment = makeComment({
+      id: 'cm-other',
+      author: MIRA_SUMMARY,
+      body: 'Mira root comment',
+      created_at: '2026-11-26T12:00:00Z',
+    });
+    const mineReplies: CommentResponse[] = [];
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(post);
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({ items: [otherComment], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/posts/p1/comments') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { body: string; parent_id?: string };
+        if (body.parent_id) {
+          const reply = makeComment({
+            id: 'cm-reply-1',
+            parent_id: body.parent_id,
+            author: ME_SUMMARY,
+            body: body.body,
+            created_at: '2026-11-26T12:25:00Z',
+          });
+          mineReplies.push(reply);
+          return jsonResponse(reply, 201);
+        }
+        return jsonResponse(
+          makeComment({
+            id: 'cm-mine',
+            author: ME_SUMMARY,
+            body: body.body,
+            created_at: '2026-11-26T12:20:00Z',
+          }),
+          201,
+        );
+      }
+      if (url.endsWith('/api/v1/comments/cm-mine') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as { body: string };
+        return jsonResponse(
+          makeComment({
+            id: 'cm-mine',
+            author: ME_SUMMARY,
+            body: body.body,
+            edited_at: '2026-11-26T12:22:00Z',
+          }),
+        );
+      }
+      if (url.endsWith('/api/v1/comments/cm-mine') && init?.method === 'DELETE') {
+        return jsonResponse(null, 204);
+      }
+      if (url.endsWith('/api/v1/comments/cm-reply-1') && init?.method === 'DELETE') {
+        mineReplies.length = 0;
+        return jsonResponse(null, 204);
+      }
+      if (url.includes('/api/v1/comments/cm-mine/replies')) {
+        return jsonResponse({ items: [...mineReplies], next_cursor: null });
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    // Existing comment by another author has Reply, but NOT Edit or Delete.
+    expect(await screen.findByText('Mira root comment')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comments, 1 comment' })).toBeInTheDocument();
+    const otherItem = screen.getByText('Mira root comment').closest('li') as HTMLElement;
+    expect(
+      within(otherItem).getByRole('button', { name: "Reply to Mira Chen's comment" }),
+    ).toBeInTheDocument();
+    expect(
+      within(otherItem).queryByRole('button', { name: 'Edit comment' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(otherItem).queryByRole('button', { name: 'Delete comment' }),
+    ).not.toBeInTheDocument();
+
+    // Blank root comment keeps Comment button disabled.
+    const rootInput = screen.getByLabelText('Add a comment');
+    const submitBtn = screen.getByRole('button', { name: 'Comment' });
+    expect(submitBtn).toBeDisabled();
+
+    // Create a root comment -> appears first (newest first) and increments comment_count to 2.
+    fireEvent.change(rootInput, { target: { value: 'My new root comment' } });
+    expect(submitBtn).toBeEnabled();
+    fireEvent.click(submitBtn);
+
+    const commentsList = screen.getByRole('list', { name: 'Comments' });
+    expect(await within(commentsList).findByText('My new root comment')).toBeInTheDocument();
+    expect(rootInput).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Comments, 2 comments' })).toBeInTheDocument();
+
+    const listItems = within(commentsList).getAllByRole('listitem');
+    expect(listItems[0]).toHaveTextContent('My new root comment');
+    expect(listItems[1]).toHaveTextContent('Mira root comment');
+
+    // Edit own comment -> shows "· edited" marker.
+    const mineItem = within(commentsList)
+      .getByText('My new root comment')
+      .closest('li') as HTMLElement;
+    fireEvent.click(within(mineItem).getByRole('button', { name: 'Edit comment' }));
+    const editBox = within(mineItem).getByLabelText('Edit comment');
+    expect(editBox).toHaveValue('My new root comment');
+    const saveBtn = within(mineItem).getByRole('button', { name: 'Save' });
+    expect(saveBtn).toBeDisabled();
+
+    fireEvent.change(editBox, { target: { value: 'My edited root comment' } });
+    fireEvent.click(saveBtn);
+
+    expect(await within(mineItem).findByText('· edited')).toBeInTheDocument();
+    expect(within(mineItem).getByText('My edited root comment')).toBeInTheDocument();
+
+    // Add a reply to my own comment -> expands replies and increments comment_count to 3.
+    fireEvent.click(
+      within(mineItem).getByRole('button', { name: "Reply to Alperen KARA's comment" }),
+    );
+    const replyBox = within(mineItem).getByLabelText('Reply to Alperen KARA');
+    fireEvent.change(replyBox, { target: { value: 'Nested child reply' } });
+    fireEvent.click(within(mineItem).getByRole('button', { name: 'Reply' }));
+
+    const repliesList = await within(mineItem).findByRole('list', { name: 'Replies' });
+    expect(await within(repliesList).findByText('Nested child reply')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comments, 3 comments' })).toBeInTheDocument();
+
+    // Delete parent comment WITH a reply: ConfirmModal required, becomes [deleted] without actions, reply stays!
+    const mineDeleteBtns = within(mineItem).getAllByRole('button', { name: 'Delete comment' });
+    fireEvent.click(mineDeleteBtns[0]!);
+    const parentDialog = screen.getByRole('dialog', { name: 'Delete this comment?' });
+    expect(parentDialog).toHaveTextContent('[deleted]');
+
+    // Cancel first -> nothing changes.
+    fireEvent.click(within(parentDialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByText('My edited root comment')).toBeInTheDocument();
+
+    // Confirm deletion -> becomes [deleted], actions removed from parent, reply remains, count drops to 2.
+    fireEvent.click(within(mineItem).getAllByRole('button', { name: 'Delete comment' })[0]!);
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    expect(await within(mineItem).findByText('[deleted]')).toBeInTheDocument();
+    expect(screen.queryByText('My edited root comment')).not.toBeInTheDocument();
+    expect(within(mineItem).getByText('Nested child reply')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comments, 2 comments' })).toBeInTheDocument();
+
+    // Delete the leaf reply -> it disappears completely and count drops to 1.
+    const replyItem = within(mineItem).getByText('Nested child reply').closest('li') as HTMLElement;
+    fireEvent.click(within(replyItem).getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    await waitFor(() =>
+      expect(within(mineItem).queryByText('Nested child reply')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: 'Comments, 1 comment' })).toBeInTheDocument();
+  });
+
+  it('renders [deleted] placeholders without actions while keeping View N replies oldest-first and deduplicated', async () => {
+    const post = makePost({ id: 'p1', comment_count: 3 });
+    const placeholder = makeComment({
+      id: 'cm-del',
+      author: null,
+      body: null,
+      deleted_at: '2026-11-26T12:05:00Z',
+      reply_count: 2,
+    });
+    const r1 = makeComment({
+      id: 'r1',
+      parent_id: 'cm-del',
+      author: MIRA_SUMMARY,
+      body: 'First reply (oldest)',
+      created_at: '2026-11-26T12:06:00Z',
+    });
+    const r2 = makeComment({
+      id: 'r2',
+      parent_id: 'cm-del',
+      author: ME_SUMMARY,
+      body: 'Second reply (newer)',
+      created_at: '2026-11-26T12:07:00Z',
+    });
+
+    stubApi((url) => {
+      if (url.endsWith('/api/v1/posts/p1')) {
+        return jsonResponse(post);
+      }
+      if (url.includes('/api/v1/posts/p1/comments')) {
+        return jsonResponse({ items: [placeholder], next_cursor: null });
+      }
+      if (url.includes('/api/v1/comments/cm-del/replies')) {
+        return url.includes('cursor=rc2')
+          ? // Repeat r1 across pages to verify deduplication.
+            jsonResponse({ items: [r1, r2], next_cursor: null })
+          : jsonResponse({ items: [r1], next_cursor: 'rc2' });
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    const deletedTag = await screen.findByText('[deleted]');
+    const item = deletedTag.closest('li') as HTMLElement;
+
+    // Placeholder has NO Reply, Edit, or Delete buttons.
+    expect(within(item).queryByRole('button', { name: /reply to/i })).not.toBeInTheDocument();
+    expect(within(item).queryByRole('button', { name: 'Edit comment' })).not.toBeInTheDocument();
+    expect(within(item).queryByRole('button', { name: 'Delete comment' })).not.toBeInTheDocument();
+
+    // Replies stay collapsed behind "View 2 replies" until expanded.
+    expect(screen.queryByText('First reply (oldest)')).not.toBeInTheDocument();
+    const toggle = within(item).getByRole('button', { name: 'View 2 replies' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(toggle);
+    expect(await within(item).findByText('First reply (oldest)')).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(within(item).getByRole('button', { name: 'Load more replies' }));
+    expect(await within(item).findByText('Second reply (newer)')).toBeInTheDocument();
+
+    const repliesList = within(item).getByRole('list', { name: 'Replies' });
+    const replyItems = within(repliesList).getAllByRole('listitem');
+    expect(replyItems).toHaveLength(2);
+    expect(replyItems[0]).toHaveTextContent('First reply (oldest)');
+    expect(replyItems[1]).toHaveTextContent('Second reply (newer)');
+  });
+
+  it('enforces COMMENT_MAX_LENGTH counter, renders comments strictly as plain text, and retains text on failed submit', async () => {
+    const xssPayload = '<img src=x onerror=alert(1)><script>alert(1)</script>';
+    const post = makePost({ id: 'p1', comment_count: 1 });
+    const xssComment = makeComment({
+      id: 'cm-xss',
+      author: MIRA_SUMMARY,
+      body: xssPayload,
+    });
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1')) {
+        return jsonResponse(post);
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({ items: [xssComment], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/posts/p1/comments') && init?.method === 'POST') {
+        return jsonResponse({ detail: 'Backend unavailable' }, 503);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    // XSS payload renders literally as plain text with zero injected DOM elements.
+    expect(await screen.findByText(xssPayload)).toBeInTheDocument();
+    expect(document.querySelector('script')).toBeNull();
+    expect(document.querySelector('img[src="x"]')).toBeNull();
+
+    // Character counter mirrors COMMENT_MAX_LENGTH in Unicode code points.
+    const textarea = screen.getByLabelText('Add a comment');
+    const submitBtn = screen.getByRole('button', { name: 'Comment' });
+
+    fireEvent.change(textarea, { target: { value: '🚀'.repeat(COMMENT_MAX_LENGTH) } });
+    expect(screen.getByText(/2,000 \/ 2,000/)).toHaveClass('is-near');
+    expect(submitBtn).toBeEnabled();
+
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(COMMENT_MAX_LENGTH + 2) } });
+    expect(screen.getByText(/2,002 \/ 2,000/)).toHaveClass('is-over');
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
+    expect(submitBtn).toBeDisabled();
+
+    // Failed submit retains typed text and displays an error alert.
+    fireEvent.change(textarea, { target: { value: 'Keep my draft on error' } });
+    fireEvent.click(submitBtn);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Backend unavailable');
+    expect(textarea).toHaveValue('Keep my draft on error');
+  });
+
+  it('retries comments load and Load more comments independently without duplicates', async () => {
+    let page1Attempts = 0;
+    let page2Attempts = 0;
+    const post = makePost({ id: 'p1', comment_count: 3 });
+    const c3 = makeComment({ id: 'c3', body: 'Newest comment' });
+    const c2 = makeComment({ id: 'c2', body: 'Middle comment' });
+    const c1 = makeComment({ id: 'c1', body: 'Oldest comment' });
+
+    stubApi((url) => {
+      if (url.endsWith('/api/v1/posts/p1')) {
+        return jsonResponse(post);
+      }
+      if (!url.includes('/api/v1/posts/p1/comments')) {
+        return undefined;
+      }
+      if (url.includes('cursor=cm_next')) {
+        page2Attempts += 1;
+        if (page2Attempts === 1) {
+          return jsonResponse({ detail: 'Next page error' }, 503);
+        }
+        return jsonResponse({ items: [c2, c1], next_cursor: null });
+      }
+      page1Attempts += 1;
+      if (page1Attempts === 1) {
+        return jsonResponse({ detail: 'Comments unavailable' }, 503);
+      }
+      return jsonResponse({ items: [c3, c2], next_cursor: 'cm_next' });
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    // Post is visible even while comments failed independently.
+    expect(await screen.findByText('Feed post body')).toBeInTheDocument();
+    const initialErr = await screen.findByRole('alert');
+    expect(initialErr).toHaveTextContent('Could not load comments');
+
+    fireEvent.click(within(initialErr).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Newest comment')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more comments' }));
+    const nextErr = await screen.findByRole('alert');
+    expect(nextErr).toHaveTextContent('More comments did not load.');
+    expect(screen.getByText('Newest comment')).toBeInTheDocument();
+
+    fireEvent.click(within(nextErr).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Oldest comment')).toBeInTheDocument();
+    expect(page1Attempts).toBe(2);
+    expect(page2Attempts).toBe(2);
+    expect(screen.getAllByText('Middle comment')).toHaveLength(1);
+  });
+
+  it('shows empty comment state when there are no comments and supports keyboard-focusable accessible controls', async () => {
+    const post = makePost({ id: 'p1', like_count: 1, comment_count: 1 });
+    const ownComment = makeComment({
+      id: 'cm-own',
+      author: ME_SUMMARY,
+      body: 'Keyboard check comment',
+    });
+
+    stubApi((url) => {
+      if (url.endsWith('/api/v1/posts/p1')) {
+        return jsonResponse(post);
+      }
+      if (url.includes('/api/v1/posts/p1/comments')) {
+        return jsonResponse({ items: [ownComment], next_cursor: null });
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    const likeBtn = await screen.findByRole('button', { name: 'Like, 1 like' });
+    const replyBtn = await screen.findByRole('button', {
+      name: "Reply to Alperen KARA's comment",
+    });
+    const editBtn = screen.getByRole('button', { name: 'Edit comment' });
+    const deleteBtn = screen.getByRole('button', { name: 'Delete comment' });
+
+    for (const control of [likeBtn, replyBtn, editBtn, deleteBtn]) {
+      expect(control.tagName).toBe('BUTTON');
+      expect(control).toHaveAttribute('type', 'button');
+      control.focus();
+      expect(document.activeElement).toBe(control);
+    }
+
+    // Pressing Escape cancels ConfirmModal and returns focus to the Delete button.
+    fireEvent.click(deleteBtn);
+    expect(screen.getByRole('dialog', { name: 'Delete this comment?' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(deleteBtn);
+  });
+
+  it('shows the empty comments prompt when a post has zero comments', async () => {
+    stubApi((url) => {
+      if (url.endsWith('/api/v1/posts/p1')) {
+        return jsonResponse(makePost({ id: 'p1', comment_count: 0 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    expect(await screen.findByText('No comments yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comment' })).toBeDisabled();
+  });
+
+  it('recovers own-post delete errors on HomePage with Retry and returns focus to menu trigger on Cancel/Escape', async () => {
+    let deleteAttempts = 0;
+    const myPost = makePost({ id: 'p-own', author: ME_SUMMARY, body: 'My feed post' });
+
+    stubApi((url, init) => {
+      if (url.includes('/api/v1/feed')) {
+        return jsonResponse({ items: [myPost], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/posts/p-own') && init?.method === 'DELETE') {
+        deleteAttempts += 1;
+        return deleteAttempts === 1
+          ? jsonResponse({ detail: 'Unavailable' }, 503)
+          : jsonResponse(null, 204);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/', element: <HomePage /> }], ['/']);
+
+    expect(await screen.findByText('My feed post')).toBeInTheDocument();
+    const moreBtn = screen.getByRole('button', { name: 'More actions for this post' });
+    fireEvent.click(moreBtn);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete post' }));
+
+    // Pressing Escape cancels ConfirmModal and returns focus to the persistent menu trigger.
+    expect(screen.getByRole('dialog', { name: 'Delete this post?' })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(moreBtn);
+
+    // First delete fails -> error alert appears with Retry and post stays in the feed.
+    fireEvent.click(moreBtn);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete post' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete post' }),
+    );
+
+    const errAlert = await screen.findByRole('alert');
+    expect(errAlert).toHaveTextContent('The post was not deleted. Try again.');
+    expect(screen.getByText('My feed post')).toBeInTheDocument();
+
+    // Retry reopens confirmation; confirming succeeds and removes the post.
+    fireEvent.click(within(errAlert).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete post' }),
+    );
+
+    await waitFor(() => expect(screen.queryByText('My feed post')).not.toBeInTheDocument());
+    expect(screen.getByRole('status')).toHaveTextContent('Your post was deleted.');
+    expect(deleteAttempts).toBe(2);
+  });
+
+  it('scrolls to #comments only once per navigation and not on subsequent likes or comment mutations', async () => {
+    const scrollSpy = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollSpy,
+    });
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(makePost({ id: 'p1', like_count: 1, comment_count: 0 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/posts/p1/likes/me') && init?.method === 'PUT') {
+        return jsonResponse({ post_id: 'p1', liked_by_me: true, like_count: 2 }, 201);
+      }
+      if (url.endsWith('/api/v1/posts/p1/comments') && init?.method === 'POST') {
+        return jsonResponse(makeComment({ id: 'cm-new', body: 'Hello' }), 201);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1#comments']);
+
+    const likeBtn = await screen.findByRole('button', { name: 'Like, 1 like' });
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalledTimes(1));
+
+    // Liking and commenting patch the post cache (new query.data object) but must not hijack scroll.
+    fireEvent.click(likeBtn);
+    await waitFor(() => expect(likeBtn).toHaveAccessibleName('Like, 2 likes'));
+
+    fireEvent.change(screen.getByLabelText('Add a comment'), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(await screen.findByText('Hello')).toBeInTheDocument();
+
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not leak in-flight like state or errors when switching postId on PostActionPills', async () => {
+    const p1Like = deferred<Response>();
+    stubApi((url, init) => {
+      if (url.endsWith('/posts/p1/likes/me') && init?.method === 'PUT') {
+        return p1Like.promise;
+      }
+      return undefined;
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrap = (ui: ReactNode) => (
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>{ui}</MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    const { rerender } = render(
+      wrap(
+        <PostActionPills
+          postId="p1"
+          postUrl="/posts/p1"
+          likedByMe={false}
+          likeCount={2}
+          commentCount={0}
+        />,
+      ),
+    );
+
+    const p1Btn = screen.getByRole('button', { name: 'Like, 2 likes' });
+    fireEvent.click(p1Btn);
+    expect(p1Btn).toBeDisabled();
+    expect(p1Btn).toHaveAccessibleName('Like, 3 likes');
+
+    // Switch props to p2 while p1's request is still pending.
+    rerender(
+      wrap(
+        <PostActionPills
+          postId="p2"
+          postUrl="/posts/p2"
+          likedByMe={true}
+          likeCount={10}
+          commentCount={4}
+        />,
+      ),
+    );
+
+    const p2Btn = screen.getByRole('button', { name: 'Like, 10 likes' });
+    expect(p2Btn).toBeEnabled();
+    expect(p2Btn).toHaveAttribute('aria-pressed', 'true');
+
+    // p1 fails after switching -> must NOT corrupt p2's state or render an error alert on p2.
+    await act(async () => {
+      p1Like.reject(new TypeError('Failed to fetch'));
+    });
+
+    expect(p2Btn).toHaveAccessibleName('Like, 10 likes');
+    expect(p2Btn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('lets retried server comments replace local root comments in canonical order without stale fields', async () => {
+    let listAttempts = 0;
+    const cmLocal = makeComment({
+      id: 'cm-local',
+      author: ME_SUMMARY,
+      body: 'Posted while list failed',
+      created_at: '2026-11-26T12:15:00Z',
+      reply_count: 0,
+    });
+    const cmNewer = makeComment({
+      id: 'cm-newer',
+      author: MIRA_SUMMARY,
+      body: 'Even newer comment from server',
+      created_at: '2026-11-26T12:16:00Z',
+      reply_count: 0,
+    });
+    const cmOlder = makeComment({
+      id: 'cm-older',
+      author: MIRA_SUMMARY,
+      body: 'Older comment from server',
+      created_at: '2026-11-26T12:10:00Z',
+      reply_count: 0,
+    });
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1')) {
+        return jsonResponse(makePost({ id: 'p1', comment_count: 1 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        listAttempts += 1;
+        if (listAttempts === 1) {
+          return jsonResponse({ detail: 'Unavailable' }, 503);
+        }
+        return jsonResponse({
+          items: [cmNewer, { ...cmLocal, reply_count: 3 }, cmOlder],
+          next_cursor: null,
+        });
+      }
+      if (url.endsWith('/api/v1/posts/p1/comments') && init?.method === 'POST') {
+        return jsonResponse(cmLocal, 201);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    const loadErr = await screen.findByRole('alert');
+    expect(loadErr).toHaveTextContent('Could not load comments');
+
+    // Create a comment while initial GET failed -> rendered from localRootComments.
+    fireEvent.change(screen.getByLabelText('Add a comment'), {
+      target: { value: 'Posted while list failed' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(await screen.findByText('Posted while list failed')).toBeInTheDocument();
+
+    // Retry GET /comments -> server returns newer comment + updated reply_count on cm-local.
+    fireEvent.click(within(loadErr).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Even newer comment from server')).toBeInTheDocument();
+
+    const items = within(screen.getByRole('list', { name: 'Comments' })).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(items[0]).toHaveTextContent('Even newer comment from server');
+    expect(items[1]).toHaveTextContent('Posted while list failed');
+    expect(items[1]).toHaveTextContent('View 3 replies');
+    expect(items[2]).toHaveTextContent('Older comment from server');
+  });
+
+  it('keeps chronological order without duplicates when replying to a collapsed multi-page reply thread', async () => {
+    const root = makeComment({
+      id: 'cm-root',
+      author: MIRA_SUMMARY,
+      body: 'Parent with many replies',
+      reply_count: 2,
+    });
+    const r1 = makeComment({
+      id: 'r1',
+      parent_id: 'cm-root',
+      author: MIRA_SUMMARY,
+      body: 'Reply 1 (oldest)',
+      created_at: '2026-11-26T12:11:00Z',
+    });
+    const r2 = makeComment({
+      id: 'r2',
+      parent_id: 'cm-root',
+      author: MIRA_SUMMARY,
+      body: 'Reply 2 (middle)',
+      created_at: '2026-11-26T12:12:00Z',
+    });
+    const r3 = makeComment({
+      id: 'r3',
+      parent_id: 'cm-root',
+      author: ME_SUMMARY,
+      body: 'Reply 3 (brand new)',
+      created_at: '2026-11-26T12:15:00Z',
+    });
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1')) {
+        return jsonResponse(makePost({ id: 'p1', comment_count: 3 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({ items: [root], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/posts/p1/comments') && init?.method === 'POST') {
+        return jsonResponse(r3, 201);
+      }
+      if (url.includes('/api/v1/comments/cm-root/replies')) {
+        return url.includes('cursor=rc2')
+          ? jsonResponse({ items: [r2, r3], next_cursor: null })
+          : jsonResponse({ items: [r1], next_cursor: 'rc2' });
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    const rootItem = (await screen.findByText('Parent with many replies')).closest(
+      'li',
+    ) as HTMLElement;
+    // Reply directly while replies are still collapsed.
+    fireEvent.click(within(rootItem).getByRole('button', { name: "Reply to Mira Chen's comment" }));
+    fireEvent.change(within(rootItem).getByLabelText('Reply to Mira Chen'), {
+      target: { value: 'Reply 3 (brand new)' },
+    });
+    fireEvent.click(within(rootItem).getByRole('button', { name: 'Reply' }));
+
+    expect(await within(rootItem).findByText('Reply 1 (oldest)')).toBeInTheDocument();
+    expect(within(rootItem).getByText('Reply 3 (brand new)')).toBeInTheDocument();
+
+    fireEvent.click(within(rootItem).getByRole('button', { name: 'Load more replies' }));
+    expect(await within(rootItem).findByText('Reply 2 (middle)')).toBeInTheDocument();
+
+    const replyItems = within(within(rootItem).getByRole('list', { name: 'Replies' })).getAllByRole(
+      'listitem',
+    );
+    expect(replyItems).toHaveLength(3);
+    expect(replyItems[0]).toHaveTextContent('Reply 1 (oldest)');
+    expect(replyItems[1]).toHaveTextContent('Reply 2 (middle)');
+    expect(replyItems[2]).toHaveTextContent('Reply 3 (brand new)');
+    expect(
+      within(rootItem).queryByRole('button', { name: 'Load more replies' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('disables Save for whitespace-only edits, restores focus on inline form Cancel, and handles 409 delete conflict', async () => {
+    const ownComment = makeComment({
+      id: 'cm-own',
+      author: ME_SUMMARY,
+      body: 'Trimmed text',
+    });
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1')) {
+        return jsonResponse(makePost({ id: 'p1', comment_count: 1 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments')) {
+        return jsonResponse({ items: [ownComment], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/comments/cm-own') && init?.method === 'DELETE') {
+        return jsonResponse({ detail: 'This comment is already deleted.' }, 409);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    expect(await screen.findByText('Trimmed text')).toBeInTheDocument();
+
+    // Whitespace-only edit keeps Save disabled; Cancel returns focus to Edit button.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit comment' }));
+    const editBox = screen.getByLabelText('Edit comment');
+    fireEvent.change(editBox, { target: { value: '  Trimmed text  ' } });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit comment' })),
+    );
+
+    // Inline Reply Cancel returns focus to Reply button.
+    const replyBtn = screen.getByRole('button', { name: "Reply to Alperen KARA's comment" });
+    fireEvent.click(replyBtn);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(replyBtn);
+
+    // 409 delete conflict shows server message without misleading Retry button.
+    fireEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+    const conflictAlert = await screen.findByRole('alert');
+    expect(conflictAlert).toHaveTextContent('This comment is already deleted.');
+    expect(within(conflictAlert).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+});

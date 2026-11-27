@@ -15,15 +15,23 @@ export { useFollowToggle } from './hooks/useFollowToggle';
 export type { FollowToggleState } from './hooks/useFollowToggle';
 
 export {
+  createComment,
   createPost,
+  deleteComment,
   deleteMedia,
   deletePost,
   follow,
+  getFeed,
   getPost,
+  likePost,
+  listComments,
   listFollowers,
   listFollowing,
+  listReplies,
   listUserPosts,
   unfollow,
+  unlikePost,
+  updateComment,
   updatePost,
   uploadMedia,
 } from './api/feedApi';

@@ -7,10 +7,13 @@ import { ApiError } from '@shared/api/client';
 import type { PostResponse } from '@/types/feed';
 import { deletePost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
+import { CommentSection, CommentSkeleton } from '../components/CommentSection';
 import { PostActionPills } from '../components/PostActionPills';
 import { PostMedia } from '../components/PostMedia';
+import { PostOwnerMenu } from '../components/PostOwnerMenu';
 import { ProfileCard } from '../components/ProfileCard';
 import { usePost, useUserPosts } from '../hooks/feedQueries';
+import { removePostFromCaches } from '../utils/cacheHelpers';
 import {
   editedTooltip,
   formatPostAge,
@@ -32,106 +35,6 @@ function BackIcon() {
         strokeLinejoin="round"
       />
     </svg>
-  );
-}
-
-function EditIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d="M4 20h4L19 9l-4-4L4 16z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/** Owner menu: Edit and Delete. Closes on outside click and Escape. */
-function OwnerMenu({ postId, onDelete }: { postId: string; onDelete: () => void }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent && event.key !== 'Escape') {
-        return;
-      }
-      if (event instanceof MouseEvent && rootRef.current?.contains(event.target as Node)) {
-        return;
-      }
-      setOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', close);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      document.removeEventListener('keydown', close);
-    };
-  }, [open]);
-
-  return (
-    <div className="aic-menu" ref={rootRef}>
-      <Link to={`${postPath(postId)}/edit`} className="aic-pill aic-pill-sm">
-        <EditIcon />
-        Edit
-      </Link>
-      <button
-        type="button"
-        className="aic-icon-pill"
-        aria-label="More actions for this post"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          focusable="false"
-          fill="currentColor"
-        >
-          <circle cx="5" cy="12" r="1.7" />
-          <circle cx="12" cy="12" r="1.7" />
-          <circle cx="19" cy="12" r="1.7" />
-        </svg>
-      </button>
-      {open ? (
-        <div className="aic-menu-list" role="menu">
-          <Link role="menuitem" to={`${postPath(postId)}/edit`} className="aic-menu-item">
-            <EditIcon />
-            Edit post
-          </Link>
-          <button
-            type="button"
-            role="menuitem"
-            className="aic-menu-item aic-menu-item-danger"
-            onClick={() => {
-              setOpen(false);
-              onDelete();
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path
-                d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            </svg>
-            Delete post
-          </button>
-        </div>
-      ) : null}
-    </div>
   );
 }
 
@@ -199,15 +102,21 @@ function AuthorRail({ post, isOwn }: { post: PostResponse; isOwn: boolean }) {
 
 function PostDetailSkeleton() {
   return (
-    <div className="aic-card" aria-busy="true" aria-label="Loading post">
-      <div className="d-flex align-items-center gap-2 mb-3">
-        <span className="aic-skeleton aic-skeleton-circle" />
-        <span className="aic-skeleton" style={{ width: '160px' }} />
+    <div className="d-flex flex-column gap-3" aria-busy="true" aria-label="Loading post">
+      <div className="aic-card">
+        <div className="d-flex align-items-center gap-2 mb-3">
+          <span className="aic-skeleton aic-skeleton-circle" />
+          <span className="aic-skeleton" style={{ width: '160px' }} />
+        </div>
+        <span className="aic-skeleton mb-2" style={{ width: '100%' }} />
+        <span className="aic-skeleton mb-2" style={{ width: '92%' }} />
+        <span className="aic-skeleton mb-3" style={{ width: '60%' }} />
+        <span className="aic-skeleton aic-skeleton-media" />
       </div>
-      <span className="aic-skeleton mb-2" style={{ width: '100%' }} />
-      <span className="aic-skeleton mb-2" style={{ width: '92%' }} />
-      <span className="aic-skeleton mb-3" style={{ width: '60%' }} />
-      <span className="aic-skeleton aic-skeleton-media" />
+      <div className="aic-card d-flex flex-column gap-3" aria-hidden="true">
+        <CommentSkeleton />
+        <CommentSkeleton />
+      </div>
     </div>
   );
 }
@@ -220,11 +129,53 @@ export function PostDetailPage() {
   const location = useLocation();
   const queryClient = useQueryClient();
   const query = usePost(postId);
+  const commentComposerRef = useRef<HTMLTextAreaElement | null>(null);
+  const scrolledKeyRef = useRef<string | null>(null);
+  const deletingRef = useRef(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const hasPostData = Boolean(query.data);
+
+  // Reset post-scoped deletion state when switching posts via the author rail.
+  useEffect(() => {
+    deletingRef.current = false;
+    setConfirmDelete(false);
+    setDeleting(false);
+    setDeleteError(null);
+  }, [postId]);
+
+  useEffect(() => {
+    if (location.hash !== '#comments' || !hasPostData || !postId) {
+      return;
+    }
+    const navKey = `${location.key}:${postId}:${location.hash}`;
+    if (scrolledKeyRef.current === navKey) {
+      return;
+    }
+    scrolledKeyRef.current = navKey;
+    const section = document.getElementById('comments');
+    if (section && typeof section.scrollIntoView === 'function') {
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.hash, location.key, postId, hasPostData]);
+
   const goBack = () => (location.key === 'default' ? navigate('/') : navigate(-1));
+
+  const focusCommentComposer = () => {
+    if (commentComposerRef.current) {
+      if (typeof commentComposerRef.current.scrollIntoView === 'function') {
+        commentComposerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      commentComposerRef.current.focus();
+      return;
+    }
+    const section = document.getElementById('comments');
+    if (section && typeof section.scrollIntoView === 'function') {
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   if (query.isPending) {
     return (
@@ -269,14 +220,19 @@ export function PostDetailPage() {
   const author = toPostAuthor(post.author);
 
   const handleDelete = async () => {
+    if (deletingRef.current) {
+      return;
+    }
+    deletingRef.current = true;
     setDeleting(true);
     setDeleteError(null);
     try {
       await deletePost(post.id);
-      queryClient.removeQueries({ queryKey: feedKeys.post(post.id) });
+      removePostFromCaches(queryClient, post.id);
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       navigate('/', { replace: true, state: { postDeleted: true } });
     } catch {
+      deletingRef.current = false;
       setDeleting(false);
       setConfirmDelete(false);
       setDeleteError('The post was not deleted. Try again.');
@@ -310,7 +266,13 @@ export function PostDetailPage() {
             </button>
           }
           headerActions={
-            isOwn ? <OwnerMenu postId={post.id} onDelete={() => setConfirmDelete(true)} /> : null
+            isOwn ? (
+              <PostOwnerMenu
+                key={post.id}
+                postId={post.id}
+                onDelete={() => setConfirmDelete(true)}
+              />
+            ) : null
           }
           attachments={
             post.media.length > 0 ? (
@@ -336,16 +298,27 @@ export function PostDetailPage() {
                   </>
                 ) : null}
               </p>
-              <PostActionPills postUrl={postPath(post.id)} />
+              <PostActionPills
+                key={post.id}
+                postId={post.id}
+                postUrl={postPath(post.id)}
+                likedByMe={post.liked_by_me}
+                likeCount={post.like_count}
+                commentCount={post.comment_count}
+                onCommentsClick={focusCommentComposer}
+              />
             </>
           }
         >
           {post.body ? <p className="aic-post-text-body aic-post-text-lg">{post.body}</p> : null}
         </PostCard>
 
-        <div className="aic-comments-placeholder" aria-disabled="true">
-          Comments open in the next release
-        </div>
+        <CommentSection
+          key={post.id}
+          postId={post.id}
+          commentCount={post.comment_count}
+          composerRef={commentComposerRef}
+        />
       </div>
 
       <aside className="aic-page-rail" aria-label="About the author">

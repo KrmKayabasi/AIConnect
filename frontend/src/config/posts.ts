@@ -4,6 +4,12 @@
 
 const MIB = 1024 * 1024;
 
+/** Maximum post body length in Unicode code points, mirroring `POST_MAX_LENGTH` in `backend/app/core/config.py`. */
+export const POST_MAX_LENGTH = 2000;
+
+/** Maximum comment body length in Unicode code points, mirroring `COMMENT_MAX_LENGTH` in `backend/app/core/config.py`. */
+export const COMMENT_MAX_LENGTH = 2000;
+
 export const POST_LIMITS = {
   /** Most images one post can carry. */
   maxImages: 4,
@@ -18,7 +24,9 @@ export const POST_LIMITS = {
    * and the edit form show a counter and block posting past it. `null` hides the counter; the
    * backend still rejects long text and its message is shown on the field.
    */
-  bodyMaxLength: 2000 as number | null,
+  bodyMaxLength: POST_MAX_LENGTH as number | null,
+  /** Comment text limit in characters (Unicode code points), matching `COMMENT_MAX_LENGTH`. */
+  commentMaxLength: COMMENT_MAX_LENGTH,
 } as const;
 
 export const ACCEPTED_IMAGE_INPUT = POST_LIMITS.imageTypes.join(',');
