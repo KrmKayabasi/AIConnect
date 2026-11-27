@@ -3,21 +3,25 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     String,
     Uuid,
+    any_,
     column,
     delete,
     exists,
     false,
     func,
+    literal,
     or_,
     select,
     table,
     tuple_,
+    union_all,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -141,6 +145,43 @@ def list_community_posts(
         stmt = stmt.where(tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id))
     stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
     return list(db.scalars(stmt).all())
+
+
+def list_feed_post_ids(
+    db: Session,
+    viewer_id: uuid.UUID,
+    cursor: KeysetCursor | None = None,
+    limit: int = 20,
+) -> list[tuple[uuid.UUID, datetime]]:
+    """Return up to `limit + 1` `(id, created_at)` keys for `viewer_id` and their followees (FR-21).
+
+    Uses one SQL statement over the caller and their current followees backed by
+    `ix_posts_author_feed` and `pk_follows`, excluding all community posts.
+    """
+    author_ids = union_all(
+        select(literal(viewer_id, type_=Uuid)),
+        select(Follow.followee_id).where(Follow.follower_id == viewer_id),
+    )
+    stmt = select(Post.id, Post.created_at).where(
+        Post.community_id.is_(None),
+        Post.author_id == any_(func.array(author_ids.scalar_subquery())),
+    )
+    if cursor is not None:
+        stmt = stmt.where(tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id))
+    stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
+    return [(row.id, row.created_at) for row in db.execute(stmt).all()]
+
+
+def get_posts_by_ids(
+    db: Session,
+    post_ids: Sequence[uuid.UUID],
+) -> list[Post]:
+    """Load posts with their media attachments in the caller-supplied ID order."""
+    if not post_ids:
+        return []
+    stmt = select(Post).options(selectinload(Post.media)).where(Post.id.in_(post_ids))
+    posts_by_id = {post.id: post for post in db.scalars(stmt).all()}
+    return [posts_by_id[post_id] for post_id in post_ids if post_id in posts_by_id]
 
 
 def get_community_media_object_keys(db: Session, community_id: uuid.UUID) -> list[str]:

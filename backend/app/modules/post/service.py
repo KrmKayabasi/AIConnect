@@ -383,6 +383,38 @@ def delete_post(
     delete_media_objects(object_keys, context=f"deleting post {post_id}")
 
 
+def list_feed(
+    db: Session,
+    *,
+    viewer_id: uuid.UUID,
+    cursor: str | None = None,
+    limit: int = 20,
+) -> CursorPage[schemas.PostResponse]:
+    """List the caller's home feed newest first with keyset cursor pagination (FR-21).
+
+    Queries ordered `(id, created_at)` keys via `repository.list_feed_post_ids` (the
+    WBS-5.4b cache seam), loads the page's posts via `repository.get_posts_by_ids`, and
+    hydrates them through `_hydrate_posts` so counts, `liked_by_me`, and presigned URLs
+    stay fresh on every request.
+    """
+    if not 1 <= limit <= 50:
+        raise validation_error("limit", "Limit must be between 1 and 50.")
+    scope = f"feed:{viewer_id}"
+    marker = decode_cursor(cursor, scope)
+    try:
+        rows = repository.list_feed_post_ids(db, viewer_id, marker, limit)
+        page_keys = rows[:limit]
+        posts = repository.get_posts_by_ids(db, [post_id for post_id, _ in page_keys])
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+
+    next_cursor = (
+        encode_cursor(scope, page_keys[-1][1], page_keys[-1][0]) if len(rows) > limit else None
+    )
+    items = _hydrate_posts(db, posts, viewer_id=viewer_id)
+    return CursorPage(items=items, next_cursor=next_cursor)
+
+
 def list_user_posts(
     db: Session,
     *,

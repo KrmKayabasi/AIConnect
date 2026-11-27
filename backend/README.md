@@ -37,8 +37,10 @@ backend/
 │   ├── script.py.mako
 │   └── versions/                # Migration files (date-prefixed)
 ├── scripts/
+│   ├── ai_usage_report.py       # Prints AI calls, failures, tokens and cost per day
 │   ├── export_openapi.py        # Writes docs/api/openapi.json
-│   └── seed.py                  # Seeds the administrator, topics and tags (make seed)
+│   ├── seed.py                  # Seeds the administrator, topics and tags (make seed)
+│   └── seed_performance.py      # Seeds ~200 users, 2,000 follows and 10,000 posts (WBS-5.4/12.3)
 ├── tests/
 │   ├── conftest.py              # <POSTGRES_DB>_test database, rolled-back session, client fixture
 │   ├── core/                    # Health, error format, settings, pagination, module boundaries
@@ -99,6 +101,17 @@ SEED_ADMIN_PASSWORD=<a real password, at least 8 characters>
 
 `make seed` is idempotent: running it again creates nothing new. Demo content
 (users, posts) is separate and is delivered with WBS-13.1.
+
+For home-feed query verification, cache benchmarking, and load testing (`WBS-5.4a`,
+`WBS-5.4b`, `WBS-12.3`), seed the deterministic synthetic performance dataset
+(~200 users, 2,000 follows, 10,000 posts) and optionally print the `EXPLAIN ANALYZE`
+plan and p95 latency:
+
+```bash
+docker compose exec backend python scripts/seed_performance.py --clean --benchmark
+# Remove the synthetic perf_user_* rows when done:
+docker compose exec backend python scripts/seed_performance.py --clean-only
+```
 
 ## Running Locally with a Virtual Environment
 
