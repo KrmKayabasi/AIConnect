@@ -389,3 +389,126 @@ def anonymize_user_comments(db: Session, user_id: uuid.UUID, deleted_at: datetim
     )
     db.flush()
     return result.rowcount or 0
+
+
+# --- Likes (FR-17) ------------------------------------------------------------
+
+
+def insert_like(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """The composite key arbitrates concurrent likes; only the inserter returns True."""
+    statement = (
+        insert(PostLike)
+        .values(post_id=post_id, user_id=user_id)
+        .on_conflict_do_nothing(index_elements=[PostLike.post_id, PostLike.user_id])
+        .returning(PostLike.post_id)
+    )
+    return db.scalar(statement) is not None
+
+
+def delete_like(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    db.execute(delete(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == user_id))
+
+
+def get_like_state(db: Session, post_id: uuid.UUID, user_id: uuid.UUID):
+    """One statement gives like_count and liked_by_me the same database snapshot."""
+    like_count = (
+        select(func.count())
+        .select_from(PostLike)
+        .where(PostLike.post_id == post_id)
+        .scalar_subquery()
+    )
+    liked = exists(
+        select(PostLike.post_id).where(
+            PostLike.post_id == post_id,
+            PostLike.user_id == user_id,
+        )
+    )
+    return (
+        db.execute(select(like_count.label("like_count"), liked.label("liked_by_me")))
+        .mappings()
+        .one()
+    )
+
+
+# --- Comments (FR-18, FR-19, FR-20) -------------------------------------------
+
+
+def create_comment(
+    db: Session,
+    *,
+    post_id: uuid.UUID,
+    author_id: uuid.UUID,
+    parent_id: uuid.UUID | None,
+    body: str,
+) -> Comment:
+    """Insert and flush a new comment row."""
+    comment = Comment(post_id=post_id, author_id=author_id, parent_id=parent_id, body=body)
+    db.add(comment)
+    db.flush()
+    return comment
+
+
+def get_comment(db: Session, comment_id: uuid.UUID) -> Comment | None:
+    return db.scalar(select(Comment).where(Comment.id == comment_id))
+
+
+def lock_comment(db: Session, comment_id: uuid.UUID) -> Comment | None:
+    """Lock a comment row (FOR UPDATE) so a reply and a delete cannot race it."""
+    return db.scalar(
+        select(Comment)
+        .where(Comment.id == comment_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+def _reply_count_label():
+    child = aliased(Comment)
+    return (
+        select(func.count())
+        .select_from(child)
+        .where(child.parent_id == Comment.id)
+        .scalar_subquery()
+        .label("reply_count")
+    )
+
+
+def list_root_comments(
+    db: Session,
+    post_id: uuid.UUID,
+    cursor: KeysetCursor | None,
+    limit: int,
+):
+    """Root comments of a post, newest first, with each comment's live reply count."""
+    stmt = select(Comment, _reply_count_label()).where(
+        Comment.post_id == post_id, Comment.parent_id.is_(None)
+    )
+    if cursor is not None:
+        stmt = stmt.where(
+            tuple_(Comment.created_at, Comment.id) < tuple_(cursor.created_at, cursor.id)
+        )
+    stmt = stmt.order_by(Comment.created_at.desc(), Comment.id.desc()).limit(limit + 1)
+    return db.execute(stmt).all()
+
+
+def list_comment_replies(
+    db: Session,
+    parent_id: uuid.UUID,
+    cursor: KeysetCursor | None,
+    limit: int,
+):
+    """Direct replies of a comment, oldest first (forward cursor over created_at, id)."""
+    stmt = select(Comment, _reply_count_label()).where(Comment.parent_id == parent_id)
+    if cursor is not None:
+        stmt = stmt.where(
+            tuple_(Comment.created_at, Comment.id) > tuple_(cursor.created_at, cursor.id)
+        )
+    stmt = stmt.order_by(Comment.created_at.asc(), Comment.id.asc()).limit(limit + 1)
+    return db.execute(stmt).all()
+
+
+def get_comment_reply_count(db: Session, comment_id: uuid.UUID) -> int:
+    child = aliased(Comment)
+    return int(
+        db.scalar(select(func.count()).select_from(child).where(child.parent_id == comment_id)) or 0
+    )

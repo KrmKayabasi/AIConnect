@@ -237,7 +237,114 @@ def member_remove_request(session: Session, owner: User) -> Request:
     return Request(f"/communities/{community.id}/members/{target.id}")
 
 
+def post_like_request(session: Session, owner: User) -> Request:
+    """A visible post owned by `owner`; the like relation is always the caller's own (FR-17)."""
+    from tests.factories import make_post
+
+    post = make_post(session, owner)
+    return Request(f"/posts/{post.id}/likes/me")
+
+
+def comment_create_request(session: Session, owner: User) -> Request:
+    """A visible post owned by `owner` and a valid comment body (FR-18)."""
+    from tests.factories import make_post
+
+    post = make_post(session, owner)
+    return Request(f"/posts/{post.id}/comments", {"json": {"body": "Matrix comment"}})
+
+
+def comment_update_request(session: Session, owner: User) -> Request:
+    """A comment authored by `owner` on a visible post, with a valid PATCH body (FR-19)."""
+    from tests.factories import make_comment, make_post
+
+    post = make_post(session, owner)
+    comment = make_comment(session, post, owner)
+    return Request(f"/comments/{comment.id}", {"json": {"body": "Updated matrix comment"}})
+
+
+def comment_delete_request(session: Session, owner: User) -> Request:
+    """A comment authored by `owner` on a visible post (FR-20)."""
+    from tests.factories import make_comment, make_post
+
+    post = make_post(session, owner)
+    comment = make_comment(session, post, owner)
+    return Request(f"/comments/{comment.id}")
+
+
+def article_create_request(session: Session, owner: User) -> Request:
+    from tests.factories import make_tag, make_topic
+
+    return Request(
+        "/articles",
+        {
+            "json": {
+                "title": "Matrix",
+                "body_md": "Text",
+                "topic_id": str(make_topic(session).id),
+                "tag_ids": [str(make_tag(session).id)],
+            }
+        },
+    )
+
+
+def article_edit_request(session: Session, owner: User) -> Request:
+    from tests.factories import make_article
+
+    return Request(f"/articles/{make_article(session, owner).id}", {"json": {"title": "Edited"}})
+
+
+def article_delete_request(session: Session, owner: User) -> Request:
+    from tests.factories import make_article
+
+    return Request(f"/articles/{make_article(session, owner).id}")
+
+
+def taxonomy_request(kind: str, rename: bool) -> ResourceFactory:
+    from tests.factories import make_tag, make_topic
+
+    def prepare(session: Session, owner: User) -> Request:
+        entry = (make_topic if kind == "topics" else make_tag)(session)
+        return Request(f"/{kind}/{entry.id}", {"json": {"name": "Renamed"}} if rename else {})
+
+    return prepare
+
+
 AUTHORIZATION_MATRIX = (
+    AuthorizationRow(
+        "POST", "/articles", Rule.MEMBER, factory=article_create_request, success_status=201
+    ),
+    AuthorizationRow("PATCH", "/articles/{article_id}", Rule.AUTHOR, factory=article_edit_request),
+    AuthorizationRow(
+        "DELETE",
+        "/articles/{article_id}",
+        Rule.AUTHOR,
+        factory=article_delete_request,
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "POST", "/topics", Rule.ADMIN, kwargs={"json": {"name": "Matrix"}}, success_status=201
+    ),
+    AuthorizationRow(
+        "PATCH", "/topics/{topic_id}", Rule.ADMIN, factory=taxonomy_request("topics", True)
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/topics/{topic_id}",
+        Rule.ADMIN,
+        factory=taxonomy_request("topics", False),
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "POST", "/tags", Rule.ADMIN, kwargs={"json": {"name": "Matrix"}}, success_status=201
+    ),
+    AuthorizationRow("PATCH", "/tags/{tag_id}", Rule.ADMIN, factory=taxonomy_request("tags", True)),
+    AuthorizationRow(
+        "DELETE",
+        "/tags/{tag_id}",
+        Rule.ADMIN,
+        factory=taxonomy_request("tags", False),
+        success_status=204,
+    ),
     AuthorizationRow(
         "POST",
         "/auth/register",
@@ -395,6 +502,41 @@ AUTHORIZATION_MATRIX = (
         factory=member_remove_request,
         enroll_member=enroll_community_member,
         enroll_other_admin=enroll_other_community_admin,
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/posts/{post_id}/likes/me",
+        Rule.MEMBER,
+        factory=post_like_request,
+        success_status=201,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/posts/{post_id}/likes/me",
+        Rule.MEMBER,
+        factory=post_like_request,
+        success_status=200,
+    ),
+    AuthorizationRow(
+        "POST",
+        "/posts/{post_id}/comments",
+        Rule.MEMBER,
+        factory=comment_create_request,
+        success_status=201,
+    ),
+    AuthorizationRow(
+        "PATCH",
+        "/comments/{comment_id}",
+        Rule.AUTHOR,
+        factory=comment_update_request,
+        success_status=200,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/comments/{comment_id}",
+        Rule.AUTHOR,
+        factory=comment_delete_request,
         success_status=204,
     ),
 )

@@ -238,6 +238,7 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/app
+      - ./tests/security:/tests/security:ro
     healthcheck:
       test:
         [

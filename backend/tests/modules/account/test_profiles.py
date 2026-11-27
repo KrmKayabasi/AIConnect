@@ -19,11 +19,18 @@ from app.core.config import get_settings
 from app.core.errors import ServiceUnavailableError
 from app.modules.account import PublicUser, repository, service
 from app.modules.account.models import Role, User, UserInterest
-from app.modules.article.models import Tag
+from app.modules.article.models import Article, Tag
 from app.modules.community.models import Community, CommunityMembership, CommunityStatus
 from app.modules.notification.models import Notification, NotificationType
 from app.modules.post.models import Comment, Follow, Media, MediaKind, Post, PostLike
-from tests.factories import make_ai_request, make_comment, make_community, make_post, make_tag
+from tests.factories import (
+    make_ai_request,
+    make_article,
+    make_comment,
+    make_community,
+    make_post,
+    make_tag,
+)
 from tests.postgres import requires_postgres
 
 pytestmark = requires_postgres
@@ -249,7 +256,7 @@ def test_profile_not_found_and_invalid_uuid(client, make_member, auth_headers) -
 # --- Profile editing (PATCH /users/me, US-06) ------------------------------------------------
 
 
-def test_patch_me_updates_sanitizes_and_clears_fields(
+def test_patch_me_normalizes_and_clears_fields(
     client, session: Session, make_member, auth_headers, fake_storage: dict[str, list]
 ) -> None:
     user = make_member(
@@ -263,22 +270,22 @@ def test_patch_me_updates_sanitizes_and_clears_fields(
     tag3 = make_tag(session)
     headers = auth_headers(user)
 
-    # Partial update: only display_name (trimmed after sanitization) + XSS stripping
+    # Partial update: only the display name changes, and literal markup counts toward its limit
     res1 = client.patch(
         f"{BASE}/users/me",
         headers=headers,
-        json={"display_name": "  <b>" + "A" * 50 + "</b><script>alert(1)</script>  "},
+        json={"display_name": "  <b>" + "A" * 43 + "</b>  "},
     )
     assert res1.status_code == 200, res1.text
     body1 = res1.json()
-    assert body1["display_name"] == "A" * 50
+    assert body1["display_name"] == "<b>" + "A" * 43 + "</b>"
     assert body1["bio"] == "Old bio"
     assert body1["interest_tags"] == []
     assert body1["avatar_url"].startswith("https://minio.example/")
     assert "email" not in body1
     assert "avatar_key" not in res1.text
 
-    # Update bio + interest_tag_ids; verify XSS removal and preserving display_name
+    # Update bio + interest_tag_ids; verify literal text and the previous display_name
     res2 = client.patch(
         f"{BASE}/users/me",
         headers=headers,
@@ -289,10 +296,8 @@ def test_patch_me_updates_sanitizes_and_clears_fields(
     )
     assert res2.status_code == 200, res2.text
     body2 = res2.json()
-    assert body2["display_name"] == "A" * 50
-    assert "<img" not in body2["bio"] and "onerror" not in body2["bio"]
-    assert "javascript:" not in body2["bio"]
-    assert "Line 2" in body2["bio"]
+    assert body2["display_name"] == "<b>" + "A" * 43 + "</b>"
+    assert body2["bio"] == "Hello <img src=x onerror=alert(1)>javascript:alert(1)  \nLine 2"
     assert {t["id"] for t in body2["interest_tags"]} == {str(tag1.id), str(tag2.id)}
     assert "email" not in body2
     assert "avatar_key" not in res2.text
@@ -311,11 +316,11 @@ def test_patch_me_updates_sanitizes_and_clears_fields(
     assert res_max.status_code == 200
     assert len(res_max.json()["bio"]) == 300
 
-    # Sanitized-empty bio clears bio to null
+    # Whitespace-only bio clears bio to null
     res_blank_bio = client.patch(
         f"{BASE}/users/me",
         headers=headers,
-        json={"bio": "  <script>alert(1)</script>  "},
+        json={"bio": "  \t\n  "},
     )
     assert res_blank_bio.status_code == 200
     assert res_blank_bio.json()["bio"] is None
@@ -353,7 +358,7 @@ def test_patch_me_updates_sanitizes_and_clears_fields(
         ({"unknown_field": "x"}, "unknown_field"),
         ({"display_name": None}, "display_name"),
         ({"display_name": "   "}, "display_name"),
-        ({"display_name": "<script>alert(1)</script>"}, "display_name"),
+        ({"display_name": "\x01"}, "display_name"),
         ({"display_name": "x" * 51}, "display_name"),
         ({"bio": "x" * 301}, "bio"),
         ({"interest_tag_ids": None}, "interest_tag_ids"),
@@ -1492,6 +1497,7 @@ def test_account_deletion_cascades_cross_module_rows_and_survives_redis_failure(
             ),
         ]
     )
+    article_id = make_article(session, doomed).id
     make_ai_request(session, doomed)
     session.flush()
 
@@ -1508,6 +1514,7 @@ def test_account_deletion_cascades_cross_module_rows_and_survives_redis_failure(
     assert res.status_code == 204
     session.expire_all()
     assert session.get(User, user_id) is None
+    assert session.get(Article, article_id) is None
     kept_community = session.get(Community, community.id)
     assert kept_community is not None and kept_community.reviewed_by is None
     assert "Failed to revoke sessions" in caplog.text

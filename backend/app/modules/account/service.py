@@ -353,14 +353,8 @@ def update_profile(
     tags_by_id: dict[uuid.UUID, TagResponse] | None = None
     if "interest_tag_ids" in data.model_fields_set:
         tag_ids = data.interest_tag_ids or []
-        tags_by_id = article_service.get_tags(db, tag_ids)
-        missing = [str(tid) for tid in tag_ids if tid not in tags_by_id]
-        if missing:
-            missing_list = ", ".join(missing)
-            raise validation_error(
-                "interest_tag_ids",
-                f"Unknown interest tag IDs: {missing_list}.",
-            )
+        tags = article_service.validate_tag_ids(db, tag_ids, field="interest_tag_ids")
+        tags_by_id = {tag.id: tag for tag in tags}
 
     user = _load_user(db, user_id, for_update=True)
     try:
@@ -516,3 +510,8 @@ def delete_account(
                 user_id,
                 unique_keys,
             )
+
+
+def count_tag_usage(db: Session, tag_id: uuid.UUID) -> int:
+    """Return the number of links for the taxonomy deletion check."""
+    return repository.count_tag_usage(db, tag_id)
