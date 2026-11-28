@@ -897,7 +897,7 @@ Each choice keeps modules decoupled: the typed JSON contract and Kafka events le
 
 ### 5.3 Data Flow Diagrams
 
-Convention: rectangles = external entities, stadiums = processes, cylinders = data stores; labels are the data that flows.
+Convention: rectangles = external entities, stadiums = processes, cylinders = data stores and the Kafka event log; every arrow is labelled with the data that flows.
 
 #### 5.3.1 Level 0 — Context
 
@@ -921,11 +921,14 @@ flowchart LR
     API -->|suggestion and usage| System
 ```
 
+Guests exchange only registration and sign-in. Members submit content and AI requests and receive feeds, profiles, suggestions and notifications. Community admins send member and post management and receive member lists and results; administrators send reviews and taxonomy and receive the review queue and results. The external Model API receives a prompt and media and returns a suggestion and usage.
+
 #### 5.3.2 Level 1 — Processes and stores
 
 ```mermaid
 flowchart TB
-    User[Member or Guest]
+    Guest[Guest]
+    Member[Member]
     CAdmin[Community Admin]
     Admin[Administrator]
     API[External Model API]
@@ -944,54 +947,81 @@ flowchart TB
     D2[(D2 Redis)]
     D3[(D3 MinIO)]
     D4[(D4 Search index)]
+    K[(K Kafka events)]
 
-    User -->|credentials| P1
-    P1 -->|tokens| User
-    P1 -->|sessions, counters| D2
+    Guest -->|credentials| P1
+    Member -->|credentials, profile, avatar| P1
+    P1 -->|tokens, profile| Member
+    P1 -->|tokens| Guest
+    P1 -->|sessions| D2
+    D2 -->|sessions| P1
     P1 -->|users, roles| D1
-    P1 -->|avatars| D3
-    P1 -->|user records| D4
+    D1 -->|users, roles| P1
+    P1 -->|avatar bytes| D3
+    D3 -->|avatar bytes| P1
+    P1 -->|content events| K
 
-    User -->|posts, likes, comments| P2
+    Member -->|posts, likes, comments, feed request| P2
+    CAdmin -->|post deletion| P5
+    P5 -->|post deletion| P2
+    P2 -->|feed, posts| Member
     P2 -->|posts, comments| D1
-    P2 -->|media objects| D3
-    P2 -->|post events| D4
+    D1 -->|posts, comments| P2
+    P2 -->|media bytes| D3
+    D3 -->|media bytes| P2
+    P2 -->|feed cache| D2
+    D2 -->|cached feed| P2
+    P2 -->|content events| K
 
-    User -->|articles, tags| P3
+    Member -->|articles| P3
     Admin -->|taxonomy| P3
+    P3 -->|articles, taxonomy| Member
     P3 -->|articles, taxonomy| D1
-    P3 -->|article events| D4
+    D1 -->|articles, taxonomy| P3
+    P3 -->|content events| K
 
-    User -->|issues, replies, solutions| P4
+    Member -->|issues, replies, solutions| P4
+    P4 -->|issues, solutions| Member
     P4 -->|issue rows| D1
-    P4 -->|issue events| D4
+    D1 -->|issue rows| P4
+    P4 -->|content events| K
 
-    User -->|community actions| P5
-    CAdmin -->|member and post management| P5
+    Member -->|community actions| P5
+    CAdmin -->|member management| P5
     Admin -->|community reviews| P5
+    P5 -->|community pages, member lists| Member
+    P5 -->|member lists| CAdmin
+    P5 -->|review results| Admin
     P5 -->|communities, memberships| D1
-    P5 -->|community events| D4
+    D1 -->|communities, memberships| P5
+    P5 -->|content events| K
 
-    User -->|query| P6
-    P6 -->|lookup| D4
-    P6 -->|results| User
+    Member -->|query| P6
+    P6 -->|search hits| Member
+    K -->|content events| P6
+    P6 -->|index writes| D4
+    D4 -->|search hits| P6
 
-    User -->|feed request| P7
-    P7 -->|candidates| D1
-    P7 -->|recommendations| User
+    Member -->|recommendation request| P7
+    P7 -->|recommendations| Member
+    D1 -->|candidates| P7
 
-    User -->|AI request| P8
-    P8 -->|requests, suggestions, cost| D1
-    P8 -->|read media| D3
-    P8 -->|prompt and media| API
-    API -->|suggestion| P8
+    Member -->|AI request, cancel| P8
+    P8 -->|suggestions| Member
+    P8 -->|requests, cost| D1
+    D1 -->|requests, suggestions| P8
+    D3 -->|media bytes| P8
+    P8 -->|prompt, media| API
+    API -->|suggestion, usage| P8
 
-    P2 -->|events| P9
-    P4 -->|events| P9
-    P5 -->|events| P9
+    K -->|content events| P9
+    Member -->|notification reads| P9
+    P9 -->|notifications| Member
     P9 -->|notifications| D1
-    P9 -->|push| User
+    D1 -->|notifications| P9
 ```
+
+Every process reads and writes its own rows in D1 (PostgreSQL); sessions and the feed cache live in D2 (Redis) and media bytes in D3 (MinIO), each store returning what a process reads. Content changes (from P1–P5) publish events to the Kafka log (K); only P6 (Search) consumes them to index D4, and P9 (Notifications) consumes them to notify members, so search and notifications stay current without cross-module writes (TC-08, D-10, NFR-24). Guests reach only P1.
 
 #### 5.3.3 Level 2 — AI Assistance (P8)
 
@@ -1008,18 +1038,23 @@ flowchart TB
         P84([8.4 Store and decide suggestion])
     end
     Member -->|kind, prompt, media ids| P81
-    P81 -->|request pending| D1
-    P81 -->|201 pending| Member
+    D1 -->|notice ack| P81
+    D2 -->|rate count| P81
+    P81 -->|rate increment| D2
+    P81 -->|pending request| D1
+    P81 -->|ai_job_receipt| Member
     P81 -->|pending request| P82
-    P82 -->|read media| D3
-    P82 -->|prompt and media| API
+    Member -->|cancel| P82
+    D3 -->|media bytes| P82
+    P82 -->|prompt, media| API
     API -->|result or error| P82
     P82 -->|tokens, cost, latency| P83
     P83 -->|cost log| D1
-    P82 -->|suggestion or failed| P84
+    P82 -->|suggestion| P84
+    P82 -->|failure status| D1
     P84 -->|suggestion, status| D1
-    P84 -->|review| Member
-    Member -->|accept, edit or reject| P84
+    P84 -->|suggestion for review| Member
+    Member -->|review_decision| P84
 ```
 
-**Notes.** Admission (8.1) returns `201 pending`; the worker (8.2) reads media and runs the provider client (timeout, retries, throttle); 8.3 logs the outcome; 8.4 records the decision. Nothing publishes automatically — a post is created later via P2.
+**Notes.** Admission (8.1) checks the AI notice (FR-69) and the Redis rate limit (NFR-07), stores the request and returns an `ai_job_receipt`; the worker (8.2) reads media and calls the provider (timeout, retries); a failure sets `status = failed` with no suggestion; 8.3 logs cost; 8.4 stores the suggestion and the member's decision. A member may cancel a pending request (FR-63). Nothing publishes automatically — a post is created later via P2.
