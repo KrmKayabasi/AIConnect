@@ -251,57 +251,68 @@ UT-03 (the old owner role) is retired. The platform role and the community role 
 
 **Personas**
 
-| ID | Name | Type | Context |
+| ID | Name | User type | Context |
 |---|---|---|---|
-| P-01 | Elif | Member | ML student; posts results and tutorials. |
-| P-02 | Burak | Member | Backend dev deploying LLMs; asks and answers. |
-| P-03 | Selin | Member / Community Admin | Runs a paper-reading club; wants a community. |
-| P-04 | Emre | Administrator | Reviews requests; maintains taxonomy. |
-| P-05 | Deniz | Guest | First-time visitor. |
+| P-01 | Elif | UT-02 Member | ML student; posts results and tutorials. |
+| P-02 | Burak | UT-02 Member | Backend dev deploying LLMs; asks and answers. |
+| P-03 | Selin | UT-02 Member / UT-06 Community Admin | Runs a paper-reading club; wants a community. |
+| P-04 | Emre | UT-04 Administrator | Reviews requests; maintains taxonomy. |
+| P-05 | Deniz | UT-01 Guest | First-time visitor. |
 
-**Scenarios** (steps in §3.4):
-SC-01 (P-05): a guest signs up, edits the profile, sees fallback recommendations, signs out on one device. SC-02 (P-01): a member posts a chart, follows someone, comments; a deleted comment with a reply leaves `[deleted]`. SC-03 (P-01): writes a tagged Markdown article with preview. SC-04 (P-02): opens a tagged issue, accepts the working solution, closes and later reopens it. SC-05 (P-03): a community is approved; the admin promotes a helper, deletes an off-topic post, removes a member. SC-06 (P-02): keyword search and tag-based recommendations. SC-07 (P-01): acknowledges the AI notice, runs a background request, publishes an "AI-assisted" post. SC-08 (P-04): approves/rejects requests, manages taxonomy, archives/deletes communities, but cannot touch others' content. SC-09 (P-03): live notifications that wait while away and reset on mark-read.
+**Scenarios** (full steps in §3.4):
+
+| SC | Persona | Scenario | FRs |
+|---|---|---|---|
+| SC-01 | P-05 | A guest signs up, edits the profile, sees fallback recommendations, signs out on one device. | FR-01–06, 56 |
+| SC-02 | P-01 | A member posts a chart, follows someone, comments; a deleted comment with a reply leaves `[deleted]`. | FR-11–21 |
+| SC-03 | P-01 | Writes a tagged Markdown article with live preview. | FR-22–27 |
+| SC-04 | P-02 | Opens a tagged issue, accepts the working solution, closes and later reopens it. | FR-30–40 |
+| SC-05 | P-03 | A community is approved; the admin promotes a helper, deletes an off-topic post, removes a member. | FR-41–50, 83–86 |
+| SC-06 | P-02 | Runs keyword search and sees tag-based recommendations. | FR-51–56 |
+| SC-07 | P-01 | Acknowledges the AI notice, runs a background request, publishes an "AI-assisted" post. | FR-57–69 |
+| SC-08 | P-04 | Approves/rejects requests, manages taxonomy, archives/deletes communities, but cannot touch others' content. | FR-09, 28, 29, 43, 44, 50, 87 |
+| SC-09 | P-03 | Receives live notifications that wait while away and reset on mark-read. | FR-70–82 |
 
 **User Stories** — one per user-facing WBS activity; acceptance is verified via §2.1 and §3.4.
 
 | US | WBS | SC | Story | FRs |
 |---|---|---|---|---|
-| US-01 | 4.1 | 01 | Register an account | FR-01 |
-| US-02 | 4.1 | 01 | Sign in and out securely | FR-02–04 |
-| US-03 | 4.2 | 02 | Only I change my content | FR-08, 85 |
-| US-04 | 4.2 | 08 | Admin-only community/taxonomy control | FR-09 |
-| US-05 | 4.3 | 01 | Edit profile and avatar | FR-06, 07 |
-| US-06 | 4.3 | 02 | View a user's profile and content | FR-05, 16 |
-| US-07 | 4.3 | 01 | Delete account and content | FR-10 |
-| US-08 | 4.4 | 01 | Clear account pages | FR-01–07, 10 |
-| US-09 | 5.1 | 02 | Create/edit/delete posts with media | FR-11–14 |
-| US-10 | 5.2 | 02 | Follow/unfollow users | FR-15, 16 |
-| US-11 | 5.3 | 02 | Like and comment in threads | FR-17–20 |
-| US-12 | 5.4 | 02 | Newest-first home feed | FR-21 |
-| US-13 | 5.5 | 02 | Feed/composer/post/user pages | FR-11–21 |
-| US-14 | 6.1 | 03 | Publish/edit/delete articles | FR-22, 24, 25 |
-| US-15 | 6.1 | 08 | Manage topics and tags | FR-28, 29 |
-| US-16 | 6.2 | 03 | Editor with preview; browse articles | FR-22–27 |
-| US-17 | 7.1 | 04 | Open a tagged issue with replies/solutions | FR-30–33 |
-| US-18 | 7.1 | 04 | Accept a solution; close/reopen | FR-31, 34, 35 |
-| US-19 | 7.1 | 04 | Edit/delete my issue content | FR-36–39 |
-| US-20 | 7.2 | 04 | Browse/filter and run the life-cycle | FR-30–40 |
-| US-21 | 8.1 | 05 | Request a community; track status | FR-41–43 |
-| US-22 | 8.1 | 08 | Approve/reject requests | FR-43, 44 |
-| US-23 | 8.1 | 05 | Join, post in and read communities | FR-45–48 |
-| US-24 | 8.1 | 08 | Edit/archive/delete communities | FR-09, 49, 50, 87 |
-| US-25 | 8.2 | 05 | Directory, request form, community pages | FR-41, 42, 45–48, 83, 84 |
-| US-26 | 9.1 | 06 | New content searchable quickly | FR-53 |
-| US-27 | 9.2 | 06 | Search all types with filters | FR-51, 52 |
-| US-28 | 9.3 | 06 | Content and people recommendations | FR-54–56 |
-| US-29 | 9.4 | 06 | Recommendation widgets | FR-54, 55 |
-| US-30 | 10.1 | 07 | Background AI with graceful failure | FR-60–63 |
-| US-31 | 10.2 | 07 | AI analyzes my image/video | FR-57, 68, 69 |
-| US-32 | 10.3 | 07 | AI drafts/edits my text | FR-58, 59 |
-| US-33 | 10.4 | 07 | Accept/edit/reject suggestions | FR-64–68 |
-| US-34 | 11.1 | 09 | Notified of replies/solutions/communities | FR-70–77 |
-| US-35 | 11.2 | 09 | Live notifications with unread count | FR-78–82 |
-| US-36 | 8.1 | 05 | Manage my community's members and posts | FR-08, 83–86 |
+| US-01 | WBS-4.1 | SC-01 | As a guest, I want to register so that I can use the platform. | FR-01 |
+| US-02 | WBS-4.1 | SC-01 | As a member, I want to sign in and out securely so that my session is protected. | FR-02–04 |
+| US-03 | WBS-4.2 | SC-02 | As a member, I want only me to change my content so that others cannot alter it. | FR-08, 85 |
+| US-04 | WBS-4.2 | SC-08 | As an administrator, I want admin-only community/taxonomy control so that the platform stays curated. | FR-09 |
+| US-05 | WBS-4.3 | SC-01 | As a member, I want to edit my profile and avatar so that my identity is current. | FR-06, 07 |
+| US-06 | WBS-4.3 | SC-02 | As a member, I want to view a user's profile and content so that I can learn about them. | FR-05, 16 |
+| US-07 | WBS-4.3 | SC-01 | As a member, I want to delete my account and content so that I can leave. | FR-10 |
+| US-08 | WBS-4.4 | SC-01 | As a member, I want clear account pages so that I can manage my account. | FR-01–07, 10 |
+| US-09 | WBS-5.1 | SC-02 | As a member, I want to create/edit/delete posts with media so that I can share. | FR-11–14 |
+| US-10 | WBS-5.2 | SC-02 | As a member, I want to follow/unfollow users so that I curate my feed. | FR-15, 16 |
+| US-11 | WBS-5.3 | SC-02 | As a member, I want to like and comment in threads so that I can engage. | FR-17–20 |
+| US-12 | WBS-5.4 | SC-02 | As a member, I want a newest-first home feed so that I see fresh posts. | FR-21 |
+| US-13 | WBS-5.5 | SC-02 | As a member, I want feed/composer/post/user pages so that social flows are usable. | FR-11–21 |
+| US-14 | WBS-6.1 | SC-03 | As a member, I want to publish/edit/delete articles so that I can write long-form. | FR-22, 24, 25 |
+| US-15 | WBS-6.1 | SC-08 | As an administrator, I want to manage topics and tags so that content is organized. | FR-28, 29 |
+| US-16 | WBS-6.2 | SC-03 | As a member, I want an editor with preview and article browsing so that writing is easy. | FR-22–27 |
+| US-17 | WBS-7.1 | SC-04 | As a member, I want to open a tagged issue with replies/solutions so that I get help. | FR-30–33 |
+| US-18 | WBS-7.1 | SC-04 | As an issue author, I want to accept a solution and close/reopen so that I resolve it. | FR-31, 34, 35 |
+| US-19 | WBS-7.1 | SC-04 | As a member, I want to edit/delete my issue content so that I can correct it. | FR-36–39 |
+| US-20 | WBS-7.2 | SC-04 | As a member, I want to browse/filter issues and run the life-cycle so that I track them. | FR-30–40 |
+| US-21 | WBS-8.1 | SC-05 | As a member, I want to request a community and track status so that I can start one. | FR-41–43 |
+| US-22 | WBS-8.1 | SC-08 | As an administrator, I want to approve/reject requests so that communities are vetted. | FR-43, 44 |
+| US-23 | WBS-8.1 | SC-05 | As a member, I want to join, post in and read communities so that I take part. | FR-45–48 |
+| US-24 | WBS-8.1 | SC-08 | As an administrator, I want to edit/archive/delete communities so that I can govern them. | FR-09, 49, 50, 87 |
+| US-25 | WBS-8.2 | SC-05 | As a member, I want the directory, request form and community pages so that I navigate communities. | FR-41, 42, 45–48, 83, 84 |
+| US-26 | WBS-9.1 | SC-06 | As a member, I want new content searchable quickly so that I find recent items. | FR-53 |
+| US-27 | WBS-9.2 | SC-06 | As a member, I want to search all types with filters so that I find anything. | FR-51, 52 |
+| US-28 | WBS-9.3 | SC-06 | As a member, I want content and people recommendations so that I discover more. | FR-54–56 |
+| US-29 | WBS-9.4 | SC-06 | As a member, I want recommendation widgets so that discovery is on my home. | FR-54, 55 |
+| US-30 | WBS-10.1 | SC-07 | As a member, I want background AI with graceful failure so that the UI stays responsive. | FR-60–63 |
+| US-31 | WBS-10.2 | SC-07 | As a member, I want AI to analyze my image/video so that I get insights. | FR-57, 68, 69 |
+| US-32 | WBS-10.3 | SC-07 | As a member, I want AI to draft/edit my text so that I write faster. | FR-58, 59 |
+| US-33 | WBS-10.4 | SC-07 | As a member, I want to accept/edit/reject suggestions so that I stay in control. | FR-64–68 |
+| US-34 | WBS-11.1 | SC-09 | As a member, I want to be notified of replies/solutions/communities so that I keep up. | FR-70–77 |
+| US-35 | WBS-11.2 | SC-09 | As a member, I want live notifications with an unread count so that I react promptly. | FR-78–82 |
+| US-36 | WBS-8.1 | SC-05 | As a community admin, I want to manage my community's members and posts so that I moderate it. | FR-08, 83–86 |
 
 Internal/technical activities (T-01–T-03, T-12, T-13) have no user story; they are covered by the NFRs, technical constraints and deliverables.
 
@@ -614,41 +625,41 @@ T-01–T-03, T-12 and T-13 are non-functional tasks with no FR/UC: they deliver 
 
 #### 3.4.2 Detailed Use Cases
 
-One row per use case: actor, FRs, pre-condition, main flow and the key exception; alternatives are branches within the flow.
+One row per use case: actor, FRs, pre-condition, main flow, the key alternative/exception and the post-condition; further alternatives are branches within the flow.
 
-| UC | Name | Actor | FRs | Pre | Main flow | Key exception |
-|---|---|---|---|---|---|---|
-| UC-01 | Register account | Guest | FR-01 | On sign-up | Submit username/e-mail/password → validate → create member (name=username) → open sign-in. | Taken/weak input → field error. |
-| UC-02 | Sign in / out | Guest, Member | FR-02–04 | Has account | Enter credentials → verify → issue tokens, open feed → renew via refresh → sign out revokes this session only. | Wrong credentials → generic error; too many → 429. |
-| UC-03 | Manage own profile | Member | FR-06, 07 | Signed in | Edit name/bio/interest tags/avatar → validate → save. | Invalid avatar → previous kept. |
-| UC-04 | View user profile | Member | FR-05, 16 | Signed in | Open user → see identity, counts, Follow → see newest-first content, paged. | Deleted user → unavailable. |
-| UC-05 | Delete account | Member | FR-10, 53, 86 | Signed in | Confirm → delete account and content (replies-bearing → `[deleted]`) → revoke sessions, de-index. | Cancel → nothing; last admin → succession/archive. |
-| UC-06 | Create post | Member | FR-11, 12, 21, 53, 68 | Signed in | Write text and/or attach images or one video → validate/upload → publish → show in feeds/profile, index. | Invalid/empty → rejected; AI optional (UC-27/28). |
-| UC-07 | Edit/delete own post | Member (author) | FR-08, 13, 14, 53 | Author | Edit text → marked, re-indexed; or delete (with media, likes, comments). | Non-author → 403. |
-| UC-08 | Follow/unfollow | Member | FR-15 | Sees a user | Follow → relation, counts, posts enter feed; unfollow reverses. | Self/duplicate → rejected. |
-| UC-09 | Like and comment | Member | FR-08, 17–20 | Sees post | Like (±1) → comment/reply threaded → edit/delete own (→ remove or `[deleted]`). | Empty → none; other's → refused. |
-| UC-10 | Read home feed | Member | FR-12, 21 | Signed in | Open home → own+followed non-community posts newest first → pages without gaps → open a post's thread. | Empty → prompt + recommendations. |
-| UC-11 | Publish article | Member | FR-22, 23, 53 | Signed in | Write title + Markdown (preview), pick topic/tags → publish → store, list, index. | Missing field/unknown taxonomy → rejected. |
-| UC-12 | Edit/delete own article | Member (author) | FR-08, 24, 25, 53 | Author | Edit fields → save; or delete → gone from lists/search. | Non-author → refused. |
-| UC-13 | Browse/read articles | Member | FR-26, 27 | Signed in | List newest first → filter by topic/tag → open one formatted. | Deleted → unavailable. |
-| UC-14 | Manage topics/tags | Administrator | FR-09, 28, 29 | Platform admin | Create/rename a unique topic/tag → appears in pickers → delete an unused one. | Duplicate/in-use/non-admin → refused. |
-| UC-15 | Open issue | Member | FR-30, 53 | Signed in | Write title + Markdown + tags → submit → store *open*, list, index. | Missing field → rejected. |
-| UC-16 | Browse/filter issues | Member | FR-31, 40 | Signed in | List newest first → filter by tag/status → open with replies/solutions, accepted first. | Deleted → unavailable. |
-| UC-17 | Reply / propose solution | Member | FR-32, 33, 53 | Issue *open* | Reply threaded, or propose a solution (separate) → store, index. | Closed/empty → refused. |
-| UC-18 | Edit/delete issue content | Member (author) | FR-08, 36–39 | Author; edit needs *open* | Edit own issue/reply/solution; or delete (reply → `[deleted]`, solution clears acceptance). | Non-author or closed edit → refused. |
-| UC-19 | Manage issue status | Member (issue author) | FR-31, 34, 35 | Issue author | Accept one solution (first) → close → reopen keeps acceptance; new acceptance replaces. | Non-author → refused. |
-| UC-20 | Request community | Member | FR-41–43 | Signed in | Submit name + description → check name, store *pending* → on approval, requester is first admin. | Name taken → rejected. |
-| UC-21 | Review request | Administrator | FR-09, 43, 44, 53 | Platform admin | Open pending (oldest) → approve (active, requester admin) or reject with a reason. | Deleted requester → 409; non-admin → refused. |
-| UC-22 | Join/leave community | Member | FR-45–47, 86 | Approved community | Join (role member, count +1); leave keeps posts; non-members read only. | Bad-state join; last admin leave → 409. |
-| UC-23 | Post in / read community | Member | FR-11, 46, 48, 53 | Member to post | Read feed → a member posts (FR-11) → stored in community feed/profile/search, never home feed. | Non-member/archived → refused. |
-| UC-24 | Manage community | Administrator; Community Admin | FR-09, 49, 50, 53, 87 | Admin of it / platform admin | Edit name (unique)/description; platform admin may archive (keep data) or delete (remove data). | Non-admin edit/archive/delete, duplicate → refused. |
-| UC-25 | Search content | Member | FR-51–53 | Signed in | Enter keyword → ranked, highlighted results across types → filter by type/tag. | No match → "no results". |
-| UC-26 | View recommendations | Member | FR-54–56 | Signed in | Open home → "Suggested for you" and "Who to follow" by shared tags/follow graph, excluding self/followed. | None → newest + most-followed. |
-| UC-27 | AI media inference | Member; Model API | FR-57, 60–63, 67, 69 | Media attached | Acknowledge notice → ask → *pending*, background → send to API, store suggestion → review (UC-29). | Error/timeout → *failed*; cancel → *cancelled*; no notice → nothing sent. |
-| UC-28 | AI draft or edit | Member; Model API | FR-58–63, 67, 69 | Notice acknowledged | Request a draft or edit → *pending*, background → store suggestion (edit as diff) → review (UC-29); no post changed. | Error/timeout → *failed*; cancel → *cancelled*. |
-| UC-29 | Review AI suggestion | Member | FR-64–68 | A completed suggestion | Accept → load to composer; or edit inline then confirm; or reject → unchanged → publish later via UC-06/07 ("AI-assisted"). | Opening/cancelling the editor sends no decision. |
-| UC-30 | Receive notifications | Member | FR-70–82 | Signed in | Another user acts → create one typed notification, raise counter → deliver live → member reads/marks read. | Self-action → none; offline → wait, show with count. |
-| UC-31 | Manage community members | Community Admin | FR-08, 83–86 | Admin of community | Member list with roles → promote/demote admins → remove a member (may rejoin) → delete any post. | Non-admin → 403; remove admin before demote, or last admin → 409. |
+| UC | Name | Actor | FRs | Pre | Main flow | Alt / exception | Post |
+|---|---|---|---|---|---|---|---|
+| UC-01 | Register account | Guest | FR-01 | On sign-up | Submit username/e-mail/password → validate → create member (name=username) → open sign-in. | Taken/weak input → field error. | Member exists; no session. |
+| UC-02 | Sign in / out | Guest, Member | FR-02–04 | Has account | Enter credentials → verify → issue tokens, open feed → renew via refresh → sign out revokes this session only. | Wrong credentials → generic error; too many → 429. | Session active or revoked. |
+| UC-03 | Manage own profile | Member | FR-06, 07 | Signed in | Edit name/bio/interest tags/avatar → validate → save. | Invalid avatar → previous kept. | Profile saved. |
+| UC-04 | View user profile | Member | FR-05, 16 | Signed in | Open user → see identity, counts, Follow → see newest-first content, paged. | Deleted user → unavailable. | No change. |
+| UC-05 | Delete account | Member | FR-10, 53, 86 | Signed in | Confirm → delete account and content (replies-bearing → `[deleted]`) → revoke sessions, de-index. | Cancel → nothing; last admin → succession/archive. | Account and content gone. |
+| UC-06 | Create post | Member | FR-11, 12, 21, 53, 68 | Signed in | Write text and/or attach images or one video → validate/upload → publish → show in feeds/profile, index. | Invalid/empty → rejected; AI optional (UC-27/28). | Post live and indexed. |
+| UC-07 | Edit/delete own post | Member (author) | FR-08, 13, 14, 53 | Author | Edit text → marked, re-indexed; or delete (with media, likes, comments). | Non-author → 403. | Post updated or removed. |
+| UC-08 | Follow/unfollow | Member | FR-15 | Sees a user | Follow → relation, counts, posts enter feed; unfollow reverses. | Self/duplicate → rejected. | Follow relation updated. |
+| UC-09 | Like and comment | Member | FR-08, 17–20 | Sees post | Like (±1) → comment/reply threaded → edit/delete own (→ remove or `[deleted]`). | Empty → none; other's → refused. | Like/comment saved. |
+| UC-10 | Read home feed | Member | FR-12, 21 | Signed in | Open home → own+followed non-community posts newest first → pages without gaps → open a post's thread. | Empty → prompt + recommendations. | No change. |
+| UC-11 | Publish article | Member | FR-22, 23, 53 | Signed in | Write title + Markdown (preview), pick topic/tags → publish → store, list, index. | Missing field/unknown taxonomy → rejected. | Article live and indexed. |
+| UC-12 | Edit/delete own article | Member (author) | FR-08, 24, 25, 53 | Author | Edit fields → save; or delete → gone from lists/search. | Non-author → refused. | Article updated or removed. |
+| UC-13 | Browse/read articles | Member | FR-26, 27 | Signed in | List newest first → filter by topic/tag → open one formatted. | Deleted → unavailable. | No change. |
+| UC-14 | Manage topics/tags | Administrator | FR-09, 28, 29 | Platform admin | Create/rename a unique topic/tag → appears in pickers → delete an unused one. | Duplicate/in-use/non-admin → refused. | Taxonomy updated. |
+| UC-15 | Open issue | Member | FR-30, 53 | Signed in | Write title + Markdown + tags → submit → store *open*, list, index. | Missing field → rejected. | Issue *open*, indexed. |
+| UC-16 | Browse/filter issues | Member | FR-31, 40 | Signed in | List newest first → filter by tag/status → open with replies/solutions, accepted first. | Deleted → unavailable. | No change. |
+| UC-17 | Reply / propose solution | Member | FR-32, 33, 53 | Issue *open* | Reply threaded, or propose a solution (separate) → store, index. | Closed/empty → refused. | Reply/solution saved. |
+| UC-18 | Edit/delete issue content | Member (author) | FR-08, 36–39 | Author; edit needs *open* | Edit own issue/reply/solution; or delete (reply → `[deleted]`, solution clears acceptance). | Non-author or closed edit → refused. | Content edited or removed. |
+| UC-19 | Manage issue status | Member (issue author) | FR-31, 34, 35 | Issue author | Accept one solution (first) → close → reopen keeps acceptance; new acceptance replaces. | Non-author → refused. | Status/acceptance updated. |
+| UC-20 | Request community | Member | FR-41–43 | Signed in | Submit name + description → check name, store *pending* → on approval, requester is first admin. | Name taken → rejected. | Request *pending*. |
+| UC-21 | Review request | Administrator | FR-09, 43, 44, 53 | Platform admin | Open pending (oldest) → approve (active, requester admin) or reject with a reason. | Deleted requester → 409; non-admin → refused. | Request approved/rejected. |
+| UC-22 | Join/leave community | Member | FR-45–47, 86 | Approved community | Join (role member, count +1); leave keeps posts; non-members read only. | Bad-state join; last admin leave → 409. | Membership updated. |
+| UC-23 | Post in / read community | Member | FR-11, 46, 48, 53 | Member to post | Read feed → a member posts (FR-11) → stored in community feed/profile/search, never home feed. | Non-member/archived → refused. | Community post stored. |
+| UC-24 | Manage community | Administrator; Community Admin | FR-09, 49, 50, 53, 87 | Admin of it / platform admin | Edit name (unique)/description; platform admin may archive (keep data) or delete (remove data). | Non-admin edit/archive/delete, duplicate → refused. | Community updated/archived/deleted. |
+| UC-25 | Search content | Member | FR-51–53 | Signed in | Enter keyword → ranked, highlighted results across types → filter by type/tag. | No match → "no results". | No change. |
+| UC-26 | View recommendations | Member | FR-54–56 | Signed in | Open home → "Suggested for you" and "Who to follow" by shared tags/follow graph, excluding self/followed. | None → newest + most-followed. | No change. |
+| UC-27 | AI media inference | Member; Model API | FR-57, 60–63, 67, 69 | Media attached | Acknowledge notice → ask → *pending*, background → send to API, store suggestion → review (UC-29). | Error/timeout → *failed*; cancel → *cancelled*; no notice → nothing sent. | Suggestion stored or request ended. |
+| UC-28 | AI draft or edit | Member; Model API | FR-58–63, 67, 69 | Notice acknowledged | Request a draft or edit → *pending*, background → store suggestion (edit as diff) → review (UC-29); no post changed. | Error/timeout → *failed*; cancel → *cancelled*. | Suggestion stored or request ended. |
+| UC-29 | Review AI suggestion | Member | FR-64–68 | A completed suggestion | Accept → load to composer; or edit inline then confirm; or reject → unchanged → publish later via UC-06/07 ("AI-assisted"). | Opening/cancelling the editor sends no decision. | Decision recorded; nothing auto-published. |
+| UC-30 | Receive notifications | Member | FR-70–82 | Signed in | Another user acts → create one typed notification, raise counter → deliver live → member reads/marks read. | Self-action → none; offline → wait, show with count. | Notification shown/read. |
+| UC-31 | View/manage community members | Member; Community Admin | FR-08, 83–86 | Member of community | Any member views the paginated member list with roles; a community admin promotes/demotes admins, removes a member (may rejoin) and deletes any post. | Non-admin management → 403; remove admin before demote, or last admin → 409. | List shown; roles/posts updated. |
 
 ---
 
@@ -720,6 +731,115 @@ The schema lives in one PostgreSQL database, owned per module; the full columns,
 
 ```mermaid
 erDiagram
+    roles {
+      smallint id PK
+      varchar name UK
+    }
+    users {
+      uuid id PK
+      varchar username UK
+      varchar email UK
+      smallint role_id FK
+    }
+    user_interests {
+      uuid user_id FK
+      uuid tag_id FK
+    }
+    posts {
+      uuid id PK
+      uuid author_id FK
+      uuid community_id FK
+    }
+    media {
+      uuid id PK
+      uuid post_id FK
+      uuid uploader_id FK
+    }
+    follows {
+      uuid follower_id FK
+      uuid followee_id FK
+    }
+    post_likes {
+      uuid post_id FK
+      uuid user_id FK
+    }
+    comments {
+      uuid id PK
+      uuid post_id FK
+      uuid author_id FK
+      uuid parent_id FK
+    }
+    topics {
+      uuid id PK
+      varchar name UK
+    }
+    tags {
+      uuid id PK
+      varchar name UK
+    }
+    articles {
+      uuid id PK
+      uuid author_id FK
+      uuid topic_id FK
+      varchar status
+    }
+    article_tags {
+      uuid article_id FK
+      uuid tag_id FK
+    }
+    issues {
+      uuid id PK
+      uuid author_id FK
+      varchar status
+    }
+    issue_tags {
+      uuid issue_id FK
+      uuid tag_id FK
+    }
+    issue_replies {
+      uuid id PK
+      uuid issue_id FK
+      uuid author_id FK
+      uuid parent_id FK
+    }
+    issue_solutions {
+      uuid id PK
+      uuid issue_id FK
+      uuid author_id FK
+      boolean is_accepted
+    }
+    communities {
+      uuid id PK
+      uuid requested_by FK
+      uuid reviewed_by FK
+      varchar status
+    }
+    community_memberships {
+      uuid community_id FK
+      uuid user_id FK
+      varchar role
+    }
+    notifications {
+      uuid id PK
+      uuid user_id FK
+      uuid actor_id FK
+      varchar type
+    }
+    ai_requests {
+      uuid id PK
+      uuid user_id FK
+      varchar status
+    }
+    ai_request_media {
+      uuid ai_request_id FK
+      uuid media_id FK
+    }
+    ai_suggestions {
+      uuid id PK
+      uuid ai_request_id FK
+      uuid post_id FK
+      varchar status
+    }
     roles ||--o{ users : "assigned to"
     users ||--o{ user_interests : has
     tags ||--o{ user_interests : "chosen as"
@@ -727,11 +847,12 @@ erDiagram
     communities |o--o{ posts : contains
     users ||--o{ media : uploads
     posts |o--o{ media : attaches
-    users ||--o{ follows : relates
+    users ||--o{ follows : follower
+    users ||--o{ follows : followee
     users ||--o{ post_likes : gives
     posts ||--o{ post_likes : receives
     posts ||--o{ comments : has
-    users ||--o{ comments : writes
+    users |o--o{ comments : writes
     comments |o--o{ comments : "replies to"
     topics |o--o{ articles : categorizes
     users ||--o{ articles : writes
@@ -741,14 +862,16 @@ erDiagram
     issues ||--o{ issue_tags : has
     tags ||--o{ issue_tags : labels
     issues ||--o{ issue_replies : has
-    users ||--o{ issue_replies : writes
+    users |o--o{ issue_replies : writes
     issue_replies |o--o{ issue_replies : "replies to"
     issues ||--o{ issue_solutions : has
     users ||--o{ issue_solutions : proposes
     users |o--o{ communities : requests
+    users |o--o{ communities : reviews
     communities ||--o{ community_memberships : has
     users ||--o{ community_memberships : joins
     users ||--o{ notifications : receives
+    users |o--o{ notifications : triggers
     users ||--o{ ai_requests : makes
     ai_requests ||--o{ ai_request_media : uses
     media ||--o{ ai_request_media : "input to"
@@ -756,7 +879,7 @@ erDiagram
     posts |o--o{ ai_suggestions : "published as"
 ```
 
-**Key points.** The platform role is a separate `roles` table (`users.role_id`: `member`/`admin`). `community_memberships` carries a **community role** (`member`/`admin`) per UT-06/FR-83–FR-87/UC-31 (see the ERD). A `community` row *is* the request: `pending` → `approved` or `rejected`, and `approved` → `archived`. `media` is uploaded then attached to one post; `comments`/`issue_replies` thread and become `[deleted]` placeholders; `ai_requests` is also the cost log; an `ai_suggestion` links to a post only once published. Keys are UUIDs.
+**Key points.** The platform role is a separate `roles` table (`users.role_id`: `member`/`admin`). `community_memberships` carries a **community role** (`member`/`admin`) per UT-06/FR-83–FR-87/UC-31 (see the ERD). A `community` row *is* the request: `pending` → `approved` or `rejected`, and `approved` → `archived`. `media` is uploaded then attached to one post; `comments`/`issue_replies` thread and become `[deleted]` placeholders; `ai_requests` is also the cost log; an `ai_suggestion` links to a post only once published. **Keys:** primary keys are UUIDs except `roles` (`smallint`) and the seven composite-PK join tables (`user_interests`, `follows`, `post_likes`, `article_tags`, `issue_tags`, `community_memberships`, `ai_request_media`), whose PK is the pair of FKs shown. Author FKs on `comments`, `issue_replies` and `issue_solutions` are nullable (`ON DELETE SET NULL`) so a `[deleted]` placeholder keeps the thread (FR-10, FR-20, FR-38); `posts.community_id` is null for a home-feed post; `communities.reviewed_by`/`requested_by` are nullable.
 
 ### 5.2 Important Data Considerations
 
