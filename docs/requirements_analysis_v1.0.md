@@ -669,31 +669,31 @@ The WBS-3.1 wireframe boards are under `design/wireframes/` (notes in the [wiref
 
 ![User flow](design/wireframes/09-user-flow.png)
 
-The remaining screens (wireframes to be attached) are listed so every use case has a screen.
+Boards 01–13 are wireframed below; the remaining screens are listed for coverage and are wireframed in Sprint 5 (WBS-3.4). Backend-only requirements (e.g. FR-03 token refresh, FR-53 indexing, FR-70–FR-77 notification creation) have no screen row. The *US* column links each screen to its user story (§3.2) and *Comp.* to its deliverable module (D-##).
 
-| Screen | Use case(s) | FR(s) | Status |
-|---|---|---|---|
-| UI-01 Sign up | UC-01 | FR-01 | wireframed |
-| UI-02 Log in | UC-02 | FR-02 | wireframed |
-| UI-03 Own profile | UC-04, UC-05, UC-07 | FR-04, FR-05, FR-10, FR-13, FR-14 | wireframed |
-| UI-04 Other user's profile | UC-04, UC-08 | FR-05, FR-15, FR-16 | wireframed |
-| UI-05 Edit profile | UC-03 | FR-06, FR-07 | wireframed |
-| UI-06 Home feed | UC-10, UC-08, UC-09 | FR-17, FR-18, FR-21 | wireframed |
-| UI-07 Post composer | UC-06, UC-27, UC-28, UC-29 | FR-11, FR-57–FR-68, FR-69 | wireframed |
-| UI-08 Post detail | UC-09, UC-07 | FR-12, FR-13, FR-14, FR-17–FR-20 | wireframed |
-| UI-09 Article list | UC-13 | FR-27 | planned |
-| UI-10 Article detail | UC-13 | FR-26 | planned |
-| UI-11 Article editor | UC-11, UC-12 | FR-22–FR-25 | planned |
-| UI-12 Issue list and filter | UC-16 | FR-40 | planned |
-| UI-13 Issue detail | UC-15, UC-17, UC-18, UC-19 | FR-30–FR-39 | planned |
-| UI-14 Community directory | UC-22 | FR-45 | planned |
-| UI-15 Community request and "My requests" | UC-20 | FR-41, FR-42 | planned |
-| UI-16 Community page and feed | UC-23 | FR-46, FR-48 | planned |
-| UI-17 Community member management | UC-24, UC-31 | FR-49, FR-83–FR-85 | planned |
-| UI-18 Search results | UC-25 | FR-51, FR-52 | planned |
-| UI-19 Recommendations widgets | UC-26 | FR-54–FR-56 | planned |
-| UI-20 Admin: review queue + taxonomy | UC-14, UC-21, UC-24 | FR-09, FR-28, FR-29, FR-43, FR-44, FR-50, FR-87 | planned |
-| UI-21 Notifications and settings | UC-30, UC-05 | FR-10, FR-79–FR-82 | planned |
+| Screen | Use case(s) | FR(s) | US | Comp. | Status |
+|---|---|---|---|---|---|
+| UI-01 Sign up | UC-01 | FR-01 | US-01, 08 | D-05 | wireframed |
+| UI-02 Log in | UC-02 | FR-02 | US-02, 08 | D-05 | wireframed |
+| UI-03 Own profile | UC-02, 03, 04, 07 | FR-04, 05, 08, 13, 14 | US-03, 06, 08 | D-05 | wireframed |
+| UI-04 Other user's profile | UC-04, 08 | FR-05, 15, 16 | US-06, 10 | D-05/06 | wireframed |
+| UI-05 Edit profile | UC-03 | FR-06, 07 | US-05 | D-05 | wireframed |
+| UI-06 Home feed | UC-07, 09, 10 | FR-12, 13, 14, 17, 21 | US-09, 11, 12 | D-06 | wireframed |
+| UI-07 Post composer | UC-06, 27, 28, 29 | FR-11, 57–69 | US-09, 31, 33 | D-06/12 | wireframed |
+| UI-08 Post detail | UC-07, 09 | FR-08, 12, 13, 14, 17–20 | US-09, 11 | D-06 | wireframed |
+| UI-09 Article list | UC-13 | FR-27 | US-16 | D-07 | wireframed |
+| UI-10 Article detail | UC-12, 13 | FR-24, 25, 26 | US-14, 16 | D-07 | wireframed |
+| UI-11 Article editor | UC-11, 12 | FR-22–25 | US-14, 16 | D-07 | wireframed |
+| UI-12 Issue list and filter | UC-15, 16 | FR-30, 40 | US-17, 20 | D-08 | planned |
+| UI-13 Issue detail | UC-17, 18, 19 | FR-31–39 | US-18, 19 | D-08 | planned |
+| UI-14 Community directory | UC-22 | FR-45 | US-23, 25 | D-09 | planned |
+| UI-15 Community request and "My requests" | UC-20 | FR-41, 42 | US-21, 25 | D-09 | planned |
+| UI-16 Community page and feed | UC-22, 23 | FR-46, 47, 48, 85 | US-23, 36 | D-09 | planned |
+| UI-17 Community member management | UC-24, 31 | FR-49, 83, 84, 86 | US-24, 36 | D-09 | planned |
+| UI-18 Search results | UC-25 | FR-51, 52 | US-27 | D-10 | planned |
+| UI-19 Recommendations widgets | UC-26 | FR-54–56 | US-28, 29 | D-11 | planned |
+| UI-20 Admin: review queue + taxonomy | UC-14, 21, 24 | FR-09, 28, 29, 43, 44, 50, 87 | US-04, 15, 22, 24 | D-07/09 | wireframed (taxonomy) |
+| UI-21 Notifications and settings | UC-05, 30 | FR-10, 78–82 | US-07, 35 | D-13 | planned |
 
 **Wireframed boards.**
 
@@ -720,6 +720,20 @@ UI-07: write text and attach images or one video; the AI entry shows the notice 
 
 ![Post detail](design/wireframes/08-post-detail.png)
 UI-08: one post with its media, Like and a threaded comment list; the author sees Edit/Delete.
+
+![Article list](design/wireframes/10-article-list.png)
+UI-09: a paginated article list with topic/tag filters; each card links to the article.
+
+![Article detail](design/wireframes/11-article-detail.png)
+UI-10: a formatted article with author, topic and tags; the author sees Edit/Delete.
+
+![Article editor](design/wireframes/12-article-editor.png)
+UI-11: a Markdown editor with live preview and topic/tag pickers.
+
+![Taxonomy admin](design/wireframes/13-taxonomy-admin.png)
+UI-20 (taxonomy): an administrator creates, renames and deletes unused topics and tags.
+
+Boards 01 and 09 predate the UC-01 sign-in flow and the username-only display name; they are regenerated in WBS-3.4a, and the prose above is authoritative.
 
 ---
 
@@ -1030,6 +1044,7 @@ flowchart TB
     Member[Member]
     API[External Model API]
     D1[(D1 PostgreSQL)]
+    D2[(D2 Redis)]
     D3[(D3 MinIO)]
     subgraph P8[P8 AI Assistance]
         P81([8.1 Admit and store request])
