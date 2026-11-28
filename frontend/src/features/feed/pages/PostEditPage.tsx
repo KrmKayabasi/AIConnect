@@ -12,6 +12,7 @@ import { LockedMediaStrip } from '../components/MediaStrip';
 import { usePost } from '../hooks/feedQueries';
 import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { isPostBodyTooLong, postBodyLimitMessage } from '../utils/bodyLimit';
+import { patchPostInCaches, removePostFromCaches } from '../utils/cacheHelpers';
 import { formatPostAge, formatPostTimestamp, postPath } from '../utils/postFormat';
 
 function postedLabel(createdAt: string): string {
@@ -57,7 +58,7 @@ function EditPostForm({ post }: { post: PostResponse }) {
     try {
       // Only the text changes; media is fixed after publishing (FR-13).
       const updated = await updatePost(post.id, { body });
-      queryClient.setQueryData(feedKeys.post(post.id), updated);
+      patchPostInCaches(queryClient, post.id, () => updated);
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       guard.allowNextNavigation();
       navigate(postPath(post.id), { replace: true });
@@ -76,7 +77,7 @@ function EditPostForm({ post }: { post: PostResponse }) {
     setDeleteError(null);
     try {
       await deletePost(post.id);
-      queryClient.removeQueries({ queryKey: feedKeys.post(post.id) });
+      removePostFromCaches(queryClient, post.id);
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       guard.allowNextNavigation();
       navigate('/', { replace: true, state: { postDeleted: true } });

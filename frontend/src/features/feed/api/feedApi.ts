@@ -2,8 +2,12 @@ import { apiFetch } from '@shared/api/client';
 import { uploadFile, type UploadProgress } from '@shared/api/upload';
 import type { CursorPage } from '@/types/api';
 import type {
+  CommentCreateRequest,
+  CommentResponse,
+  CommentUpdateRequest,
   FollowListKind,
   FollowResponse,
+  LikeResponse,
   MediaResponse,
   PostCreateRequest,
   PostResponse,
@@ -16,7 +20,18 @@ export interface PageParams {
   limit?: number;
 }
 
-function withPage(path: string, { cursor, limit }: PageParams = {}): string {
+/** Accepts either a cursor string/null directly or a `{ cursor, limit }` object. */
+export type PageCursorOrParams = string | null | PageParams;
+
+function toPageParams(page?: PageCursorOrParams): PageParams {
+  if (typeof page === 'string' || page === null) {
+    return { cursor: page };
+  }
+  return page ?? {};
+}
+
+function withPage(path: string, page?: PageCursorOrParams): string {
+  const { cursor, limit } = toPageParams(page);
   const params = new URLSearchParams();
   if (limit) {
     params.set('limit', String(limit));
@@ -120,4 +135,78 @@ export function listFollows(
   return kind === 'followers'
     ? listFollowers(userId, page, signal)
     : listFollowing(userId, page, signal);
+}
+
+/** `GET /feed` — caller's home feed newest first with cursor pagination (FR-21). */
+export function getFeed(
+  page?: PageCursorOrParams,
+  signal?: AbortSignal,
+): Promise<CursorPage<PostResponse>> {
+  return apiFetch<CursorPage<PostResponse>>(withPage('/feed', page), { signal });
+}
+
+/** `PUT /posts/{post_id}/likes/me` — idempotent like, returning authoritative count (FR-17). */
+export function likePost(postId: string): Promise<LikeResponse> {
+  return apiFetch<LikeResponse>(`/posts/${id(postId)}/likes/me`, { method: 'PUT' });
+}
+
+/** `DELETE /posts/{post_id}/likes/me` — idempotent unlike, returning authoritative count (FR-17). */
+export function unlikePost(postId: string): Promise<LikeResponse> {
+  return apiFetch<LikeResponse>(`/posts/${id(postId)}/likes/me`, { method: 'DELETE' });
+}
+
+/** `GET /posts/{post_id}/comments` — root comments newest first with cursor pagination (FR-18). */
+export function listComments(
+  postId: string,
+  page?: PageCursorOrParams,
+  signal?: AbortSignal,
+): Promise<CursorPage<CommentResponse>> {
+  return apiFetch<CursorPage<CommentResponse>>(withPage(`/posts/${id(postId)}/comments`, page), {
+    signal,
+  });
+}
+
+/** `GET /comments/{comment_id}/replies` — direct replies oldest first with cursor pagination (FR-18). */
+export function listReplies(
+  commentId: string,
+  page?: PageCursorOrParams,
+  signal?: AbortSignal,
+): Promise<CursorPage<CommentResponse>> {
+  return apiFetch<CursorPage<CommentResponse>>(
+    withPage(`/comments/${id(commentId)}/replies`, page),
+    {
+      signal,
+    },
+  );
+}
+
+/** `POST /posts/{post_id}/comments` — add a root comment or a reply (FR-18). */
+export function createComment(
+  postId: string,
+  payload: CommentCreateRequest,
+): Promise<CommentResponse> {
+  const body =
+    payload.parent_id !== undefined && payload.parent_id !== null
+      ? { body: payload.body, parent_id: payload.parent_id }
+      : { body: payload.body };
+  return apiFetch<CommentResponse>(`/posts/${id(postId)}/comments`, {
+    method: 'POST',
+    body,
+  });
+}
+
+/** `PATCH /comments/{comment_id}` — edit own comment text (FR-19). */
+export function updateComment(
+  commentId: string,
+  payload: CommentUpdateRequest,
+): Promise<CommentResponse> {
+  return apiFetch<CommentResponse>(`/comments/${id(commentId)}`, {
+    method: 'PATCH',
+    body: { body: payload.body },
+  });
+}
+
+/** `DELETE /comments/{comment_id}` — remove a leaf or anonymize a parent to `[deleted]` (FR-20). */
+export function deleteComment(commentId: string): Promise<void> {
+  return apiFetch<void>(`/comments/${id(commentId)}`, { method: 'DELETE' });
 }

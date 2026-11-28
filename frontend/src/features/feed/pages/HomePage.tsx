@@ -1,11 +1,27 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Avatar, EmptyState, ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  Avatar,
+  ConfirmModal,
+  EmptyState,
+  ErrorAlert,
+  FormField,
+  LoadingSpinner,
+} from '@/components/ui';
 import { env } from '@/config/env';
 import { useAuth } from '@features/account';
 import { ApiError, API_BASE_URL } from '@shared/api/client';
 import { useHealth } from '@shared/hooks/useHealth';
 import { normalizeProfilePath } from '@shared/utils/validators';
+import type { PostResponse } from '@/types/feed';
+import { deletePost } from '../api/feedApi';
+import { feedKeys } from '../api/queryKeys';
+import { FeedPostCard } from '../components/FeedPostCard';
+import { PostOwnerMenu } from '../components/PostOwnerMenu';
+import { PostCardSkeleton } from '../components/UserPostList';
+import { useHomeFeed } from '../hooks/feedQueries';
+import { flattenPages, removePostFromCaches } from '../utils/cacheHelpers';
 
 interface HomeLocationState {
   postDeleted?: boolean;
@@ -60,18 +76,30 @@ function ConnectivityCheck() {
   );
 }
 
-/**
- * Home. The home-feed list (`GET /feed`, WBS-5.4) arrives in part 2; until then the page offers
- * the composer entry and a direct way to open a profile for the follow walkthrough.
- */
+/** Home feed (wireframe 06, FR-21): newest-first posts from self and followed members. */
 export function HomePage() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const locationState = location.state as HomeLocationState | null;
+
+  const feedQuery = useHomeFeed(isAuthenticated);
+  const {
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError: nextPageFailed,
+  } = feedQuery;
 
   const [profileLinkInput, setProfileLinkInput] = useState('/u/mira');
   const [profileLinkError, setProfileLinkError] = useState<string | null>(null);
+  const [postToDelete, setPostToDelete] = useState<PostResponse | null>(null);
+  const [failedDeletePost, setFailedDeletePost] = useState<PostResponse | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletedBanner, setDeletedBanner] = useState(() => Boolean(locationState?.postDeleted));
+  const deletingRef = useRef(false);
 
   const handleOpenProfile = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -84,19 +112,66 @@ export function HomePage() {
     navigate(resolvedPath);
   };
 
+  const handleDeletePost = async () => {
+    if (!postToDelete || deletingRef.current) {
+      return;
+    }
+    deletingRef.current = true;
+    setDeleting(true);
+    setDeleteError(null);
+    setFailedDeletePost(null);
+    setDeletedBanner(false);
+    const target = postToDelete;
+
+    try {
+      await deletePost(target.id);
+      removePostFromCaches(queryClient, target.id);
+      void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(target.author.id) });
+      setPostToDelete(null);
+      setDeletedBanner(true);
+    } catch {
+      setPostToDelete(null);
+      setFailedDeletePost(target);
+      setDeleteError('The post was not deleted. Try again.');
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
+  };
+
+  const posts = flattenPages(feedQuery.data);
+
   return (
     <div className="aic-page-grid">
       <section className="aic-page-main" aria-labelledby="home-title">
         <header className="aic-page-header">
           <h1 id="home-title" className="aic-page-title">
-            Home
+            Home feed
           </h1>
         </header>
 
-        {locationState?.postDeleted ? (
+        {deletedBanner ? (
           <div className="alert alert-success py-2 px-3 small mb-0" role="status">
             Your post was deleted.
           </div>
+        ) : null}
+
+        {deleteError ? (
+          <ErrorAlert
+            message={deleteError}
+            onRetry={
+              failedDeletePost
+                ? () => {
+                    setDeleteError(null);
+                    setPostToDelete(failedDeletePost);
+                  }
+                : undefined
+            }
+            onDismiss={() => {
+              setDeleteError(null);
+              setFailedDeletePost(null);
+            }}
+          />
         ) : null}
 
         {isAuthenticated && user ? (
@@ -113,12 +188,12 @@ export function HomePage() {
               Post
             </span>
           </Link>
-        ) : (
+        ) : !authLoading ? (
           <div className="aic-card d-flex flex-wrap align-items-center justify-content-between gap-3">
             <div>
               <div className="fw-semibold">Join AI Connect</div>
               <div className="small text-body-secondary">
-                Sign in or create an account to post and follow people.
+                Sign in or create an account to post, follow people, and read your home feed.
               </div>
             </div>
             <div className="d-flex gap-2">
@@ -130,21 +205,80 @@ export function HomePage() {
               </Link>
             </div>
           </div>
-        )}
+        ) : null}
 
-        <div className="aic-card">
-          <EmptyState
-            title="Your home feed is on the way"
-            description="Posts from you and the people you follow will appear here in the next release. For now, open a profile to follow people and read their posts."
-            action={
-              isAuthenticated ? (
-                <Link to="/profile" className="btn aic-btn-surface btn-sm">
-                  View your posts
-                </Link>
-              ) : undefined
-            }
+        {authLoading || (isAuthenticated && feedQuery.isPending) ? (
+          <div className="d-flex flex-column gap-3" aria-busy="true" aria-label="Loading home feed">
+            <PostCardSkeleton />
+            <PostCardSkeleton />
+            <PostCardSkeleton />
+          </div>
+        ) : null}
+
+        {isAuthenticated && feedQuery.isError && !feedQuery.data ? (
+          <ErrorAlert
+            title="Could not load your home feed"
+            message="Check your connection and try again."
+            onRetry={() => void feedQuery.refetch()}
+            isRetrying={feedQuery.isRefetching}
           />
-        </div>
+        ) : null}
+
+        {isAuthenticated && feedQuery.data && posts.length === 0 && !hasNextPage ? (
+          <div className="aic-card">
+            <EmptyState
+              title="Welcome to AI Connect"
+              description="Your home feed shows posts from you and the people you follow. Follow members to add their posts here, or start by sharing what you are working on."
+              action={
+                <Link to="/posts/new" className="btn btn-primary btn-sm">
+                  Create your first post
+                </Link>
+              }
+            />
+          </div>
+        ) : null}
+
+        {isAuthenticated && (posts.length > 0 || (feedQuery.data && hasNextPage)) ? (
+          <div className="d-flex flex-column gap-3" aria-label="Home feed posts">
+            {posts.map((post) => (
+              <FeedPostCard
+                key={post.id}
+                post={post}
+                headerActions={
+                  user && user.id === post.author.id ? (
+                    <PostOwnerMenu postId={post.id} onDelete={() => setPostToDelete(post)} />
+                  ) : undefined
+                }
+              />
+            ))}
+
+            {nextPageFailed ? (
+              <ErrorAlert
+                message="More posts did not load."
+                onRetry={() => void fetchNextPage()}
+                isRetrying={isFetchingNextPage}
+              />
+            ) : null}
+
+            {hasNextPage && !nextPageFailed ? (
+              <div className="d-flex justify-content-center">
+                <button
+                  type="button"
+                  className="btn aic-btn-surface"
+                  onClick={() => void fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                  aria-busy={isFetchingNextPage || undefined}
+                >
+                  {isFetchingNextPage ? (
+                    <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
+                  ) : (
+                    'Load more'
+                  )}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {env.isDev ? <ConnectivityCheck /> : null}
       </section>
@@ -170,6 +304,20 @@ export function HomePage() {
           </form>
         </section>
       </aside>
+
+      <ConfirmModal
+        isOpen={Boolean(postToDelete)}
+        title="Delete this post?"
+        description={
+          postToDelete && postToDelete.media.length > 0
+            ? `The post and its ${postToDelete.media.length === 1 ? 'media' : `${postToDelete.media.length} attachments`} are removed for everyone. This can't be undone.`
+            : "The post is removed for everyone. This can't be undone."
+        }
+        confirmLabel="Delete post"
+        isConfirming={deleting}
+        onCancel={() => setPostToDelete(null)}
+        onConfirm={() => void handleDeletePost()}
+      />
     </div>
   );
 }

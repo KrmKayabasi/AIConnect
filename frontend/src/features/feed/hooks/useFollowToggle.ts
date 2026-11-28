@@ -100,6 +100,8 @@ export function useFollowToggle({
         // Any other open followers/following list (e.g. a third member's list the button sits
         // in) carries `followed_by_me` for this user, so refresh those too.
         void queryClient.invalidateQueries({ predicate: isFollowListQuery });
+        // Home feed membership depends on the follow graph (FR-21).
+        void queryClient.invalidateQueries({ queryKey: feedKeys.feed });
       } catch (caught) {
         setState(previous);
         setError(followErrorMessage(caught, next, displayName));

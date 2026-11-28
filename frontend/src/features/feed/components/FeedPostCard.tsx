@@ -18,7 +18,7 @@ export interface FeedPostCardProps {
   className?: string;
 }
 
-/** A `PostResponse` in the v4 feed card (profile lists; the home feed in part 2). */
+/** A `PostResponse` in the v4 feed card (home feed and profile lists). */
 export function FeedPostCard({ post: initialPost, headerActions, className }: FeedPostCardProps) {
   const [post, setPost] = useState(initialPost);
   const [lastProp, setLastProp] = useState(initialPost);
@@ -52,7 +52,15 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
           />
         ) : undefined
       }
-      actions={<PostActionPills postUrl={href} />}
+      actions={
+        <PostActionPills
+          postId={post.id}
+          postUrl={href}
+          likedByMe={post.liked_by_me}
+          likeCount={post.like_count}
+          commentCount={post.comment_count}
+        />
+      }
     >
       {post.body ? <p className="aic-post-text-body">{post.body}</p> : null}
     </PostCard>
