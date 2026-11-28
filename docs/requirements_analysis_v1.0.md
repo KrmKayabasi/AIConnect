@@ -23,9 +23,9 @@
 
 AI Connect is a browser-based social platform for people interested in AI. Members share short posts (images or a video), publish Markdown articles under topics and tags, open *issues* to collect proposed solutions, and request and join *communities* run by their own admins. Platform administrators review requests and keep the taxonomy; search and recommendations aid discovery. An AI assistant uses external model APIs to analyze media and suggest drafts or edits, published only after the member accepts. Notifications are optional.
 
-It specifies the functional (`FR-##`), non-functional (`NFR-##`) and technical-constraint (`TC-##`) requirements, user types, scenarios, user stories, use cases, the UI model and the flow diagrams, derived from the Charter v1.1, Project Plan v1.1 and the ERD (WBS-1.2, D-01). **Out of scope:** direct messaging, stories/live, native apps, payments, model training, advanced media editing, autonomous AI publishing, and content moderation by platform administrators.
+It specifies the functional (`FR-##`), non-functional (`NFR-##`) and technical-constraint (`TC-##`) requirements, user types, scenarios, user stories, use cases, the UI model and the flow diagrams, derived from the Charter v1.1, Project Plan v1.1 and the ERD (WBS-1.3, D-01). **Out of scope:** direct messaging, stories/live, native apps, payments, model training, advanced media editing, autonomous AI publishing, and content moderation by platform administrators.
 
-**Key terms.** *Issue*: an AI question with threaded replies, proposed solutions (at most one accepted) and open/closed status. *Taxonomy*: admin-maintained topics and tags; members pick interest tags from them. *Community admin*: a member with the admin role in one community (edit it, promote/demote admins, remove members, delete its posts); separate from the platform role. *`[deleted]` placeholder*: a deleted comment/reply with replies keeps the thread but drops its text and author. *AI suggestion*: AI output, never published without a member action. *Home feed*: own and followed users' posts, newest first, excluding community posts.
+**Key terms.** *Issue*: an AI question with threaded replies, proposed solutions (at most one accepted) and open/closed status. *Taxonomy*: admin-maintained topics and tags; members pick interest tags from them. *Community admin*: a member with the admin role in one community (edit it, promote/demote admins, remove members, delete its posts); separate from the platform role. *`[deleted]` placeholder*: a deleted comment/reply with replies keeps the thread but drops its text and author. *AI suggestion*: AI output, never published without a member action. *Interaction tag*: a tag a member recently engaged with (the window is a Design-Spec value). *Home feed*: own and followed users' posts, newest first, excluding community posts.
 
 ---
 
@@ -33,173 +33,175 @@ It specifies the functional (`FR-##`), non-functional (`NFR-##`) and technical-c
 
 ### 2.1 Functional Requirements
 
-Grouped by module; `member` includes `admin`. Task/deliverable mapping is in the coverage matrix (3.4.1).
+Grouped by module; `member` includes `admin`. Each entry reads as *The system* **shall** (Must) or **should** (Should/Could) do what follows. Task and deliverable mapping is in the coverage matrix (§3.4.1).
 
 **Account — T-04**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
-| FR-01 | Register a member from a unique username, unique e-mail and policy password; display name = username. | Must | Member created; duplicate/invalid rejected. |
-| FR-02 | Issue access + refresh tokens on correct sign-in. | Must | Wrong credentials → generic error. |
-| FR-03 | Issue a new access token for a valid, non-revoked refresh token. | Must | Revoked/expired rejected. |
-| FR-04 | Revoke the current session on sign-out; others stay. | Must | That session rejected only. |
-| FR-05 | Show a profile: name, avatar, bio, interest tags, counts, newest-first posts (incl. community), articles, issues. | Must | All fields; only that user. |
-| FR-06 | Edit own name, bio and interest tags (from the list); not username/e-mail. | Must | Saved; unknown tag/foreign edit refused. |
-| FR-07 | Store an avatar within allowed type and size. | Must | Bad type/size rejected. |
-| FR-08 | Edit/delete content only by its author; a community admin may delete posts in their community (FR-85). | Must | Non-author → 403. |
-| FR-09 | Only platform admins review/archive/delete communities and manage taxonomy; name/description shared with community admins (FR-49). | Must | Member → 403. |
-| FR-10 | On confirmation, delete the account, revoke all sessions and authored content; replies-bearing nodes → `[deleted]`; requested communities remain. | Must | Sign-in fails; content gone. |
+| FR-01 | shall register a member from a unique username, unique e-mail and policy password; display name = username. | Must | Member created; duplicate/invalid rejected. |
+| FR-02 | shall issue access + refresh tokens on correct sign-in. | Must | Wrong credentials → generic error. |
+| FR-03 | shall issue a new access token for a valid, non-revoked refresh token. | Must | Revoked/expired rejected. |
+| FR-04 | shall revoke the current session on sign-out; others stay. | Must | That session rejected only. |
+| FR-05 | shall show a profile: name, avatar, bio, interest tags, counts, newest-first posts (incl. community), articles, issues. | Must | All fields; only that user. |
+| FR-06 | shall let a member edit their name, bio and interest tags (from the list), not username/e-mail. | Must | Saved; unknown tag/foreign edit refused. |
+| FR-07 | shall store an avatar within allowed type and size. | Must | Bad type/size rejected. |
+| FR-08 | shall allow edit/delete of content only by its author; a community admin may delete posts in their community (FR-85). | Must | Non-author → 403. |
+| FR-09 | shall let only platform admins review/archive/delete communities and manage taxonomy; name/description shared with community admins (FR-49). | Must | Member → 403. |
+| FR-10 | shall delete the account and its authored content and revoke all sessions on confirmation; replies-bearing nodes → `[deleted]`; requested communities remain. | Must | Sign-in fails; content gone. |
 
 **Post & Feed — T-05**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
-| FR-11 | Create a post from text (≤ max), images (≤ max) or one video; need text or an attachment. | Must | Empty/mixed/over-limit rejected. |
-| FR-12 | Show a post with author, time, attachments, likes, AI-assisted label, comments. | Must | All fields shown. |
-| FR-13 | Author edits own post text, marked edited. | Must | "Edited" marker. |
-| FR-14 | Delete a post with attachments, likes, comments. | Must | Gone everywhere. |
-| FR-15 | Follow/unfollow another user; no self/duplicate. | Must | Self/duplicate rejected. |
-| FR-16 | Show paginated follower/following lists. | Should | Match relations. |
-| FR-17 | Like/unlike, at most one like each. | Must | Count ±1; repeat no effect. |
-| FR-18 | Comment or reply, forming a threaded list. | Must | Nested chronologically. |
-| FR-19 | Author edits own comment. | Must | "Edited" marker. |
-| FR-20 | Delete childless comment; else keep `[deleted]` with replies. | Must | Placeholder kept. |
-| FR-21 | Home feed of own + followed non-community posts, newest first, no gaps. | Must | Exactly those, no duplicates. |
+| FR-11 | shall create a post from text (≤ max), images (≤ max) or one video; text or an attachment is required. | Must | Empty/mixed/over-limit rejected. |
+| FR-12 | shall show a post with author, time, attachments, likes, AI-assisted label, comments. | Must | All fields shown. |
+| FR-13 | shall let an author edit their own post text, marked edited. | Must | "Edited" marker. |
+| FR-14 | shall delete a post with attachments, likes, comments. | Must | Gone everywhere. |
+| FR-15 | shall let a member follow/unfollow another user; no self/duplicate. | Must | Self/duplicate rejected. |
+| FR-16 | should show paginated follower/following lists. | Should | Match relations. |
+| FR-17 | shall let a member like/unlike, at most one like each. | Must | Count ±1; repeat no effect. |
+| FR-18 | shall let a member comment or reply, forming a threaded list. | Must | Nested chronologically. |
+| FR-19 | shall let an author edit their own comment. | Must | "Edited" marker. |
+| FR-20 | shall delete a childless comment, else keep `[deleted]` with replies. | Must | Placeholder kept. |
+| FR-21 | shall build a home feed of own + followed non-community posts, newest first, no gaps. | Must | Exactly those, no duplicates. |
 
 **Article & Taxonomy — T-06**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
-| FR-22 | Publish an article from title, Markdown body, one topic, ≥1 tag. | Must | Missing field rejected. |
-| FR-23 | Live preview of rendered Markdown while writing. | Should | Matches published. |
-| FR-24 | Author edits own article (title, body, topic, tags). | Must | Saved. |
-| FR-25 | Delete own article. | Must | Gone from lists/search. |
-| FR-26 | Show an article formatted with author, time, topic, tags. | Must | All fields. |
-| FR-27 | List articles newest first, paginated, filter by topic/tag. | Must | Filters exact. |
-| FR-28 | Admin creates/renames unique topics, deletes an unused topic. | Must | Duplicate/in-use refused. |
-| FR-29 | Admin creates/renames unique tags, deletes a tag unused by articles/issues/profiles. | Must | Duplicate/in-use refused. |
+| FR-22 | shall publish an article from title, Markdown body, one topic, ≥1 tag. | Must | Missing field rejected. |
+| FR-23 | should show a live preview of rendered Markdown while writing. | Should | Matches published. |
+| FR-24 | shall let an author edit their own article (title, body, topic, tags). | Must | Saved. |
+| FR-25 | shall delete a member's own article. | Must | Gone from lists/search. |
+| FR-26 | shall show an article formatted with author, time, topic, tags. | Must | All fields. |
+| FR-27 | shall list articles newest first, paginated, filter by topic/tag. | Must | Filters exact. |
+| FR-28 | shall let an admin create/rename unique topics and delete an unused topic. | Must | Duplicate/in-use refused. |
+| FR-29 | shall let an admin create/rename unique tags and delete a tag unused by articles/issues/profiles. | Must | Duplicate/in-use refused. |
 
 **Issue — T-07**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
-| FR-30 | Open an issue (*open*) from title, Markdown description, ≥1 tag. | Must | Missing field rejected. |
-| FR-31 | Show an issue with description, status, tags, threaded replies, solutions, accepted first. | Must | Accepted highlighted. |
-| FR-32 | Reply to an open issue or a reply, threaded. | Must | Closed → rejected. |
-| FR-33 | Propose solutions on an open issue, shown separately. | Must | Closed → rejected. |
-| FR-34 | Issue author accepts one solution; a new one replaces it. | Must | Non-author refused. |
-| FR-35 | Issue author closes/reopens; acceptance survives reopen. | Must | Life-cycle passes. |
-| FR-36 | Authors edit own issue, replies, solutions while open. | Must | Closed edits refused. |
-| FR-37 | Delete own issue with replies and solutions. | Must | Gone everywhere. |
-| FR-38 | Delete childless reply; else `[deleted]` with replies. | Must | Placeholder kept. |
-| FR-39 | Delete own solution; if accepted, issue then has none. | Must | Acceptance cleared. |
-| FR-40 | List issues newest first, filter by tag and status. | Must | Filters exact. |
+| FR-30 | shall open an issue (*open*) from title, Markdown description, ≥1 tag. | Must | Missing field rejected. |
+| FR-31 | shall show an issue with description, status, tags, threaded replies, solutions, accepted first. | Must | Accepted highlighted. |
+| FR-32 | shall let a member reply to an open issue or a reply, threaded. | Must | Closed → rejected. |
+| FR-33 | shall let a member propose solutions on an open issue, shown separately. | Must | Closed → rejected. |
+| FR-34 | shall let the issue author accept one solution; a new one replaces it. | Must | Non-author refused. |
+| FR-35 | shall let the issue author close/reopen; acceptance survives reopen. | Must | Life-cycle passes. |
+| FR-36 | shall let authors edit their own issue, replies and solutions while open. | Must | Closed edits refused. |
+| FR-37 | shall delete a member's own issue with replies and solutions. | Must | Gone everywhere. |
+| FR-38 | shall delete a childless reply, else keep `[deleted]` with replies. | Must | Placeholder kept. |
+| FR-39 | shall delete a member's own solution; if accepted, the issue then has none. | Must | Acceptance cleared. |
+| FR-40 | shall list issues newest first, filter by tag and status. | Must | Filters exact. |
 
 **Community — T-08**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
-| FR-41 | Store a request (*pending*) from a name (unique among pending/approved) and description. | Must | Taken name rejected. |
-| FR-42 | Show a member their requests' status and rejection reason. | Must | Others cannot see. |
-| FR-43 | Show pending requests oldest-first; on approval set *approved*, requester → first member and admin; refuse if requester gone. | Must | Deleted requester → 409. |
-| FR-44 | Reject a request with a required reason. | Must | No reason → refused. |
-| FR-45 | Paginated directory of approved communities (name, description, count). | Must | Only approved shown. |
-| FR-46 | Show any member an approved community page and feed; non-members read only. | Must | Bad-state → not available. |
-| FR-47 | Join an approved community (role *member*) and leave; equal rights but admin actions. | Must | Bad-state join refused. |
-| FR-48 | Only community members post (FR-11); community posts never in a home feed. | Must | Non-member refused. |
-| FR-49 | A community admin of it or a platform admin edits its name (unique) and description. | Must | Non-admin of it refused. |
-| FR-50 | Archive a community: hidden from directory/search/feeds; no joins/posts; data kept. | Should | Join/post refused. |
-| FR-83 | A community admin, in their community, promotes a member or demotes an admin (self-demote if another remains). | Must | Non-admin → 403. |
-| FR-84 | Paginated member list with roles; a community admin removes a member (demote an admin first; may rejoin). | Must | Remove admin → 409; non-admin → 403. |
-| FR-85 | A community admin deletes any post in their community with attachments, likes, comments. | Must | Other-community/non-admin → 403. |
-| FR-86 | Keep ≥1 community admin; on last admin's deletion, earliest-joined member succeeds, else archive. | Must | Last-admin leave/demote → 409. |
-| FR-87 | Platform admin deletes a community with memberships and posts (no data kept). | Should | Non-platform-admin → 403. |
+| FR-41 | shall store a request (*pending*) from a name (unique among pending/approved) and description. | Must | Taken name rejected. |
+| FR-42 | shall show a member their requests' status and rejection reason. | Must | Others cannot see. |
+| FR-43 | shall show pending requests oldest-first; on approval set *approved*, requester → first member and admin; refuse if requester gone. | Must | Deleted requester → 409. |
+| FR-44 | shall reject a request with a required reason. | Must | No reason → refused. |
+| FR-45 | shall show a paginated directory of approved communities (name, description, count). | Must | Only approved shown. |
+| FR-46 | shall show any member an approved community page and feed; non-members read only. | Must | Bad-state → not available. |
+| FR-47 | shall let a member join an approved community (role *member*) and leave; equal rights but admin actions. | Must | Bad-state join refused. |
+| FR-48 | shall let only community members post (FR-11); community posts never appear in a home feed. | Must | Non-member refused. |
+| FR-49 | shall let a community admin of it or a platform admin edit its name (unique) and description. | Must | Non-admin of it refused. |
+| FR-50 | should archive a community: hidden from directory/search/feeds; no joins/posts; data kept. | Should | Join/post refused. |
+| FR-83 | shall let a community admin, in their community, promote a member or demote an admin (self-demote if another remains). | Must | Non-admin → 403. |
+| FR-84 | shall show a paginated member list with roles; a community admin removes a member (demote an admin first; may rejoin). | Must | Remove admin → 409; non-admin → 403. |
+| FR-85 | shall let a community admin delete any post in their community with attachments, likes, comments. | Must | Other-community/non-admin → 403. |
+| FR-86 | shall keep ≥1 community admin; on last admin's deletion, earliest-joined member succeeds, else archive. | Must | Last-admin leave/demote → 409. |
+| FR-87 | should let a platform admin delete a community with memberships and posts (no data kept). | Should | Non-platform-admin → 403. |
 
 **Search & Recommendation — T-09**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
-| FR-51 | Paginated keyword results across posts, articles, issues, approved communities, users, by relevance then newest, highlighted. | Must | All types ranked. |
-| FR-52 | Filter search by type, and by tag for articles/issues. | Must | Filters exact. |
-| FR-53 | Keep the index current on create/edit/delete/archive/approval. | Must | Timing NFR-12. |
-| FR-54 | "Suggested for you": others' articles/issues sharing an interest/interaction tag, newest first. | Must | None is own. |
-| FR-55 | "Who to follow": users sharing a tag or followed by a followed user; exclude self/followed. | Must | Rules hold. |
-| FR-56 | Fill empty lists with newest items and most-followed users. | Should | Non-empty for new member. |
+| FR-51 | shall return paginated keyword results across posts, articles, issues, approved communities, users, by relevance then newest, highlighted. | Must | All types ranked. |
+| FR-52 | shall filter search by type, and by tag for articles/issues. | Must | Filters exact. |
+| FR-53 | shall keep the index current on create/edit/delete/archive/approval. | Must | Timing NFR-12. |
+| FR-54 | shall show "Suggested for you": others' articles/issues sharing an interest/interaction tag, newest first. | Must | None is own. |
+| FR-55 | shall show "Who to follow": users sharing a tag or followed by a followed user; exclude self/followed. | Must | Rules hold. |
+| FR-56 | should fill empty lists with newest items and most-followed users. | Should | Non-empty for new member. |
 
 **AI Assistant — T-10**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
-| FR-57 | Send prompt and media to the model API; store output as a suggestion. | Must | Mock yields a suggestion. |
-| FR-58 | Generate a post draft; store as a suggestion. | Must | No post created. |
-| FR-59 | Generate an edit of composer text or a post; store with a diff. | Must | Original unchanged. |
-| FR-60 | Accept a request immediately as *pending*, process in background. | Must | Other actions work. |
-| FR-61 | Show request status (*pending/completed/failed/cancelled*). | Must | Status correct. |
-| FR-62 | On error/timeout set *failed* with a message; allow retry. | Must | Retry → new request. |
-| FR-63 | Cancel a pending request (*cancelled*); discard a late result. | Must | No late suggestion. |
-| FR-64 | Load an accepted suggestion into the composer; publish nothing. | Must | No post created. |
-| FR-65 | Open a suggestion in an inline editor; load confirmed text. | Must | No post changed. |
-| FR-66 | Discard a rejected suggestion; composer unchanged. | Must | Hidden. |
-| FR-67 | Keep completed suggestions until decided; show on return. | Must | Appears on return. |
-| FR-68 | Label suggestions AI-generated and posts from them "AI-assisted". | Must | Others unlabelled. |
-| FR-69 | Warn before the first AI request; proceed only after acknowledgement. | Must | Nothing sent before. |
+| FR-57 | shall send prompt and media to the model API; store output as a suggestion. | Must | Mock yields a suggestion. |
+| FR-58 | shall generate a post draft; store as a suggestion. | Must | No post created. |
+| FR-59 | shall generate an edit of composer text or a post; store with a diff. | Must | Original unchanged. |
+| FR-60 | shall accept a request immediately as *pending*, process in background. | Must | Other actions work. |
+| FR-61 | shall show request status (*pending/running/completed/failed/cancelled*). | Must | Status correct. |
+| FR-62 | shall, on error/timeout, set *failed* with a message and allow retry. | Must | Retry → new request. |
+| FR-63 | shall cancel a pending request (*cancelled*); discard a late result. | Must | No late suggestion. |
+| FR-64 | shall load an accepted suggestion into the composer; publish nothing. | Must | No post created. |
+| FR-65 | shall open a suggestion in an inline editor; load confirmed text. | Must | No post changed. |
+| FR-66 | shall discard a rejected suggestion; composer unchanged. | Must | Hidden. |
+| FR-67 | shall keep completed suggestions until decided; show on return. | Must | Appears on return. |
+| FR-68 | shall label suggestions AI-generated and posts from them "AI-assisted". | Must | Others unlabelled. |
+| FR-69 | shall warn before the first AI request; proceed only after acknowledgement. | Must | Nothing sent before. |
 
 **Notification (optional) — T-11**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
-| FR-70 | Notify a comment author of a reply (`comment_reply`). | Could | One per reply. |
-| FR-71 | Notify an issue author of a reply (`issue_reply`). | Could | One per reply. |
-| FR-72 | Notify an issue author of a proposed solution (`solution_proposed`). | Could | One per solution. |
-| FR-73 | Notify a solution author on acceptance (`solution_accepted`). | Could | One per acceptance. |
-| FR-74 | Notify a requester of a join (`community_join`). | Could | One per join. |
-| FR-75 | Notify a requester on approval (`community_approved`). | Could | One per approval. |
-| FR-76 | Notify a requester on rejection, with reason (`community_rejected`). | Could | One with reason. |
-| FR-77 | No notification for actions on one's own content. | Could | Self-reply → none. |
-| FR-78 | Deliver notifications live to all of the member's sessions. | Could | Timing NFR-14. |
-| FR-79 | Store offline notifications; show with the count at next sign-in. | Could | Count correct. |
-| FR-80 | Reconnect and show notifications missed meanwhile. | Could | All shown. |
-| FR-81 | Newest-first, paginated list linking to the content. | Could | Order/links correct. |
-| FR-82 | Unread counter; mark one or all read. | Could | Resets on read. |
+| FR-70 | should notify a comment author of a reply (`comment_reply`). | Could | One per reply. |
+| FR-71 | should notify an issue author of a reply (`issue_reply`). | Could | One per reply. |
+| FR-72 | should notify an issue author of a proposed solution (`solution_proposed`). | Could | One per solution. |
+| FR-73 | should notify a solution author on acceptance (`solution_accepted`). | Could | One per acceptance. |
+| FR-74 | should notify a community's admins of a join (`community_join`). | Could | One per join. |
+| FR-75 | should notify a requester on approval (`community_approved`). | Could | One per approval. |
+| FR-76 | should notify a requester on rejection, with reason (`community_rejected`). | Could | One with reason. |
+| FR-77 | should send no notification for actions on one's own content. | Could | Self-reply → none. |
+| FR-78 | should deliver notifications live to all of the member's sessions. | Could | Timing NFR-14. |
+| FR-79 | should store offline notifications; show with the count at next sign-in. | Could | Count correct. |
+| FR-80 | should reconnect and show notifications missed meanwhile. | Could | All shown. |
+| FR-81 | should show a newest-first, paginated list linking to the content. | Could | Order/links correct. |
+| FR-82 | should show an unread counter; mark one or all read. | Could | Resets on read. |
 
 **Notes.** Except FR-01–FR-03, every requirement needs a signed-in user. Platform admins are seeded and never edit others' content. Markdown is allowed in article/issue text, replies and solutions; all text is stored as entered and rendered safely (NFR-04). Design-Spec values: password policy, token lifetimes, rate limits, upload limits, post length, suggestion retention.
 
 ### 2.2 Non-functional Requirements
 
-| ID | Attribute | Requirement | Verify |
-|---|---|---|---|
-| NFR-01 | Security | Store passwords only as salted adaptive one-way hashes (TC-04). | DB inspection. |
-| NFR-02 | Security | Access tokens live shorter than refresh; reject revoked/expired. | Token tests. |
-| NFR-03 | Security | Authorize every write and admin operation on the server. | Per-op tests. |
-| NFR-04 | Security | Stored as entered after normalization; plain text rendered as text; Markdown without raw HTML, only `http`/`https`/`mailto` links. | Every payload of `tests/security/xss_payloads.txt` shows as text or is dropped; none executes. |
-| NFR-05 | Security | Accept uploads only within allowed type/size; serve media via time-limited links. | Abuse tests. |
-| NFR-06 | Security | Keep secrets out of the repo; read from environment. | Secret scan. |
-| NFR-07 | Security | Rate-limit sign-in and AI requests; refuse over-limit (429). | Limit test. |
-| NFR-08 | Security | No open high-severity findings at release. | CI scan/audit. |
-| NFR-09 | Performance | 100 users, demo setup: feed/read/non-media writes p95 ≤ 300 ms. | Load test. |
-| NFR-10 | Performance | Same load: search p95 ≤ 500 ms. | Load test. |
-| NFR-11 | Performance | Demo setup: max image upload p95 ≤ 2 s, video ≤ 10 s. | Timing test. |
-| NFR-12 | Performance | Index/de-index content within 5 s. | Timing test. |
-| NFR-13 | Performance | AI suggestions ≤ 10 s (text/image), ≤ 30 s (video); 60 s → *failed*. | Timing/timeout test. |
-| NFR-14 | Performance (opt.) | Deliver a notification to every session within 2 s. | Two-browser E2E. |
-| NFR-15 | Usability | No screen blocks on an AI result. | E2E. |
-| NFR-16 | Usability | No horizontal scroll at phone (<768), tablet (768–991), desktop (≥992). | 375/768/1280 px. |
-| NFR-17 | Usability | Clear message per error/loading state; confirm before deletion, sign-out-all, archiving. | E2E. |
-| NFR-18 | Accessibility | Main journeys meet WCAG 2.1 AA (contrast, labels, keyboard, alt text). | Auto + keyboard. |
-| NFR-19 | Usability | Interface in English. | Inspection. |
-| NFR-20 | Compatibility | Current Chrome, Edge, Firefox, Safari (desktop/mobile). | Cross-browser E2E. |
-| NFR-21 | Reliability | Services report health and restart after a crash. | Auto-restart test. |
-| NFR-22 | Reliability | Core features (FR-01–50, 83–87) work when model/search/broker is down; missed index events catch up. | Fault injection. |
-| NFR-23 | Reliability | Media-store down → uploads fail cleanly; session-store down → refuse sign-in/refresh; DB down → "service unavailable". | Fault injection. |
-| NFR-24 | Reliability | Event processing is idempotent and retried. | Duplicate/failure tests. |
-| NFR-25 | Maintainability | Schema changes only via reversible versioned migrations. | CI up/down. |
-| NFR-26 | Maintainability | One module per area owning its data, interacting via services/events; API contract is source of truth. | Boundary/contract tests. |
-| NFR-27 | Maintainability | Backend coverage ≥ 70%. | CI gate. |
-| NFR-28 | Responsible AI | Never publish AI output without a member action; send the provider only what the request needs. | E2E + payload review. |
-| NFR-29 | Privacy | Members can delete all authored content and their account. | Deletion E2E. |
-| NFR-30 | Portability | The full system starts with one command on a 16 GB laptop. | Clean-clone check. |
+Each reads as *The system* **shall** (or **should** where marked optional).
 
-*Demo setup* = the full system on one 16 GB laptop (targets apply there). Review-added values (NFR-11, NFR-13, NFR-16, NFR-18, the 30-day window) need confirmation. Only free/student API tiers, with a mock fallback.
+| ID | Attribute | Requirement | Applies to | Verify |
+|---|---|---|---|---|
+| NFR-01 | Security | shall store passwords only as salted adaptive one-way hashes (TC-04). | FR-01–03 | DB inspection. |
+| NFR-02 | Security | shall make access tokens live shorter than refresh and reject revoked/expired. | FR-02, 03 | Token tests. |
+| NFR-03 | Security | shall authorize every write and admin operation on the server. | Whole system | Per-op tests. |
+| NFR-04 | Security | shall store text as entered after normalization; render plain text as text; render Markdown without raw HTML, only `http`/`https`/`mailto` links. | Text inputs | Every payload of `tests/security/xss_payloads.txt` shows as text or is dropped; none executes. |
+| NFR-05 | Security | shall accept uploads only within allowed type/size and serve media via time-limited links. | FR-07, 11 | Abuse tests. |
+| NFR-06 | Security | shall keep secrets out of the repo and read them from the environment. | Whole system | Secret scan. |
+| NFR-07 | Security | shall rate-limit sign-in and AI requests and refuse over-limit (429). | FR-02, 57 | Limit test. |
+| NFR-08 | Security | shall have no open high-severity findings at release. | Whole system | CI scan/audit. |
+| NFR-09 | Performance | shall, for 100 users on the demo setup, keep feed/read/non-media writes p95 ≤ 300 ms. | FR-05, 12, 21 | Load test. |
+| NFR-10 | Performance | shall, under the same load, keep search p95 ≤ 500 ms. | FR-51 | Load test. |
+| NFR-11 | Performance | shall, on the demo setup, keep max image upload p95 ≤ 2 s and video ≤ 10 s. | FR-07, 11 | Timing test. |
+| NFR-12 | Performance | shall index/de-index content within 5 s. | FR-53 | Timing test. |
+| NFR-13 | Performance | shall return AI suggestions ≤ 10 s (text/image), ≤ 30 s (video); 60 s → *failed*. | FR-57–59 | Timing/timeout test. |
+| NFR-14 | Performance (opt.) | should deliver a notification to every session within 2 s. | FR-78 | Two-browser E2E. |
+| NFR-15 | Usability | shall not block any screen on an AI result. | FR-60 | E2E. |
+| NFR-16 | Usability | shall show no horizontal scroll at phone (<768), tablet (768–991), desktop (≥992). | Whole UI | 375/768/1280 px. |
+| NFR-17 | Usability | shall show a clear message per error/loading state and confirm before deletion and archiving. | Whole UI | E2E. |
+| NFR-18 | Accessibility | shall meet WCAG 2.1 AA on main journeys (contrast, labels, keyboard, alt text). | Main journeys | Auto + keyboard. |
+| NFR-19 | Usability | shall present the interface in English. | Whole UI | Inspection. |
+| NFR-20 | Compatibility | shall support current Chrome, Edge, Firefox, Safari (desktop/mobile). | Whole system | Cross-browser E2E. |
+| NFR-21 | Reliability | shall report service health and restart after a crash. | Whole system | Auto-restart test. |
+| NFR-22 | Reliability | shall keep core features (FR-01–50, 83–87) working when model/search/broker is down; missed index events catch up. | FR-01–50, 83–87 | Fault injection. |
+| NFR-23 | Reliability | shall, when the media-store is down, fail uploads cleanly; when the session-store is down, refuse sign-in/refresh; when the DB is down, return "service unavailable". | Whole system | Fault injection. |
+| NFR-24 | Reliability | shall process events idempotently and retry them. | FR-53, 70–82 | Duplicate/failure tests. |
+| NFR-25 | Maintainability | shall change schema only via reversible versioned migrations. | Whole system | CI up/down. |
+| NFR-26 | Maintainability | shall keep one module per area owning its data, interacting via services/events, with the API contract as source of truth. | Whole system | Boundary/contract tests. |
+| NFR-27 | Maintainability | shall keep backend coverage ≥ 70%. | Backend | CI gate. |
+| NFR-28 | Responsible AI | shall never publish AI output without a member action and send the provider only what the request needs. | FR-57–69 | E2E + payload review. |
+| NFR-29 | Privacy | shall let members delete all authored content and their account. | FR-10 | Deletion E2E. |
+| NFR-30 | Portability | shall start the full system with one command on a 16 GB laptop. | Whole system | Clean-clone check. |
+
+*Demo setup* = the full system on one 16 GB laptop (targets apply there). Review-added values (NFR-11, NFR-13, NFR-16, NFR-18, the interaction-tag window) need confirmation. Only free/student API tiers, with a mock fallback.
 
 ### 2.3 Technical Constraints
 
@@ -678,7 +680,7 @@ UI-08: one post with its media, Like and a threaded comment list; the author see
 
 ### 5.1 General Data Model
 
-The schema lives in one PostgreSQL database, owned per module; the full columns, keys and constraints are in the [ERD](design/ERD.md). Note: the ERD on `main` predates the community-admin model (PR #68 is unmerged), so the authoritative rules are here.
+The schema lives in one PostgreSQL database, owned per module; the full columns, keys and constraints are in the [ERD](design/ERD.md).
 
 ```mermaid
 erDiagram
@@ -718,18 +720,21 @@ erDiagram
     posts |o--o{ ai_suggestions : "published as"
 ```
 
-**Key points.** The platform role is a separate `roles` table (`users.role_id`: `member`/`admin`). `community_memberships` carries a **community role** (`member`/`admin`) per UT-06/FR-83–FR-87/UC-31 — the rule even though the `main` ERD still omits it (PR #68). A `community` row *is* the request: `pending` → `approved` or `rejected`, and `approved` → `archived`. `media` is uploaded then attached to one post; `comments`/`issue_replies` thread and become `[deleted]` placeholders; `ai_requests` is also the cost log; an `ai_suggestion` links to a post only once published. Keys are UUIDs.
+**Key points.** The platform role is a separate `roles` table (`users.role_id`: `member`/`admin`). `community_memberships` carries a **community role** (`member`/`admin`) per UT-06/FR-83–FR-87/UC-31 (see the ERD). A `community` row *is* the request: `pending` → `approved` or `rejected`, and `approved` → `archived`. `media` is uploaded then attached to one post; `comments`/`issue_replies` thread and become `[deleted]` placeholders; `ai_requests` is also the cost log; an `ai_suggestion` links to a post only once published. Keys are UUIDs.
 
 ### 5.2 Important Data Considerations
 
 | Exchange | Mechanism | Reason | Constraints |
 |---|---|---|---|
-| Client ↔ API | JSON over HTTPS, OpenAPI-typed | Typed contracts | `extra="forbid"`; 422 on unknown fields |
-| Media upload | `multipart/form-data` to `POST /media` | Streams binary | Type from magic bytes; size cap |
+| Client ↔ API | JSON over HTTPS, OpenAPI-typed | Typed contracts | Unknown fields rejected (422) |
+| Media upload | `multipart/form-data` to `POST /media` and `PUT /users/me/avatar` | Streams binary | Type from magic bytes; size cap |
 | Media delivery | Presigned GET URLs (MinIO) | Keeps keys private | Time-limited; public host |
 | Notifications | WebSocket, JSON frames | Server push | Token in first frame; origin check |
 | Pagination | Opaque cursor (page numbers for search/admin) | Stable order | `limit` 1–50 |
 | AI calls | JSON over HTTPS to the model API | One provider-agnostic client | Timeout; bounded retries; cost logged |
+| Content events | JSON messages on Apache Kafka | Decoupled search indexing and notifications | Idempotent via `event_id` (TC-08, NFR-24) |
+
+Each choice keeps modules decoupled: the typed JSON contract and Kafka events let search, notifications and the AI client evolve behind the API without changing callers (NFR-26).
 
 ### 5.3 Data Flow Diagrams
 
