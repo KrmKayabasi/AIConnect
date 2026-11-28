@@ -1,0 +1,26 @@
+<script>alert('xss')</script>
+<img src=x onerror=alert(1)>
+<svg/onload=alert(1)>
+"><script>alert(document.cookie)</script>
+<a href="javascript:alert(1)">click me</a>
+<iframe src="data:text/html,<script>alert(1)</script>"></iframe>
+<body onload=alert(1)>hello there
+<<SCRIPT>alert("XSS");//<</SCRIPT>
+<div onmouseover="alert(1)">hover</div>
+javascript:alert(1) in the middle of a sentence
+normal comment about List<int> and a < b in Python
+a perfectly ordinary comment with no markup
+<script></script>
+<img onerror="">
+<svg onload=""></svg>
+[link](javascript:)
+![image](javascript:)
+[link](data:,marker)
+![image](data:,marker)
+<!-- hidden marker -->
+<span><b>nested</b></span>
+<scr<script>ipt>
+<unfinished
+Box<dyn Error>
+a<b
+javascript: in a sentence

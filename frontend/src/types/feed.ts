@@ -55,3 +55,33 @@ export interface FollowResponse {
 }
 
 export type FollowListKind = 'followers' | 'following';
+
+/** Resulting like state for a post, returned by both PUT and DELETE (FR-17). */
+export interface LikeResponse {
+  post_id: string;
+  liked_by_me: boolean;
+  like_count: number;
+}
+
+/** Request payload for adding a comment or a threaded reply (FR-18). */
+export interface CommentCreateRequest {
+  body: string;
+  parent_id?: string | null;
+}
+
+/** Request payload for editing a comment's text (FR-19). */
+export interface CommentUpdateRequest {
+  body: string;
+}
+
+/** A comment; `author` and `body` are null for a `[deleted]` placeholder (FR-20). */
+export interface CommentResponse {
+  id: string;
+  parent_id: string | null;
+  author: UserSummary | null;
+  body: string | null;
+  created_at: string;
+  edited_at: string | null;
+  deleted_at: string | null;
+  reply_count: number;
+}

@@ -1,12 +1,14 @@
 import {
   startTransition,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import {
   ApiError,
   getAccessToken,
@@ -24,6 +26,7 @@ import {
   mapUserResponseToAuthUser,
   refresh as refreshApi,
   register as registerApi,
+  sanitizeAvatarUrl,
 } from '../api/accountApi';
 import { AuthContext, type LogoutOptions } from './auth-context';
 
@@ -38,6 +41,7 @@ export interface AuthProviderProps {
  * single-flight 401 refresh coordination, and explicit sign-out across the application.
  */
 export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) {
+  const queryClient = useContext(QueryClientContext);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [accessToken, setAccessTokenState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -71,9 +75,10 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
       return;
     }
     pendingExpiredRedirectRef.current = true;
+    queryClient?.clear();
     clearLocalSession(true);
     onSessionExpiredRef.current?.();
-  }, [clearLocalSession]);
+  }, [clearLocalSession, queryClient]);
 
   const executeRefreshToken = useCallback(async (): Promise<string | null> => {
     const refreshStartEpoch = authEpochRef.current;
@@ -162,6 +167,7 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
         inFlightLogoutRef.current = null;
         pendingLogoutCallbackRef.current = undefined;
         setAccessToken(null);
+        queryClient?.clear();
         clearLocalSession(false);
       }
       try {
@@ -194,7 +200,7 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
         }
       }
     },
-    [clearLocalSession],
+    [clearLocalSession, queryClient],
   );
 
   const register = useCallback(async (payload: RegisterRequest): Promise<UserResponse> => {
@@ -208,6 +214,25 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
 
   const logout = useCallback(
     async (options?: LogoutOptions): Promise<void> => {
+      if (options?.localOnly) {
+        ++authEpochRef.current;
+        isBootstrappingRef.current = false;
+        isLoggingOutRef.current = false;
+        inFlightLogoutRef.current = null;
+        pendingLogoutCallbackRef.current = undefined;
+        pendingExpiredRedirectRef.current = false;
+        setAccessToken(null);
+        queryClient?.clear();
+        startTransition(() => {
+          options.onBeforeStateClear?.();
+          clearLocalSession(false);
+          if (isMountedRef.current) {
+            setIsLoading(false);
+          }
+        });
+        return;
+      }
+
       if (inFlightLogoutRef.current) {
         if (!pendingLogoutCallbackRef.current && options?.onBeforeStateClear) {
           pendingLogoutCallbackRef.current = options.onBeforeStateClear;
@@ -232,6 +257,7 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
             const onBeforeStateClear = pendingLogoutCallbackRef.current;
             pendingLogoutCallbackRef.current = undefined;
             setAccessToken(null);
+            queryClient?.clear();
             startTransition(() => {
               onBeforeStateClear?.();
               clearLocalSession(false);
@@ -250,11 +276,24 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
       inFlightLogoutRef.current = logoutPromise;
       return logoutPromise;
     },
-    [clearLocalSession],
+    [clearLocalSession, queryClient],
   );
 
   const refreshSession = useCallback(async (): Promise<string | null> => {
     return runSingleFlightRefresh();
+  }, []);
+
+  const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
+    const refreshEpoch = authEpochRef.current;
+    const me = await getMe();
+    if (authEpochRef.current !== refreshEpoch) {
+      return null;
+    }
+    const mappedUser = mapUserResponseToAuthUser(me);
+    if (isMountedRef.current) {
+      setUser(mappedUser);
+    }
+    return mappedUser;
   }, []);
 
   const clearSessionExpired = useCallback(() => {
@@ -280,9 +319,12 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
         return prev;
       }
       const nextDisplayName = patch.displayName ?? prev.displayName;
+      const nextAvatarUrl =
+        patch.avatarUrl !== undefined ? sanitizeAvatarUrl(patch.avatarUrl) : prev.avatarUrl;
       return {
         ...prev,
         ...patch,
+        avatarUrl: nextAvatarUrl,
         displayName: nextDisplayName,
         initials: patch.initials ?? deriveUserInitials(nextDisplayName),
       };
@@ -300,6 +342,7 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
       register,
       logout,
       refreshSession,
+      refreshUser,
       clearSessionExpired,
       consumeSessionExpiredRedirect,
       acknowledgeSessionExpiredRedirect,
@@ -314,6 +357,7 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
       register,
       logout,
       refreshSession,
+      refreshUser,
       clearSessionExpired,
       consumeSessionExpiredRedirect,
       acknowledgeSessionExpiredRedirect,

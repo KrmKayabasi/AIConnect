@@ -3,21 +3,25 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     String,
     Uuid,
+    any_,
     column,
     delete,
     exists,
     false,
     func,
+    literal,
     or_,
     select,
     table,
     tuple_,
+    union_all,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -125,6 +129,65 @@ def list_user_posts(
     if cursor is not None:
         stmt = stmt.where(tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id))
     stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
+    return list(db.scalars(stmt).all())
+
+
+def list_community_posts(
+    db: Session,
+    *,
+    community_id: uuid.UUID,
+    cursor: KeysetCursor | None,
+    limit: int,
+) -> list[Post]:
+    """Up to `limit + 1` posts of one community, newest first (ix_posts_community_feed)."""
+    stmt = select(Post).options(selectinload(Post.media)).where(Post.community_id == community_id)
+    if cursor is not None:
+        stmt = stmt.where(tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id))
+    stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
+    return list(db.scalars(stmt).all())
+
+
+def list_feed_post_ids(
+    db: Session,
+    viewer_id: uuid.UUID,
+    cursor: KeysetCursor | None = None,
+    limit: int = 20,
+) -> list[tuple[uuid.UUID, datetime]]:
+    """Return up to `limit + 1` `(id, created_at)` keys for `viewer_id` and their followees (FR-21).
+
+    Uses one SQL statement over the caller and their current followees backed by
+    `ix_posts_author_feed` and `pk_follows`, excluding all community posts.
+    """
+    author_ids = union_all(
+        select(literal(viewer_id, type_=Uuid)),
+        select(Follow.followee_id).where(Follow.follower_id == viewer_id),
+    )
+    stmt = select(Post.id, Post.created_at).where(
+        Post.community_id.is_(None),
+        Post.author_id == any_(func.array(author_ids.scalar_subquery())),
+    )
+    if cursor is not None:
+        stmt = stmt.where(tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id))
+    stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
+    return [(row.id, row.created_at) for row in db.execute(stmt).all()]
+
+
+def get_posts_by_ids(
+    db: Session,
+    post_ids: Sequence[uuid.UUID],
+) -> list[Post]:
+    """Load posts with their media attachments in the caller-supplied ID order."""
+    if not post_ids:
+        return []
+    stmt = select(Post).options(selectinload(Post.media)).where(Post.id.in_(post_ids))
+    posts_by_id = {post.id: post for post in db.scalars(stmt).all()}
+    return [posts_by_id[post_id] for post_id in post_ids if post_id in posts_by_id]
+
+
+def get_community_media_object_keys(db: Session, community_id: uuid.UUID) -> list[str]:
+    """Distinct MinIO object keys of the media attached to a community's posts."""
+    community_posts = select(Post.id).where(Post.community_id == community_id)
+    stmt = select(Media.object_key).where(Media.post_id.in_(community_posts)).distinct()
     return list(db.scalars(stmt).all())
 
 
@@ -326,3 +389,126 @@ def anonymize_user_comments(db: Session, user_id: uuid.UUID, deleted_at: datetim
     )
     db.flush()
     return result.rowcount or 0
+
+
+# --- Likes (FR-17) ------------------------------------------------------------
+
+
+def insert_like(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """The composite key arbitrates concurrent likes; only the inserter returns True."""
+    statement = (
+        insert(PostLike)
+        .values(post_id=post_id, user_id=user_id)
+        .on_conflict_do_nothing(index_elements=[PostLike.post_id, PostLike.user_id])
+        .returning(PostLike.post_id)
+    )
+    return db.scalar(statement) is not None
+
+
+def delete_like(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    db.execute(delete(PostLike).where(PostLike.post_id == post_id, PostLike.user_id == user_id))
+
+
+def get_like_state(db: Session, post_id: uuid.UUID, user_id: uuid.UUID):
+    """One statement gives like_count and liked_by_me the same database snapshot."""
+    like_count = (
+        select(func.count())
+        .select_from(PostLike)
+        .where(PostLike.post_id == post_id)
+        .scalar_subquery()
+    )
+    liked = exists(
+        select(PostLike.post_id).where(
+            PostLike.post_id == post_id,
+            PostLike.user_id == user_id,
+        )
+    )
+    return (
+        db.execute(select(like_count.label("like_count"), liked.label("liked_by_me")))
+        .mappings()
+        .one()
+    )
+
+
+# --- Comments (FR-18, FR-19, FR-20) -------------------------------------------
+
+
+def create_comment(
+    db: Session,
+    *,
+    post_id: uuid.UUID,
+    author_id: uuid.UUID,
+    parent_id: uuid.UUID | None,
+    body: str,
+) -> Comment:
+    """Insert and flush a new comment row."""
+    comment = Comment(post_id=post_id, author_id=author_id, parent_id=parent_id, body=body)
+    db.add(comment)
+    db.flush()
+    return comment
+
+
+def get_comment(db: Session, comment_id: uuid.UUID) -> Comment | None:
+    return db.scalar(select(Comment).where(Comment.id == comment_id))
+
+
+def lock_comment(db: Session, comment_id: uuid.UUID) -> Comment | None:
+    """Lock a comment row (FOR UPDATE) so a reply and a delete cannot race it."""
+    return db.scalar(
+        select(Comment)
+        .where(Comment.id == comment_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+def _reply_count_label():
+    child = aliased(Comment)
+    return (
+        select(func.count())
+        .select_from(child)
+        .where(child.parent_id == Comment.id)
+        .scalar_subquery()
+        .label("reply_count")
+    )
+
+
+def list_root_comments(
+    db: Session,
+    post_id: uuid.UUID,
+    cursor: KeysetCursor | None,
+    limit: int,
+):
+    """Root comments of a post, newest first, with each comment's live reply count."""
+    stmt = select(Comment, _reply_count_label()).where(
+        Comment.post_id == post_id, Comment.parent_id.is_(None)
+    )
+    if cursor is not None:
+        stmt = stmt.where(
+            tuple_(Comment.created_at, Comment.id) < tuple_(cursor.created_at, cursor.id)
+        )
+    stmt = stmt.order_by(Comment.created_at.desc(), Comment.id.desc()).limit(limit + 1)
+    return db.execute(stmt).all()
+
+
+def list_comment_replies(
+    db: Session,
+    parent_id: uuid.UUID,
+    cursor: KeysetCursor | None,
+    limit: int,
+):
+    """Direct replies of a comment, oldest first (forward cursor over created_at, id)."""
+    stmt = select(Comment, _reply_count_label()).where(Comment.parent_id == parent_id)
+    if cursor is not None:
+        stmt = stmt.where(
+            tuple_(Comment.created_at, Comment.id) > tuple_(cursor.created_at, cursor.id)
+        )
+    stmt = stmt.order_by(Comment.created_at.asc(), Comment.id.asc()).limit(limit + 1)
+    return db.execute(stmt).all()
+
+
+def get_comment_reply_count(db: Session, comment_id: uuid.UUID) -> int:
+    child = aliased(Comment)
+    return int(
+        db.scalar(select(func.count()).select_from(child).where(child.parent_id == comment_id)) or 0
+    )

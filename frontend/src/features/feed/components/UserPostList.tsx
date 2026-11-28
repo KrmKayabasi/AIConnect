@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { useUserPosts } from '../hooks/feedQueries';
+import { flattenPages } from '../utils/cacheHelpers';
 import { FeedPostCard } from './FeedPostCard';
 
 export interface UserPostListProps {
@@ -43,7 +44,7 @@ export function UserPostList({ userId, username, isOwn }: UserPostListProps) {
     );
   }
 
-  if (query.isError) {
+  if (query.isError && !query.data) {
     return (
       <ErrorAlert
         title="Could not load posts"
@@ -54,7 +55,7 @@ export function UserPostList({ userId, username, isOwn }: UserPostListProps) {
     );
   }
 
-  const posts = query.data.pages.flatMap((page) => page.items);
+  const posts = flattenPages(query.data);
 
   if (posts.length === 0) {
     return (

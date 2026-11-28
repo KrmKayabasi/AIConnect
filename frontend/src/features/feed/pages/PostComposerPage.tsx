@@ -19,6 +19,7 @@ import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { useMediaUploads } from '../hooks/useMediaUploads';
 import type { MediaRejection } from '../utils/mediaRules';
 import { isPostBodyTooLong, postBodyLimitMessage } from '../utils/bodyLimit';
+import { prependPostToFeedCache } from '../utils/cacheHelpers';
 import { postPath } from '../utils/postFormat';
 
 type ComposerTab = 'text' | 'images' | 'video';
@@ -188,6 +189,7 @@ export function PostComposerPage() {
       });
       uploads.releaseAll();
       queryClient.setQueryData(feedKeys.post(post.id), post);
+      prependPostToFeedCache(queryClient, post);
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       guard.allowNextNavigation();
       navigate(postPath(post.id));

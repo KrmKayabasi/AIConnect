@@ -8,7 +8,7 @@ import {
 } from '@shared/utils/validators';
 import { focusFirstInvalidField, sanitizeNextPath } from '@shared/utils/navigation';
 import type { LoginRequest } from '@/types/account';
-import { parseAccountApiError } from '../api/accountMocks';
+import { parseAccountApiError } from '../api/accountErrors';
 import { useAuth } from '../hooks/useAuth';
 
 export interface LoginFormValues {
@@ -32,6 +32,7 @@ interface LoginLocationState {
     hash?: string;
   };
   registered?: boolean;
+  accountDeleted?: boolean;
   username?: string;
   message?: string;
   sessionExpired?: boolean;
@@ -255,6 +256,12 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           New to AI Connect? <Link to="/register">Create an account &rarr;</Link>
         </p>
       </header>
+
+      {state?.accountDeleted ? (
+        <div className="alert alert-info small mb-3" role="status">
+          {state.message || 'Your account was deleted.'}
+        </div>
+      ) : null}
 
       {state?.registered ? (
         <div className="alert alert-success small mb-3" role="status">

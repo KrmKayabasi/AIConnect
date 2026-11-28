@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -60,6 +60,11 @@ class Article(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         server_default=ArticleStatus.DRAFT.value,
     )
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tags: Mapped[list[Tag]] = relationship(
+        secondary="article_tags", order_by=lambda: (func.lower(Tag.name), Tag.id), viewonly=True
+    )
 
     topic: Mapped[Topic | None] = relationship()
 

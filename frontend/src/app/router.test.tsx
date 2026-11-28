@@ -34,4 +34,14 @@ describe('app router', () => {
     expect(screen.getByText('/this-page-does-not-exist')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /back to home feed/i })).toHaveAttribute('href', '/');
   });
+
+  it.each(['/profile/articles', '/profile/issues', '/u/mira/articles', '/u/mira/issues'])(
+    'redirects guest visits on %s to sign in instead of 404',
+    async (path) => {
+      renderAt(path);
+
+      expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Page not found' })).not.toBeInTheDocument();
+    },
+  );
 });

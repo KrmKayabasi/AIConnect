@@ -353,14 +353,8 @@ def update_profile(
     tags_by_id: dict[uuid.UUID, TagResponse] | None = None
     if "interest_tag_ids" in data.model_fields_set:
         tag_ids = data.interest_tag_ids or []
-        tags_by_id = article_service.get_tags(db, tag_ids)
-        missing = [str(tid) for tid in tag_ids if tid not in tags_by_id]
-        if missing:
-            missing_list = ", ".join(missing)
-            raise validation_error(
-                "interest_tag_ids",
-                f"Unknown interest tag IDs: {missing_list}.",
-            )
+        tags = article_service.validate_tag_ids(db, tag_ids, field="interest_tag_ids")
+        tags_by_id = {tag.id: tag for tag in tags}
 
     user = _load_user(db, user_id, for_update=True)
     try:
@@ -485,8 +479,13 @@ def delete_account(
     object_keys: list[str] = [avatar_key] if avatar_key else []
     try:
         # Communities the user requested stay (FR-10, ON DELETE SET NULL on requested_by).
-        # Articles, issues and issue replies are added to the cleanup by their owners in
-        # WBS-6.1 and WBS-7.1.
+        # A community whose last community admin this is gets a new one, or is archived
+        # (FR-86). Articles, issues and issue replies are added to the cleanup by their
+        # owners in WBS-6.1 and WBS-7.1.
+        # Imported here: Community's schemas build on Post's, which import Account.
+        from app.modules.community import handle_user_deletion
+
+        handle_user_deletion(db, user_id)
         media_keys = post_service.delete_user_content(db, user_id)
         object_keys.extend(media_keys)
         repository.delete_user(db, user_id)
@@ -511,3 +510,8 @@ def delete_account(
                 user_id,
                 unique_keys,
             )
+
+
+def count_tag_usage(db: Session, tag_id: uuid.UUID) -> int:
+    """Return the number of links for the taxonomy deletion check."""
+    return repository.count_tag_usage(db, tag_id)

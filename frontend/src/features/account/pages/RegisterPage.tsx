@@ -9,7 +9,7 @@ import {
 } from '@shared/utils/validators';
 import { focusFirstInvalidField } from '@shared/utils/navigation';
 import type { RegisterRequest } from '@/types/account';
-import { parseAccountApiError } from '../api/accountMocks';
+import { parseAccountApiError } from '../api/accountErrors';
 import { useAuth } from '../hooks/useAuth';
 
 export interface RegisterFormValues {

@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Avatar, EmptyState, ErrorAlert } from '@/components/ui';
+import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { PostCardSkeleton, ProfileCard, UserList, UserPostList } from '@features/feed';
 import { ApiError } from '@shared/api/client';
 import type { AuthUser, PublicProfileResponse } from '@/types/account';
 import { useAuth } from '../hooks/useAuth';
 import { useProfile } from '../hooks/useProfile';
 
-export type ProfileSection = 'posts' | 'followers' | 'following';
+export type ProfileSection = 'posts' | 'articles' | 'issues' | 'followers' | 'following';
 
 export interface ProfilePageProps {
   /** Which list the page shows; set by the route (`/u/:username/followers` …). */
@@ -78,7 +78,7 @@ function OwnFallbackCard({ user, actions }: { user: AuthUser; actions: ReactNode
   );
 }
 
-/** Member profile (wireframes 03 / 04): identity, posts, followers and following. */
+/** Member profile (wireframes 03 / 04): identity, posts, articles, issues, followers and following. */
 export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
   const { username: routeUsername } = useParams<{ username: string }>();
   const location = useLocation();
@@ -139,11 +139,21 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
   }
 
   const displayName = profile?.display_name || (isOwn ? user?.displayName : undefined) || username;
-  const avatarUrl = profile?.avatar_url ?? (isOwn ? user?.avatarUrl : null);
+  const avatarUrl = profile ? profile.avatar_url : isOwn ? user?.avatarUrl : null;
   const base = `/u/${encodeURIComponent(profile?.username ?? username)}`;
   // Counts live on the profile card only, next to the Follow button they change with.
   const tabs: Array<{ id: ProfileSection; label: string; to: string }> = [
     { id: 'posts', label: 'Posts', to: routeUsername ? base : '/profile' },
+    {
+      id: 'articles',
+      label: 'Articles',
+      to: routeUsername ? `${base}/articles` : '/profile/articles',
+    },
+    {
+      id: 'issues',
+      label: 'Issues',
+      to: routeUsername ? `${base}/issues` : '/profile/issues',
+    },
     { id: 'followers', label: 'Followers', to: `${base}/followers` },
     { id: 'following', label: 'Following', to: `${base}/following` },
   ];
@@ -212,9 +222,37 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
           </div>
         ) : null}
 
+        {isLoading && section !== 'posts' ? (
+          <div className="aic-card py-4" aria-busy="true" aria-label={`Loading ${section}`}>
+            <LoadingSpinner size="md" label={`Loading ${section}...`} showLabel />
+          </div>
+        ) : null}
+
         {profile ? (
           section === 'posts' ? (
             <UserPostList userId={profile.id} username={profile.username} isOwn={isOwn} />
+          ) : section === 'articles' ? (
+            <div className="aic-card">
+              <EmptyState
+                title="No articles yet"
+                description={
+                  isOwn
+                    ? 'Your published technical articles will appear here once article authoring is available.'
+                    : `u/${profile.username} has not published any articles yet.`
+                }
+              />
+            </div>
+          ) : section === 'issues' ? (
+            <div className="aic-card">
+              <EmptyState
+                title="No issues yet"
+                description={
+                  isOwn
+                    ? 'Technical issues you open will appear here once issue discussions are available.'
+                    : `u/${profile.username} has not opened any issues yet.`
+                }
+              />
+            </div>
           ) : (
             <UserList
               userId={profile.id}

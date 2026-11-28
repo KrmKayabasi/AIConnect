@@ -8,7 +8,7 @@ export function ArticlesPage() {
       title="Technical Articles"
       subtitle="Long-form Markdown articles organized by AI topics and tags."
       plannedCapabilities={[
-        'Markdown editor with live preview and server-side sanitization.',
+        'Markdown editor with live preview and raw HTML disabled.',
         'Browse and filter community articles by topic and tag taxonomy.',
         'Author ownership controls for publishing, editing, and deleting articles.',
       ]}

@@ -100,3 +100,7 @@ def replace_user_interests(db: Session, user_id: uuid.UUID, tag_ids: Sequence[uu
 
 def delete_user(db: Session, user_id: uuid.UUID) -> None:
     db.execute(delete(User).where(User.id == user_id))
+
+
+def count_tag_usage(db: Session, tag_id: uuid.UUID) -> int:
+    return db.scalar(select(func.count()).where(UserInterest.tag_id == tag_id))

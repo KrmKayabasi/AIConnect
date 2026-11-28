@@ -153,7 +153,7 @@ erDiagram
         uuid author_id FK
         uuid topic_id FK "nullable while draft"
         varchar title
-        text body_md "sanitized Markdown"
+        text body_md "Markdown source"
         varchar status "draft | published"
         timestamptz published_at "nullable"
         timestamptz created_at
@@ -169,7 +169,7 @@ erDiagram
         uuid id PK
         uuid author_id FK
         varchar title
-        text body_md "sanitized Markdown"
+        text body_md "Markdown source"
         varchar status "open | closed"
         timestamptz closed_at "nullable"
         timestamptz edited_at "nullable, set when the author edits the text"
@@ -196,7 +196,7 @@ erDiagram
         uuid id PK
         uuid issue_id FK
         uuid author_id FK
-        text body_md "sanitized Markdown"
+        text body_md "Markdown source"
         boolean is_accepted
         timestamptz accepted_at "nullable"
         timestamptz edited_at "nullable, set when the author edits the text"
@@ -211,7 +211,7 @@ erDiagram
         text description "nullable"
         varchar status "pending | approved | rejected | archived"
         uuid requested_by FK "nullable after account deletion"
-        uuid reviewed_by FK "nullable, admin"
+        uuid reviewed_by FK "nullable, platform admin"
         timestamptz reviewed_at "nullable"
         text rejection_reason "nullable"
         timestamptz archived_at "nullable"
@@ -221,6 +221,7 @@ erDiagram
     community_memberships {
         uuid community_id PK, FK
         uuid user_id PK, FK
+        varchar role "member | admin, default member"
         timestamptz created_at
     }
 
@@ -295,7 +296,7 @@ Foreign keys are `ON DELETE CASCADE` unless the table says otherwise. Composite 
 
 | Table | Constraint / index | Purpose |
 |---|---|---|
-| `roles` | `UNIQUE (name)`; `name varchar(20)`; `id` is assigned by the seed, not generated; seeded with `member`, `admin` by the baseline migration | Global roles. Administrators approve, edit and delete communities; communities have no owners. |
+| `roles` | `UNIQUE (name)`; `name varchar(20)`; `id` is assigned by the seed, not generated; seeded with `member`, `admin` by the baseline migration | Platform roles. The platform role (`member`, `admin`) applies to the whole platform; the community role in `community_memberships.role` applies to one community, and neither grants the rights of the other. |
 | `users` | `role_id → roles.id ON DELETE RESTRICT`, `NOT NULL` | A role in use cannot be deleted. |
 | `users` | `UNIQUE INDEX (lower(username))`, `UNIQUE INDEX (lower(email))` | Case-insensitive uniqueness for sign-up. |
 | `users` | `username varchar(30)`, `email varchar(254)`, `display_name varchar(50)`, `password_hash varchar(255)`, `avatar_key varchar(255)` | Column lengths. |
@@ -365,15 +366,16 @@ Like and comment counts are computed with `COUNT ... GROUP BY post_id` over the 
 
 | Table | Constraint / index | Purpose |
 |---|---|---|
-| `communities` | `CHECK (status IN ('pending', 'approved', 'rejected', 'archived'))`; `status varchar(20)` | A row starts as a member's creation request (`pending`); an administrator approves or rejects it, and can later archive an approved community. Only `approved` communities are listed, joinable and open for posts. |
+| `communities` | `CHECK (status IN ('pending', 'approved', 'rejected', 'archived'))`; `status varchar(20)` | A row starts as a member's creation request (`pending`); a platform administrator approves or rejects it, and can later archive an approved community. Only `approved` communities are listed, joinable and open for posts. |
 | `communities` | `UNIQUE INDEX (lower(name)) WHERE status IN ('pending', 'approved')`; `UNIQUE INDEX (slug) WHERE status IN ('pending', 'approved')`; `name varchar(80)`, `slug varchar(90)` | No two pending or approved communities share a name; a rejected request or an archived community frees its name. |
-| `communities` | `requested_by → users.id ON DELETE SET NULL`; `reviewed_by → users.id ON DELETE SET NULL` | The community survives the deletion of the requester's or the reviewing administrator's account. |
+| `communities` | `requested_by → users.id ON DELETE SET NULL`; `reviewed_by → users.id ON DELETE SET NULL` | The community survives the deletion of the requester's or the reviewing platform administrator's account. |
 | `communities` | `CHECK ((status = 'pending') = (reviewed_at IS NULL))`; `CHECK (status = 'rejected' OR rejection_reason IS NULL)` | Every decision has a time; only rejections carry a reason. |
-| `communities` | `CHECK ((status = 'archived') = (archived_at IS NOT NULL))` | An administrator can archive an approved community (FR-50); `archived_at` records when. |
-| `communities` | `INDEX (status, created_at)`; `INDEX (requested_by)` | Administrators' review queue and the community directory; a member's own requests. |
-| `community_memberships` | `PRIMARY KEY (community_id, user_id)`; `INDEX (user_id)` | One membership per user and community; a user's communities. Communities are public: any member joins or leaves without approval, and all members have the same rights. |
+| `communities` | `CHECK ((status = 'archived') = (archived_at IS NOT NULL))` | A platform administrator can archive an approved community (FR-50); `archived_at` records when. |
+| `communities` | `INDEX (status, created_at)`; `INDEX (requested_by)` | Platform administrators' review queue and the community directory; a member's own requests. |
+| `community_memberships` | `PRIMARY KEY (community_id, user_id)`; `INDEX (user_id)` | One membership per user and community; a user's communities. Communities are public: any member joins or leaves without approval. |
+| `community_memberships` | `CHECK (role IN ('member', 'admin'))`; `role varchar(20)`, `NOT NULL`, default `'member'` | The community role. Joining gives `member`; a member becomes `admin` only on approval of their own request or by promotion from a community admin. |
 
-Two changes to Project Plan v1.1 (D-09, WBS-8.1, WBS-4.2), to be carried into its next revision: the Group module is renamed to **Community**, and communities have no owners, which replaces the owner/member membership roles and the "group owner" role.
+The Project Plan describes groups; the Community module with community admins replaces them (decided in #29).
 
 ### Notification (optional)
 
@@ -423,11 +425,11 @@ Redis caching of feed pages (WBS-5.4) sits on top of this query and does not cha
 
 | Deleted row | Effect |
 |---|---|
-| User (account deletion) | Cascades to their posts, media rows, follows in both directions, likes, articles, issues, solutions, memberships, interests, notifications (as recipient or actor) and AI requests with their suggestions. Before deleting the row, the Account service asks the Post and Issue modules to delete the user's comments and issue replies (the comment rule below), and the Post and AI modules to remove the user's MinIO objects (avatar, media). Communities the user requested stay (`requested_by` becomes `NULL`). The database blocks the user delete if a live comment or reply would lose its author. |
+| User (account deletion) | Cascades to their posts, media rows, follows in both directions, likes, articles, issues, solutions, memberships, interests, notifications (as recipient or actor) and AI requests with their suggestions. Before deleting the row, the Account service asks the Post and Issue modules to delete the user's comments and issue replies (the comment rule below), and the Post and AI modules to remove the user's MinIO objects (avatar, media). Communities the user requested stay (`requested_by` becomes `NULL`). If the user was the last community admin of an approved community, the Community service first makes the longest-standing remaining member (earliest `community_memberships.created_at`) a community admin, or archives the community when no other member is left. The database blocks the user delete if a live comment or reply would lose its author. |
 | Post | Cascades to its media rows, likes and all its comments; `ai_suggestions.resulting_post_id` becomes `NULL`. The Post service deletes the media objects from MinIO. |
 | Comment / issue reply | With no replies below it: the row is deleted. With replies: `body` and `author_id` are set to `NULL` and `deleted_at` is set, and the thread shows "[deleted]" in its place; the replies stay. |
 | Article / issue | Cascades to its tag links; an issue also takes its replies and solutions. |
-| Community (deleted by an administrator) | Cascades to its memberships and its community posts. |
+| Community (deleted by a platform administrator) | Cascades to its memberships and its community posts. |
 | Tag | Cascades to its article, issue and interest links. |
 | Topic / role | Blocked (`RESTRICT`) while still referenced. |
 | Media | Cascades to its AI request links; a post's remaining media keep their positions. |
@@ -438,7 +440,10 @@ These rules depend on application state or on several tables, so the services en
 
 - Only an edit of the text by its author sets `edited_at` on a post, comment, issue, issue reply or solution (FR-13, FR-19, FR-36). Status changes, accepting a solution or turning a row into a placeholder leave it unchanged.
 - Deleting a comment or issue reply removes the row when it has no replies and turns it into a "[deleted]" placeholder otherwise. A placeholder cannot be edited, deleted again or replied to.
-- Any member can request a new community; only administrators approve, reject, edit, archive or delete communities. On approval the requester becomes the community's first member.
+- Any member can request a new community; it starts as `pending`. Only platform administrators approve or reject a request (with a reason), archive or delete a community. On approval the requester becomes the community's first member and first community admin; if the requester's account no longer exists, the approval fails with `conflict`.
+- A community admin, in their own community only, edits its name and description (the name stays unique among pending and approved communities), promotes a member to community admin, demotes another community admin (or themselves while another admin remains), removes a member and deletes any post in it together with its comments. An admin is demoted before they can be removed; a removed member can join again. Platform administrators also edit a community, but the platform role gives no other community-admin right.
+- Joining never makes anyone a community admin. There is no moderator role, and neither kind of admin edits or deletes content outside a community.
+- Every approved community has at least one community admin. This is a service rule (WBS-8.1), not a database constraint: the last community admin cannot leave, be demoted or be removed until they promote someone (`conflict`), and the account-deletion rule in [Delete behavior](#delete-behavior) covers a deleted last admin.
 - Only an approved community can be archived. An archived community and its posts are hidden from the directory, search and feeds and accept no new members or posts; the rows are kept (FR-50).
 - Only members of an approved community can post in it; leaving a community keeps the user's earlier community posts.
 - A post has at most 4 media items (limit to be confirmed in WBS-3.3); media can be attached only by its owner, and only to their own posts.
@@ -448,7 +453,7 @@ These rules depend on application state or on several tables, so the services en
 - The post service sets `posts.ai_assisted` when a post is created or edited from an accepted or edited suggestion (FR-68).
 - The AI service accepts a request only from a user whose `ai_notice_acknowledged_at` is set (FR-69).
 - Only a `pending` or `running` AI request can be cancelled. A cancelled request is not changed again: a provider answer that arrives later is discarded and creates no suggestion (FR-63).
-- Markdown in `articles.body_md`, `issues.body_md` and `issue_solutions.body_md` is sanitized before it is stored.
+- `articles.body_md`, `issues.body_md` and `issue_solutions.body_md` store the Markdown source as entered; it is rendered as described in [Rendering user text](../api/endpoints.md#rendering-user-text-nfr-04).
 
 ## Review checklist
 

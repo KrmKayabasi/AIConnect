@@ -161,7 +161,7 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
     max_len = get_settings().POST_MAX_LENGTH
 
     # Empty post (neither text nor attachments, or whitespace/stripped HTML only)
-    for empty_payload in ({}, {"body": "   "}, {"body": "<script>alert(1)</script>"}):
+    for empty_payload in ({}, {"body": "   "}, {"body": "\r\n\t"}):
         resp = client.post(f"{BASE}/posts", json=empty_payload, headers=headers)
         assert resp.status_code == 422
         assert resp.json()["code"] == "validation_error"
@@ -263,15 +263,13 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
     assert resp_reuse.status_code == 422
     assert resp_reuse.json()["errors"][0]["field"] == "media_ids"
 
-    # community_id and ai_suggestion_id not available yet (WBS-8.1, WBS-10.3)
+    # An unknown community is 404 (WBS-8.1b); AI suggestions are not available yet (WBS-10.3)
     resp_comm = client.post(
         f"{BASE}/posts",
         json={"body": "Hello", "community_id": str(uuid.uuid4())},
         headers=headers,
     )
-    assert resp_comm.status_code == 422
-    assert resp_comm.json()["errors"][0]["field"] == "community_id"
-    assert "not available yet" in resp_comm.json()["errors"][0]["message"].lower()
+    assert resp_comm.status_code == 404
 
     resp_ai = client.post(
         f"{BASE}/posts",
@@ -283,7 +281,7 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
     assert "not available yet" in resp_ai.json()["errors"][0]["message"].lower()
 
 
-def test_post_body_sanitizes_scripts_event_handlers_and_javascript_links(
+def test_post_body_preserves_literal_markup_on_create_and_edit(
     client: TestClient,
     make_member,
     auth_headers,
@@ -301,19 +299,15 @@ def test_post_body_sanitizes_scripts_event_handlers_and_javascript_links(
     assert created.status_code == 201
     post_id = created.json()["id"]
     stored_body = created.json()["body"]
-    assert "<script" not in stored_body.lower()
-    assert "onerror" not in stored_body.lower()
-    assert "javascript:" not in stored_body.lower()
-    assert stored_body == "Read paper and check evil() for 2 < 3\nLine 2"
+    assert stored_body == malicious.strip().replace("\r\n", "\n")
 
-    # Sanitization also applies on PATCH /posts/{post_id}
     updated = client.patch(
         f"{BASE}/posts/{post_id}",
         json={"body": "<b>Updated</b> <svg/onload=alert(1)>javascript:run()"},
         headers=headers,
     )
     assert updated.status_code == 200
-    assert updated.json()["body"] == "Updated run()"
+    assert updated.json()["body"] == "<b>Updated</b> <svg/onload=alert(1)>javascript:run()"
 
 
 def test_get_and_edit_post_fields_engagement_counts_and_edited_at(
@@ -369,7 +363,7 @@ def test_get_and_edit_post_fields_engagement_counts_and_edited_at(
     # No-op edit (identical text after sanitization) leaves edited_at as None
     noop_resp = client.patch(
         f"{BASE}/posts/{post_id}",
-        json={"body": "  <b>Initial post body</b>  "},
+        json={"body": "  Initial post body  "},
         headers=author_headers,
     )
     assert noop_resp.status_code == 200

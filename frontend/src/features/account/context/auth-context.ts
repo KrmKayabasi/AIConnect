@@ -4,6 +4,8 @@ import type { AuthUser, LoginRequest, RegisterRequest, UserResponse } from '@/ty
 export interface LogoutOptions {
   /** Optional callback invoked synchronously before clearing React auth state (e.g. navigating off a ProtectedRoute). */
   onBeforeStateClear?: () => void;
+  /** Skip `POST /auth/logout` when the server already revoked all sessions (e.g. after account deletion). */
+  localOnly?: boolean;
 }
 
 export interface AuthContextValue {
@@ -16,6 +18,7 @@ export interface AuthContextValue {
   register: (payload: RegisterRequest) => Promise<UserResponse>;
   logout: (options?: LogoutOptions) => Promise<void>;
   refreshSession: () => Promise<string | null>;
+  refreshUser: () => Promise<AuthUser | null>;
   clearSessionExpired: () => void;
   consumeSessionExpiredRedirect: () => boolean;
   acknowledgeSessionExpiredRedirect: () => void;
