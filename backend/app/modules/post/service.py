@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime
 
+from redis import Redis
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -26,7 +27,7 @@ from app.modules.account import service as account_service
 from app.modules.account.authorization import ensure_author
 from app.modules.account.schemas import UserResponse
 
-from . import repository, schemas
+from . import cache, repository, schemas
 from .models import Comment, Media, MediaKind, Post
 
 logger = logging.getLogger("app.modules.post")
@@ -239,6 +240,8 @@ def create_post(
             db.flush()
 
         media_responses = [_to_media_response(item) for item in ordered_media]
+        follower_ids = repository.get_follower_ids(db, author.id)
+        cache.schedule_feed_invalidation(db, [author.id, *follower_ids])
         db.commit()
         db.refresh(post)
     except ServiceUnavailableError:
@@ -376,6 +379,8 @@ def delete_post(
 
     object_keys = [item.object_key for item in post.media]
     try:
+        follower_ids = repository.get_follower_ids(db, post.author_id)
+        cache.schedule_feed_invalidation(db, [post.author_id, *follower_ids])
         repository.delete_post(db, post)
         db.commit()
     except SQLAlchemyError:
@@ -391,27 +396,33 @@ def list_feed(
     viewer_id: uuid.UUID,
     cursor: str | None = None,
     limit: int = 20,
+    redis: Redis | None = None,
 ) -> CursorPage[schemas.PostResponse]:
     """List the caller's home feed newest first with keyset cursor pagination (FR-21).
 
-    Queries ordered `(id, created_at)` keys via `repository.list_feed_post_ids` (the
-    WBS-5.4b cache seam), loads the page's posts via `repository.get_posts_by_ids`, and
-    hydrates them through `_hydrate_posts` so counts, `liked_by_me`, and presigned URLs
-    stay fresh on every request.
+    Reads ordered `(id, created_at)` keys from the Redis feed cache (`feed:v1:{viewer_id}`)
+    when the page lies inside `FEED_CACHE_SIZE`, falling back to `repository.list_feed_post_ids`
+    otherwise, then loads posts via `repository.get_posts_by_ids` and hydrates them through
+    `_hydrate_posts` so counts, `liked_by_me`, and presigned URLs stay fresh on every request.
     """
     if not 1 <= limit <= 50:
         raise validation_error("limit", "Limit must be between 1 and 50.")
     scope = f"feed:{viewer_id}"
     marker = decode_cursor(cursor, scope)
     try:
-        rows = repository.list_feed_post_ids(db, viewer_id, marker, limit)
-        page_keys = rows[:limit]
+        page_keys, has_more = cache.get_feed_page_keys(
+            db,
+            viewer_id,
+            marker,
+            limit,
+            redis=redis,
+        )
         posts = repository.get_posts_by_ids(db, [post_id for post_id, _ in page_keys])
     except SQLAlchemyError:
         raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
 
     next_cursor = (
-        encode_cursor(scope, page_keys[-1][1], page_keys[-1][0]) if len(rows) > limit else None
+        encode_cursor(scope, page_keys[-1][1], page_keys[-1][0]) if has_more and page_keys else None
     )
     items = _hydrate_posts(db, posts, viewer_id=viewer_id)
     return CursorPage(items=items, next_cursor=next_cursor)
@@ -520,6 +531,7 @@ def set_follow(
             followee_id=followee_id,
             **repository.get_follow_state(db, follower_id, followee_id),
         )
+        cache.schedule_feed_invalidation(db, [follower_id])
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -568,9 +580,12 @@ def delete_user_content(db: Session, user_id: uuid.UUID) -> list[str]:
 
     Applies the `[deleted]` placeholder rule to comments with replies and deletes leaf
     comments before the caller deletes the `users` row (preserving `live_has_author`).
+    Schedules after-commit feed cache invalidation for the user and all their followers.
     Does not commit; the caller owns the enclosing database transaction.
     """
     db.flush()
+    follower_ids = repository.get_follower_ids(db, user_id)
+    cache.schedule_feed_invalidation(db, [user_id, *follower_ids])
     object_keys = repository.get_user_media_object_keys(db, user_id)
     repository.delete_user_leaf_comments(db, user_id)
     repository.anonymize_user_comments(db, user_id, datetime.now(UTC))

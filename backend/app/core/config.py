@@ -101,10 +101,12 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_MINUTES: int = Field(default=15, gt=0)
     REFRESH_TOKEN_DAYS: int = Field(default=7, gt=0)
 
-    # Session store and rate limits (TC-03, WBS-4.1b)
+    # Session store, rate limits, and feed cache (TC-03, TC-05, WBS-4.1b, WBS-5.4b)
     REDIS_HOST: str = "localhost"
     REDIS_PORT: int = Field(default=6379, ge=1, le=65535)
     REDIS_DB: int = Field(default=0, ge=0)
+    FEED_CACHE_TTL_SECONDS: int = Field(default=300, ge=1)
+    FEED_CACHE_SIZE: int = Field(default=200, ge=1)
     # NFR-07, provisional: 5 sign-in attempts per 15 minutes, per client IP and per identifier.
     LOGIN_RATE_LIMIT_ATTEMPTS: int = Field(default=5, ge=1)
     LOGIN_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=900, ge=1)

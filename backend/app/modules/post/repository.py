@@ -313,6 +313,11 @@ def get_following_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
     )
 
 
+def get_follower_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
+    """Return all follower user IDs of `user_id` for feed cache invalidation."""
+    return list(db.scalars(select(Follow.follower_id).where(Follow.followee_id == user_id)).all())
+
+
 def list_follow_relations(
     db: Session,
     user_id: uuid.UUID,
