@@ -246,13 +246,15 @@ export function replaceCommentInInfiniteCache(
   updateCommentInInfiniteCache(queryClient, queryKey, updated.id, () => updated);
 }
 
-/** Remove a deleted leaf comment from an infinite comments/replies cache. */
-export function removeCommentFromInfiniteCache(
+/** True when `commentId` is present in any loaded page of an infinite comments/replies cache. */
+export function hasCommentInInfiniteCache(
   queryClient: QueryClient,
   queryKey: QueryKey,
   commentId: string,
-): void {
-  queryClient.setQueryData<InfiniteData<CursorPage<CommentResponse>>>(queryKey, (existing) =>
-    filterInfiniteItems(existing, (item) => item.id !== commentId),
-  );
+): boolean {
+  const existing = queryClient.getQueryData<InfiniteData<CursorPage<CommentResponse>>>(queryKey);
+  if (!existing) {
+    return false;
+  }
+  return existing.pages.some((page) => page.items.some((item) => item.id === commentId));
 }

@@ -430,17 +430,24 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
       body: 'Mira root comment',
       created_at: '2026-11-26T12:00:00Z',
     });
+    const rootComments: CommentResponse[] = [otherComment];
     const mineReplies: CommentResponse[] = [];
 
     stubApi((url, init) => {
       if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
-        return jsonResponse(post);
+        return jsonResponse({ ...post });
       }
       if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
-        return jsonResponse({ items: [otherComment], next_cursor: null });
+        return jsonResponse({
+          items: rootComments.map((item) =>
+            item.id === 'cm-mine' ? { ...item, reply_count: mineReplies.length } : item,
+          ),
+          next_cursor: null,
+        });
       }
       if (url.endsWith('/api/v1/posts/p1/comments') && init?.method === 'POST') {
         const body = JSON.parse(String(init.body)) as { body: string; parent_id?: string };
+        post.comment_count += 1;
         if (body.parent_id) {
           const reply = makeComment({
             id: 'cm-reply-1',
@@ -452,31 +459,50 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
           mineReplies.push(reply);
           return jsonResponse(reply, 201);
         }
-        return jsonResponse(
-          makeComment({
-            id: 'cm-mine',
-            author: ME_SUMMARY,
-            body: body.body,
-            created_at: '2026-11-26T12:20:00Z',
-          }),
-          201,
-        );
+        const created = makeComment({
+          id: 'cm-mine',
+          author: ME_SUMMARY,
+          body: body.body,
+          created_at: '2026-11-26T12:20:00Z',
+        });
+        rootComments.unshift(created);
+        return jsonResponse(created, 201);
       }
       if (url.endsWith('/api/v1/comments/cm-mine') && init?.method === 'PATCH') {
         const body = JSON.parse(String(init.body)) as { body: string };
-        return jsonResponse(
-          makeComment({
-            id: 'cm-mine',
-            author: ME_SUMMARY,
-            body: body.body,
-            edited_at: '2026-11-26T12:22:00Z',
-          }),
-        );
+        const updated = makeComment({
+          id: 'cm-mine',
+          author: ME_SUMMARY,
+          body: body.body,
+          edited_at: '2026-11-26T12:22:00Z',
+          reply_count: mineReplies.length,
+        });
+        const idx = rootComments.findIndex((item) => item.id === 'cm-mine');
+        if (idx >= 0) {
+          rootComments[idx] = updated;
+        }
+        return jsonResponse(updated);
       }
       if (url.endsWith('/api/v1/comments/cm-mine') && init?.method === 'DELETE') {
+        post.comment_count = Math.max(0, post.comment_count - 1);
+        const idx = rootComments.findIndex((item) => item.id === 'cm-mine');
+        if (idx >= 0) {
+          if (mineReplies.length > 0) {
+            rootComments[idx] = {
+              ...rootComments[idx]!,
+              author: null,
+              body: null,
+              deleted_at: '2026-11-26T12:30:00Z',
+              reply_count: mineReplies.length,
+            };
+          } else {
+            rootComments.splice(idx, 1);
+          }
+        }
         return jsonResponse(null, 204);
       }
       if (url.endsWith('/api/v1/comments/cm-reply-1') && init?.method === 'DELETE') {
+        post.comment_count = Math.max(0, post.comment_count - 1);
         mineReplies.length = 0;
         return jsonResponse(null, 204);
       }
@@ -1157,5 +1183,859 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
     const conflictAlert = await screen.findByRole('alert');
     expect(conflictAlert).toHaveTextContent('This comment is already deleted.');
     expect(within(conflictAlert).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('reconciles a stale client leaf into [deleted] when a concurrent reply arrived before delete and syncs post comment_count across caches', async () => {
+    // Client initially sees cm-mine with reply_count: 0, but before delete another user replies on server.
+    let deletedOnServer = false;
+    const concurrentReply = makeComment({
+      id: 'cm-concurrent-reply',
+      parent_id: 'cm-mine',
+      author: MIRA_SUMMARY,
+      body: 'Reply added concurrently on server',
+      created_at: '2026-11-26T12:15:00Z',
+    });
+
+    stubApi((url, init) => {
+      if (url.includes('/api/v1/feed') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({
+          items: [makePost({ id: 'p1', comment_count: 1 })],
+          next_cursor: null,
+        });
+      }
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        // Authoritative server count stays 1 (cm-mine became [deleted] and concurrentReply is live).
+        return jsonResponse(makePost({ id: 'p1', comment_count: 1 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        const item = deletedOnServer
+          ? makeComment({
+              id: 'cm-mine',
+              author: null,
+              body: null,
+              deleted_at: '2026-11-26T12:20:00Z',
+              reply_count: 1,
+            })
+          : makeComment({
+              id: 'cm-mine',
+              author: ME_SUMMARY,
+              body: 'Looks like a leaf to the client',
+              reply_count: 0,
+            });
+        return jsonResponse({ items: [item], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/comments/cm-mine') && init?.method === 'DELETE') {
+        deletedOnServer = true;
+        return jsonResponse(null, 204);
+      }
+      if (url.includes('/api/v1/comments/cm-mine/replies')) {
+        return jsonResponse({ items: [concurrentReply], next_cursor: null });
+      }
+      return undefined;
+    });
+
+    const { queryClient } = renderRoutes(
+      [
+        { path: '/', element: <HomePage /> },
+        { path: '/posts/:postId', element: <PostDetailPage /> },
+      ],
+      ['/posts/p1'],
+    );
+
+    // Seed the home feed cache with a stale comment_count (e.g. 4) to prove cross-cache sync.
+    queryClient.setQueryData(['feed'], {
+      pages: [{ items: [makePost({ id: 'p1', comment_count: 4 })], next_cursor: null }],
+      pageParams: [null],
+    });
+
+    expect(await screen.findByText('Looks like a leaf to the client')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /view .* repl/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    // Server anonymized cm-mine because of the concurrent reply — UI shows [deleted] + View 1 reply.
+    expect(await screen.findByText('[deleted]')).toBeInTheDocument();
+    expect(screen.queryByText('Looks like a leaf to the client')).not.toBeInTheDocument();
+
+    const viewToggle = screen.getByRole('button', { name: 'View 1 reply' });
+    fireEvent.click(viewToggle);
+    expect(await screen.findByText('Reply added concurrently on server')).toBeInTheDocument();
+
+    // Authoritative server comment_count (1, NOT naive 1 - 1 = 0) stays in sync on detail & home feed caches.
+    expect(screen.getByRole('button', { name: 'Comments, 1 comment' })).toBeInTheDocument();
+    const cachedFeed = queryClient.getQueryData<{
+      pages: Array<{ items: PostResponse[] }>;
+    }>(['feed']);
+    expect(cachedFeed?.pages[0]?.items[0]?.comment_count).toBe(1);
+  });
+
+  it('removes a stale client parent when the server hard-deletes it after its reply was deleted concurrently, without 404 reply refetches', async () => {
+    let deletedOnServer = false;
+    const staleReply = makeComment({
+      id: 'cm-gone-reply',
+      parent_id: 'cm-parent',
+      author: MIRA_SUMMARY,
+      body: 'Reply deleted elsewhere on server',
+    });
+
+    const fetchMock = stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(makePost({ id: 'p1', comment_count: deletedOnServer ? 0 : 2 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({
+          items: deletedOnServer
+            ? []
+            : [
+                makeComment({
+                  id: 'cm-parent',
+                  author: ME_SUMMARY,
+                  body: 'Stale parent on client',
+                  reply_count: 1,
+                }),
+              ],
+          next_cursor: null,
+        });
+      }
+      if (url.includes('/api/v1/comments/cm-parent/replies')) {
+        // After hard-delete, the server would 404 if the client tried to refetch replies.
+        return deletedOnServer
+          ? jsonResponse({ detail: 'Comment not found.' }, 404)
+          : jsonResponse({ items: [staleReply], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/comments/cm-parent') && init?.method === 'DELETE') {
+        deletedOnServer = true;
+        return jsonResponse(null, 204);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    // Expand stale replies so replies cache is populated and visibleReplyCount === 1.
+    expect(await screen.findByText('Stale parent on client')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'View 1 reply' }));
+    expect(await screen.findByText('Reply deleted elsewhere on server')).toBeInTheDocument();
+
+    const replyFetchesBeforeDelete = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/api/v1/comments/cm-parent/replies'),
+    ).length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    // Server hard-deleted cm-parent — no fake [deleted] placeholder remains and empty state returns.
+    expect(await screen.findByText('No comments yet')).toBeInTheDocument();
+    expect(screen.queryByText('[deleted]')).not.toBeInTheDocument();
+    expect(screen.queryByText('Stale parent on client')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comments, 0 comments' })).toBeInTheDocument();
+
+    // No 404 refetch was fired for the hard-deleted comment's replies.
+    const replyFetchesAfterDelete = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/api/v1/comments/cm-parent/replies'),
+    ).length;
+    expect(replyFetchesAfterDelete).toBe(replyFetchesBeforeDelete);
+  });
+
+  it('reconciles nested reply deletes for both stale-leaf anonymization and stale-parent hard-delete while syncing parent reply_count', async () => {
+    let r1State: 'live' | 'anonymized' = 'live';
+    let r2State: 'live' | 'removed' = 'live';
+    const rootComment = makeComment({
+      id: 'cm-root',
+      author: MIRA_SUMMARY,
+      body: 'Root discussion',
+      reply_count: 2,
+    });
+    const r1NestedChild = makeComment({
+      id: 'cm-r1-child',
+      parent_id: 'cm-r1',
+      author: MIRA_SUMMARY,
+      body: 'Concurrent nested reply on r1',
+    });
+
+    stubApi((url, init) => {
+      const replyCount = r2State === 'removed' ? 1 : 2;
+      // root (1) + live r1 or its concurrent child (1) + live r2 (1 or 0)
+      const liveCommentCount = r2State === 'live' ? 3 : 2;
+
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(makePost({ id: 'p1', comment_count: liveCommentCount }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({
+          items: [{ ...rootComment, reply_count: replyCount }],
+          next_cursor: null,
+        });
+      }
+      if (url.includes('/api/v1/comments/cm-root/replies')) {
+        const items: CommentResponse[] = [
+          r1State === 'anonymized'
+            ? makeComment({
+                id: 'cm-r1',
+                parent_id: 'cm-root',
+                author: null,
+                body: null,
+                deleted_at: '2026-11-26T12:20:00Z',
+                reply_count: 1,
+              })
+            : makeComment({
+                id: 'cm-r1',
+                parent_id: 'cm-root',
+                author: ME_SUMMARY,
+                body: 'Nested stale leaf',
+                reply_count: 0,
+              }),
+        ];
+        if (r2State === 'live') {
+          items.push(
+            makeComment({
+              id: 'cm-r2',
+              parent_id: 'cm-root',
+              author: ME_SUMMARY,
+              body: 'Nested stale parent',
+              reply_count: 1,
+            }),
+          );
+        }
+        return jsonResponse({ items, next_cursor: null });
+      }
+      if (url.includes('/api/v1/comments/cm-r1/replies')) {
+        return jsonResponse({ items: [r1NestedChild], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/comments/cm-r1') && init?.method === 'DELETE') {
+        r1State = 'anonymized';
+        return jsonResponse(null, 204);
+      }
+      if (url.endsWith('/api/v1/comments/cm-r2') && init?.method === 'DELETE') {
+        r2State = 'removed';
+        return jsonResponse(null, 204);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    const rootItem = (await screen.findByText('Root discussion')).closest('li') as HTMLElement;
+    fireEvent.click(within(rootItem).getByRole('button', { name: 'View 2 replies' }));
+
+    const r1Item = (await within(rootItem).findByText('Nested stale leaf')).closest(
+      'li',
+    ) as HTMLElement;
+    const r2Item = within(rootItem).getByText('Nested stale parent').closest('li') as HTMLElement;
+
+    // 1) Delete cm-r1 (looks like leaf to client, anonymized on server): stays open as [deleted] with View 1 reply.
+    fireEvent.click(within(r1Item).getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    expect(await within(r1Item).findByText('[deleted]')).toBeInTheDocument();
+    expect(within(r1Item).getByRole('button', { name: 'View 1 reply' })).toBeInTheDocument();
+    // Parent stays expanded with 2 child entries.
+    expect(within(rootItem).getByRole('button', { name: 'Hide replies' })).toBeInTheDocument();
+
+    // 2) Delete cm-r2 (looks like parent to client, hard-deleted on server): removed and parent reply_count syncs to 1.
+    fireEvent.click(within(r2Item).getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    await waitFor(() =>
+      expect(within(rootItem).queryByText('Nested stale parent')).not.toBeInTheDocument(),
+    );
+
+    // Collapsing parent reveals the server-synced reply_count ("View 1 reply", not stale "View 2 replies").
+    fireEvent.click(within(rootItem).getByRole('button', { name: 'Hide replies' }));
+    expect(within(rootItem).getByRole('button', { name: 'View 1 reply' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comments, 2 comments' })).toBeInTheDocument();
+  });
+
+  it('does not re-send DELETE when post-delete thread refresh fails and reconciles cleanly via Refresh', async () => {
+    let deletedOnServer = false;
+    let listFails = false;
+    let postFails = false;
+    let deleteCalls = 0;
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        if (postFails) {
+          return jsonResponse({ detail: 'Post service unavailable' }, 503);
+        }
+        return jsonResponse(makePost({ id: 'p1', comment_count: deletedOnServer ? 5 : 2 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        if (listFails) {
+          return jsonResponse({ detail: 'Comments unavailable' }, 503);
+        }
+        return jsonResponse({
+          items: deletedOnServer
+            ? []
+            : [
+                makeComment({
+                  id: 'cm-mine',
+                  author: ME_SUMMARY,
+                  body: 'Delete then fail refresh',
+                  reply_count: 0,
+                }),
+              ],
+          next_cursor: null,
+        });
+      }
+      if (url.endsWith('/api/v1/comments/cm-mine') && init?.method === 'DELETE') {
+        deleteCalls += 1;
+        deletedOnServer = true;
+        listFails = true;
+        postFails = true;
+        return jsonResponse(null, 204);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    expect(await screen.findByText('Delete then fail refresh')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comments, 2 comments' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    const refreshAlert = await screen.findByRole('alert');
+    expect(refreshAlert).toHaveTextContent(
+      'Comment deleted, but the thread could not be refreshed.',
+    );
+    // Actions are hidden while refresh is pending so the user cannot re-delete or edit.
+    expect(screen.queryByRole('button', { name: 'Delete comment' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit comment' })).not.toBeInTheDocument();
+    // Fallback post count decremented once (2 -> 1) when GET /posts/p1 failed.
+    expect(screen.getByRole('button', { name: 'Comments, 1 comment' })).toBeInTheDocument();
+
+    // Retry Refresh while list STILL fails -> fallback count must NOT double-decrement (stays 1).
+    fireEvent.click(within(refreshAlert).getByRole('button', { name: 'Refresh' }));
+    await waitFor(() =>
+      expect(within(refreshAlert).getByRole('button', { name: 'Refresh' })).toBeEnabled(),
+    );
+    expect(screen.getByRole('button', { name: 'Comments, 1 comment' })).toBeInTheDocument();
+    expect(deleteCalls).toBe(1);
+
+    // Recover backend -> clicking Refresh reconciles both thread and authoritative comment_count (5).
+    listFails = false;
+    postFails = false;
+    fireEvent.click(within(refreshAlert).getByRole('button', { name: 'Refresh' }));
+
+    expect(await screen.findByText('No comments yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comments, 5 comments' })).toBeInTheDocument();
+    expect(deleteCalls).toBe(1);
+  });
+
+  it('shows View 1 reply and fetches fresh replies when a comment with a previously emptied replies cache is anonymized by a concurrent reply', async () => {
+    let r1Deleted = false;
+    let r2Arrived = false;
+    let parentDeleted = false;
+
+    const r1 = makeComment({
+      id: 'cm-r1',
+      parent_id: 'cm-parent',
+      author: ME_SUMMARY,
+      body: 'Initial reply to delete',
+      created_at: '2026-11-26T12:05:00Z',
+    });
+    const r2 = makeComment({
+      id: 'cm-r2',
+      parent_id: 'cm-parent',
+      author: MIRA_SUMMARY,
+      body: 'Concurrent reply after r1 deleted',
+      created_at: '2026-11-26T12:10:00Z',
+    });
+
+    stubApi((url, init) => {
+      const liveReplies = [...(r1Deleted ? [] : [r1]), ...(r2Arrived ? [r2] : [])];
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(
+          makePost({ id: 'p1', comment_count: (parentDeleted ? 0 : 1) + liveReplies.length }),
+        );
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        const parent = parentDeleted
+          ? makeComment({
+              id: 'cm-parent',
+              author: null,
+              body: null,
+              deleted_at: '2026-11-26T12:15:00Z',
+              reply_count: liveReplies.length,
+            })
+          : makeComment({
+              id: 'cm-parent',
+              author: ME_SUMMARY,
+              body: 'Parent whose cache empties',
+              reply_count: liveReplies.length,
+            });
+        return jsonResponse({ items: [parent], next_cursor: null });
+      }
+      if (url.includes('/api/v1/comments/cm-parent/replies')) {
+        return jsonResponse({ items: liveReplies, next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/comments/cm-r1') && init?.method === 'DELETE') {
+        r1Deleted = true;
+        return jsonResponse(null, 204);
+      }
+      if (url.endsWith('/api/v1/comments/cm-parent') && init?.method === 'DELETE') {
+        // Concurrent reply r2 arrived on server before this delete.
+        r2Arrived = true;
+        parentDeleted = true;
+        return jsonResponse(null, 204);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    const parentItem = (await screen.findByText('Parent whose cache empties')).closest(
+      'li',
+    ) as HTMLElement;
+    fireEvent.click(within(parentItem).getByRole('button', { name: 'View 1 reply' }));
+    const r1Item = (await within(parentItem).findByText('Initial reply to delete')).closest(
+      'li',
+    ) as HTMLElement;
+
+    // Delete r1 so feedKeys.replies('cm-parent') caches [] and collapses repliesOpen.
+    fireEvent.click(within(r1Item).getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+    await waitFor(() =>
+      expect(
+        within(parentItem).queryByRole('button', { name: /view .* repl|hide replies/i }),
+      ).not.toBeInTheDocument(),
+    );
+
+    // Delete cm-parent while concurrent reply r2 exists on server -> must render [deleted] + View 1 reply.
+    fireEvent.click(within(parentItem).getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    expect(await within(parentItem).findByText('[deleted]')).toBeInTheDocument();
+    const viewBtn = within(parentItem).getByRole('button', { name: 'View 1 reply' });
+    fireEvent.click(viewBtn);
+    expect(
+      await within(parentItem).findByText('Concurrent reply after r1 deleted'),
+    ).toBeInTheDocument();
+  });
+
+  it('preserves PostDetailPage 404 state when the post itself is deleted before post-delete comment sync runs', async () => {
+    let postDeleted = false;
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        return postDeleted
+          ? jsonResponse({ detail: 'Post not found.' }, 404)
+          : jsonResponse(makePost({ id: 'p1', comment_count: 2 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        return postDeleted
+          ? jsonResponse({ detail: 'Post not found.' }, 404)
+          : jsonResponse({
+              items: [
+                makeComment({
+                  id: 'cm-mine',
+                  author: ME_SUMMARY,
+                  body: 'Comment on soon-deleted post',
+                }),
+              ],
+              next_cursor: null,
+            });
+      }
+      if (url.endsWith('/api/v1/comments/cm-mine') && init?.method === 'DELETE') {
+        postDeleted = true;
+        return jsonResponse(null, 204);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    expect(await screen.findByText('Comment on soon-deleted post')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    expect(await screen.findByText("This post isn't available")).toBeInTheDocument();
+  });
+
+  it('does not falsely decrement an already-synced server post count if GET /posts/:id fails on Refresh retry', async () => {
+    let deletedOnServer = false;
+    let listFails = false;
+    let postFails = false;
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        if (postFails) {
+          return jsonResponse({ detail: 'Post service unavailable' }, 503);
+        }
+        return jsonResponse(makePost({ id: 'p1', comment_count: deletedOnServer ? 5 : 2 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        if (listFails) {
+          return jsonResponse({ detail: 'Comments unavailable' }, 503);
+        }
+        return jsonResponse({
+          items: deletedOnServer
+            ? []
+            : [makeComment({ id: 'cm-mine', author: ME_SUMMARY, body: 'Count sync test' })],
+          next_cursor: null,
+        });
+      }
+      if (url.endsWith('/api/v1/comments/cm-mine') && init?.method === 'DELETE') {
+        deletedOnServer = true;
+        listFails = true;
+        postFails = false;
+        return jsonResponse(null, 204);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    expect(await screen.findByText('Count sync test')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    // First sync succeeded for GET /posts/p1 (count -> 5) while comments list failed.
+    const refreshAlert = await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: 'Comments, 5 comments' })).toBeInTheDocument();
+
+    // On Refresh retry, comments recover while GET /posts/p1 transiently fails -> count must stay 5 (not 4!).
+    listFails = false;
+    postFails = true;
+    fireEvent.click(within(refreshAlert).getByRole('button', { name: 'Refresh' }));
+
+    expect(await screen.findByText('No comments yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comments, 5 comments' })).toBeInTheDocument();
+  });
+
+  it('reconciles a locally created root comment pending delete sync when CommentSection Retry recovers', async () => {
+    let commentsFail = true;
+    let postFails = false;
+    let deletedOnServer = false;
+    let createdOnServer = false;
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        if (postFails) {
+          return jsonResponse({ detail: 'Post unavailable' }, 503);
+        }
+        return jsonResponse(
+          makePost({ id: 'p1', comment_count: createdOnServer && !deletedOnServer ? 1 : 0 }),
+        );
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        if (commentsFail) {
+          return jsonResponse({ detail: 'Comments unavailable' }, 503);
+        }
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      if (url.endsWith('/api/v1/posts/p1/comments') && init?.method === 'POST') {
+        createdOnServer = true;
+        return jsonResponse(
+          makeComment({
+            id: 'cm-local',
+            author: ME_SUMMARY,
+            body: 'Created during comments outage',
+          }),
+          201,
+        );
+      }
+      if (url.endsWith('/api/v1/comments/cm-local') && init?.method === 'DELETE') {
+        deletedOnServer = true;
+        postFails = true;
+        return jsonResponse(null, 204);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    // Initial GET /comments fails.
+    expect(await screen.findByText('Could not load comments')).toBeInTheDocument();
+
+    // User creates a root comment (stored in localRootComments) and then deletes it while GET /comments still fails.
+    fireEvent.change(screen.getByLabelText('Add a comment'), {
+      target: { value: 'Created during comments outage' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(await screen.findByText('Created during comments outage')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+    expect(
+      await screen.findByText('Comment deleted, but the thread could not be refreshed.'),
+    ).toBeInTheDocument();
+
+    // Backend recovers and user clicks CommentSection's top-level Retry (not CommentItem's Refresh).
+    commentsFail = false;
+    postFails = false;
+    const sectionAlert = screen.getByText('Could not load comments').closest('[role="alert"]')!;
+    fireEvent.click(within(sectionAlert as HTMLElement).getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText('No comments yet')).toBeInTheDocument();
+    expect(screen.queryByText('Created during comments outage')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comments, 0 comments' })).toBeInTheDocument();
+  });
+
+  it('enters Refresh recovery mode without decrementing post count when a 409 delete conflict fails to refresh', async () => {
+    let listFails = false;
+    let postFails = false;
+    let deleteCalls = 0;
+    let serverAnonymized = false;
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        if (postFails) {
+          return jsonResponse({ detail: 'Unavailable' }, 503);
+        }
+        return jsonResponse(makePost({ id: 'p1', comment_count: 3 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        if (listFails) {
+          return jsonResponse({ detail: 'Unavailable' }, 503);
+        }
+        return jsonResponse({
+          items: [
+            serverAnonymized
+              ? makeComment({
+                  id: 'cm-mine',
+                  author: null,
+                  body: null,
+                  deleted_at: '2026-11-26T12:15:00Z',
+                  reply_count: 1,
+                })
+              : makeComment({
+                  id: 'cm-mine',
+                  author: ME_SUMMARY,
+                  body: 'Already deleted elsewhere',
+                }),
+          ],
+          next_cursor: null,
+        });
+      }
+      if (url.endsWith('/api/v1/comments/cm-mine') && init?.method === 'DELETE') {
+        deleteCalls += 1;
+        listFails = true;
+        postFails = true;
+        serverAnonymized = true;
+        return jsonResponse({ detail: 'This comment is already deleted.' }, 409);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    expect(await screen.findByText('Already deleted elsewhere')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This comment is already deleted.');
+    expect(within(alert).getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete comment' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit comment' })).not.toBeInTheDocument();
+    // 409 must NOT decrement post count on fallback.
+    expect(screen.getByRole('button', { name: 'Comments, 3 comments' })).toBeInTheDocument();
+
+    // Recover and click Refresh -> reconciles to [deleted] + View 1 reply without re-sending DELETE.
+    listFails = false;
+    postFails = false;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Refresh' }));
+
+    expect(await screen.findByText('[deleted]')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'View 1 reply' })).toBeInTheDocument();
+    expect(deleteCalls).toBe(1);
+  });
+
+  it('reconciles depth-2 reply deletion, syncs its depth-1 parent reply_count, and collapses emptied replies', async () => {
+    let r1aDeleted = false;
+    const rootComment = makeComment({
+      id: 'cm-root',
+      author: MIRA_SUMMARY,
+      body: 'Depth 0 root',
+      reply_count: 1,
+    });
+    const r1 = makeComment({
+      id: 'cm-r1',
+      parent_id: 'cm-root',
+      author: MIRA_SUMMARY,
+      body: 'Depth 1 reply',
+      reply_count: 1,
+    });
+    const r1a = makeComment({
+      id: 'cm-r1a',
+      parent_id: 'cm-r1',
+      author: ME_SUMMARY,
+      body: 'Depth 2 leaf reply',
+      reply_count: 0,
+    });
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(makePost({ id: 'p1', comment_count: r1aDeleted ? 2 : 3 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({ items: [rootComment], next_cursor: null });
+      }
+      if (url.includes('/api/v1/comments/cm-root/replies')) {
+        return jsonResponse({
+          items: [{ ...r1, reply_count: r1aDeleted ? 0 : 1 }],
+          next_cursor: null,
+        });
+      }
+      if (url.includes('/api/v1/comments/cm-r1/replies')) {
+        return jsonResponse({
+          items: r1aDeleted ? [] : [r1a],
+          next_cursor: null,
+        });
+      }
+      if (url.endsWith('/api/v1/comments/cm-r1a') && init?.method === 'DELETE') {
+        r1aDeleted = true;
+        return jsonResponse(null, 204);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    const rootItem = (await screen.findByText('Depth 0 root')).closest('li') as HTMLElement;
+    fireEvent.click(within(rootItem).getByRole('button', { name: 'View 1 reply' }));
+
+    const r1Item = (await within(rootItem).findByText('Depth 1 reply')).closest(
+      'li',
+    ) as HTMLElement;
+    fireEvent.click(within(r1Item).getByRole('button', { name: 'View 1 reply' }));
+
+    const r1aItem = (await within(r1Item).findByText('Depth 2 leaf reply')).closest(
+      'li',
+    ) as HTMLElement;
+    fireEvent.click(within(r1aItem).getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    await waitFor(() =>
+      expect(within(r1Item).queryByText('Depth 2 leaf reply')).not.toBeInTheDocument(),
+    );
+    expect(
+      within(r1Item).queryByRole('button', { name: /view .* repl|hide replies/i }),
+    ).not.toBeInTheDocument();
+    expect(within(rootItem).getByText('Depth 1 reply')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comments, 2 comments' })).toBeInTheDocument();
+  });
+
+  it('removes a local reply created while hasNextPage is true when deleted and syncs parent reply_count cleanly', async () => {
+    let r3Exists = false;
+    const rootComment = makeComment({
+      id: 'cm-root',
+      author: MIRA_SUMMARY,
+      body: 'Multi-page parent',
+      reply_count: 2,
+    });
+    const r1 = makeComment({
+      id: 'cm-r1',
+      parent_id: 'cm-root',
+      author: MIRA_SUMMARY,
+      body: 'Page 1 reply',
+      created_at: '2026-11-26T12:01:00Z',
+    });
+    const r2 = makeComment({
+      id: 'cm-r2',
+      parent_id: 'cm-root',
+      author: MIRA_SUMMARY,
+      body: 'Page 2 reply',
+      created_at: '2026-11-26T12:02:00Z',
+    });
+    const r3 = makeComment({
+      id: 'cm-r3',
+      parent_id: 'cm-root',
+      author: ME_SUMMARY,
+      body: 'Local reply behind unloaded page 2',
+      created_at: '2026-11-26T12:03:00Z',
+    });
+
+    stubApi((url, init) => {
+      if (url.endsWith('/api/v1/posts/p1') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(makePost({ id: 'p1', comment_count: r3Exists ? 4 : 3 }));
+      }
+      if (url.includes('/api/v1/posts/p1/comments') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({
+          items: [{ ...rootComment, reply_count: r3Exists ? 3 : 2 }],
+          next_cursor: null,
+        });
+      }
+      if (url.endsWith('/api/v1/posts/p1/comments') && init?.method === 'POST') {
+        r3Exists = true;
+        return jsonResponse(r3, 201);
+      }
+      if (url.includes('/api/v1/comments/cm-root/replies')) {
+        return url.includes('cursor=rc2')
+          ? jsonResponse({ items: r3Exists ? [r2, r3] : [r2], next_cursor: null })
+          : jsonResponse({ items: [r1], next_cursor: 'rc2' });
+      }
+      if (url.endsWith('/api/v1/comments/cm-r3') && init?.method === 'DELETE') {
+        r3Exists = false;
+        return jsonResponse(null, 204);
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/:postId', element: <PostDetailPage /> }], ['/posts/p1']);
+
+    const rootItem = (await screen.findByText('Multi-page parent')).closest('li') as HTMLElement;
+    fireEvent.click(within(rootItem).getByRole('button', { name: 'View 2 replies' }));
+    expect(await within(rootItem).findByText('Page 1 reply')).toBeInTheDocument();
+
+    // Create reply r3 while page 2 is still unloaded -> stored in localReplies.
+    fireEvent.click(
+      within(rootItem).getAllByRole('button', { name: "Reply to Mira Chen's comment" })[0]!,
+    );
+    fireEvent.change(within(rootItem).getByLabelText('Reply to Mira Chen'), {
+      target: { value: 'Local reply behind unloaded page 2' },
+    });
+    fireEvent.click(within(rootItem).getByRole('button', { name: 'Reply' }));
+
+    expect(await screen.findByRole('button', { name: 'Comments, 4 comments' })).toBeInTheDocument();
+    const r3Item = (
+      await within(rootItem).findByText('Local reply behind unloaded page 2', { selector: 'p' })
+    ).closest('li') as HTMLElement;
+
+    // Delete r3 while page 2 is still unloaded.
+    fireEvent.click(within(r3Item).getByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete comment' }),
+    );
+
+    await waitFor(() =>
+      expect(
+        within(rootItem).queryByText('Local reply behind unloaded page 2'),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: 'Comments, 3 comments' })).toBeInTheDocument();
+
+    // Load page 2 -> only r1 and r2 exist, with parent reply_count back at 2.
+    fireEvent.click(within(rootItem).getByRole('button', { name: 'Load more replies' }));
+    expect(await within(rootItem).findByText('Page 2 reply')).toBeInTheDocument();
+    fireEvent.click(within(rootItem).getByRole('button', { name: 'Hide replies' }));
+    expect(within(rootItem).getByRole('button', { name: 'View 2 replies' })).toBeInTheDocument();
   });
 });

@@ -187,30 +187,35 @@ export function PostDetailPage() {
     );
   }
 
-  if (query.isError) {
-    const notFound = query.error instanceof ApiError && query.error.status === 404;
+  const notFound = query.isError && query.error instanceof ApiError && query.error.status === 404;
+
+  if (notFound) {
     return (
       <div className="aic-page-narrow">
-        {notFound ? (
-          <div className="aic-card">
-            <EmptyState
-              title="This post isn't available"
-              description="It may have been deleted by its author."
-              action={
-                <Link to="/" className="btn btn-primary btn-sm">
-                  Back to feed
-                </Link>
-              }
-            />
-          </div>
-        ) : (
-          <ErrorAlert
-            title="Could not load the post"
-            message="Check your connection and try again."
-            onRetry={() => void query.refetch()}
-            isRetrying={query.isRefetching}
+        <div className="aic-card">
+          <EmptyState
+            title="This post isn't available"
+            description="It may have been deleted by its author."
+            action={
+              <Link to="/" className="btn btn-primary btn-sm">
+                Back to feed
+              </Link>
+            }
           />
-        )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!query.data) {
+    return (
+      <div className="aic-page-narrow">
+        <ErrorAlert
+          title="Could not load the post"
+          message="Check your connection and try again."
+          onRetry={() => void query.refetch()}
+          isRetrying={query.isRefetching}
+        />
       </div>
     );
   }

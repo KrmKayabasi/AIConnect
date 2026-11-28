@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { hashKey, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { Avatar, ConfirmModal, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
-import type { CommentResponse } from '@/types/feed';
+import type { CommentResponse, PostResponse } from '@/types/feed';
 import { createComment, deleteComment, updateComment } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { useCommentReplies } from '../hooks/feedQueries';
@@ -14,8 +14,9 @@ import {
   appendCommentToInfiniteCache,
   dedupeById,
   flattenPages,
+  hasCommentInInfiniteCache,
   isCommentDeleted,
-  removeCommentFromInfiniteCache,
+  patchPostInCaches,
   replaceCommentInInfiniteCache,
   seedRepliesCache,
   updateCommentInInfiniteCache,
@@ -35,15 +36,40 @@ export interface CommentItemProps {
   depth: number;
   /** React Query key of the list holding this comment. */
   listQueryKey: QueryKey;
-  /** Sync edits/anonymization/reply counts if this item also lives in a parent's local-only array. */
+  /** React Query key of the parent comment's list so deleting a reply syncs its `reply_count`. */
+  parentListQueryKey?: QueryKey;
+  /** Sync edits/reply counts if this item also lives in a parent's local-only array. */
   onLocalUpdate?: (
     commentId: string,
     updater: (current: CommentResponse) => CommentResponse,
   ) => void;
-  /** Remove from a parent's local-only replies array when deleted as a leaf. */
+  /** Remove from a parent's local-only array once the server list has been refreshed after delete. */
   onLocalRemove?: (commentId: string) => void;
-  /** Notify parent when a leaf child is deleted so its `reply_count` decrements. */
-  onChildLeafDeleted?: () => void;
+}
+
+/**
+ * Reconcile a comment's own replies cache after delete:
+ * - hard-deleted (absent from refreshed list): remove cache so no 404 refetch fires.
+ * - anonymized (present in refreshed list): invalidate if actively expanded so live replies
+ *   refresh in place, or reset if collapsed so stale cached pages cannot hide/miscount new replies
+ *   and re-expanding always fetches fresh from the server.
+ */
+function reconcileOwnRepliesCache(
+  queryClient: QueryClient,
+  commentId: string,
+  presentInList: boolean,
+): void {
+  const repliesKey = feedKeys.replies(commentId);
+  if (!presentInList) {
+    queryClient.removeQueries({ queryKey: repliesKey, exact: true });
+    return;
+  }
+  const query = queryClient.getQueryCache().find({ queryKey: repliesKey, exact: true });
+  if (query?.isActive()) {
+    void queryClient.invalidateQueries({ queryKey: repliesKey, exact: true });
+  } else {
+    void queryClient.resetQueries({ queryKey: repliesKey, exact: true });
+  }
 }
 
 /** Single comment node with collapsible oldest-first replies, inline reply, edit and delete. */
@@ -52,14 +78,22 @@ export function CommentItem({
   comment,
   depth,
   listQueryKey,
+  parentListQueryKey,
   onLocalUpdate,
   onLocalRemove,
-  onChildLeafDeleted,
 }: CommentItemProps) {
   const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
   const repliesRegionId = useId();
   const deletingRef = useRef(false);
+  const syncingAfterDeleteRef = useRef(false);
+  const postCountSyncedRef = useRef(false);
+  const postCountFallbackAppliedRef = useRef(false);
+  const pendingDeleteFallbackRef = useRef(true);
+  const deletedListUpdateCountRef = useRef(0);
+  const listQueryKeyRef = useRef(listQueryKey);
+  const parentListQueryKeyRef = useRef(parentListQueryKey);
+  const onLocalRemoveRef = useRef(onLocalRemove);
   const replyButtonRef = useRef<HTMLButtonElement | null>(null);
   const editButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreEditFocusRef = useRef(false);
@@ -68,10 +102,20 @@ export function CommentItem({
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [deletedPendingSync, setDeletedPendingSync] = useState(false);
+  const [syncingAfterDelete, setSyncingAfterDelete] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [canRetryDelete, setCanRetryDelete] = useState(true);
   const [repliesOpen, setRepliesOpen] = useState(false);
   const [localReplies, setLocalReplies] = useState<CommentResponse[]>([]);
+
+  const listQueryHash = hashKey(listQueryKey);
+
+  useEffect(() => {
+    listQueryKeyRef.current = listQueryKey;
+    parentListQueryKeyRef.current = parentListQueryKey;
+    onLocalRemoveRef.current = onLocalRemove;
+  }, [listQueryKey, parentListQueryKey, onLocalRemove]);
 
   useEffect(() => {
     if (!editing && restoreEditFocusRef.current) {
@@ -81,17 +125,124 @@ export function CommentItem({
   }, [editing]);
 
   const repliesQuery = useCommentReplies(comment.id, repliesOpen);
-  const serverReplies = flattenPages(repliesQuery.data);
+  const serverReplies = useMemo(() => flattenPages(repliesQuery.data), [repliesQuery.data]);
   const mergedReplies = dedupeById([...serverReplies, ...localReplies]);
+
+  // Drop local replies once the server replies cache contains them so a later deletion can never
+  // resurrect a stale local copy.
+  useEffect(() => {
+    if (localReplies.length === 0 || serverReplies.length === 0) {
+      return;
+    }
+    const serverIds = new Set(serverReplies.map((item) => item.id));
+    if (localReplies.some((item) => serverIds.has(item.id))) {
+      setLocalReplies((previous) => previous.filter((item) => !serverIds.has(item.id)));
+    }
+  }, [localReplies, serverReplies]);
+
+  // Collapse the replies panel once a completed server fetch confirms zero replies remain.
+  useEffect(() => {
+    if (
+      repliesOpen &&
+      repliesQuery.isSuccess &&
+      !repliesQuery.isFetching &&
+      !repliesQuery.hasNextPage &&
+      mergedReplies.length === 0
+    ) {
+      setRepliesOpen(false);
+    }
+  }, [
+    repliesOpen,
+    repliesQuery.isSuccess,
+    repliesQuery.isFetching,
+    repliesQuery.hasNextPage,
+    mergedReplies.length,
+  ]);
+
+  // If `listQueryKey` recovers via another path (e.g., CommentSection's Retry, a parent's Retry,
+  // or a sibling delete) while this comment is awaiting post-delete sync, reconcile immediately
+  // so local-only entries are dropped instead of staying stuck as ghosts.
+  useEffect(() => {
+    if (!deletedPendingSync) {
+      return;
+    }
+    let reconciled = false;
+
+    const reconcileFromExternalRefresh = () => {
+      if (reconciled || syncingAfterDeleteRef.current) {
+        return;
+      }
+      const currentListKey = listQueryKeyRef.current;
+      const state = queryClient.getQueryState(currentListKey);
+      if (
+        !state ||
+        state.status !== 'success' ||
+        state.dataUpdateCount <= deletedListUpdateCountRef.current
+      ) {
+        return;
+      }
+
+      reconciled = true;
+      onLocalRemoveRef.current?.(comment.id);
+      const presentInList = hasCommentInInfiniteCache(queryClient, currentListKey, comment.id);
+      reconcileOwnRepliesCache(queryClient, comment.id, presentInList);
+      if (presentInList) {
+        setDeletedPendingSync(false);
+        setDeleteError(null);
+      }
+
+      if (!postCountSyncedRef.current) {
+        void queryClient
+          .invalidateQueries(
+            { queryKey: feedKeys.post(postId), exact: true },
+            { throwOnError: true },
+          )
+          .then(() => {
+            postCountSyncedRef.current = true;
+            const refreshedPost = queryClient.getQueryData<PostResponse>(feedKeys.post(postId));
+            if (refreshedPost) {
+              patchPostInCaches(queryClient, postId, (post) => ({
+                ...post,
+                comment_count: refreshedPost.comment_count,
+              }));
+            }
+          })
+          .catch(() => {
+            // Preserve post error state (including 404); ignore transient background failures.
+          });
+      }
+
+      const currentParentListKey = parentListQueryKeyRef.current;
+      if (currentParentListKey) {
+        void queryClient.invalidateQueries({ queryKey: currentParentListKey, exact: true });
+      }
+    };
+
+    reconcileFromExternalRefresh();
+
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (event.query.queryHash === listQueryHash && event.type === 'updated') {
+        reconcileFromExternalRefresh();
+      }
+    });
+  }, [deletedPendingSync, queryClient, listQueryHash, comment.id, postId]);
 
   const deleted = isCommentDeleted(comment);
   const author = comment.author;
   const authorName = author ? author.display_name || author.username : '';
   const isOwn = Boolean(!deleted && user && author && user.id === author.id);
-  const visibleReplyCount =
-    repliesQuery.isSuccess && !repliesQuery.hasNextPage
-      ? mergedReplies.length
-      : Math.max(comment.reply_count, mergedReplies.length);
+  const listUpdatedAt = queryClient.getQueryState(listQueryKey)?.dataUpdatedAt ?? 0;
+  const repliesQueryState = queryClient.getQueryState(feedKeys.replies(comment.id));
+  const hasFreshCompleteReplies =
+    repliesQuery.isSuccess &&
+    !repliesQuery.hasNextPage &&
+    !repliesQueryState?.isInvalidated &&
+    (repliesOpen || repliesQuery.dataUpdatedAt > listUpdatedAt);
+  const visibleReplyCount = hasFreshCompleteReplies
+    ? mergedReplies.length
+    : repliesOpen
+      ? Math.max(comment.reply_count, mergedReplies.length)
+      : Math.max(comment.reply_count, localReplies.length);
 
   const updateSelfReplyCount = (delta: number) => {
     const updater = (current: CommentResponse): CommentResponse => ({
@@ -129,55 +280,148 @@ export function CommentItem({
     setEditing(false);
   };
 
+  const syncPostCountFromServer = (
+    postResult: PromiseSettledResult<unknown>,
+    applyFallbackDecrement: boolean,
+  ) => {
+    if (postResult.status === 'fulfilled') {
+      postCountSyncedRef.current = true;
+      const refreshedPost = queryClient.getQueryData<PostResponse>(feedKeys.post(postId));
+      if (refreshedPost) {
+        patchPostInCaches(queryClient, postId, (post) => ({
+          ...post,
+          comment_count: refreshedPost.comment_count,
+        }));
+      }
+      return;
+    }
+
+    // Never overwrite a 404 error via setQueryData — PostDetailPage relies on it to show
+    // "This post isn't available".
+    const postError = postResult.reason ?? queryClient.getQueryState(feedKeys.post(postId))?.error;
+    if (postError instanceof ApiError && postError.status === 404) {
+      return;
+    }
+
+    if (
+      applyFallbackDecrement &&
+      !postCountSyncedRef.current &&
+      !postCountFallbackAppliedRef.current
+    ) {
+      postCountFallbackAppliedRef.current = true;
+      adjustPostCommentCount(queryClient, postId, -1);
+    }
+  };
+
+  /**
+   * Reconcile caches against the backend after DELETE /comments/{id} (204) or 404/409.
+   * Never guesses leaf removal vs `[deleted]` anonymization from client-side `visibleReplyCount`.
+   */
+  const syncAfterDelete = async (applyPostCountFallback: boolean): Promise<boolean> => {
+    const [listResult, postResult] = await Promise.allSettled([
+      queryClient.invalidateQueries(
+        { queryKey: listQueryKey, exact: true },
+        { throwOnError: true },
+      ),
+      queryClient.invalidateQueries(
+        { queryKey: feedKeys.post(postId), exact: true },
+        { throwOnError: true },
+      ),
+      parentListQueryKey
+        ? queryClient.invalidateQueries(
+            { queryKey: parentListQueryKey, exact: true },
+            { throwOnError: true },
+          )
+        : Promise.resolve(),
+    ]);
+
+    syncPostCountFromServer(postResult, applyPostCountFallback);
+
+    if (listResult.status === 'rejected') {
+      return false;
+    }
+
+    onLocalRemove?.(comment.id);
+    reconcileOwnRepliesCache(
+      queryClient,
+      comment.id,
+      hasCommentInInfiniteCache(queryClient, listQueryKey, comment.id),
+    );
+
+    return true;
+  };
+
   const handleDelete = async () => {
     if (deletingRef.current) {
       return;
     }
     deletingRef.current = true;
+    postCountSyncedRef.current = false;
+    postCountFallbackAppliedRef.current = false;
     setDeleting(true);
     setDeleteError(null);
     setCanRetryDelete(true);
 
+    let applyPostCountFallback = true;
+    let conflictOrGoneMessage: string | null = null;
+
     try {
       await deleteComment(comment.id);
-      const hasReplies = visibleReplyCount > 0;
-      if (hasReplies) {
-        const deletedAt = new Date().toISOString();
-        const anonymize = (current: CommentResponse): CommentResponse => ({
-          ...current,
-          author: null,
-          body: null,
-          deleted_at: deletedAt,
-        });
-        updateCommentInInfiniteCache(queryClient, listQueryKey, comment.id, anonymize);
-        onLocalUpdate?.(comment.id, anonymize);
-      } else {
-        removeCommentFromInfiniteCache(queryClient, listQueryKey, comment.id);
-        onLocalRemove?.(comment.id);
-        onChildLeafDeleted?.();
-      }
-      adjustPostCommentCount(queryClient, postId, -1);
-      setReplying(false);
-      setEditing(false);
-      setConfirmDelete(false);
     } catch (caught) {
-      setConfirmDelete(false);
       if (caught instanceof ApiError && (caught.status === 404 || caught.status === 409)) {
-        setDeleteError(
+        applyPostCountFallback = false;
+        conflictOrGoneMessage =
           caught.status === 409
             ? caught.detail || 'This comment was already deleted.'
-            : 'This comment is no longer available.',
-        );
-        setCanRetryDelete(false);
-        void queryClient.invalidateQueries({ queryKey: listQueryKey });
-        void queryClient.invalidateQueries({ queryKey: feedKeys.post(postId) });
+            : 'This comment is no longer available.';
       } else {
+        setConfirmDelete(false);
+        deletingRef.current = false;
+        setDeleting(false);
         setDeleteError('The comment was not deleted. Try again.');
         setCanRetryDelete(true);
+        return;
+      }
+    }
+
+    setReplying(false);
+    setEditing(false);
+    pendingDeleteFallbackRef.current = applyPostCountFallback;
+    deletedListUpdateCountRef.current =
+      queryClient.getQueryState(listQueryKey)?.dataUpdateCount ?? 0;
+
+    const synced = await syncAfterDelete(applyPostCountFallback);
+    setConfirmDelete(false);
+    deletingRef.current = false;
+    setDeleting(false);
+
+    if (!synced) {
+      setDeletedPendingSync(true);
+      setDeleteError(
+        conflictOrGoneMessage ?? 'Comment deleted, but the thread could not be refreshed.',
+      );
+      setCanRetryDelete(false);
+    } else if (conflictOrGoneMessage) {
+      setDeleteError(conflictOrGoneMessage);
+      setCanRetryDelete(false);
+    }
+  };
+
+  const handleRetryDeleteSync = async () => {
+    if (syncingAfterDeleteRef.current) {
+      return;
+    }
+    syncingAfterDeleteRef.current = true;
+    setSyncingAfterDelete(true);
+    try {
+      const synced = await syncAfterDelete(pendingDeleteFallbackRef.current);
+      if (synced) {
+        setDeletedPendingSync(false);
+        setDeleteError(null);
       }
     } finally {
-      deletingRef.current = false;
-      setDeleting(false);
+      syncingAfterDeleteRef.current = false;
+      setSyncingAfterDelete(false);
     }
   };
 
@@ -279,58 +523,69 @@ export function CommentItem({
             <>
               <p className="aic-comment-body">{comment.body}</p>
 
-              <div className="aic-comment-actions">
-                {isAuthenticated ? (
-                  <button
-                    ref={replyButtonRef}
-                    type="button"
-                    className="aic-comment-action"
-                    aria-label={`Reply to ${authorName}'s comment`}
-                    aria-expanded={replying}
-                    onClick={() => setReplying((open) => !open)}
-                  >
-                    Reply
-                  </button>
-                ) : null}
-
-                {isOwn ? (
-                  <>
+              {!deletedPendingSync ? (
+                <div className="aic-comment-actions">
+                  {isAuthenticated ? (
                     <button
-                      ref={editButtonRef}
+                      ref={replyButtonRef}
                       type="button"
                       className="aic-comment-action"
-                      aria-label="Edit comment"
-                      onClick={() => {
-                        setReplying(false);
-                        setDeleteError(null);
-                        setEditing(true);
-                      }}
+                      aria-label={`Reply to ${authorName}'s comment`}
+                      aria-expanded={replying}
+                      onClick={() => setReplying((open) => !open)}
                     >
-                      Edit
+                      Reply
                     </button>
-                    <button
-                      type="button"
-                      className="aic-comment-action aic-comment-action-danger"
-                      aria-label="Delete comment"
-                      onClick={() => {
-                        setDeleteError(null);
-                        setConfirmDelete(true);
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </>
-                ) : null}
-              </div>
+                  ) : null}
+
+                  {isOwn ? (
+                    <>
+                      <button
+                        ref={editButtonRef}
+                        type="button"
+                        className="aic-comment-action"
+                        aria-label="Edit comment"
+                        onClick={() => {
+                          setReplying(false);
+                          setDeleteError(null);
+                          setEditing(true);
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="aic-comment-action aic-comment-action-danger"
+                        aria-label="Delete comment"
+                        onClick={() => {
+                          setDeleteError(null);
+                          setConfirmDelete(true);
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
             </>
           )}
 
           {deleteError ? (
             <ErrorAlert
               className="mt-2"
+              variant={deletedPendingSync ? 'warning' : 'danger'}
               message={deleteError}
-              onRetry={canRetryDelete ? () => setConfirmDelete(true) : undefined}
-              onDismiss={() => setDeleteError(null)}
+              onRetry={
+                deletedPendingSync
+                  ? () => void handleRetryDeleteSync()
+                  : canRetryDelete
+                    ? () => setConfirmDelete(true)
+                    : undefined
+              }
+              retryLabel={deletedPendingSync ? 'Refresh' : 'Retry'}
+              isRetrying={deletedPendingSync ? syncingAfterDelete : false}
+              onDismiss={deletedPendingSync ? undefined : () => setDeleteError(null)}
             />
           ) : null}
 
@@ -363,7 +618,20 @@ export function CommentItem({
             className="aic-replies-toggle"
             aria-expanded={repliesOpen}
             aria-controls={repliesRegionId}
-            onClick={() => setRepliesOpen((open) => !open)}
+            onClick={() => {
+              if (
+                !repliesOpen &&
+                repliesQuery.isSuccess &&
+                repliesQuery.dataUpdatedAt <= listUpdatedAt &&
+                mergedReplies.length !== comment.reply_count
+              ) {
+                void queryClient.invalidateQueries({
+                  queryKey: feedKeys.replies(comment.id),
+                  exact: true,
+                });
+              }
+              setRepliesOpen((open) => !open);
+            }}
           >
             {repliesOpen
               ? 'Hide replies'
@@ -409,6 +677,7 @@ export function CommentItem({
                   comment={reply}
                   depth={depth + 1}
                   listQueryKey={feedKeys.replies(comment.id)}
+                  parentListQueryKey={listQueryKey}
                   onLocalUpdate={(replyId, updater) =>
                     setLocalReplies((previous) =>
                       previous.map((item) => (item.id === replyId ? updater(item) : item)),
@@ -417,12 +686,6 @@ export function CommentItem({
                   onLocalRemove={(removedId) =>
                     setLocalReplies((previous) => previous.filter((item) => item.id !== removedId))
                   }
-                  onChildLeafDeleted={() => {
-                    updateSelfReplyCount(-1);
-                    if (visibleReplyCount <= 1 && !repliesQuery.hasNextPage) {
-                      setRepliesOpen(false);
-                    }
-                  }}
                 />
               ))}
             </ol>
@@ -463,7 +726,7 @@ export function CommentItem({
         description={
           visibleReplyCount > 0
             ? "Replies to this comment will stay visible, and this comment will show as [deleted]. This can't be undone."
-            : "This comment will be permanently removed. This can't be undone."
+            : "This comment will be permanently removed. If someone has replied, it will show as [deleted] instead. This can't be undone."
         }
         confirmLabel="Delete comment"
         variant="danger"

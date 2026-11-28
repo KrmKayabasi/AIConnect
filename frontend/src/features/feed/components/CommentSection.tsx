@@ -1,4 +1,4 @@
-import { useState, type Ref } from 'react';
+import { useEffect, useMemo, useState, type Ref } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@features/account';
@@ -50,8 +50,22 @@ export function CommentSection({ postId, commentCount, composerRef }: CommentSec
     isFetchNextPageError: nextPageFailed,
   } = commentsQuery;
 
-  const serverComments = flattenPages(commentsQuery.data);
-  const serverCommentIds = new Set(serverComments.map((item) => item.id));
+  const serverComments = useMemo(() => flattenPages(commentsQuery.data), [commentsQuery.data]);
+  const serverCommentIds = useMemo(
+    () => new Set(serverComments.map((item) => item.id)),
+    [serverComments],
+  );
+  // Drop local root comments once the server list carries them so a later deletion can never
+  // resurrect a stale local copy.
+  useEffect(() => {
+    if (localRootComments.length === 0 || serverCommentIds.size === 0) {
+      return;
+    }
+    if (localRootComments.some((item) => serverCommentIds.has(item.id))) {
+      setLocalRootComments((previous) => previous.filter((item) => !serverCommentIds.has(item.id)));
+    }
+  }, [localRootComments, serverCommentIds]);
+
   // Keep locally created root comments visible while initial fetch is pending/errored, but let
   // fresh server pages own ordering and fields as soon as the comment arrives from the backend.
   const pendingLocalRootComments = localRootComments.filter(
