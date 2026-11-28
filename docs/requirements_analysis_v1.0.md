@@ -10,8 +10,16 @@
 | Group | Pentabytes |
 | Members | Alperen Kara (150230048), Kerem Kayabaş (150240032), Oğuzhan Gündoğdu (150230025), Ali Mert Kaya (150240022), Sami Kaan Tamer (150220026) |
 | Instructors | Tolga Ovatman, Ayşe Tosun Kühn |
-| Submission date | 2026-11-23 |
+| Submission date | 2026-11-29 |
 | Version | 1.2 |
+
+## Change Log
+
+| Version | Date | Section(s) | Change |
+|---|---|---|---|
+| 1.0 | 2026-11-16 | 1–3 | Initial requirements (functional, non-functional, use cases) from Charter v1.1 and Project Plan v1.1. |
+| 1.1 | 2026-11-21 | 2–3 | Added the community-admin model (UT-06, FR-83–FR-87, UC-31) and the text-safety rule (NFR-04). |
+| 1.2 | 2026-11-29 | 2–5 | Added §4 User Interface Model and §5 Flow Diagrams; restored `shall`/`should` wording and the NFR *Applies to* column; trimmed prose to the word limit. |
 
 ## Table of Contents
 
@@ -379,17 +387,22 @@ flowchart LR
     Member --> UC26
     Member --> UC27
     Member --> UC28
+    Member --> UC29
     Member --> UC30
     Admin --> UC14
     Admin --> UC21
     Admin --> UC24
     CAdmin --> UC24
     CAdmin --> UC31
-    UC27 -.->|«include»| UC29
-    UC28 -.->|«include»| UC29
+    UC27 -.->|«extend»| UC29
+    UC28 -.->|«extend»| UC29
+    UC26 -.->|«extend»| UC10
+    UC08 -.->|«extend»| UC26
     UC27 --- ModelAPI
     UC28 --- ModelAPI
 ```
+
+*Whole system: guests register and sign in; members use every feature; administrators and community admins specialize Member. UC-27/UC-28 extend to review (UC-29) and call the Model API.*
 
 #### 3.3.2 Functionality-Specific Use Case Diagram — Account
 
@@ -414,6 +427,8 @@ flowchart LR
     Member --> UC05
 ```
 
+*Account: a guest registers and signs in; a member views and edits their profile and may delete the account.*
+
 #### 3.3.3 Functionality-Specific Use Case Diagram — Post & Feed
 
 ```mermaid
@@ -434,6 +449,8 @@ flowchart LR
     Member --> UC09
     Member --> UC10
 ```
+
+*Post & Feed: a member creates and manages posts, follows users, likes and comments, and reads the home feed.*
 
 #### 3.3.4 Functionality-Specific Use Case Diagram — Articles and Taxonomy
 
@@ -456,6 +473,8 @@ flowchart LR
     Admin --> UC14
 ```
 
+*Articles & Taxonomy: members publish, edit and read articles; an administrator manages topics and tags.*
+
 #### 3.3.5 Functionality-Specific Use Case Diagram — Issues
 
 ```mermaid
@@ -476,6 +495,8 @@ flowchart LR
     Member --> UC18
     Member --> UC19
 ```
+
+*Issues: a member opens, browses, answers and manages the status of issues.*
 
 #### 3.3.6 Functionality-Specific Use Case Diagram — Communities
 
@@ -505,17 +526,19 @@ flowchart LR
     CAdmin --> UC31
 ```
 
+*Communities: members request, join and post; an administrator reviews requests; a community admin manages the community and its members.*
+
 #### 3.3.7 Functionality-Specific Use Case Diagram — Search and Recommendations
 
 ```mermaid
 flowchart LR
     Member["UT-02 Member"]
+    UC08(["UC-08: Follow / unfollow user (Post & Feed)"])
+    UC10(["UC-10: Read home feed (Post & Feed)"])
 
     subgraph SearchRec["Search & Recommendation Modules"]
         UC25(["UC-25: Search content"])
         UC26(["UC-26: View recommendations"])
-        UC10(["UC-10: Read home feed"])
-        UC08(["UC-08: Follow / unfollow user"])
     end
 
     Member --> UC25
@@ -523,6 +546,8 @@ flowchart LR
     UC26 -.->|«extend»| UC10
     UC08 -.->|«extend»| UC26
 ```
+
+*Search & Recommendation: a member searches and views recommendations, which extend the home feed (UC-10) and follow graph (UC-08), both owned by Post & Feed.*
 
 #### 3.3.8 Functionality-Specific Use Case Diagram — AI Assistant
 
@@ -540,11 +565,13 @@ flowchart LR
     Member --> UC27
     Member --> UC28
     Member --> UC29
-    UC27 -.->|«include»| UC29
-    UC28 -.->|«include»| UC29
+    UC27 -.->|«extend»| UC29
+    UC28 -.->|«extend»| UC29
     UC27 --- ModelAPI
     UC28 --- ModelAPI
 ```
+
+*AI Assistant: a member requests inference or a draft/edit and reviews the suggestion; UC-27/UC-28 extend to review and call the Model API.*
 
 #### 3.3.9 Functionality-Specific Use Case Diagram — Notifications (optional)
 
@@ -559,22 +586,31 @@ flowchart LR
     Member --> UC30
 ```
 
+*Notifications (optional): a member receives typed notifications of others' actions.*
+
 ---
 
 ### 3.4 Use Cases
 
 #### 3.4.1 Coverage Matrix
 
-| Task | FRs | Use cases | Scenarios |
-|---|---|---|---|
-| T-04 | FR-01–10 | UC-01–05 | SC-01, 02, 08 |
-| T-05 | FR-11–21 | UC-06–10 | SC-02 |
-| T-06 | FR-22–29 | UC-11–14 | SC-03, 08 |
-| T-07 | FR-30–40 | UC-15–19 | SC-04 |
-| T-08 | FR-41–50, 83–87 | UC-20–24, 31 | SC-05, 08 |
-| T-09 | FR-51–56 | UC-25, 26 | SC-01, 06 |
-| T-10 | FR-57–69 | UC-27–29 | SC-07 |
-| T-11 | FR-70–82 | UC-30 | SC-09 |
+| Task | FRs | Use cases | Deliverables | Scenarios |
+|---|---|---|---|---|
+| T-01 | — | — | D-01 | — |
+| T-02 | — | — | D-02 | — |
+| T-03 | — | — | D-03, D-04 | — |
+| T-04 | FR-01–10 | UC-01–05 | D-05, D-14 | SC-01, 02, 08 |
+| T-05 | FR-11–21 | UC-06–10 | D-06, D-14 | SC-02 |
+| T-06 | FR-22–29 | UC-11–14 | D-07, D-14 | SC-03, 08 |
+| T-07 | FR-30–40 | UC-15–19 | D-08, D-14 | SC-04 |
+| T-08 | FR-41–50, 83–87 | UC-20–24, 31 | D-09, D-14 | SC-05, 08 |
+| T-09 | FR-51–56 | UC-25, 26 | D-02, D-10, D-11, D-14 | SC-01, 06 |
+| T-10 | FR-57–69 | UC-27–29 | D-12, D-14 | SC-07 |
+| T-11 | FR-70–82 | UC-30 | D-13, D-14 | SC-09 |
+| T-12 | — | — | D-15 | — |
+| T-13 | — | — | D-16, D-01 | — |
+
+T-01–T-03, T-12 and T-13 are non-functional tasks with no FR/UC: they deliver the documentation (D-01), infrastructure (D-02), UI/data design (D-03, D-04), tests (D-15) and release (D-16), and are verified by the NFRs and technical constraints (§2.2, §2.3). Every functional task ships its backend deliverable plus the web frontend (D-14).
 
 #### 3.4.2 Detailed Use Cases
 
