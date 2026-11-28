@@ -240,8 +240,9 @@ def create_post(
             db.flush()
 
         media_responses = [_to_media_response(item) for item in ordered_media]
-        follower_ids = repository.get_follower_ids(db, author.id)
-        cache.schedule_feed_invalidation(db, [author.id, *follower_ids])
+        if community_id is None:
+            follower_ids = repository.get_follower_ids(db, author.id)
+            cache.schedule_feed_invalidation(db, [author.id, *follower_ids])
         db.commit()
         db.refresh(post)
     except ServiceUnavailableError:
@@ -379,8 +380,9 @@ def delete_post(
 
     object_keys = [item.object_key for item in post.media]
     try:
-        follower_ids = repository.get_follower_ids(db, post.author_id)
-        cache.schedule_feed_invalidation(db, [post.author_id, *follower_ids])
+        if post.community_id is None:
+            follower_ids = repository.get_follower_ids(db, post.author_id)
+            cache.schedule_feed_invalidation(db, [post.author_id, *follower_ids])
         repository.delete_post(db, post)
         db.commit()
     except SQLAlchemyError:

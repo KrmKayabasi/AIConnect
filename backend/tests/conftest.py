@@ -150,7 +150,6 @@ def db_session(test_engine: Engine, test_redis: Redis) -> Generator[Session, Non
         autoflush=False,
         expire_on_commit=False,
     )
-    session.info["redis"] = test_redis
     try:
         yield session
     finally:
@@ -223,9 +222,6 @@ def client(db_session: Session, test_redis: Redis) -> Generator[TestClient, None
     application = create_app()
 
     def _override_get_db() -> Generator[Session, None, None]:
-        redis_override = application.dependency_overrides.get(get_redis)
-        if redis_override is not None:
-            db_session.info["redis"] = redis_override()
         yield db_session
 
     application.dependency_overrides[get_db] = _override_get_db

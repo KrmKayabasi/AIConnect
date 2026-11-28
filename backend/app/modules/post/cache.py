@@ -1,8 +1,10 @@
 """Redis home-feed key cache and after-commit invalidation hooks (TC-05, WBS-5.4b).
 
-Under `feed:v1:{user_id}`, caches the newest `FEED_CACHE_SIZE` `(created_at, id)` post keys
-of a user's home feed with a TTL of `FEED_CACHE_TTL_SECONDS`. Hydration (like counts,
-comment counts, `liked_by_me`, `followed_by_me`, and presigned media URLs) always happens
+Under `feed:v1:{user_id}:{gen}`, caches the newest `FEED_CACHE_SIZE` `(created_at, id)` post keys
+of a user's home feed with a TTL of `FEED_CACHE_TTL_SECONDS`. Invalidation increments the generation
+counter at `feed:v1:gen:{user_id}`, guaranteeing that concurrent cache fills write to obsolete
+generation keys rather than storing a stale window (race condition prevention). Hydration (like
+counts, comment counts, `liked_by_me`, `followed_by_me`, and presigned media URLs) always happens
 in `service.list_feed` / `_hydrate_posts` and is never cached.
 """
 
@@ -19,7 +21,6 @@ from redis.exceptions import RedisError
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
-from app.core import redis as core_redis
 from app.core.config import get_settings
 from app.core.pagination import KeysetCursor
 from app.core.redis import get_redis
@@ -28,29 +29,30 @@ from . import repository
 
 logger = logging.getLogger("app.modules.post")
 
-FEED_CACHE_KEY_PREFIX = "feed:v1:"
-_CORE_GET_REDIS = core_redis.get_redis
+FEED_GEN_KEY_PREFIX = "feed:v1:gen:"
+FEED_DATA_KEY_PREFIX = "feed:v1:"
 _PENDING_IDS_KEY = "_feed_cache_invalidate_user_ids"
 _HOOK_REGISTERED_KEY = "_feed_cache_hook_registered"
-_SESSION_REDIS_KEY = "redis"
 
 
-def feed_cache_key(user_id: uuid.UUID) -> str:
-    """Return the Redis key holding the cached home-feed window for `user_id`."""
-    return f"{FEED_CACHE_KEY_PREFIX}{user_id}"
+def feed_gen_key(user_id: uuid.UUID) -> str:
+    """Return the Redis key holding the feed generation counter for `user_id`."""
+    return f"{FEED_GEN_KEY_PREFIX}{user_id}"
 
 
-def _resolve_redis(db: Session | None = None, redis: Redis | None = None) -> Redis:
-    """Resolve explicit Redis client, monkeypatched get_redis, session test_redis, or default."""
-    if redis is not None:
-        return redis
-    if get_redis is not _CORE_GET_REDIS:
-        return get_redis()
-    if core_redis.get_redis is not _CORE_GET_REDIS:
-        return core_redis.get_redis()
-    if db is not None and isinstance(db.info.get(_SESSION_REDIS_KEY), Redis):
-        return db.info[_SESSION_REDIS_KEY]
-    return get_redis()
+def feed_data_key(user_id: uuid.UUID, gen: int = 0) -> str:
+    """Return the Redis key holding the cached feed window for `user_id` at `gen`."""
+    return f"{FEED_DATA_KEY_PREFIX}{user_id}:{gen}"
+
+
+def feed_cache_key(user_id: uuid.UUID, gen: int = 0) -> str:
+    """Backward-compatible helper returning the cached feed data key."""
+    return feed_data_key(user_id, gen)
+
+
+def _resolve_redis(redis: Redis | None = None) -> Redis:
+    """Return the explicit Redis client if provided, otherwise the process-wide client."""
+    return redis if redis is not None else get_redis()
 
 
 def _serialize_window(
@@ -67,29 +69,19 @@ def _serialize_window(
 
 def _deserialize_window(
     raw: str,
-    *,
-    cache_size: int,
 ) -> tuple[list[tuple[uuid.UUID, datetime]], bool] | None:
     try:
         data = json.loads(raw)
-        if isinstance(data, dict):
-            raw_items = data["items"]
-            has_more = bool(data.get("has_more", False))
-        elif isinstance(data, list):
-            raw_items = data
-            has_more = len(raw_items) >= cache_size
-        else:
+        if not isinstance(data, dict):
             return None
+        raw_items = data.get("items")
+        if not isinstance(raw_items, list):
+            return None
+        has_more = bool(data.get("has_more", False))
 
-        items: list[tuple[uuid.UUID, datetime]] = []
-        for entry in raw_items:
-            if isinstance(entry, dict):
-                post_id = uuid.UUID(str(entry["id"]))
-                created_at = datetime.fromisoformat(str(entry["created_at"]))
-            else:
-                post_id = uuid.UUID(str(entry[0]))
-                created_at = datetime.fromisoformat(str(entry[1]))
-            items.append((post_id, created_at))
+        items: list[tuple[uuid.UUID, datetime]] = [
+            (uuid.UUID(str(entry[0])), datetime.fromisoformat(str(entry[1]))) for entry in raw_items
+        ]
         return items, has_more
     except (ValueError, KeyError, IndexError, TypeError):
         return None
@@ -134,13 +126,18 @@ def get_feed_page_keys(
     settings = get_settings()
     cache_size = settings.FEED_CACHE_SIZE
     ttl = settings.FEED_CACHE_TTL_SECONDS
-    redis_client = _resolve_redis(db, redis)
-    key = feed_cache_key(viewer_id)
+    redis_client = _resolve_redis(redis)
+    gen_key = feed_gen_key(viewer_id)
 
     redis_available = True
+    gen = 0
     raw: str | None = None
     try:
-        raw = redis_client.get(key)
+        gen_raw = redis_client.get(gen_key)
+        if gen_raw is not None:
+            gen = int(gen_raw)
+        data_key = feed_data_key(viewer_id, gen)
+        raw = redis_client.get(data_key)
     except RedisError:
         redis_available = False
         logger.warning(
@@ -150,7 +147,7 @@ def get_feed_page_keys(
         )
 
     if raw is not None:
-        parsed = _deserialize_window(raw, cache_size=cache_size)
+        parsed = _deserialize_window(raw)
         if parsed is not None:
             window, window_has_more = parsed
             sliced = _slice_cached_window(
@@ -176,9 +173,10 @@ def get_feed_page_keys(
     db_window_rows = repository.list_feed_post_ids(db, viewer_id, None, cache_size)
     window = db_window_rows[:cache_size]
     window_has_more = len(db_window_rows) > cache_size
+    data_key = feed_data_key(viewer_id, gen)
     try:
         redis_client.set(
-            key,
+            data_key,
             _serialize_window(window, has_more=window_has_more),
             ex=ttl,
         )
@@ -208,17 +206,21 @@ def invalidate_feed_cache(
     db: Session | None = None,
     redis: Redis | None = None,
 ) -> None:
-    """Delete `feed:v1:{user_id}` keys in Redis; log and swallow any Redis error."""
-    keys = list(dict.fromkeys(feed_cache_key(uid) for uid in user_ids))
-    if not keys:
+    """Increment `feed:v1:gen:{user_id}` counters; log and swallow any Redis error."""
+    del db  # unused compatibility argument
+    unique_ids = list(dict.fromkeys(user_ids))
+    if not unique_ids:
         return
     try:
-        redis_client = _resolve_redis(db, redis)
-        redis_client.delete(*keys)
+        redis_client = _resolve_redis(redis)
+        pipe = redis_client.pipeline(transaction=False)
+        for uid in unique_ids:
+            pipe.incr(feed_gen_key(uid))
+        pipe.execute()
     except Exception:
         logger.warning(
-            "Failed to invalidate feed cache keys=%s",
-            keys,
+            "Failed to invalidate feed cache for users=%s",
+            unique_ids,
             exc_info=True,
         )
 
@@ -229,16 +231,20 @@ def _on_after_commit(session: Session) -> None:
         return
     user_ids = list(pending)
     pending.clear()
-    invalidate_feed_cache(user_ids, db=session)
+    invalidate_feed_cache(user_ids)
 
 
 def _on_after_rollback(session: Session) -> None:
+    if session.in_nested_transaction():
+        return
     pending: set[uuid.UUID] | None = session.info.get(_PENDING_IDS_KEY)
     if pending:
         pending.clear()
 
 
-def _on_after_soft_rollback(session: Session, _previous_transaction: object) -> None:
+def _on_after_soft_rollback(session: Session, previous_transaction: object) -> None:
+    if getattr(previous_transaction, "nested", False) or session.in_nested_transaction():
+        return
     pending: set[uuid.UUID] | None = session.info.get(_PENDING_IDS_KEY)
     if pending:
         pending.clear()
@@ -250,9 +256,8 @@ def schedule_feed_invalidation(
     *,
     redis: Redis | None = None,
 ) -> None:
-    """Queue feed cache keys for deletion only after `db` successfully commits."""
-    if redis is not None:
-        db.info[_SESSION_REDIS_KEY] = redis
+    """Queue feed cache keys for invalidation only after `db` successfully commits."""
+    del redis  # unused compatibility argument
     pending: set[uuid.UUID] = db.info.setdefault(_PENDING_IDS_KEY, set())
     pending.update(user_ids)
     if not db.info.get(_HOOK_REGISTERED_KEY):
