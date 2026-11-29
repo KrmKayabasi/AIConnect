@@ -639,23 +639,20 @@ flowchart LR
 
 T-01–T-03, T-12 and T-13 are non-functional tasks with no FR/UC; they deliver documentation (D-01), infrastructure (D-02), UI/data design (D-03, D-04), tests (D-15) and release (D-16), verified by the NFRs and technical constraints. Every functional task ships its backend deliverable plus the web frontend (D-14).
 
-#### 3.4.2 Detailed Use Cases
+#### 3.4.2 Use-Case Summary
 
-Each row: actor, FRs, pre-condition, main flow, key alternative/exception and post-condition; further alternatives are branches within the flow.
+Each row gives actor, FRs, pre-condition, main flow, key alternative/exception and post-condition. One use case per module (UC-02, 06, 11, 19, 25, 29, 30, 31) is expanded in §3.4.3.
 
 | UC | Name | Actor | FRs | Pre | Main flow | Alt / exception | Post |
 |---|---|---|---|---|---|---|---|
 | UC-01 | Register account | Guest | FR-01 | On sign-up | Submit username/e-mail/password → validate → create member (name=username) → open sign-in. | Taken/weak input → field error. | Member exists; no session. |
-| UC-02 | Sign in / out | Guest, Member | FR-02–04 | Has account | Verify credentials → issue tokens, open feed → renew via refresh → sign out revokes this session. | Wrong credentials → generic error; too many → 429; expired/revoked refresh → re-auth. | Session active or revoked. |
 | UC-03 | Manage own profile | Member | FR-06, 07 | Signed in | Edit name/bio/interest tags/avatar → validate → save. | Invalid avatar → previous kept. | Profile saved. |
 | UC-04 | View user profile | Member | FR-05, 16 | Signed in | Open user → identity, counts, Follow, newest-first content (paged). | Deleted user → unavailable. | No change. |
 | UC-05 | Delete account | Member | FR-10, 53, 86 | Signed in | Confirm with password → delete account and content (replies-bearing → `[deleted]`) → revoke sessions, de-index. | Cancel → nothing; last admin → succession/archive. | Account and content gone. |
-| UC-06 | Create post | Member | FR-11, 12, 21, 53, 68 | Signed in | Write text and/or attach images or one video → validate/upload → publish to feeds/profile, index. | Invalid/empty → rejected; AI optional (UC-27/28). | Post live and indexed. |
 | UC-07 | Edit/delete own post | Member (author) | FR-08, 13, 14, 53 | Author | Edit text → marked, re-indexed; or delete (with media, likes, comments). | Non-author → 403. | Post updated or removed. |
 | UC-08 | Follow/unfollow | Member | FR-15 | Sees a user | Follow → relation, counts, posts enter feed; unfollow reverses. | Self/duplicate → rejected. | Follow relation updated. |
 | UC-09 | Like and comment | Member | FR-08, 17–20 | Sees post | Like (±1) → comment/reply threaded → edit/delete own (→ remove or `[deleted]`). | Empty → none; other's → refused. | Like/comment saved. |
 | UC-10 | Read home feed | Member | FR-12, 21 | Signed in | Open home → own+followed non-community posts, newest first, no gaps → open a thread. | Empty → prompt + recommendations. | No change. |
-| UC-11 | Publish article | Member | FR-22, 23, 53 | Signed in | Write title + Markdown (preview), pick topic/tags → publish → store, list, index. | Missing field/unknown taxonomy → rejected. | Article live and indexed. |
 | UC-12 | Edit/delete own article | Member (author) | FR-08, 24, 25, 53 | Author | Edit fields → save; or delete → gone from lists/search. | Non-author → refused. | Article updated or removed. |
 | UC-13 | Browse/read articles | Member | FR-26, 27 | Signed in | List newest first → filter by topic/tag → open one formatted. | Deleted → unavailable. | No change. |
 | UC-14 | Manage topics/tags | Administrator | FR-09, 28, 29 | Platform admin | Create/rename a unique topic/tag → appears in pickers → delete an unused one. | Duplicate/in-use/non-admin → refused. | Taxonomy updated. |
@@ -663,19 +660,122 @@ Each row: actor, FRs, pre-condition, main flow, key alternative/exception and po
 | UC-16 | Browse/filter issues | Member | FR-31, 40 | Signed in | List newest first → filter by tag/status → open with replies/solutions, accepted first. | Deleted → unavailable. | No change. |
 | UC-17 | Reply / propose solution | Member | FR-32, 33, 53 | Issue *open* | Reply threaded, or propose a solution (separate) → store, index. | Closed/empty → refused. | Reply/solution saved. |
 | UC-18 | Edit/delete issue content | Member (author) | FR-08, 36–39 | Author; edit needs *open* | Edit own issue/reply/solution; or delete (reply → `[deleted]`, solution clears acceptance). | Non-author or closed edit → refused. | Content edited or removed. |
-| UC-19 | Manage issue status | Member (issue author) | FR-31, 34, 35 | Issue author | Accept one solution (first) → close → reopen keeps acceptance; new acceptance replaces. | Non-author → refused. | Status/acceptance updated. |
 | UC-20 | Request community | Member | FR-41–43 | Signed in | Submit name + description → check name → store *pending* (reviewed in UC-21). | Name taken → rejected. | Request *pending*. |
 | UC-21 | Review request | Administrator | FR-09, 43, 44, 53 | Platform admin | Open pending (oldest) → approve (active, requester admin) or reject with a reason. | Deleted requester → 409; non-admin → refused. | Request approved/rejected. |
 | UC-22 | Join/leave community | Member | FR-45–47, 86 | Approved community | Join (role member, count +1); leave keeps posts; non-members read only. | Bad-state join; last admin leave → 409. | Membership updated. |
 | UC-23 | Post in / read community | Member | FR-11, 46, 48, 53 | Member to post | Read feed → a member posts (FR-11) → in community feed/profile/search, never home feed. | Non-member/archived → refused. | Community post stored. |
 | UC-24 | Manage community | Administrator; Community Admin | FR-09, 49, 50, 53, 87 | Admin of it / platform admin | Edit name (unique)/description; platform admin may archive (keep data) or delete (remove data). | Non-admin edit/archive/delete, duplicate → refused. | Community updated/archived/deleted. |
-| UC-25 | Search content | Member | FR-51–53 | Signed in | Enter keyword → ranked, highlighted results across types → filter by type/tag. | No match → "no results". | No change. |
 | UC-26 | View recommendations | Member | FR-54–56 | Signed in | Open home → "Suggested for you"/"Who to follow" by shared tags/follow graph, excluding self/followed. | None → newest + most-followed. | No change. |
 | UC-27 | AI media inference | Member; Model API | FR-57, 60–63, 67, 69 | Media attached | Acknowledge notice → *pending*, background → API → store suggestion → review (UC-29). | Error/timeout → *failed*; cancel → *cancelled*; no notice → nothing sent. | Suggestion stored or request ended. |
 | UC-28 | AI draft or edit | Member; Model API | FR-58–63, 67, 69 | Notice acknowledged | Request a draft or edit → *pending*, background → store suggestion (edit as diff) → review (UC-29); no post changed. | Error/timeout → *failed*; cancel → *cancelled*. | Suggestion stored or request ended. |
-| UC-29 | Review AI suggestion | Member | FR-64–68 | A completed suggestion | Accept → load to composer; or edit inline then confirm; or reject → unchanged → publish later via UC-06/07 ("AI-assisted"). | Opening/cancelling the editor sends no decision. | Decision recorded; nothing auto-published. |
-| UC-30 | Receive notifications | Member | FR-70–82 | Signed in | Another user acts → one typed notification, counter +1 → deliver live → member reads/marks read. | Self-action → none; offline → wait, show with count. | Notification shown/read. |
-| UC-31 | View/manage community members | Member; Community Admin | FR-08, 83–86 | Signed in | Any member views the paginated member list with roles; a community admin promotes/demotes admins, removes a member (may rejoin) and deletes any post. | Non-admin management → 403; remove admin before demote, or last admin → 409. | List shown; roles/posts updated. |
+
+#### 3.4.3 Detailed Use Cases
+
+One detailed use case per module (Template §3.4), with Actor/System steps and alternative (A) / exception (E) flows; the rest are summarised in §3.4.2.
+
+##### UC-02 — Sign in / out
+| Field | Value |
+|---|---|
+| Goal | Authenticate a member and end sessions securely |
+| Actors | UT-01 Guest, UT-02 Member |
+| Task · FRs | T-04 · FR-02–04 |
+
+**Pre-condition:** the actor has a registered account.
+**Main flow:** 1. **Actor:** enters an identifier (username or e-mail) and password. 2. **System:** verifies credentials, issues access + refresh tokens and opens the home feed. 3. **Actor:** keeps using the app; the client renews the access token via the refresh token. 4. **Actor:** signs out. 5. **System:** revokes the current session only.
+**A1 (step 3):** a valid, non-revoked refresh token yields a new access token.
+**E1 (step 2):** bad credentials show a generic error; too many attempts return 429 with a retry wait; a revoked or expired refresh token forces re-authentication.
+**Post-condition:** a session is active, or the current session is revoked.
+
+##### UC-06 — Create post
+| Field | Value |
+|---|---|
+| Goal | Publish a post to the author's feeds and search |
+| Actors | UT-02 Member |
+| Task · FRs | T-05 · FR-11, 12, 21, 53, 68 |
+
+**Pre-condition:** signed in.
+**Main flow:** 1. **Actor:** writes text and/or attaches images or one video. 2. **System:** validates length, type and size and uploads media. 3. **Actor:** publishes. 4. **System:** stores the post, shows it in the home feed and profile and indexes it.
+**A1 (step 1):** the member runs the AI assistant (UC-27/28) and loads an accepted suggestion, which marks the post AI-assisted (FR-68).
+**E1 (step 2):** an empty post, images and a video together, or over-limit input is rejected with a message; the text is kept.
+**Post-condition:** a post is live and indexed, or nothing is created.
+
+##### UC-11 — Publish article
+| Field | Value |
+|---|---|
+| Goal | Publish a Markdown article under a topic and tags |
+| Actors | UT-02 Member |
+| Task · FRs | T-06 · FR-22, 23, 53 |
+
+**Pre-condition:** signed in.
+**Main flow:** 1. **Actor:** writes a title and Markdown body with live preview and picks one topic and at least one tag. 2. **Actor:** publishes. 3. **System:** validates the fields and taxonomy, stores the article, lists it and indexes it.
+**A1 (step 1):** the author keeps editing a draft before publishing.
+**E1 (step 2):** a missing field or an unknown topic/tag is rejected; input is kept.
+**Post-condition:** the article is published and searchable, or nothing is stored.
+
+##### UC-19 — Manage issue status
+| Field | Value |
+|---|---|
+| Goal | Let the issue author accept a solution and open/close the issue |
+| Actors | UT-02 Member (issue author) |
+| Task · FRs | T-07 · FR-31, 34, 35 |
+
+**Pre-condition:** the actor authored an open issue with proposed solutions.
+**Main flow:** 1. **Actor:** accepts one proposed solution. 2. **System:** marks it accepted and shows it first. 3. **Actor:** closes the issue. 4. **System:** sets the status to closed. 5. **Actor:** later reopens it. 6. **System:** reopens the issue, keeping the accepted solution.
+**A1 (step 1):** accepting a different solution replaces the previous acceptance.
+**E1 (any step):** an action by a non-author is refused.
+**Post-condition:** the issue's status and accepted solution are updated.
+
+##### UC-25 — Search content
+| Field | Value |
+|---|---|
+| Goal | Find content and people across the platform |
+| Actors | UT-02 Member |
+| Task · FRs | T-09 · FR-51–53 |
+
+**Pre-condition:** signed in.
+**Main flow:** 1. **Actor:** enters a keyword. 2. **System:** returns ranked, highlighted results across posts, articles, issues, approved communities and users. 3. **Actor:** filters by type, and by tag for articles and issues.
+**A1 (step 3):** the member narrows the results to a single type.
+**E1 (step 2):** no match shows a "no results" state.
+**Post-condition:** results are displayed; no data changes.
+
+##### UC-29 — Review AI suggestion
+| Field | Value |
+|---|---|
+| Goal | Decide on a completed AI suggestion without auto-publishing |
+| Actors | UT-02 Member |
+| Task · FRs | T-10 · FR-64–68 |
+
+**Pre-condition:** a completed suggestion exists.
+**Main flow:** 1. **Actor:** opens the suggestion. 2. **Actor:** accepts it. 3. **System:** loads it into the composer (labelled AI-assisted); the post is published later via UC-06/07.
+**A1 (step 2):** the member edits the suggestion inline and confirms. **A2 (step 2):** the member rejects it and the composer is unchanged.
+**E1 (any step):** opening or cancelling the editor records no decision.
+**Post-condition:** the decision is recorded; nothing is published automatically.
+
+##### UC-30 — Receive notifications
+| Field | Value |
+|---|---|
+| Goal | Deliver typed notifications of others' actions |
+| Actors | UT-02 Member |
+| Task · FRs | T-11 · FR-70–82 |
+
+**Pre-condition:** signed in.
+**Main flow:** 1. **System:** another user acts on the member's content. 2. **System:** creates one typed notification and raises the unread counter. 3. **System:** delivers it live to the member's sessions. 4. **Actor:** opens the list and marks items read.
+**A1 (step 3):** if the member is offline, the notification is stored and shown with the count on reconnect.
+**E1 (step 1):** an action on one's own content creates no notification.
+**Post-condition:** the notification is shown and may be marked read.
+
+##### UC-31 — View/manage community members
+| Field | Value |
+|---|---|
+| Goal | View a community's roster and let its admin manage members and posts |
+| Actors | UT-02 Member, UT-06 Community Admin |
+| Task · FRs | T-08 · FR-08, 83–86 |
+
+**Pre-condition:** signed in; the community is approved.
+**Main flow:** 1. **Actor (any member):** opens the paginated member list with roles. 2. **Actor (community admin):** promotes a member or demotes an admin. 3. **Community admin:** removes a member (who may rejoin). 4. **Community admin:** deletes any post in the community.
+**A1 (step 2):** a community admin self-demotes while another admin remains.
+**E1 (steps 2–4):** a non-admin management action returns 403; removing an admin before demotion, or removing the last admin, returns 409.
+**Post-condition:** the roster is shown; roles, membership and posts are updated.
 
 ---
 
