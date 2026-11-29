@@ -751,31 +751,33 @@ erDiagram
     }
     users {
       uuid id PK
+      smallint role_id FK
       varchar username UK
       varchar email UK
-      smallint role_id FK
     }
     user_interests {
-      uuid user_id FK
-      uuid tag_id FK
+      uuid user_id PK, FK
+      uuid tag_id PK, FK
     }
     posts {
       uuid id PK
       uuid author_id FK
       uuid community_id FK
+      boolean ai_assisted
     }
     media {
       uuid id PK
+      uuid owner_id FK
       uuid post_id FK
-      uuid uploader_id FK
+      varchar object_key UK
     }
     follows {
-      uuid follower_id FK
-      uuid followee_id FK
+      uuid follower_id PK, FK
+      uuid followee_id PK, FK
     }
     post_likes {
-      uuid post_id FK
-      uuid user_id FK
+      uuid post_id PK, FK
+      uuid user_id PK, FK
     }
     comments {
       uuid id PK
@@ -786,10 +788,12 @@ erDiagram
     topics {
       uuid id PK
       varchar name UK
+      varchar slug UK
     }
     tags {
       uuid id PK
-      varchar name UK
+      varchar slug UK
+      varchar name
     }
     articles {
       uuid id PK
@@ -798,8 +802,8 @@ erDiagram
       varchar status
     }
     article_tags {
-      uuid article_id FK
-      uuid tag_id FK
+      uuid article_id PK, FK
+      uuid tag_id PK, FK
     }
     issues {
       uuid id PK
@@ -807,8 +811,8 @@ erDiagram
       varchar status
     }
     issue_tags {
-      uuid issue_id FK
-      uuid tag_id FK
+      uuid issue_id PK, FK
+      uuid tag_id PK, FK
     }
     issue_replies {
       uuid id PK
@@ -829,29 +833,31 @@ erDiagram
       varchar status
     }
     community_memberships {
-      uuid community_id FK
-      uuid user_id FK
+      uuid community_id PK, FK
+      uuid user_id PK, FK
       varchar role
     }
     notifications {
       uuid id PK
-      uuid user_id FK
+      uuid recipient_id FK
       uuid actor_id FK
+      uuid event_id UK
       varchar type
     }
     ai_requests {
       uuid id PK
       uuid user_id FK
+      varchar kind
       varchar status
     }
     ai_request_media {
-      uuid ai_request_id FK
-      uuid media_id FK
+      uuid request_id PK, FK
+      uuid media_id PK, FK
     }
     ai_suggestions {
       uuid id PK
-      uuid ai_request_id FK
-      uuid post_id FK
+      uuid request_id FK
+      uuid resulting_post_id FK
       varchar status
     }
     roles ||--o{ users : "assigned to"
@@ -893,7 +899,21 @@ erDiagram
     posts |o--o{ ai_suggestions : "published as"
 ```
 
-**Key points.** The platform role is a separate `roles` table (`users.role_id`: `member`/`admin`). `community_memberships` carries a **community role** (`member`/`admin`) per UT-06/FR-83–FR-87/UC-31 (see the ERD). A `community` row *is* the request: `pending` → `approved` or `rejected`, and `approved` → `archived`. `media` is uploaded then attached to one post; `comments`/`issue_replies` thread and become `[deleted]` placeholders; `ai_requests` is also the cost log; an `ai_suggestion` links to a post only once published. **Keys:** primary keys are UUIDs except `roles` (`smallint`) and the seven composite-PK join tables (`user_interests`, `follows`, `post_likes`, `article_tags`, `issue_tags`, `community_memberships`, `ai_request_media`), whose PK is the pair of FKs shown. Author FKs on `comments`, `issue_replies` and `issue_solutions` are nullable (`ON DELETE SET NULL`) so a `[deleted]` placeholder keeps the thread (FR-10, FR-20, FR-38); `posts.community_id` is null for a home-feed post; `communities.reviewed_by`/`requested_by` are nullable.
+**Key points.** The platform role is a separate `roles` table (`users.role_id`: `member`/`admin`). `community_memberships` carries a **community role** (`member`/`admin`) per UT-06/FR-83–FR-87/UC-31 (see the ERD). A `community` row *is* the request: `pending` → `approved` or `rejected`, and `approved` → `archived`. `media` is uploaded then attached to one post; `comments`/`issue_replies` thread and become `[deleted]` placeholders; `ai_requests` is also the cost log; an `ai_suggestion` links to a post only once published. **Keys:** primary keys are UUIDs except `roles` (`smallint`) and the seven composite-PK join tables (`user_interests`, `follows`, `post_likes`, `article_tags`, `issue_tags`, `community_memberships`, `ai_request_media`), whose PK is the pair of FKs shown. Author FKs on `comments` and `issue_replies` are nullable (`ON DELETE SET NULL`) so a `[deleted]` placeholder keeps the thread (FR-10, FR-20, FR-38); `issue_solutions.author_id` is `ON DELETE CASCADE` (not nullable); `posts.community_id` is null for a home-feed post; `communities.requested_by`/`reviewed_by` are nullable.
+
+**Data dictionary (core items).**
+
+| Item | Type | Meaning |
+|---|---|---|
+| `users.role_id` | FK → `roles` | platform role: `member` or `admin` |
+| `community_memberships.role` | enum | community role: `member` or `admin` (independent of platform role) |
+| `posts.community_id` | FK, nullable | null = home-feed post; set = community post |
+| `posts.ai_assisted` | boolean | true when the post came from an accepted AI suggestion |
+| `comments.deleted_at` / `author_id` | timestamp / FK nullable | `[deleted]` placeholder when `deleted_at` set and `author_id` null |
+| `media.object_key` | varchar UK | MinIO object key for the uploaded file |
+| `notifications.event_id` | uuid UK | Kafka event id for idempotent delivery |
+| `*.status` | enum | `articles` draft/published · `issues` open/closed · `communities` pending/approved/rejected/archived · `ai_requests` pending/running/completed/failed/cancelled · `ai_suggestions` pending/accepted/edited/rejected |
+| 7 join tables | composite PK | `user_interests`, `follows`, `post_likes`, `article_tags`, `issue_tags`, `community_memberships`, `ai_request_media` are keyed by their FK pair |
 
 ### 5.2 Important Data Considerations
 
