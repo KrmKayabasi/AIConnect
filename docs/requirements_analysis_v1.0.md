@@ -681,64 +681,82 @@ Each row: actor, FRs, pre-condition, main flow, key alternative/exception and po
 
 ## 4. User Interface Model
 
-The WBS-3.1 wireframe boards are under `design/wireframes/` (notes in the [wireframe pack](design/wireframes.md)). Board 09 shows the flow:
+The wireframe boards are under `design/wireframes/` (notes in the [wireframe pack](design/wireframes.md)); boards 01–09 are from WBS-3.1 and boards 10–13 from WBS-3.4a. Ten representative screens cover the most important workflows (Template §4). The table maps each screen to its user story (§3.2), Project Plan component (D-##; every screen also ships in the web frontend, D-14) and related use case / FR IDs; each is detailed below.
 
-![User flow](design/wireframes/09-user-flow.png)
+| Screen ID | Screen name | User story ID(s) | Component(s) | Related UC / FR |
+|---|---|---|---|---|
+| UI-01 | Sign up | US-01, US-08 | D-05, D-14 | UC-01; FR-01 |
+| UI-02 | Log in | US-02, US-08 | D-05, D-14 | UC-02; FR-02 |
+| UI-03 | Profile (own & other) | US-06, US-07, US-09, US-10 | D-05, D-06, D-14 | UC-04, 05, 07, 08; FR-05, 08, 10, 13–16 |
+| UI-04 | Edit profile | US-05 | D-05, D-14 | UC-03; FR-06, 07 |
+| UI-05 | Home feed | US-09, US-11, US-12, US-13 | D-06, D-14 | UC-07, 09, 10; FR-08, 12–14, 17, 21 |
+| UI-06 | Post composer | US-09, US-13, US-30, US-31, US-32, US-33 | D-06, D-12, D-14 | UC-06, 27–29; FR-11, 57–69 |
+| UI-07 | Post detail | US-09, US-11, US-13 | D-06, D-14 | UC-07, 09; FR-08, 12–14, 17–20 |
+| UI-08 | Article list & detail | US-14, US-16 | D-07, D-14 | UC-12, 13; FR-08, 24–27 |
+| UI-09 | Article editor | US-14, US-16 | D-07, D-14 | UC-11, 12; FR-22–24 |
+| UI-10 | Taxonomy admin | US-04, US-15 | D-07, D-14 | UC-14; FR-09, 28, 29 |
 
-Following Template §4 ("7–10 distinct screens … one representative screen when layouts are similar"), the wireframed boards below cover the most important workflows. Screens for issues, communities, search, recommendations and notifications are wireframed in Sprint 5 (WBS-3.4). Backend-only requirements (e.g. FR-03 token refresh, FR-53 indexing, FR-70–FR-77 notification creation) have no screen row. The *US* column links each screen to its user story (§3.2) and *Comp.* to its deliverable modules (D-##); every screen also ships in the web frontend (D-14).
+Boards 02, 03, 07 and 08 are indicative WBS-3.1 drafts; where the text below adds detail (an identifier login, a Settings link, the AI review, threaded comments), the prose and the use cases are authoritative.
 
-| Screen | Use case(s) | FR(s) | US | Comp. | Status |
-|---|---|---|---|---|---|
-| UI-01 Sign up | UC-01 | FR-01 | US-01, 08 | D-05, D-14 | wireframed |
-| UI-02 Log in | UC-02 | FR-02 | US-02, 08 | D-05, D-14 | wireframed |
-| UI-03 Own profile | UC-02, 03, 04, 05, 07 | FR-04, 05, 08, 10, 13, 14, 16 | US-03, 06, 07, 08 | D-05, D-06, D-14 | wireframed |
-| UI-04 Other user's profile | UC-04, 08 | FR-05, 15, 16 | US-06, 10 | D-05, D-06, D-14 | wireframed |
-| UI-05 Edit profile | UC-03 | FR-06, 07 | US-05 | D-05, D-14 | wireframed |
-| UI-06 Home feed | UC-07, 09, 10 | FR-08, 12, 13, 14, 17, 21 | US-09, 11, 12, 13 | D-06, D-14 | wireframed |
-| UI-07 Post composer | UC-06, 27, 28, 29 | FR-11, 57–69 | US-09, 13, 30, 31, 32, 33 | D-06, D-12, D-14 | wireframed |
-| UI-08 Post detail | UC-07, 09 | FR-08, 12, 13, 14, 17–20 | US-09, 11, 13 | D-06, D-14 | wireframed |
-| UI-09 Article list | UC-13 | FR-26, 27 | US-16 | D-07, D-14 | wireframed |
-| UI-10 Article detail | UC-12, 13 | FR-08, 24, 25, 26 | US-14, 16 | D-07, D-14 | wireframed |
-| UI-11 Article editor | UC-11, 12 | FR-22, 23, 24 | US-14, 16 | D-07, D-14 | wireframed |
-| UI-20 Admin: review queue + taxonomy | UC-14, 21, 24 | FR-09, 28, 29, 43, 44, 50, 87 | US-04, 15, 22, 24 | D-07, D-09, D-14 | wireframed (taxonomy) |
-
-**Wireframed boards.**
+### 4.1 UI-01 — Sign up
 
 ![Sign up](design/wireframes/01-sign-up.png)
-UI-01: a guest submits username, e-mail and password; duplicate or invalid input is flagged per field, and success opens the **sign-in page** (the display name is set to the username, so the form has no display-name field).
+
+A guest submits username, e-mail and password (display name = username, so there is no display-name field). Reached from the landing page and the Log in link. Per-field validation flags duplicates or weak input; on success the sign-in page opens (UC-01).
+
+### 4.2 UI-02 — Log in
 
 ![Log in](design/wireframes/02-log-in.png)
-UI-02: identifier and password; a generic error hides which field was wrong and a rate-limited attempt shows a retry message.
 
-![Own profile](design/wireframes/03-own-profile.png)
-UI-03: identity, counts and own posts with Edit/Delete; log out, edit profile and delete account are reached here.
+A guest signs in with an identifier (username or e-mail) and password. Reached from Sign up or any protected route. A generic error hides which field was wrong; a rate-limited attempt shows a retry wait (UC-02).
 
-![Other profile](design/wireframes/04-other-profile.png)
-UI-04: a public profile with a Follow/Following toggle that rolls back on failure.
+### 4.3 UI-03 — Profile (own & other)
+
+![Profile](design/wireframes/03-own-profile.png)
+
+Shows identity, counts, interest tags and newest-first posts, articles and issues. The owner sees Edit profile, Settings (account deletion) and per-post Edit/Delete; another user's profile shows a Follow/Following toggle that rolls back on failure. A deleted user is unavailable (UC-04, 05, 07, 08).
+
+### 4.4 UI-04 — Edit profile
 
 ![Edit profile](design/wireframes/05-edit-profile.png)
-UI-05: edit name, bio and interest tags and upload an avatar (invalid avatar keeps the previous).
+
+The member edits name, bio and interest tags and uploads an avatar. Reached from the own profile. An invalid avatar type or size is rejected and the previous one kept (UC-03).
+
+### 4.5 UI-05 — Home feed
 
 ![Home feed](design/wireframes/06-home-feed.png)
-UI-06: newest-first own and followed posts, with Like, Comments and Load more.
+
+Newest-first own and followed posts with Like, Comments, own-post Edit/Delete and Load more. The entry screen after sign-in; an empty feed shows a prompt and recommendations (UC-07, 09, 10).
+
+### 4.6 UI-06 — Post composer
 
 ![Post composer](design/wireframes/07-post-composer.png)
-UI-07: write text and attach images or one video; the AI entry shows the notice (FR-69) and runs the accept/edit/reject review.
+
+The member writes text and attaches images or one video. The AI entry shows the first-use notice (FR-69) and the accept/edit/reject review; a failed request can be retried (UC-06, 27–29).
+
+### 4.7 UI-07 — Post detail
 
 ![Post detail](design/wireframes/08-post-detail.png)
-UI-08: one post with its media, Like and a threaded comment list; the author sees Edit/Delete.
 
-![Article list](design/wireframes/10-article-list.png)
-UI-09: a paginated article list with topic/tag filters; each card links to the article.
+One post with its media, Like and a threaded comment list with Reply; the author sees Edit/Delete on the post and on own comments. Reached from the feed or a profile (UC-07, 09).
+
+### 4.8 UI-08 — Article list & detail
 
 ![Article detail](design/wireframes/11-article-detail.png)
-UI-10: a formatted article with author, topic and tags; the author sees Edit/Delete.
+
+A paginated article list filters by topic and tag; opening one shows the formatted article with author, topic and tags, and the author's Edit/Delete. A deleted article is unavailable (UC-12, 13).
+
+### 4.9 UI-09 — Article editor
 
 ![Article editor](design/wireframes/12-article-editor.png)
-UI-11: a Markdown editor with live preview and topic/tag pickers.
+
+A Markdown editor with live preview and topic/tag pickers for publishing or editing an article. Reached from the article list or a member's own article. A missing title, topic or tag is rejected (UC-11, 12).
+
+### 4.10 UI-10 — Taxonomy admin
 
 ![Taxonomy admin](design/wireframes/13-taxonomy-admin.png)
-UI-20 (taxonomy): an administrator creates, renames and deletes unused topics and tags.
+
+An administrator creates, renames and deletes unused topics and tags. A duplicate name shows an inline error; deleting an in-use item is refused with the usage counts the API reports (UC-14).
 
 ---
 
