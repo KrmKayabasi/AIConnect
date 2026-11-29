@@ -39,7 +39,7 @@ It specifies the functional (`FR-##`), non-functional (`NFR-##`) and technical-c
 
 Grouped by module; `member` includes `admin`. Each entry reads as *The system* **shall** (Must) or **should** (Should/Could) do what follows. Task and deliverable mapping is in the coverage matrix (§3.4.1).
 
-**Account — T-04**
+**Account — T-04 · D-05, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -54,7 +54,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-09 | shall let only platform admins review/archive/delete communities and manage taxonomy; name/description shared with community admins (FR-49). | Must | Member → 403. |
 | FR-10 | shall delete the account and its authored content and revoke all sessions on confirmation; replies-bearing nodes → `[deleted]`; requested communities remain. | Must | Sign-in fails; content gone. |
 
-**Post & Feed — T-05**
+**Post & Feed — T-05 · D-06, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-20 | shall delete a childless comment, else keep `[deleted]` with replies. | Must | Placeholder kept. |
 | FR-21 | shall build a home feed of own + followed non-community posts, newest first, no gaps. | Must | Exactly those, no duplicates. |
 
-**Article & Taxonomy — T-06**
+**Article & Taxonomy — T-06 · D-07, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -83,7 +83,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-28 | shall let an admin create/rename unique topics and delete an unused topic. | Must | Duplicate/in-use refused. |
 | FR-29 | shall let an admin create/rename unique tags and delete a tag unused by articles/issues/profiles. | Must | Duplicate/in-use refused. |
 
-**Issue — T-07**
+**Issue — T-07 · D-08, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -99,7 +99,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-39 | shall delete a member's own solution; if accepted, the issue then has none. | Must | Acceptance cleared. |
 | FR-40 | shall list issues newest first, filter by tag and status. | Must | Filters exact. |
 
-**Community — T-08**
+**Community — T-08 · D-09, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -119,7 +119,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-86 | shall keep ≥1 community admin; on last admin's deletion, earliest-joined member succeeds, else archive. | Must | Last-admin leave/demote → 409. |
 | FR-87 | should let a platform admin delete a community with memberships and posts (no data kept). | Should | Non-platform-admin → 403. |
 
-**Search & Recommendation — T-09**
+**Search & Recommendation — T-09 · D-02, D-10, D-11, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -130,7 +130,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-55 | shall show "Who to follow": users sharing a tag or followed by a followed user; exclude self/followed. | Must | Rules hold. |
 | FR-56 | should fill empty lists with newest items and most-followed users. | Should | Non-empty for new member. |
 
-**AI Assistant — T-10**
+**AI Assistant — T-10 · D-12, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -148,7 +148,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-68 | shall label suggestions AI-generated and posts from them "AI-assisted". | Must | Others unlabelled. |
 | FR-69 | shall warn before the first AI request; proceed only after acknowledgement. | Must | Nothing sent before. |
 
-**Notification (optional) — T-11**
+**Notification (optional) — T-11 · D-13, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -174,7 +174,7 @@ Each reads as *The system* **shall** (or **should** where marked optional).
 
 | ID | Attribute | Requirement | Applies to | Verify |
 |---|---|---|---|---|
-| NFR-01 | Security | shall store passwords only as salted adaptive one-way hashes (TC-04). | FR-01, 02, 10 | DB inspection. |
+| NFR-01 | Security | shall store passwords only as salted adaptive one-way hashes (Argon2/bcrypt). | FR-01, 02, 10 | DB inspection. |
 | NFR-02 | Security | shall make access tokens live shorter than refresh and reject revoked/expired. | FR-02–04, 10 | Token tests. |
 | NFR-03 | Security | shall authorize every write and admin operation on the server. | Whole system | Per-op tests. |
 | NFR-04 | Security | shall store text as entered after normalization; render plain text as text; render Markdown without raw HTML, only `http`/`https`/`mailto` links. | Text inputs | Every payload of `tests/security/xss_payloads.txt` shows as text or is dropped; none executes. |
@@ -207,25 +207,7 @@ Each reads as *The system* **shall** (or **should** where marked optional).
 
 *Demo setup* = the full system on one 16 GB laptop. Review-added values (NFR-11, 13, 16, 18, the interaction-tag window) need confirmation. Free/student API tiers only, with a mock fallback.
 
-### 2.3 Technical Constraints
-
-| ID | Area | Constraint |
-|---|---|---|
-| TC-01 | Backend | Python, FastAPI, SQLAlchemy. |
-| TC-02 | Database | PostgreSQL; Alembic migrations. |
-| TC-03 | Sessions | JWT access/refresh; revocation list in Redis. |
-| TC-04 | Hashing | Argon2 or bcrypt. |
-| TC-05 | Feed | Cursor pagination; Redis feed cache. |
-| TC-06 | Media | MinIO; presigned URLs. |
-| TC-07 | Search | Elasticsearch. |
-| TC-08 | Events | Apache Kafka for content events. |
-| TC-09 | Real-time | WebSocket connections. |
-| TC-10 | Frontend | React, Vite, Bootstrap; responsive. |
-| TC-11 | AI | External model APIs via a provider-agnostic client with a mock; no training. |
-| TC-12 | Deployment | Docker via Docker Compose. |
-| TC-13 | Process | GitHub; reviewed PRs; CI runs lint, tests, coverage, audit. |
-| TC-14 | Budget | Free/student tiers only. |
-| TC-15 | Schedule | Fixed course deadlines; code freeze 2026-12-25. |
+**Stack and constraints.** Backend: Python/FastAPI/SQLAlchemy on PostgreSQL (Alembic migrations); JWT access/refresh with a Redis revocation list and feed cache; Argon2/bcrypt hashing; MinIO with presigned URLs; Elasticsearch; Apache Kafka (content events and AI jobs); WebSocket real-time; React/Vite/Bootstrap responsive frontend; Docker Compose. Process: GitHub with reviewed PRs and CI (lint, tests, coverage, audit); free/student tiers only; code freeze 2026-12-25.
 
 ---
 
@@ -912,8 +894,8 @@ erDiagram
 | Notifications | WebSocket, JSON frames | Server push | Token in first frame; origin check |
 | Pagination | Opaque cursor (page numbers for search/admin) | Stable order | `limit` 1–50 |
 | AI calls | JSON over HTTPS to the model API | One provider-agnostic client | Timeout; bounded retries; cost logged |
-| Content events | JSON messages on Apache Kafka | Decoupled search indexing and notifications | Idempotent via `event_id` (TC-08, NFR-24) |
-| AI jobs | JSON job on Apache Kafka | Decoupled background AI worker | Idempotent by `request_id` (TC-08) |
+| Content events | JSON messages on Apache Kafka | Decoupled search indexing and notifications | Idempotent via `event_id` (Kafka; NFR-24) |
+| AI jobs | JSON job on Apache Kafka | Decoupled background AI worker | Idempotent by `request_id` (Kafka) |
 
 Each choice keeps modules decoupled: the typed JSON contract and Kafka events let search, notifications and the AI client evolve behind the API without changing callers (NFR-26).
 
@@ -1053,7 +1035,7 @@ flowchart TB
     D1 -->|notifications| P9
 ```
 
-Guests reach only P1. Every process reads and writes its own rows in D1 (PostgreSQL); sessions, the feed cache and AI rate limits live in D2 (Redis) and media bytes in D3 (MinIO), each store returning what a process reads. Content changes publish events to Kafka (K), which also carries AI jobs to the P8 worker; only P6 (Search) indexes content events into D4 and P9 (Notifications) consumes them, so both stay current without cross-module writes (TC-08, D-10, NFR-24). P7 (Recommendations) and P8 (AI) own no content tables: P7 gets candidates from the owning content processes and P8 reads the AI-notice state from P1 (Account), per module ownership (NFR-26).
+Guests reach only P1. Every process reads and writes its own rows in D1 (PostgreSQL); sessions, the feed cache and AI rate limits live in D2 (Redis) and media bytes in D3 (MinIO), each store returning what a process reads. Content changes publish events to Kafka (K), which also carries AI jobs to the P8 worker; only P6 (Search) indexes content events into D4 and P9 (Notifications) consumes them, so both stay current without cross-module writes (Kafka; D-10, NFR-24). P7 (Recommendations) and P8 (AI) own no content tables: P7 gets candidates from the owning content processes and P8 reads the AI-notice state from P1 (Account), per module ownership (NFR-26).
 
 #### 5.3.3 Level 2 — AI Assistance (P8)
 
