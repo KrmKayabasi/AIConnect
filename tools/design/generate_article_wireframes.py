@@ -184,7 +184,7 @@ def taxonomy():
     b.button(944, 922, 'Close', 144)
     b.notes('No topics/tags: show an EmptyState and the relevant Create action. New-name forms start blank.',
             'Skeleton rows while loading. Disable only the pending row/form; retain names and list data during writes.',
-            'Duplicate name: inline field error. In-use delete: show the refusal without usage counts; the API does not expose them. Retry service errors; keep existing rows.',
+            'Duplicate name: inline field error. In-use delete: show the refusal with the usage counts the API reports. Retry service errors; keep existing rows.',
             '375px: Topics/Tags tabs; stacked row actions. 768px: one list at a time. 1280px: two lists. Confirm unused-item deletion. Non-admins get an access-denied view.',
             'FormField, Button, EmptyState, LoadingSpinner, ErrorAlert, ConfirmModal; Bootstrap list/grid/tabs. Create and Rename share the labeled name form.')
     b.save()

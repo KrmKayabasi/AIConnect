@@ -13,9 +13,13 @@
 | Submission date | 2026-11-29 |
 | Version | 1.2 |
 
-## Table of Contents
+## Change Log
 
-1. Introduction · 2. System Requirements (2.1 FR, 2.2 NFR, 2.3 Technical Constraints) · 3. Use Cases (3.1 User Types, 3.2 Scenarios, 3.3 Use Case Diagrams, 3.4 Use Cases) · 4. User Interface Model · 5. Flow Diagrams (5.1 Data Model, 5.2 Data Considerations, 5.3 Data Flow Diagrams)
+| Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
+|---|---|---|---|---|---|
+| 1.0 | 2026-11-08 | Pentabytes | 1–3 | Added | Initial requirements (functional, non-functional, use cases) from Charter v1.1 and Project Plan v1.1. |
+| 1.1 | 2026-11-16 | Pentabytes | 2–3 | Updated | Added the community-admin model (UT-06, FR-83–FR-87, UC-31) and the text-safety rule (NFR-04). |
+| 1.2 | 2026-11-29 | Pentabytes | 1–5 | Updated | Added §4 User Interface Model and §5 Flow Diagrams; review fixes for template conformance. |
 
 ---
 
@@ -718,8 +722,6 @@ UI-11: a Markdown editor with live preview and topic/tag pickers.
 ![Taxonomy admin](design/wireframes/13-taxonomy-admin.png)
 UI-20 (taxonomy): an administrator creates, renames and deletes unused topics and tags.
 
-Boards 01 and 09 are being updated to match the UC-01 sign-in flow and the username-only display name; the prose above is authoritative.
-
 ---
 
 ## 5. Flow Diagrams
@@ -911,6 +913,7 @@ erDiagram
 | Pagination | Opaque cursor (page numbers for search/admin) | Stable order | `limit` 1–50 |
 | AI calls | JSON over HTTPS to the model API | One provider-agnostic client | Timeout; bounded retries; cost logged |
 | Content events | JSON messages on Apache Kafka | Decoupled search indexing and notifications | Idempotent via `event_id` (TC-08, NFR-24) |
+| AI jobs | JSON job on Apache Kafka | Decoupled background AI worker | Idempotent by `request_id` (TC-08) |
 
 Each choice keeps modules decoupled: the typed JSON contract and Kafka events let search, notifications and the AI client evolve behind the API without changing callers (NFR-26).
 
@@ -942,7 +945,7 @@ flowchart LR
 
 Guests exchange only registration and sign-in. Members submit content and AI requests and receive feeds, profiles, suggestions and notifications. Community admins send member and post management and receive member lists and results; administrators send reviews and taxonomy and receive the review queue and results. The external Model API receives a prompt and media and returns a suggestion and usage.
 
-#### 5.3.2 Level 1a — Account and content (P1–P5)
+#### 5.3.2 Level 1 — Processes and stores
 
 ```mermaid
 flowchart TB
@@ -950,21 +953,27 @@ flowchart TB
     Member[Member]
     CAdmin[Community Admin]
     Admin[Administrator]
-    subgraph AIConnect[AI Connect — content side]
+    API[External Model API]
+    subgraph AIConnect[AI Connect]
         P1([P1 Account and Auth])
         P2([P2 Posts and Feed])
         P3([P3 Articles and Taxonomy])
         P4([P4 Issues])
         P5([P5 Communities])
+        P6([P6 Search])
+        P7([P7 Recommendations])
+        P8([P8 AI Assistance])
+        P9([P9 Notifications])
         D1[(D1 PostgreSQL)]
         D2[(D2 Redis)]
         D3[(D3 MinIO)]
-        K[(K Kafka events)]
+        D4[(D4 Search index)]
+        K[(K Kafka events and AI jobs)]
     end
 
     Guest -->|credentials| P1
     P1 -->|confirmation, tokens| Guest
-    Member -->|credentials, profile, avatar| P1
+    Member -->|credentials, profile, avatar, AI notice ack| P1
     P1 -->|tokens, profile| Member
     P1 -->|sessions| D2
     D2 -->|sessions| P1
@@ -973,14 +982,16 @@ flowchart TB
     P1 -->|avatar bytes| D3
     D3 -->|avatar bytes| P1
     P1 -->|content events| K
+    P1 -->|notice state| P8
 
     Member -->|posts, media, likes, comments, follows, feed request| P2
     CAdmin -->|post deletion| P2
+    P2 -->|deletion result| CAdmin
     P2 -->|role check| P5
     P5 -->|role decision| P2
     P2 -->|feed, posts, comments, media URLs, follower lists| Member
-    P2 -->|posts, comments, follows, likes| D1
-    D1 -->|posts, comments, follows, likes| P2
+    P2 -->|posts, comments, follows, likes, media| D1
+    D1 -->|posts, comments, follows, likes, media| P2
     P2 -->|media bytes| D3
     D3 -->|media bytes| P2
     P2 -->|feed cache| D2
@@ -1003,7 +1014,7 @@ flowchart TB
 
     Member -->|community actions| P5
     CAdmin -->|member management| P5
-    Admin -->|community reviews| P5
+    Admin -->|reviews, edit/archive/delete| P5
     P5 -->|community pages, member lists| Member
     P5 -->|member lists, results| CAdmin
     P5 -->|review queue, results| Admin
@@ -1011,42 +1022,22 @@ flowchart TB
     D1 -->|communities, memberships| P5
     P5 -->|content events| K
 
-```
-
-Guests reach only P1. Members, community admins and administrators exchange content with P1–P5, which read and write their own rows in D1 (PostgreSQL), with sessions and the feed cache in D2 (Redis) and media bytes in D3 (MinIO). Every content change publishes an event to the Kafka log (K), consumed in Level 1b.
-
-#### 5.3.3 Level 1b — Search, recommendations, AI, notifications (P6–P9)
-
-```mermaid
-flowchart TB
-    Member[Member]
-    API[External Model API]
-    Account[Account service P1]
-    subgraph AIConnect[AI Connect — discovery and AI side]
-        P6([P6 Search])
-        P7([P7 Recommendations])
-        P8([P8 AI Assistance])
-        P9([P9 Notifications])
-        D1[(D1 PostgreSQL)]
-        D2[(D2 Redis)]
-        D3[(D3 MinIO)]
-        D4[(D4 Search index)]
-        K[(K Kafka events)]
-    end
-
-    K -->|content events| P6
     Member -->|query| P6
     P6 -->|search hits| Member
+    K -->|content events| P6
     P6 -->|index writes| D4
     D4 -->|search hits| P6
 
     Member -->|recommendation request| P7
     P7 -->|recommendations| Member
-    D1 -->|candidates| P7
+    P1 -->|user candidates| P7
+    P3 -->|article candidates| P7
+    P4 -->|issue candidates| P7
 
     Member -->|AI request, cancel, review decision| P8
-    P8 -->|suggestions, job receipt| Member
-    Account -->|notice state| P8
+    P8 -->|suggestions, job receipt, error or 429, accepted text| Member
+    P8 -->|AI job| K
+    K -->|AI job| P8
     P8 -->|requests, suggestions, cost| D1
     D1 -->|requests, suggestions| P8
     P8 -->|rate counter| D2
@@ -1056,23 +1047,25 @@ flowchart TB
     API -->|suggestion, usage| P8
 
     K -->|content events| P9
-    Member -->|notification reads| P9
+    Member -->|notification reads, mark read| P9
     P9 -->|notifications| Member
     P9 -->|notifications| D1
     D1 -->|notifications| P9
 ```
 
-P6 (Search) consumes content events from Kafka (K) and indexes them into D4 (search index); P9 (Notifications) consumes the same events, so both stay current without cross-module writes (TC-08, D-10, NFR-24). P7 (Recommendations) and P8 (AI) own no content tables: P7 reads candidate views through other modules' services, and P8 reads the member's AI-notice state from Account (P1) and media from D3 (MinIO), per module ownership (NFR-26). Level 2 details P8.
+Guests reach only P1. Every process reads and writes its own rows in D1 (PostgreSQL); sessions, the feed cache and AI rate limits live in D2 (Redis) and media bytes in D3 (MinIO), each store returning what a process reads. Content changes publish events to Kafka (K), which also carries AI jobs to the P8 worker; only P6 (Search) indexes content events into D4 and P9 (Notifications) consumes them, so both stay current without cross-module writes (TC-08, D-10, NFR-24). P7 (Recommendations) and P8 (AI) own no content tables: P7 gets candidates from the owning content processes and P8 reads the AI-notice state from P1 (Account), per module ownership (NFR-26).
 
-#### 5.3.4 Level 2 — AI Assistance (P8)
+#### 5.3.3 Level 2 — AI Assistance (P8)
 
 ```mermaid
 flowchart TB
     Member[Member]
     API[External Model API]
+    P1[P1 Account]
     D1[(D1 PostgreSQL)]
     D2[(D2 Redis)]
     D3[(D3 MinIO)]
+    K[(K Kafka AI jobs)]
     subgraph P8[P8 AI Assistance]
         P81([8.1 Admit and store request])
         P82([8.2 Run provider client])
@@ -1080,25 +1073,28 @@ flowchart TB
         P84([8.4 Store and decide suggestion])
     end
     Member -->|kind, prompt, source text, media ids| P81
-    D1 -->|notice ack, request status| P81
+    P1 -->|notice state| P81
     D2 -->|rate count| P81
     P81 -->|rate increment| D2
+    D1 -->|request status| P81
     P81 -->|pending request| D1
-    P81 -->|job receipt| Member
-    P81 -->|error or 429| Member
-    P81 -->|pending request| P82
+    P81 -->|job receipt, error or 429| Member
+    P81 -->|AI job| K
+    K -->|AI job| P82
     Member -->|cancel| P82
+    P82 -->|cancel ack| Member
     D3 -->|media bytes| P82
     P82 -->|prompt, media| API
     API -->|result, error, usage| P82
     P82 -->|tokens, cost, latency| P83
     P83 -->|cost log| D1
+    P82 -->|running/completed/cancelled status| D1
     P82 -->|suggestion| P84
-    P82 -->|failure status| D1
+    D1 -->|undecided suggestion, source text| P84
     P84 -->|suggestion, status| D1
     P84 -->|suggestion for review| Member
     Member -->|review decision| P84
     P84 -->|accepted or edited text| Member
 ```
 
-**Notes.** Admission (8.1) checks the AI notice (FR-69) and the Redis rate limit (NFR-07), stores the request and returns a job receipt; the worker (8.2) reads media and calls the provider (timeout, retries); a failure sets `status = failed` with no suggestion; 8.3 logs cost; 8.4 stores the suggestion and the member's decision. A member may cancel a pending or running request (FR-63). This level details the P8 box of Level 1b — the same Member↔P8 and D1/D2/D3↔P8 flows appear here, balanced. Nothing publishes automatically — a post is created later via P2.
+**Notes.** Admission (8.1) checks the AI notice (FR-69, via Account) and the Redis rate limit (NFR-07), stores the request, returns a job receipt and dispatches an AI job on Kafka (K); the worker (8.2) consumes the job, reads media and calls the provider (timeout, retries), writing `running`/`completed`/`failed`/`cancelled` status; 8.3 logs cost; 8.4 stores the suggestion and loads undecided ones on return (FR-67). A member may cancel a pending or running request (FR-63). Nothing publishes automatically — a post is created later via P2.

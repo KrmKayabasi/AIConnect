@@ -208,18 +208,17 @@ def auth(signup):
     if signup:
         b.text(x, 276, 'Create your account', 27, w=w)
         b.text(x, 318, 'Join the conversation about AI.', 14, MUTED, w=w)
-        b.field(x, 366, 'Display name', 'Alperen KARA', w)
-        b.field(x, 446, 'Username', 'alperen', w)
-        b.field(x, 526, 'Email', 'alperen@example.com', w)
-        b.field(x, 606, 'Password', '••••••••••••', w, password=True)
-        b.field(x, 686, 'Confirm password', '••••••••••••', w, password=True)
-        b.button(x, 786, 'Create account', w, True)
-        b.text(x, 850, 'Already a member?', 13, MUTED, w=146)
-        b.text(x+146, 850, 'Log in →', 13, w=90)
+        b.field(x, 366, 'Username', 'alperen', w)
+        b.field(x, 446, 'Email', 'alperen@example.com', w)
+        b.field(x, 526, 'Password', '••••••••••••', w, password=True)
+        b.field(x, 606, 'Confirm password', '••••••••••••', w, password=True)
+        b.button(x, 706, 'Create account', w, True)
+        b.text(x, 770, 'Already a member?', 13, MUTED, w=146)
+        b.text(x+146, 770, 'Log in →', 13, w=90)
         b.notes('Blank form with persistent labels. Create account stays disabled until valid.',
                 'Show Creating account… and prevent another submit. Keep entered values.',
                 'Show field-level validation or account conflicts. Preserve input and offer Retry on service failure.',
-                'Success → feed [06]. Log in → [02]. Show toggles only its adjacent password field. Mobile: hide side panel, keep one form column.',
+                'Success → sign-in [02]. Show toggles only its adjacent password field. Mobile: hide side panel, keep one form column.',
                 'Card · Form · InputGroup · Button · Spinner · inline feedback')
     else:
         b.text(x, 398, 'Welcome back', 27, w=w)
@@ -398,7 +397,7 @@ def flow():
               'CUSTOMER WALKTHROUGH     ·     Six steps, with clear recovery paths')
     b.text(64, 176, 'THE CORE JOURNEY', 12, MUTED, w=500)
     cards = [(64, 236, '01', 'Arrive', 'Visitor', 'Open Sign up [01].\nExisting members use Log in [02].'),
-             (616, 236, '02', 'Register', 'Sign up · screen 01', 'Create a valid account.\nStart an authenticated session.'),
+             (616, 236, '02', 'Register', 'Sign up · screen 01', 'Create a valid account.\nThen log in [02] to continue.'),
              (1168, 236, '03', 'Read the feed', 'Home · screen 06', 'See welcome or latest posts.\nChoose Create post.'),
              (1168, 582, '04', 'Create a post', 'Composer · screen 07', 'Write text and attach media.\nPublish → post detail [08].'),
              (616, 582, '05', 'View a profile', 'Profile · screen 04', 'Return to feed after publishing.\nOpen a known profile link.'),
@@ -413,7 +412,7 @@ def flow():
                  ((1352, 454), (1352, 582)), ((1168, 690), (984, 690)), ((616, 690), (432, 690))]:
         b.line(*a, *z, arrow=True, color='#9198a3')
     b.text(456, 314, 'Sign up', 12, MUTED, w=132, align='center')
-    b.text(1008, 314, 'Success', 12, MUTED, w=132, align='center')
+    b.text(1008, 314, 'Log in', 12, MUTED, w=132, align='center')
     b.text(1374, 508, 'Compose', 12, MUTED, w=116)
     b.text(1008, 660, 'Publish & return', 12, MUTED, w=132, align='center')
     b.text(456, 660, 'Follow', 12, MUTED, w=132, align='center')
