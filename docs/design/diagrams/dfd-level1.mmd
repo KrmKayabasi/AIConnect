@@ -1,9 +1,24 @@
+---
+config:
+  layout: elk
+  theme: base
+  themeVariables:
+    primaryColor: "#ffffff"
+    primaryBorderColor: "#2b2b40"
+    primaryTextColor: "#1f1f2e"
+    lineColor: "#111111"
+    edgeLabelBackground: "#d4d4d4"
+    clusterBkg: "#f8f8fb"
+    clusterBorder: "#c8c8d4"
+---
+%% Render: npx @mermaid-js/mermaid-cli@11.4.2 -i dfd-level1.mmd -o dfd-level1.png -s 3 -w 1600 -b white
 flowchart TB
     Guest[Guest]
     Member[Member]
     CAdmin[Community Admin]
     Admin[Administrator]
     API[External Model API]
+    Legend["Two-headed arrow: data flows both ways.<br/>Label 'A / B': A goes to the process, B comes back."]
     subgraph AIConnect[AI Connect]
         P1([P1 Account and Auth])
         P2([P2 Posts and Feed])
@@ -21,83 +36,47 @@ flowchart TB
         K[(K Kafka events and AI jobs)]
     end
 
-    Guest -->|credentials| P1
-    P1 -->|confirmation, tokens| Guest
-    Member -->|credentials, profile, avatar, AI notice ack| P1
-    P1 -->|tokens, profile| Member
-    P1 -->|sessions| D2
-    D2 -->|sessions| P1
-    P1 -->|users, roles| D1
-    D1 -->|users, roles| P1
-    P1 -->|avatar bytes| D3
-    D3 -->|avatar bytes| P1
-    P1 -->|content events| K
+    Guest <-->|credentials / tokens| P1
+    Member <-->|credentials, profile, avatar / tokens, profile| P1
+    Member <-->|posts, media, likes, comments, follows / feed, media URLs, follower lists| P2
+    Member <-->|articles / articles, taxonomy| P3
+    Member <-->|issues, replies, solutions| P4
+    Member <-->|community actions / community pages, member lists| P5
+    Member <-->|query / search hits| P6
+    Member <-->|request / recommendations| P7
+    Member <-->|AI request, cancel, decision / suggestions, job receipt, 429| P8
+    Member <-->|mark read / notifications| P9
+    CAdmin <-->|post deletion / result| P2
+    CAdmin <-->|member management / member lists| P5
+    Admin <-->|taxonomy| P3
+    Admin <-->|reviews, edit, archive, delete / review queue| P5
+
+    P1 <-->|users, roles| D1
+    P1 <-->|sessions| D2
+    P1 <-->|avatar bytes| D3
     P1 -->|notice state| P8
-
-    Member -->|posts, media, likes, comments, follows, feed request| P2
-    CAdmin -->|post deletion| P2
-    P2 -->|deletion result| CAdmin
-    P2 -->|role check| P5
-    P5 -->|role decision| P2
-    P2 -->|feed, posts, comments, media URLs, follower lists| Member
-    P2 -->|posts, comments, follows, likes, media| D1
-    D1 -->|posts, comments, follows, likes, media| P2
-    P2 -->|media bytes| D3
-    D3 -->|media bytes| P2
-    P2 -->|feed cache| D2
-    D2 -->|cached feed| P2
-    P2 -->|content events| K
-
-    Member -->|articles| P3
-    Admin -->|taxonomy| P3
-    P3 -->|articles, taxonomy| Member
-    P3 -->|taxonomy| Admin
-    P3 -->|articles, taxonomy| D1
-    D1 -->|articles, taxonomy| P3
-    P3 -->|content events| K
-
-    Member -->|issues, replies, solutions| P4
-    P4 -->|issues, replies, solutions| Member
-    P4 -->|issue rows| D1
-    D1 -->|issue rows| P4
-    P4 -->|content events| K
-
-    Member -->|community actions| P5
-    CAdmin -->|member management| P5
-    Admin -->|reviews, edit/archive/delete| P5
-    P5 -->|community pages, member lists| Member
-    P5 -->|member lists, results| CAdmin
-    P5 -->|review queue, results| Admin
-    P5 -->|communities, memberships| D1
-    D1 -->|communities, memberships| P5
-    P5 -->|content events| K
-
-    Member -->|query| P6
-    P6 -->|search hits| Member
-    K -->|content events| P6
-    P6 -->|index writes| D4
-    D4 -->|search hits| P6
-
-    Member -->|recommendation request| P7
-    P7 -->|recommendations| Member
     P1 -->|user candidates| P7
+
+    P2 <-->|posts, comments, follows, likes, media| D1
+    P2 <-->|feed cache| D2
+    P2 <-->|media bytes| D3
+    P2 <-->|role check / decision| P5
+
+    P3 <-->|articles, taxonomy| D1
     P3 -->|article candidates| P7
+    P4 <-->|issue rows| D1
     P4 -->|issue candidates| P7
+    P5 <-->|communities, memberships| D1
 
-    Member -->|AI request, cancel, review decision| P8
-    P8 -->|suggestions, job receipt, error or 429, accepted text| Member
-    P8 -->|AI job| K
-    K -->|AI job| P8
-    P8 -->|requests, suggestions, cost| D1
-    D1 -->|requests, suggestions| P8
-    P8 -->|rate counter| D2
-    D2 -->|rate counter| P8
-    D3 -->|media bytes| P8
-    P8 -->|prompt, media| API
-    API -->|suggestion, usage| P8
-
+    P1 & P2 & P3 & P4 & P5 -->|content events| K
+    K -->|content events| P6
     K -->|content events| P9
-    Member -->|notification reads, mark read| P9
-    P9 -->|notifications| Member
-    P9 -->|notifications| D1
-    D1 -->|notifications| P9
+    P6 <-->|index writes / search hits| D4
+
+    P8 <-->|AI job| K
+    P8 <-->|requests, suggestions, cost| D1
+    P8 <-->|rate counter| D2
+    D3 -->|media bytes| P8
+    P8 <-->|prompt, media / suggestion, usage| API
+
+    P9 <-->|notifications| D1

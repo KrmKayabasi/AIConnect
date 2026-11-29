@@ -27,7 +27,7 @@
 
 AI Connect is a browser-based social platform for people interested in AI. Members post images or a video, publish Markdown articles under topics and tags, open *issues* for proposed solutions, and join *communities* run by their own admins. Administrators review requests and keep the taxonomy; search and recommendations aid discovery. An AI assistant drafts, edits or analyses media, published only after the member accepts; notifications are optional.
 
-It specifies the functional (`FR-##`), non-functional (`NFR-##`) and technical-constraint (`TC-##`) requirements, user types, scenarios, user stories, use cases, the UI model and the flow diagrams, from the Charter v1.1, Project Plan v1.1 and the ERD (WBS-1.3, D-01). **Out of scope:** direct messaging, stories/live, native apps, payments, model training, advanced media editing, autonomous AI publishing, and admin content moderation.
+It specifies the functional (`FR-##`) and non-functional (`NFR-##`) requirements, user types, scenarios, user stories, use cases, the UI model and the flow diagrams, from the Charter v1.1, Project Plan v1.1 and the ERD (WBS-1.3, D-01). **Out of scope:** direct messaging, stories/live, native apps, payments, model training, advanced media editing, autonomous AI publishing, and admin content moderation.
 
 **Key terms.** *Taxonomy*: admin-maintained topics and tags. *`[deleted]` placeholder*: a deleted comment/reply with replies keeps the thread but drops text and author. *Interaction tag*: a tag a member recently engaged with (window is a Design-Spec value). *Home feed*: own and followed non-community posts, newest first.
 
@@ -242,39 +242,57 @@ UT-03 (old owner role) is retired. Platform and community roles are independent;
 Full step-by-step flows are in §3.4.
 
 **SC-01 — Join and settle in**
+
 Persona: P-05 — Deniz (Guest → Member). Related requirements: FR-01–07, 10, 56.
+
 Deniz signs up, signs in and edits his profile, tags and avatar. His empty feed shows fallback recommendations; he follows a user, signs out on one device, and later deletes a throwaway account.
 
 **SC-02 — Post and converse**
+
 Persona: P-01 — Elif. Related requirements: FR-05, 08, 11–21.
+
 Elif posts a chart, follows a researcher and comments. Only she can edit her own post and comments; a deleted reply with children becomes a `[deleted]` placeholder.
 
 **SC-03 — Write an article**
+
 Persona: P-01 — Elif. Related requirements: FR-22–27.
+
 Elif writes a tagged Markdown article with live preview, publishes it under a topic and later edits it. Readers browse and filter by topic and tag.
 
 **SC-04 — Resolve an issue**
+
 Persona: P-02 — Burak. Related requirements: FR-30–40.
+
 Burak opens a tagged issue, gathers replies and proposed solutions, accepts the one that works and closes it. Reopening later keeps the accepted solution.
 
 **SC-05 — Run a community**
+
 Persona: P-03 — Selin (Community Admin). Related requirements: FR-08, 41–49, 83–86.
+
 Selin's request is approved and she becomes first admin. She promotes a helper, deletes an off-topic post, edits the description and removes a disruptive member.
 
 **SC-06 — Discover**
+
 Persona: P-02 — Burak. Related requirements: FR-51–56.
+
 Burak searches across posts, articles, issues, communities and users with filters, and sees "Suggested for you" and "Who to follow" from shared tags and his follow graph.
 
 **SC-07 — Use the AI assistant**
+
 Persona: P-01 — Elif. Related requirements: FR-57–69.
+
 Elif acknowledges the AI notice, runs a background inference, reviews and edits the suggestion, and publishes an "AI-assisted" post. A failed request retries; a pending one cancels.
 
 **SC-08 — Administer the platform**
+
 Persona: P-04 — Emre (Administrator). Related requirements: FR-09, 28, 29, 43, 44, 49, 50, 87.
+
 Emre reviews the oldest pending requests, approves or rejects with a reason, manages topics and tags, and archives or deletes a community. He cannot touch members' content.
 
 **SC-09 — Stay notified**
+
 Persona: P-03 — Selin. Related requirements: FR-70–82.
+
 Selin gets live notifications of replies, solutions and community activity. Those arriving while away appear with an unread count and reset when she marks them read.
 
 #### User Stories Linked to the Project Plan
@@ -328,7 +346,6 @@ Internal/technical activities (T-01–T-03, T-12, T-13) have no user story; they
 
 Mermaid flowchart notation: actors are rectangles, use cases rounded nodes in the system boundary, and «include»/«extend»/"is a" are dashed labelled arrows. A whole-system diagram is followed by one per module; coverage is in matrix 3.4.1.
 
-
 #### 3.3.1 Whole-System Use Case Diagram
 
 ![Whole-system use cases](design/diagrams/uc-system.png)
@@ -340,6 +357,7 @@ Mermaid flowchart notation: actors are rectangles, use cases rounded nodes in th
 ![Account use cases](design/diagrams/uc-account.png)
 
 *Account: a guest registers and signs in; a member views and edits their profile and may delete the account.*
+
 **Functionality covered:** T-04 (FR-01–10, UC-01–05).
 
 #### 3.3.3 Functionality-Specific Use Case Diagram — Post & Feed
@@ -347,6 +365,7 @@ Mermaid flowchart notation: actors are rectangles, use cases rounded nodes in th
 ![Post and Feed use cases](design/diagrams/uc-post.png)
 
 *Post & Feed: a member creates and manages posts, follows users, likes and comments, and reads the home feed.*
+
 **Functionality covered:** T-05 (FR-11–21, UC-06–10).
 
 #### 3.3.4 Functionality-Specific Use Case Diagram — Articles and Taxonomy
@@ -354,6 +373,7 @@ Mermaid flowchart notation: actors are rectangles, use cases rounded nodes in th
 ![Article use cases](design/diagrams/uc-article.png)
 
 *Articles & Taxonomy: members publish, edit and read articles; an administrator manages topics and tags.*
+
 **Functionality covered:** T-06 (FR-22–29, UC-11–14).
 
 #### 3.3.5 Functionality-Specific Use Case Diagram — Issues
@@ -361,6 +381,7 @@ Mermaid flowchart notation: actors are rectangles, use cases rounded nodes in th
 ![Issue use cases](design/diagrams/uc-issue.png)
 
 *Issues: a member opens, browses, answers and manages the status of issues.*
+
 **Functionality covered:** T-07 (FR-30–40, UC-15–19).
 
 #### 3.3.6 Functionality-Specific Use Case Diagram — Communities
@@ -368,6 +389,7 @@ Mermaid flowchart notation: actors are rectangles, use cases rounded nodes in th
 ![Community use cases](design/diagrams/uc-community.png)
 
 *Communities: members request, join and post; an administrator reviews requests and, with a community admin, manages a community (UC-24); a community admin also manages its members.*
+
 **Functionality covered:** T-08 (FR-41–50, 83–87, UC-20–24, 31).
 
 #### 3.3.7 Functionality-Specific Use Case Diagram — Search and Recommendations
@@ -375,6 +397,7 @@ Mermaid flowchart notation: actors are rectangles, use cases rounded nodes in th
 ![Search and recommendation use cases](design/diagrams/uc-search.png)
 
 *Search & Recommendation: a member searches and views recommendations; recommendations (UC-26) extend the home feed (UC-10), and following (UC-08) extends recommendations. UC-08/UC-10 are owned by Post & Feed.*
+
 **Functionality covered:** T-09 (FR-51–56, UC-25, 26).
 
 #### 3.3.8 Functionality-Specific Use Case Diagram — AI Assistant
@@ -382,6 +405,7 @@ Mermaid flowchart notation: actors are rectangles, use cases rounded nodes in th
 ![AI assistant use cases](design/diagrams/uc-ai.png)
 
 *AI Assistant: a member requests inference or a draft/edit and reviews the suggestion; the review (UC-29) extends UC-27/UC-28, which call the Model API.*
+
 **Functionality covered:** T-10 (FR-57–69, UC-27–29).
 
 #### 3.3.9 Functionality-Specific Use Case Diagram — Notifications (optional)
@@ -389,6 +413,7 @@ Mermaid flowchart notation: actors are rectangles, use cases rounded nodes in th
 ![Notification use cases](design/diagrams/uc-notification.png)
 
 *Notifications (optional): a member receives typed notifications of others' actions.*
+
 **Functionality covered:** T-11 (FR-70–82, UC-30).
 
 ---
@@ -457,9 +482,19 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 | Task, FRs | T-04, FR-02–04 |
 
 **Pre-condition:** the actor has a registered account.
-**Main flow:** 1. **Actor:** enters an identifier and password. 2. **System:** verifies credentials, issues access + refresh tokens, opens the feed. 3. **Actor:** the client renews the access token via refresh. 4. **Actor:** signs out. 5. **System:** revokes the current session only.
+
+**Main flow:**
+
+1. **Actor:** enters an identifier and password.
+2. **System:** verifies credentials, issues access + refresh tokens, opens the feed.
+3. **Actor:** the client renews the access token via refresh.
+4. **Actor:** signs out.
+5. **System:** revokes the current session only.
+
 **A1 (step 3):** a valid, non-revoked refresh token yields a new access token.
+
 **E1 (step 2):** bad credentials show a generic error; too many attempts return 429 with a retry wait; a revoked or expired refresh token forces re-authentication.
+
 **Post-condition:** a session is active, or the current session is revoked.
 
 ##### UC-06 — Create post
@@ -470,9 +505,18 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 | Task, FRs | T-05, FR-11, 12, 21, 53, 68 |
 
 **Pre-condition:** signed in.
-**Main flow:** 1. **Actor:** writes text and/or attaches images or one video. 2. **System:** validates and uploads media. 3. **Actor:** publishes. 4. **System:** stores the post, shows it in feed and profile, indexes it.
+
+**Main flow:**
+
+1. **Actor:** writes text and/or attaches images or one video.
+2. **System:** validates and uploads media.
+3. **Actor:** publishes.
+4. **System:** stores the post, shows it in feed and profile, indexes it.
+
 **A1 (step 1):** the member runs the AI assistant (UC-27/28) and loads an accepted suggestion, which marks the post AI-assisted (FR-68).
+
 **E1 (step 2):** an empty post, images and a video together, or over-limit input is rejected with a message; the text is kept.
+
 **Post-condition:** a post is live and indexed, or nothing is created.
 
 ##### UC-11 — Publish article
@@ -483,9 +527,17 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 | Task, FRs | T-06, FR-22, 23, 53 |
 
 **Pre-condition:** signed in.
-**Main flow:** 1. **Actor:** writes a title and Markdown body with preview, picks a topic and ≥1 tag. 2. **Actor:** publishes. 3. **System:** validates fields and taxonomy, stores, lists and indexes the article.
+
+**Main flow:**
+
+1. **Actor:** writes a title and Markdown body with preview, picks a topic and ≥1 tag.
+2. **Actor:** publishes.
+3. **System:** validates fields and taxonomy, stores, lists and indexes the article.
+
 **A1 (step 1):** the author keeps editing a draft before publishing.
+
 **E1 (step 2):** a missing field or an unknown topic/tag is rejected; input is kept.
+
 **Post-condition:** the article is published and searchable, or nothing is stored.
 
 ##### UC-19 — Manage issue status
@@ -496,9 +548,20 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 | Task, FRs | T-07, FR-31, 34, 35 |
 
 **Pre-condition:** the actor authored an open issue with proposed solutions.
-**Main flow:** 1. **Actor:** accepts one proposed solution. 2. **System:** marks it accepted and shows it first. 3. **Actor:** closes the issue. 4. **System:** sets the status to closed. 5. **Actor:** later reopens it. 6. **System:** reopens the issue, keeping the accepted solution.
+
+**Main flow:**
+
+1. **Actor:** accepts one proposed solution.
+2. **System:** marks it accepted and shows it first.
+3. **Actor:** closes the issue.
+4. **System:** sets the status to closed.
+5. **Actor:** later reopens it.
+6. **System:** reopens the issue, keeping the accepted solution.
+
 **A1 (step 1):** accepting a different solution replaces the previous acceptance.
+
 **E1 (any step):** an action by a non-author is refused.
+
 **Post-condition:** the issue's status and accepted solution are updated.
 
 ##### UC-25 — Search content
@@ -509,9 +572,17 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 | Task, FRs | T-09, FR-51–53 |
 
 **Pre-condition:** signed in.
-**Main flow:** 1. **Actor:** enters a keyword. 2. **System:** returns ranked, highlighted results across posts, articles, issues, approved communities and users. 3. **Actor:** filters by type, and by tag for articles and issues.
+
+**Main flow:**
+
+1. **Actor:** enters a keyword.
+2. **System:** returns ranked, highlighted results across posts, articles, issues, approved communities and users.
+3. **Actor:** filters by type, and by tag for articles and issues.
+
 **A1 (step 3):** the member narrows the results to a single type.
+
 **E1 (step 2):** no match shows a "no results" state.
+
 **Post-condition:** results are displayed; no data changes.
 
 ##### UC-29 — Review AI suggestion
@@ -522,9 +593,19 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 | Task, FRs | T-10, FR-64–68 |
 
 **Pre-condition:** a completed suggestion exists.
-**Main flow:** 1. **Actor:** opens the suggestion. 2. **Actor:** accepts it. 3. **System:** loads it into the composer (labelled AI-assisted); the post is published later via UC-06/07.
-**A1 (step 2):** the member edits the suggestion inline and confirms. **A2 (step 2):** the member rejects it and the composer is unchanged.
+
+**Main flow:**
+
+1. **Actor:** opens the suggestion.
+2. **Actor:** accepts it.
+3. **System:** loads it into the composer (labelled AI-assisted); the post is published later via UC-06/07.
+
+**A1 (step 2):** the member edits the suggestion inline and confirms.
+
+**A2 (step 2):** the member rejects it and the composer is unchanged.
+
 **E1 (any step):** opening or cancelling the editor records no decision.
+
 **Post-condition:** the decision is recorded; nothing is published automatically.
 
 ##### UC-30 — Receive notifications
@@ -535,9 +616,18 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 | Task, FRs | T-11, FR-70–82 |
 
 **Pre-condition:** signed in.
-**Main flow:** 1. **System:** another user acts on the member's content. 2. **System:** creates one typed notification and raises the unread counter. 3. **System:** delivers it live to the member's sessions. 4. **Actor:** opens the list and marks items read.
+
+**Main flow:**
+
+1. **System:** another user acts on the member's content.
+2. **System:** creates one typed notification and raises the unread counter.
+3. **System:** delivers it live to the member's sessions.
+4. **Actor:** opens the list and marks items read.
+
 **A1 (step 3):** if the member is offline, the notification is stored and shown with the count on reconnect.
+
 **E1 (step 1):** an action on one's own content creates no notification.
+
 **Post-condition:** the notification is shown and may be marked read.
 
 ##### UC-31 — View/manage community members
@@ -548,9 +638,18 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 | Task, FRs | T-08, FR-08, 83–86 |
 
 **Pre-condition:** signed in; the community is approved.
-**Main flow:** 1. **Any member:** opens the paginated member list with roles. 2. **Community admin:** promotes a member or demotes an admin. 3. **Community admin:** removes a member (who may rejoin). 4. **Community admin:** deletes any post.
+
+**Main flow:**
+
+1. **Any member:** opens the paginated member list with roles.
+2. **Community admin:** promotes a member or demotes an admin.
+3. **Community admin:** removes a member (who may rejoin).
+4. **Community admin:** deletes any post.
+
 **A1 (step 2):** a community admin self-demotes while another admin remains.
+
 **E1 (steps 2–4):** a non-admin management action returns 403; removing an admin before demotion, or removing the last admin, returns 409.
+
 **Post-condition:** the roster is shown; roles, membership and posts are updated.
 
 ---
