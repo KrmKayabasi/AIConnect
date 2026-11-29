@@ -90,6 +90,12 @@ def test_settings_database_url_encodes_special_chars_and_parses_cors() -> None:
     )
     assert json_settings.CORS_ORIGINS == ["https://app.example.com"]
     assert json_settings.test_database_name == "aiconnect_test"
+    assert json_settings.FEED_CACHE_TTL_SECONDS == 300
+    assert json_settings.FEED_CACHE_SIZE == 200
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, FEED_CACHE_TTL_SECONDS=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, FEED_CACHE_SIZE=0)
 
 
 def test_settings_ai_api_keys_and_deprecated_key_removal() -> None:

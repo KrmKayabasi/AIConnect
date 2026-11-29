@@ -48,6 +48,7 @@ from app.modules import load_all_models  # noqa: E402
 from app.modules.account import repository as account_repo  # noqa: E402
 from app.modules.account import security  # noqa: E402
 from app.modules.account.models import User  # noqa: E402
+from app.modules.post import cache as post_cache  # noqa: E402
 from app.modules.post import service as post_service  # noqa: E402
 from app.modules.post.models import Follow, Post  # noqa: E402
 
@@ -80,7 +81,7 @@ DEFAULT_SEED_CONFIG = PerformanceSeedConfig()
 
 @dataclass(frozen=True)
 class PerformanceBenchmarkResult:
-    """EXPLAIN ANALYZE plan and latency distribution over the seeded dataset."""
+    """EXPLAIN ANALYZE plan and uncached/cached latency distributions over the seeded dataset."""
 
     explain_first_page: list[str]
     explain_cursor_page: list[str]
@@ -88,6 +89,10 @@ class PerformanceBenchmarkResult:
     p50_ms: float
     p95_ms: float
     max_ms: float
+    cached_samples_ms: list[float] = ()  # type: ignore[assignment]
+    cached_p50_ms: float = 0.0
+    cached_p95_ms: float = 0.0
+    cached_max_ms: float = 0.0
 
 
 def _percentile(sorted_values: Sequence[float], pct: float) -> float:
@@ -300,13 +305,20 @@ def run_feed_benchmark(
     else:
         explain_cursor = []
 
+    # 1. Uncached pass: invalidate the sampled users' Redis feed keys first so every user
+    # starts with a cold cache miss that executes the PostgreSQL ID query.
+    sampled_user_ids = [user_ids[idx % len(user_ids)] for idx in range(requests_count)]
+    post_cache.invalidate_feed_cache(sampled_user_ids, db=db)
+
     samples_ms: list[float] = []
     for idx in range(requests_count):
         uid = user_ids[idx % len(user_ids)]
+        post_cache.invalidate_feed_cache([uid], db=db)
         t0 = time.perf_counter()
         page1 = post_service.list_feed(db, viewer_id=uid, limit=page_limit)
         samples_ms.append((time.perf_counter() - t0) * 1000.0)
         if page1.next_cursor is not None and len(samples_ms) < requests_count:
+            post_cache.invalidate_feed_cache([uid], db=db)
             t1 = time.perf_counter()
             post_service.list_feed(
                 db,
@@ -318,7 +330,30 @@ def run_feed_benchmark(
         if len(samples_ms) >= requests_count:
             break
 
+    # 2. Cached pass: warm each sampled user's feed cache, then time cache-hit requests.
+    for uid in dict.fromkeys(sampled_user_ids):
+        post_service.list_feed(db, viewer_id=uid, limit=page_limit)
+
+    cached_samples_ms: list[float] = []
+    for idx in range(requests_count):
+        uid = user_ids[idx % len(user_ids)]
+        t0 = time.perf_counter()
+        page1 = post_service.list_feed(db, viewer_id=uid, limit=page_limit)
+        cached_samples_ms.append((time.perf_counter() - t0) * 1000.0)
+        if page1.next_cursor is not None and len(cached_samples_ms) < requests_count:
+            t1 = time.perf_counter()
+            post_service.list_feed(
+                db,
+                viewer_id=uid,
+                cursor=page1.next_cursor,
+                limit=page_limit,
+            )
+            cached_samples_ms.append((time.perf_counter() - t1) * 1000.0)
+        if len(cached_samples_ms) >= requests_count:
+            break
+
     ordered = sorted(samples_ms)
+    ordered_cached = sorted(cached_samples_ms)
     return PerformanceBenchmarkResult(
         explain_first_page=explain_first,
         explain_cursor_page=explain_cursor,
@@ -326,6 +361,10 @@ def run_feed_benchmark(
         p50_ms=statistics.median(ordered) if ordered else 0.0,
         p95_ms=_percentile(ordered, 95.0),
         max_ms=ordered[-1] if ordered else 0.0,
+        cached_samples_ms=cached_samples_ms,
+        cached_p50_ms=statistics.median(ordered_cached) if ordered_cached else 0.0,
+        cached_p95_ms=_percentile(ordered_cached, 95.0),
+        cached_max_ms=ordered_cached[-1] if ordered_cached else 0.0,
     )
 
 
@@ -404,10 +443,17 @@ def main(
                 if bench.explain_cursor_page:
                     print("\n--- EXPLAIN (ANALYZE, BUFFERS): Cursor Page ---")
                     print("\n".join(bench.explain_cursor_page))
+                uncached_n = len(bench.samples_ms)
+                cached_n = len(bench.cached_samples_ms)
                 print(
-                    f"\n--- Feed Timing ({len(bench.samples_ms)} requests, limit=20) ---\n"
+                    f"\n--- Feed Timing: Uncached ({uncached_n} requests, limit=20) ---\n"
                     f"p50: {bench.p50_ms:.2f} ms | p95: {bench.p95_ms:.2f} ms | "
                     f"max: {bench.max_ms:.2f} ms (target p95 <= 300.00 ms)"
+                )
+                print(
+                    f"\n--- Feed Timing: Cached in Redis ({cached_n} requests, limit=20) ---\n"
+                    f"p50: {bench.cached_p50_ms:.2f} ms | p95: {bench.cached_p95_ms:.2f} ms | "
+                    f"max: {bench.cached_max_ms:.2f} ms (target p95 <= 300.00 ms)"
                 )
     except PerformanceSeedError as exc:
         print(f"seed_performance: {exc}", file=sys.stderr)

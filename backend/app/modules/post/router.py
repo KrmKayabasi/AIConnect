@@ -8,6 +8,7 @@ from fastapi import APIRouter, Query, Response, status
 from app.core.deps import DbSession
 from app.core.errors import ErrorResponse
 from app.core.pagination import CursorPage
+from app.core.redis import RedisClient
 from app.modules.account import CurrentUser
 
 from . import service
@@ -93,10 +94,11 @@ def delete_post(
 def list_feed(
     db: DbSession,
     user: CurrentUser,
+    redis: RedisClient,
     cursor: Annotated[str | None, Query(max_length=1024)] = None,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> CursorPage[PostResponse]:
-    return service.list_feed(db, viewer_id=user.id, cursor=cursor, limit=limit)
+    return service.list_feed(db, viewer_id=user.id, cursor=cursor, limit=limit, redis=redis)
 
 
 @router.get(

@@ -139,7 +139,7 @@ def test_engine() -> Generator[Engine, None, None]:
 
 
 @pytest.fixture
-def db_session(test_engine: Engine) -> Generator[Session, None, None]:
+def db_session(test_engine: Engine, test_redis: Redis) -> Generator[Session, None, None]:
     """Yield a test database session rolled back after every test via SAVEPOINTs."""
     connection = test_engine.connect()
     outer_transaction = connection.begin()
