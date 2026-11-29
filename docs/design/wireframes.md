@@ -5,6 +5,8 @@ AI Connect · WBS-3.1 core screens · Review draft v2 · 2 November 2026
 Extension: **WBS-3.4a / issue #85 · 21 November 2026** adds article and taxonomy
 boards 10–13; the core 01–09 source/export pairs retain their existing layouts.
 
+Extension: **WBS-3.4b / issue #110 · 29 November 2026** adds issue, community and review-queue boards 14–19.
+
 This pack supports the Sprint 2 account UI and Sprint 3 feed UI. It makes the core journey reviewable before implementation and supports customer feedback for [R-04 in the Project Plan](../project_plan_v1.1.md#6-risks). It follows the React + Bootstrap constraint in both project-plan versions. All sample names and content are illustrative.
 
 **Status:** artifacts prepared for frontend and customer review; no frontend-lead or Product Owner approval has been recorded. Approval must be given by the reviewers in the PR. This pack does not establish customer agreement by itself.
@@ -30,6 +32,12 @@ The v2 layouts use compact 40px controls, 384px-wide authentication fields, alig
 | 11 | [Article detail — UI-10](wireframes/11-article-detail.png) | [Excalidraw](wireframes/11-article-detail.excalidraw) | Safe rendered Markdown, author/date/topic/tags, author-only Edit/Delete; entry from the profile Articles tabs of [PR #82](https://github.com/KrmKayabasi/AIConnect/pull/82) → 11 (FR-24–26). |
 | 12 | [Article editor — UI-11](wireframes/12-article-editor.png) | [Excalidraw](wireframes/12-article-editor.excalidraw) | Title, Markdown/live preview, one topic, 1–5 existing tags, field errors, Publish/Save and discard guard (FR-22–24). |
 | 13 | [Taxonomy admin — UI-20, part](wireframes/13-taxonomy-admin.png) | [Excalidraw](wireframes/13-taxonomy-admin.excalidraw) | Platform-admin topic/tag lists, Create/Rename/Delete, duplicate-name feedback and in-use deletion refusal without unsupported usage counts (FR-09, FR-28, FR-29). |
+| 14 | [Issue list — UI-12](wireframes/14-issue-list.png) | [Excalidraw](wireframes/14-issue-list.excalidraw) | Tag/status filters, newest-first issue cards with status and reply/solution totals, Open issue and Load more. |
+| 15 | [Issue detail — UI-13](wireframes/15-issue-detail.png) | [Excalidraw](wireframes/15-issue-detail.excalidraw) | Rendered description, accepted solution, proposal form, threaded replies and open/closed author actions. |
+| 16 | [Community directory & requests — UI-14, UI-15](wireframes/16-community-directory.png) | [Excalidraw](wireframes/16-community-directory.excalidraw) | Approved communities with member counts, a request form and personal request history with rejection reasons. |
+| 17 | [Community page & feed — UI-16](wireframes/17-community-feed.png) | [Excalidraw](wireframes/17-community-feed.excalidraw) | Membership actions, edit details, member composer, feed and community-admin post deletion. |
+| 18 | [Member management — UI-17](wireframes/18-member-management.png) | [Excalidraw](wireframes/18-member-management.excalidraw) | Newest-joined members, scoped roles, pagination, promote/demote/remove and last-admin refusals. |
+| 19 | [Admin review queue — UI-20, part](wireframes/19-admin-review-queue.png) | [Excalidraw](wireframes/19-admin-review-queue.excalidraw) | Oldest-first pending requests, approval, rejection with reason, archive and confirmed deletion. |
 
 ## State and interaction contract
 
@@ -49,6 +57,12 @@ These notes are also embedded in the screen boards. “Empty” is the initial b
 | 11 Article detail | Missing optional metadata is omitted; required published title/body/topic/tags are never replaced with a blank article. | Skeleton title, author and body; actions wait for ownership data. | Failed load offers Retry; missing/deleted article offers Back to articles; failed deletion leaves content intact. |
 | 12 Article editor | Blank new form; Publish disabled until title/body, one topic and 1–5 existing tags are valid. | Load taxonomy/saved article before edits; Publishing/Saving prevents duplicate submit and preserves draft. | Field errors associate with inputs; summary focuses first error; failed writes retain all edits; dirty navigation offers Keep editing / Discard changes. |
 | 13 Taxonomy admin | Empty topic/tag list offers Create; name form starts blank. | Skeleton rows; pending create/rename/delete disables that form/row and retains the list. | Duplicate name shows field feedback; in-use deletion shows a refusal and changes nothing; service errors offer Retry; non-admins see access denied. |
+| 14 Issue list | Offer Open issue or clear filters. | Append cards while keeping the cursor. | 503 service_unavailable: retry the failed page. |
+| 15 Issue detail | Invite a first solution or reply on an open issue. | Load solutions and replies independently. | 409 conflict on a closed issue: refresh status and retain the draft. |
+| 16 Community directory & requests | Offer a first community request. | Fetch directory and history separately. | 409 conflict for a reserved name, 422 validation_error for invalid fields. |
+| 17 Community page & feed | Invite members to post or other readers to join. | Keep posts visible while paging. | 404 not_found for unavailable communities, 409 conflict on last-admin leave. |
+| 18 Member management | Show an empty member list. | Disable the affected row during a write. | 409 conflict for last-admin demotion or removal of an admin, 403 forbidden after permission loss. |
+| 19 Admin review queue | Show queue clear for the selected status. | Disable the pending decision until saved. | 422 validation_error for missing rejection reason, 409 conflict for stale review. |
 
 ### Article and taxonomy handoff (10–13)
 
@@ -83,6 +97,12 @@ the current taxonomy API does not expose related article, issue or profile total
 | 11 Article detail | One reading column; wrap author/actions and tags; constrain code/tables to local scrolling. | Centered reading column and wrapped metadata. | Capped reading width with author actions aligned beside identity. |
 | 12 Article editor | Write/Preview tabs preserve text and scroll position; stack topic/tags and actions. | Retain Write/Preview tabs for usable editor width. | Side-by-side Markdown/preview; title spans both columns. |
 | 13 Taxonomy admin | Topics/Tags tabs; name/actions stack; dialogs fit the viewport. | One selected list at a time; dialogs remain centered. | Topic and tag lists side by side; names/actions align by row. |
+| 14 Issue list | Stack filters | Paired filters | Wide summary cards |
+| 15 Issue detail | Stack thread below solutions | Limit thread indentation | Solutions and replies side by side |
+| 16 Community directory & requests | Stack directory, form and history | Full-width request form | Directory beside request tools |
+| 17 Community page & feed | Wrap header actions | Stack composer and feed | Wide feed with compact actions |
+| 18 Member management | Stack member cards | Role below member name | Align name, role and actions |
+| 19 Admin review queue | Stack list and decision | Stack selected request detail | Queue and decision side by side |
 
 These are responsive design notes for NFR-16, not claims of implemented browser
 tests. At each viewport, preserve labels, keyboard focus, readable text and
@@ -144,8 +164,11 @@ The following are intentionally pending human review:
 Suggested frontend review statement: “I reviewed screens 01–08 and flow 09 against WBS-3.1a. These screens and states can be implemented with the design system; required component changes are listed in this review.” This is a prompt for the reviewer, not an approval already given.
 
 Articles and taxonomy administration are covered by **10–13 / WBS-3.4a**.
-Issues, communities, review queue, search, recommendations, full AI suggestion
-review, notifications and settings remain in WBS-3.4b and later activities.
+Boards **14–19 / WBS-3.4b** cover issues, communities and platform review.
+Walk through 14 → 15 as the issue author, then 16 → 17 → 18 as a community admin.
+Switch to a platform administrator for 19. Alternative states on 15, 17 and 19
+are shown together for review. Search, recommendations, AI review, notifications
+and settings follow in WBS-3.4c.
 
 For the article walkthrough, open **10 → 11 → 12**, discuss the phone tabs and
 discard guard, then show **13** with its in-use deletion refusal. Frontend lead
@@ -174,6 +197,8 @@ Generate only boards **10–13**, preserving 01–09:
 python tools/design/generate_article_wireframes.py
 ```
 
+Generate boards **14–19** with `python tools/design/generate_issue_community_wireframes.py`.
+
 To render a single existing board without regenerating its editable source:
 
 ```sh
@@ -191,9 +216,9 @@ If you edit a board in Excalidraw, export its PNG there as well; port edits back
 Keep the generators, renderer and `requirements.txt` under `tools/design/` in
 version control. The [article generator](../../tools/design/generate_article_wireframes.py)
 reuses existing board primitives and renderer. The deliverable folder contains
-13 editable sources and 13 PNG exports; scripts are not needed for presentation.
+19 editable sources and 19 PNG exports; scripts are not needed for presentation.
 
-Delivery checks: 13 source/export pairs (12 screens and one flow), readable state
+Delivery checks: 19 source/export pairs (18 screen boards and one flow), readable state
 notes on each screen, valid scene data, 1600 × 1100 PNG dimensions, no text overflow
 in the strict renderer, and visual inspection of new exports. The 10–13 index and
 state rows plus responsive notes cover issue #85; human approvals remain separate.
