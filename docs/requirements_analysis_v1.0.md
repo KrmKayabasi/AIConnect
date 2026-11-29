@@ -13,14 +13,6 @@
 | Submission date | 2026-11-29 |
 | Version | 1.2 |
 
-## Change Log
-
-| Version | Date | Author(s) | Section(s) | Change type | Change |
-|---|---|---|---|---|---|
-| 1.0 | 2026-11-08 | Pentabytes | 1–3 | Added | Initial requirements (functional, non-functional, use cases) from Charter v1.1 and Project Plan v1.1. |
-| 1.1 | 2026-11-21 | Pentabytes | 2–3 | Updated | Added the community-admin model (UT-06, FR-83–FR-87, UC-31) and the text-safety rule (NFR-04). |
-| 1.2 | 2026-11-29 | Pentabytes | 1–5 | Updated | Added §4 User Interface Model and §5 Flow Diagrams; restored `shall`/`should` wording and the NFR *Applies to* column; addressed reviews 2 and 3. |
-
 ## Table of Contents
 
 1. Introduction · 2. System Requirements (2.1 FR, 2.2 NFR, 2.3 Technical Constraints) · 3. Use Cases (3.1 User Types, 3.2 Scenarios, 3.3 Use Case Diagrams, 3.4 Use Cases) · 4. User Interface Model · 5. Flow Diagrams (5.1 Data Model, 5.2 Data Considerations, 5.3 Data Flow Diagrams)
@@ -29,11 +21,11 @@
 
 ## 1. Introduction
 
-AI Connect is a browser-based social platform for people interested in AI. Members share short posts (images or a video), publish Markdown articles under topics and tags, open *issues* to collect proposed solutions, and request and join *communities* run by their own admins. Platform administrators review requests and keep the taxonomy; search and recommendations aid discovery. An AI assistant uses external model APIs to analyze media and suggest drafts or edits, published only after the member accepts. Notifications are optional.
+AI Connect is a browser-based social platform for people interested in AI. Members post (images or a video), publish Markdown articles with topics and tags, open *issues* for proposed solutions, and join *communities* run by their own admins. Administrators review requests and keep the taxonomy; search and recommendations aid discovery. An AI assistant analyzes media and drafts or edits text, published only after the member accepts. Notifications are optional.
 
-It specifies the functional (`FR-##`), non-functional (`NFR-##`) and technical-constraint (`TC-##`) requirements, user types, scenarios, user stories, use cases, the UI model and the flow diagrams, derived from the Charter v1.1, Project Plan v1.1 and the ERD (WBS-1.3, D-01). **Out of scope:** direct messaging, stories/live, native apps, payments, model training, advanced media editing, autonomous AI publishing, and content moderation by platform administrators.
+It specifies the functional (`FR-##`), non-functional (`NFR-##`) and technical-constraint (`TC-##`) requirements, user types, scenarios, user stories, use cases, the UI model and the flow diagrams, from the Charter v1.1, Project Plan v1.1 and the ERD (WBS-1.3, D-01). **Out of scope:** direct messaging, stories/live, native apps, payments, model training, advanced media editing, autonomous AI publishing, and admin content moderation.
 
-**Key terms.** *Issue*: an AI question with threaded replies, proposed solutions (at most one accepted) and open/closed status. *Taxonomy*: admin-maintained topics and tags; members pick interest tags from them. *Community admin*: a member with the admin role in one community (edit it, promote/demote admins, remove members, delete its posts); separate from the platform role. *`[deleted]` placeholder*: a deleted comment/reply with replies keeps the thread but drops its text and author. *AI suggestion*: AI output, never published without a member action. *Interaction tag*: a tag a member recently engaged with (the window is a Design-Spec value). *Home feed*: own and followed users' posts, newest first, excluding community posts.
+**Key terms.** *Taxonomy*: admin-maintained topics and tags; members pick interest tags. *`[deleted]` placeholder*: a deleted comment/reply that has replies keeps the thread but drops its text and author. *Interaction tag*: a tag a member recently engaged with (window is a Design-Spec value). *Home feed*: own and followed non-community posts, newest first.
 
 ---
 
@@ -170,7 +162,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-81 | should show a newest-first, paginated list linking to the content. | Could | Order/links correct. |
 | FR-82 | should show an unread counter; mark one or all read. | Could | Resets on read. |
 
-**Notes.** Except FR-01–FR-03, every requirement needs a signed-in user. Platform admins are seeded and never edit others' content. Markdown is allowed in article/issue text, replies and solutions; all text is stored as entered and rendered safely (NFR-04). Design-Spec values: password policy, token lifetimes, rate limits, upload limits, post length, suggestion retention.
+**Notes.** Except FR-01–FR-03, every requirement needs a signed-in user. Platform admins are seeded and never edit others' content. Markdown in article/issue text, replies and solutions is stored as entered and rendered safely (NFR-04). Design-Spec values: password policy, token lifetimes, rate limits, upload limits, post length, suggestion retention.
 
 ### 2.2 Non-functional Requirements
 
@@ -209,7 +201,7 @@ Each reads as *The system* **shall** (or **should** where marked optional).
 | NFR-29 | Privacy | shall let members delete all authored content and their account. | FR-10, 14, 20, 25, 37–39 | Deletion E2E. |
 | NFR-30 | Portability | shall start the full system with one command on a 16 GB laptop. | Whole system | Clean-clone check. |
 
-*Demo setup* = the full system on one 16 GB laptop (targets apply there). Review-added values (NFR-11, NFR-13, NFR-16, NFR-18, the interaction-tag window) need confirmation. Only free/student API tiers, with a mock fallback.
+*Demo setup* = the full system on one 16 GB laptop. Review-added values (NFR-11, 13, 16, 18, the interaction-tag window) need confirmation. Free/student API tiers only, with a mock fallback.
 
 ### 2.3 Technical Constraints
 
@@ -241,11 +233,11 @@ Each reads as *The system* **shall** (or **should** where marked optional).
 |---|---|---|
 | UT-01 | Guest | Unauthenticated visitor; may register and sign in. |
 | UT-02 | Member | Registered user; authors and manages own content ("issue author"/"requester" are per-item relations). |
-| UT-04 | Administrator | Platform admin (seeded); all member rights plus review/archive/delete communities and manage taxonomy; no community-admin right unless a community admin of it; no content moderation. |
+| UT-04 | Administrator | Platform admin (seeded); all member rights plus community review/archive/delete and taxonomy; no community-admin right unless an admin of that community; no content moderation. |
 | UT-05 | External Model API | Third-party AI service via the AI module; secondary actor, never initiates. |
-| UT-06 | Community Admin | A member with the *admin* role in one community (per-community specialization of Member); gained by approval or promotion; edits it, promotes/demotes admins, removes members, deletes its posts. |
+| UT-06 | Community Admin | A member with the *admin* role in one community (specialization of Member), by approval or promotion; edits it, promotes/demotes admins, removes members, deletes its posts. |
 
-UT-03 (the old owner role) is retired. The platform role and the community role are independent; a platform admin gains community rights only by being a community admin. Authorship is checked per item (FR-08); only the issue author accepts a solution or closes/reopens (FR-34, FR-35).
+UT-03 (old owner role) is retired. Platform and community roles are independent; a platform admin gains community rights only as a community admin. Authorship is per item (FR-08); only the issue author accepts a solution or closes/reopens (FR-34, FR-35).
 
 ### 3.2 User Scenarios
 
@@ -623,24 +615,24 @@ flowchart LR
 | T-12 | — | — | D-15 | — |
 | T-13 | — | — | D-16, D-01 | — |
 
-T-01–T-03, T-12 and T-13 are non-functional tasks with no FR/UC: they deliver the documentation (D-01), infrastructure (D-02), UI/data design (D-03, D-04), tests (D-15) and release (D-16), and are verified by the NFRs and technical constraints (§2.2, §2.3). Every functional task ships its backend deliverable plus the web frontend (D-14).
+T-01–T-03, T-12 and T-13 are non-functional tasks with no FR/UC; they deliver documentation (D-01), infrastructure (D-02), UI/data design (D-03, D-04), tests (D-15) and release (D-16), verified by the NFRs and technical constraints. Every functional task ships its backend deliverable plus the web frontend (D-14).
 
 #### 3.4.2 Detailed Use Cases
 
-One row per use case: actor, FRs, pre-condition, main flow, the key alternative/exception and the post-condition; further alternatives are branches within the flow.
+Each row: actor, FRs, pre-condition, main flow, key alternative/exception and post-condition; further alternatives are branches within the flow.
 
 | UC | Name | Actor | FRs | Pre | Main flow | Alt / exception | Post |
 |---|---|---|---|---|---|---|---|
 | UC-01 | Register account | Guest | FR-01 | On sign-up | Submit username/e-mail/password → validate → create member (name=username) → open sign-in. | Taken/weak input → field error. | Member exists; no session. |
-| UC-02 | Sign in / out | Guest, Member | FR-02–04 | Has account | Enter credentials → verify → issue tokens, open feed → renew via refresh → sign out revokes this session only. | Wrong credentials → generic error; too many → 429; expired/revoked refresh → re-auth. | Session active or revoked. |
+| UC-02 | Sign in / out | Guest, Member | FR-02–04 | Has account | Verify credentials → issue tokens, open feed → renew via refresh → sign out revokes this session. | Wrong credentials → generic error; too many → 429; expired/revoked refresh → re-auth. | Session active or revoked. |
 | UC-03 | Manage own profile | Member | FR-06, 07 | Signed in | Edit name/bio/interest tags/avatar → validate → save. | Invalid avatar → previous kept. | Profile saved. |
-| UC-04 | View user profile | Member | FR-05, 16 | Signed in | Open user → see identity, counts, Follow → see newest-first content, paged. | Deleted user → unavailable. | No change. |
+| UC-04 | View user profile | Member | FR-05, 16 | Signed in | Open user → identity, counts, Follow, newest-first content (paged). | Deleted user → unavailable. | No change. |
 | UC-05 | Delete account | Member | FR-10, 53, 86 | Signed in | Confirm with password → delete account and content (replies-bearing → `[deleted]`) → revoke sessions, de-index. | Cancel → nothing; last admin → succession/archive. | Account and content gone. |
-| UC-06 | Create post | Member | FR-11, 12, 21, 53, 68 | Signed in | Write text and/or attach images or one video → validate/upload → publish → show in feeds/profile, index. | Invalid/empty → rejected; AI optional (UC-27/28). | Post live and indexed. |
+| UC-06 | Create post | Member | FR-11, 12, 21, 53, 68 | Signed in | Write text and/or attach images or one video → validate/upload → publish to feeds/profile, index. | Invalid/empty → rejected; AI optional (UC-27/28). | Post live and indexed. |
 | UC-07 | Edit/delete own post | Member (author) | FR-08, 13, 14, 53 | Author | Edit text → marked, re-indexed; or delete (with media, likes, comments). | Non-author → 403. | Post updated or removed. |
 | UC-08 | Follow/unfollow | Member | FR-15 | Sees a user | Follow → relation, counts, posts enter feed; unfollow reverses. | Self/duplicate → rejected. | Follow relation updated. |
 | UC-09 | Like and comment | Member | FR-08, 17–20 | Sees post | Like (±1) → comment/reply threaded → edit/delete own (→ remove or `[deleted]`). | Empty → none; other's → refused. | Like/comment saved. |
-| UC-10 | Read home feed | Member | FR-12, 21 | Signed in | Open home → own+followed non-community posts newest first → pages without gaps → open a post's thread. | Empty → prompt + recommendations. | No change. |
+| UC-10 | Read home feed | Member | FR-12, 21 | Signed in | Open home → own+followed non-community posts, newest first, no gaps → open a thread. | Empty → prompt + recommendations. | No change. |
 | UC-11 | Publish article | Member | FR-22, 23, 53 | Signed in | Write title + Markdown (preview), pick topic/tags → publish → store, list, index. | Missing field/unknown taxonomy → rejected. | Article live and indexed. |
 | UC-12 | Edit/delete own article | Member (author) | FR-08, 24, 25, 53 | Author | Edit fields → save; or delete → gone from lists/search. | Non-author → refused. | Article updated or removed. |
 | UC-13 | Browse/read articles | Member | FR-26, 27 | Signed in | List newest first → filter by topic/tag → open one formatted. | Deleted → unavailable. | No change. |
@@ -653,14 +645,14 @@ One row per use case: actor, FRs, pre-condition, main flow, the key alternative/
 | UC-20 | Request community | Member | FR-41–43 | Signed in | Submit name + description → check name → store *pending* (reviewed in UC-21). | Name taken → rejected. | Request *pending*. |
 | UC-21 | Review request | Administrator | FR-09, 43, 44, 53 | Platform admin | Open pending (oldest) → approve (active, requester admin) or reject with a reason. | Deleted requester → 409; non-admin → refused. | Request approved/rejected. |
 | UC-22 | Join/leave community | Member | FR-45–47, 86 | Approved community | Join (role member, count +1); leave keeps posts; non-members read only. | Bad-state join; last admin leave → 409. | Membership updated. |
-| UC-23 | Post in / read community | Member | FR-11, 46, 48, 53 | Member to post | Read feed → a member posts (FR-11) → stored in community feed/profile/search, never home feed. | Non-member/archived → refused. | Community post stored. |
+| UC-23 | Post in / read community | Member | FR-11, 46, 48, 53 | Member to post | Read feed → a member posts (FR-11) → in community feed/profile/search, never home feed. | Non-member/archived → refused. | Community post stored. |
 | UC-24 | Manage community | Administrator; Community Admin | FR-09, 49, 50, 53, 87 | Admin of it / platform admin | Edit name (unique)/description; platform admin may archive (keep data) or delete (remove data). | Non-admin edit/archive/delete, duplicate → refused. | Community updated/archived/deleted. |
 | UC-25 | Search content | Member | FR-51–53 | Signed in | Enter keyword → ranked, highlighted results across types → filter by type/tag. | No match → "no results". | No change. |
-| UC-26 | View recommendations | Member | FR-54–56 | Signed in | Open home → "Suggested for you" and "Who to follow" by shared tags/follow graph, excluding self/followed. | None → newest + most-followed. | No change. |
-| UC-27 | AI media inference | Member; Model API | FR-57, 60–63, 67, 69 | Media attached | Acknowledge notice → ask → *pending*, background → send to API, store suggestion → review (UC-29). | Error/timeout → *failed*; cancel → *cancelled*; no notice → nothing sent. | Suggestion stored or request ended. |
+| UC-26 | View recommendations | Member | FR-54–56 | Signed in | Open home → "Suggested for you"/"Who to follow" by shared tags/follow graph, excluding self/followed. | None → newest + most-followed. | No change. |
+| UC-27 | AI media inference | Member; Model API | FR-57, 60–63, 67, 69 | Media attached | Acknowledge notice → *pending*, background → API → store suggestion → review (UC-29). | Error/timeout → *failed*; cancel → *cancelled*; no notice → nothing sent. | Suggestion stored or request ended. |
 | UC-28 | AI draft or edit | Member; Model API | FR-58–63, 67, 69 | Notice acknowledged | Request a draft or edit → *pending*, background → store suggestion (edit as diff) → review (UC-29); no post changed. | Error/timeout → *failed*; cancel → *cancelled*. | Suggestion stored or request ended. |
 | UC-29 | Review AI suggestion | Member | FR-64–68 | A completed suggestion | Accept → load to composer; or edit inline then confirm; or reject → unchanged → publish later via UC-06/07 ("AI-assisted"). | Opening/cancelling the editor sends no decision. | Decision recorded; nothing auto-published. |
-| UC-30 | Receive notifications | Member | FR-70–82 | Signed in | Another user acts → create one typed notification, raise counter → deliver live → member reads/marks read. | Self-action → none; offline → wait, show with count. | Notification shown/read. |
+| UC-30 | Receive notifications | Member | FR-70–82 | Signed in | Another user acts → one typed notification, counter +1 → deliver live → member reads/marks read. | Self-action → none; offline → wait, show with count. | Notification shown/read. |
 | UC-31 | View/manage community members | Member; Community Admin | FR-08, 83–86 | Signed in | Any member views the paginated member list with roles; a community admin promotes/demotes admins, removes a member (may rejoin) and deletes any post. | Non-admin management → 403; remove admin before demote, or last admin → 409. | List shown; roles/posts updated. |
 
 ---
@@ -950,7 +942,7 @@ flowchart LR
 
 Guests exchange only registration and sign-in. Members submit content and AI requests and receive feeds, profiles, suggestions and notifications. Community admins send member and post management and receive member lists and results; administrators send reviews and taxonomy and receive the review queue and results. The external Model API receives a prompt and media and returns a suggestion and usage.
 
-#### 5.3.2 Level 1 — Processes and stores
+#### 5.3.2 Level 1a — Account and content (P1–P5)
 
 ```mermaid
 flowchart TB
@@ -958,21 +950,15 @@ flowchart TB
     Member[Member]
     CAdmin[Community Admin]
     Admin[Administrator]
-    API[External Model API]
-    subgraph AIConnect[AI Connect]
+    subgraph AIConnect[AI Connect — content side]
         P1([P1 Account and Auth])
         P2([P2 Posts and Feed])
         P3([P3 Articles and Taxonomy])
         P4([P4 Issues])
         P5([P5 Communities])
-        P6([P6 Search])
-        P7([P7 Recommendations])
-        P8([P8 AI Assistance])
-        P9([P9 Notifications])
         D1[(D1 PostgreSQL)]
         D2[(D2 Redis)]
         D3[(D3 MinIO)]
-        D4[(D4 Search index)]
         K[(K Kafka events)]
     end
 
@@ -1025,9 +1011,32 @@ flowchart TB
     D1 -->|communities, memberships| P5
     P5 -->|content events| K
 
+```
+
+Guests reach only P1. Members, community admins and administrators exchange content with P1–P5, which read and write their own rows in D1 (PostgreSQL), with sessions and the feed cache in D2 (Redis) and media bytes in D3 (MinIO). Every content change publishes an event to the Kafka log (K), consumed in Level 1b.
+
+#### 5.3.3 Level 1b — Search, recommendations, AI, notifications (P6–P9)
+
+```mermaid
+flowchart TB
+    Member[Member]
+    API[External Model API]
+    Account[Account service P1]
+    subgraph AIConnect[AI Connect — discovery and AI side]
+        P6([P6 Search])
+        P7([P7 Recommendations])
+        P8([P8 AI Assistance])
+        P9([P9 Notifications])
+        D1[(D1 PostgreSQL)]
+        D2[(D2 Redis)]
+        D3[(D3 MinIO)]
+        D4[(D4 Search index)]
+        K[(K Kafka events)]
+    end
+
+    K -->|content events| P6
     Member -->|query| P6
     P6 -->|search hits| Member
-    K -->|content events| P6
     P6 -->|index writes| D4
     D4 -->|search hits| P6
 
@@ -1037,7 +1046,7 @@ flowchart TB
 
     Member -->|AI request, cancel, review decision| P8
     P8 -->|suggestions, job receipt| Member
-    P1 -->|notice state| P8
+    Account -->|notice state| P8
     P8 -->|requests, suggestions, cost| D1
     D1 -->|requests, suggestions| P8
     P8 -->|rate counter| D2
@@ -1053,9 +1062,9 @@ flowchart TB
     D1 -->|notifications| P9
 ```
 
-Every process reads and writes its own rows in D1 (PostgreSQL); sessions and the feed cache live in D2 (Redis) and media bytes in D3 (MinIO), each store returning what a process reads. Content changes (from P1–P5) publish events to the Kafka log (K); only P6 (Search) consumes them to index D4, and P9 (Notifications) consumes them to notify members, so search and notifications stay current without cross-module writes (TC-08, D-10, NFR-24). P7 (Recommendations) and P8 (AI) own no content tables: P7 reads candidate views through other modules' services and P8 reads the member's AI-notice state from Account (P1), per module ownership (NFR-26). Guests reach only P1.
+P6 (Search) consumes content events from Kafka (K) and indexes them into D4 (search index); P9 (Notifications) consumes the same events, so both stay current without cross-module writes (TC-08, D-10, NFR-24). P7 (Recommendations) and P8 (AI) own no content tables: P7 reads candidate views through other modules' services, and P8 reads the member's AI-notice state from Account (P1) and media from D3 (MinIO), per module ownership (NFR-26). Level 2 details P8.
 
-#### 5.3.3 Level 2 — AI Assistance (P8)
+#### 5.3.4 Level 2 — AI Assistance (P8)
 
 ```mermaid
 flowchart TB
@@ -1092,4 +1101,4 @@ flowchart TB
     P84 -->|accepted or edited text| Member
 ```
 
-**Notes.** Admission (8.1) checks the AI notice (FR-69) and the Redis rate limit (NFR-07), stores the request and returns a job receipt; the worker (8.2) reads media and calls the provider (timeout, retries); a failure sets `status = failed` with no suggestion; 8.3 logs cost; 8.4 stores the suggestion and the member's decision. A member may cancel a pending or running request (FR-63). This level details the P8 box of Level 1 — the same Member↔P8 and D1/D2/D3↔P8 flows appear here, balanced. Nothing publishes automatically — a post is created later via P2.
+**Notes.** Admission (8.1) checks the AI notice (FR-69) and the Redis rate limit (NFR-07), stores the request and returns a job receipt; the worker (8.2) reads media and calls the provider (timeout, retries); a failure sets `status = failed` with no suggestion; 8.3 logs cost; 8.4 stores the suggestion and the member's decision. A member may cancel a pending or running request (FR-63). This level details the P8 box of Level 1b — the same Member↔P8 and D1/D2/D3↔P8 flows appear here, balanced. Nothing publishes automatically — a post is created later via P2.
