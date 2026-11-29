@@ -1,0 +1,153 @@
+erDiagram
+    roles {
+      smallint id PK
+      varchar name UK
+    }
+    users {
+      uuid id PK
+      smallint role_id FK
+      varchar username UK
+      varchar email UK
+    }
+    user_interests {
+      uuid user_id PK, FK
+      uuid tag_id PK, FK
+    }
+    posts {
+      uuid id PK
+      uuid author_id FK
+      uuid community_id FK
+      boolean ai_assisted
+    }
+    media {
+      uuid id PK
+      uuid owner_id FK
+      uuid post_id FK
+      varchar object_key UK
+    }
+    follows {
+      uuid follower_id PK, FK
+      uuid followee_id PK, FK
+    }
+    post_likes {
+      uuid post_id PK, FK
+      uuid user_id PK, FK
+    }
+    comments {
+      uuid id PK
+      uuid post_id FK
+      uuid author_id FK
+      uuid parent_id FK
+    }
+    topics {
+      uuid id PK
+      varchar name UK
+      varchar slug UK
+    }
+    tags {
+      uuid id PK
+      varchar slug UK
+      varchar name
+    }
+    articles {
+      uuid id PK
+      uuid author_id FK
+      uuid topic_id FK
+      varchar status
+    }
+    article_tags {
+      uuid article_id PK, FK
+      uuid tag_id PK, FK
+    }
+    issues {
+      uuid id PK
+      uuid author_id FK
+      varchar status
+    }
+    issue_tags {
+      uuid issue_id PK, FK
+      uuid tag_id PK, FK
+    }
+    issue_replies {
+      uuid id PK
+      uuid issue_id FK
+      uuid author_id FK
+      uuid parent_id FK
+    }
+    issue_solutions {
+      uuid id PK
+      uuid issue_id FK
+      uuid author_id FK
+      boolean is_accepted
+    }
+    communities {
+      uuid id PK
+      uuid requested_by FK
+      uuid reviewed_by FK
+      varchar status
+    }
+    community_memberships {
+      uuid community_id PK, FK
+      uuid user_id PK, FK
+      varchar role
+    }
+    notifications {
+      uuid id PK
+      uuid recipient_id FK
+      uuid actor_id FK
+      uuid event_id UK
+      varchar type
+    }
+    ai_requests {
+      uuid id PK
+      uuid user_id FK
+      varchar kind
+      varchar status
+    }
+    ai_request_media {
+      uuid request_id PK, FK
+      uuid media_id PK, FK
+    }
+    ai_suggestions {
+      uuid id PK
+      uuid request_id FK
+      uuid resulting_post_id FK
+      varchar status
+    }
+    roles ||--o{ users : "assigned to"
+    users ||--o{ user_interests : has
+    tags ||--o{ user_interests : "chosen as"
+    users ||--o{ posts : writes
+    communities |o--o{ posts : contains
+    users ||--o{ media : uploads
+    posts |o--o{ media : attaches
+    users ||--o{ follows : follower
+    users ||--o{ follows : followee
+    users ||--o{ post_likes : gives
+    posts ||--o{ post_likes : receives
+    posts ||--o{ comments : has
+    users |o--o{ comments : writes
+    comments |o--o{ comments : "replies to"
+    topics |o--o{ articles : categorizes
+    users ||--o{ articles : writes
+    articles ||--o{ article_tags : has
+    tags ||--o{ article_tags : labels
+    users ||--o{ issues : opens
+    issues ||--o{ issue_tags : has
+    tags ||--o{ issue_tags : labels
+    issues ||--o{ issue_replies : has
+    users |o--o{ issue_replies : writes
+    issue_replies |o--o{ issue_replies : "replies to"
+    issues ||--o{ issue_solutions : has
+    users ||--o{ issue_solutions : proposes
+    users |o--o{ communities : requests
+    users |o--o{ communities : reviews
+    communities ||--o{ community_memberships : has
+    users ||--o{ community_memberships : joins
+    users ||--o{ notifications : receives
+    users |o--o{ notifications : triggers
+    users ||--o{ ai_requests : makes
+    ai_requests ||--o{ ai_request_media : uses
+    media ||--o{ ai_request_media : "input to"
+    ai_requests ||--o{ ai_suggestions : produces
+    posts |o--o{ ai_suggestions : "published as"

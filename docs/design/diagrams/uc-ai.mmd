@@ -1,0 +1,17 @@
+flowchart LR
+    Member["UT-02 Member"]
+    ModelAPI["UT-05 External Model API"]
+
+    subgraph AI["AI Assistant Module"]
+        UC27(["UC-27: Get AI media inference"])
+        UC28(["UC-28: Get AI draft or edit"])
+        UC29(["UC-29: Review AI suggestion"])
+    end
+
+    Member --> UC27
+    Member --> UC28
+    Member --> UC29
+    UC29 -.->|«extend»| UC27
+    UC29 -.->|«extend»| UC28
+    UC27 --- ModelAPI
+    UC28 --- ModelAPI

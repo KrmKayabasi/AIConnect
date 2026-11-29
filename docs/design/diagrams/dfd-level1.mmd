@@ -1,0 +1,103 @@
+flowchart TB
+    Guest[Guest]
+    Member[Member]
+    CAdmin[Community Admin]
+    Admin[Administrator]
+    API[External Model API]
+    subgraph AIConnect[AI Connect]
+        P1([P1 Account and Auth])
+        P2([P2 Posts and Feed])
+        P3([P3 Articles and Taxonomy])
+        P4([P4 Issues])
+        P5([P5 Communities])
+        P6([P6 Search])
+        P7([P7 Recommendations])
+        P8([P8 AI Assistance])
+        P9([P9 Notifications])
+        D1[(D1 PostgreSQL)]
+        D2[(D2 Redis)]
+        D3[(D3 MinIO)]
+        D4[(D4 Search index)]
+        K[(K Kafka events and AI jobs)]
+    end
+
+    Guest -->|credentials| P1
+    P1 -->|confirmation, tokens| Guest
+    Member -->|credentials, profile, avatar, AI notice ack| P1
+    P1 -->|tokens, profile| Member
+    P1 -->|sessions| D2
+    D2 -->|sessions| P1
+    P1 -->|users, roles| D1
+    D1 -->|users, roles| P1
+    P1 -->|avatar bytes| D3
+    D3 -->|avatar bytes| P1
+    P1 -->|content events| K
+    P1 -->|notice state| P8
+
+    Member -->|posts, media, likes, comments, follows, feed request| P2
+    CAdmin -->|post deletion| P2
+    P2 -->|deletion result| CAdmin
+    P2 -->|role check| P5
+    P5 -->|role decision| P2
+    P2 -->|feed, posts, comments, media URLs, follower lists| Member
+    P2 -->|posts, comments, follows, likes, media| D1
+    D1 -->|posts, comments, follows, likes, media| P2
+    P2 -->|media bytes| D3
+    D3 -->|media bytes| P2
+    P2 -->|feed cache| D2
+    D2 -->|cached feed| P2
+    P2 -->|content events| K
+
+    Member -->|articles| P3
+    Admin -->|taxonomy| P3
+    P3 -->|articles, taxonomy| Member
+    P3 -->|taxonomy| Admin
+    P3 -->|articles, taxonomy| D1
+    D1 -->|articles, taxonomy| P3
+    P3 -->|content events| K
+
+    Member -->|issues, replies, solutions| P4
+    P4 -->|issues, replies, solutions| Member
+    P4 -->|issue rows| D1
+    D1 -->|issue rows| P4
+    P4 -->|content events| K
+
+    Member -->|community actions| P5
+    CAdmin -->|member management| P5
+    Admin -->|reviews, edit/archive/delete| P5
+    P5 -->|community pages, member lists| Member
+    P5 -->|member lists, results| CAdmin
+    P5 -->|review queue, results| Admin
+    P5 -->|communities, memberships| D1
+    D1 -->|communities, memberships| P5
+    P5 -->|content events| K
+
+    Member -->|query| P6
+    P6 -->|search hits| Member
+    K -->|content events| P6
+    P6 -->|index writes| D4
+    D4 -->|search hits| P6
+
+    Member -->|recommendation request| P7
+    P7 -->|recommendations| Member
+    P1 -->|user candidates| P7
+    P3 -->|article candidates| P7
+    P4 -->|issue candidates| P7
+
+    Member -->|AI request, cancel, review decision| P8
+    P8 -->|suggestions, job receipt, error or 429, accepted text| Member
+    P8 -->|AI job| K
+    K -->|AI job| P8
+    P8 -->|requests, suggestions, cost| D1
+    D1 -->|requests, suggestions| P8
+    P8 -->|rate counter| D2
+    D2 -->|rate counter| P8
+    D3 -->|media bytes| P8
+    P8 -->|prompt, media| API
+    API -->|suggestion, usage| P8
+
+    K -->|content events| P9
+    Member -->|notification reads, mark read| P9
+    P9 -->|notifications| Member
+    P9 -->|notifications| D1
+    D1 -->|notifications| P9

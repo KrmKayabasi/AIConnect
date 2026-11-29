@@ -1,0 +1,16 @@
+flowchart LR
+    Member["UT-02 Member"]
+    Admin["UT-04 Administrator"]
+
+    subgraph Articles["Article Module"]
+        UC11(["UC-11: Publish article"])
+        UC12(["UC-12: Edit or delete own article"])
+        UC13(["UC-13: Browse and read articles"])
+        UC14(["UC-14: Manage topics and tags"])
+    end
+
+    Admin -.->|is a| Member
+    Member --> UC11
+    Member --> UC12
+    Member --> UC13
+    Admin --> UC14

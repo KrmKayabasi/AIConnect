@@ -1,0 +1,86 @@
+flowchart LR
+    Guest["UT-01 Guest"]
+    Member["UT-02 Member"]
+    Admin["UT-04 Administrator"]
+    ModelAPI["UT-05 External Model API"]
+    CAdmin["UT-06 Community Admin"]
+
+    subgraph System["AI Connect"]
+        UC01(["UC-01: Register account"])
+        UC02(["UC-02: Sign in / sign out"])
+        UC03(["UC-03: Manage own profile"])
+        UC04(["UC-04: View user profile"])
+        UC05(["UC-05: Delete account"])
+        UC06(["UC-06: Create post"])
+        UC07(["UC-07: Edit or delete own post"])
+        UC08(["UC-08: Follow / unfollow user"])
+        UC09(["UC-09: Like and comment"])
+        UC10(["UC-10: Read home feed"])
+        UC11(["UC-11: Publish article"])
+        UC12(["UC-12: Edit or delete own article"])
+        UC13(["UC-13: Browse and read articles"])
+        UC15(["UC-15: Open issue"])
+        UC16(["UC-16: Browse and filter issues"])
+        UC17(["UC-17: Reply / propose solution"])
+        UC18(["UC-18: Edit or delete own issue content"])
+        UC19(["UC-19: Manage issue status"])
+        UC20(["UC-20: Request community"])
+        UC22(["UC-22: Join / leave community"])
+        UC23(["UC-23: Post in community and read its feed"])
+        UC25(["UC-25: Search content"])
+        UC26(["UC-26: View recommendations"])
+        subgraph AIBox[" "]
+            UC27(["UC-27: Get AI media inference"])
+            UC28(["UC-28: Get AI draft or edit"])
+            UC29(["UC-29: Review AI suggestion"])
+        end
+        UC30(["UC-30: Receive notifications (optional)"])
+        UC14(["UC-14: Manage topics and tags"])
+        UC21(["UC-21: Review community request"])
+        UC24(["UC-24: Manage community"])
+        UC31(["UC-31: View/manage community members"])
+    end
+
+    Admin -.->|is a| Member
+    CAdmin -.->|is a| Member
+
+    Guest --> UC01
+    Guest --> UC02
+    Member --> UC02
+    Member --> UC03
+    Member --> UC04
+    Member --> UC05
+    Member --> UC06
+    Member --> UC07
+    Member --> UC08
+    Member --> UC09
+    Member --> UC10
+    Member --> UC11
+    Member --> UC12
+    Member --> UC13
+    Member --> UC15
+    Member --> UC16
+    Member --> UC17
+    Member --> UC18
+    Member --> UC19
+    Member --> UC20
+    Member --> UC22
+    Member --> UC23
+    Member --> UC25
+    Member --> UC26
+    Member --> UC27
+    Member --> UC28
+    Member --> UC29
+    Member --> UC30
+    Member --> UC31
+    Admin --> UC14
+    Admin --> UC21
+    Admin --> UC24
+    CAdmin --> UC24
+    CAdmin --> UC31
+    UC29 -.->|«extend»| UC27
+    UC29 -.->|«extend»| UC28
+    UC26 -.->|«extend»| UC10
+    UC08 -.->|«extend»| UC26
+    UC27 --- ModelAPI
+    UC28 --- ModelAPI

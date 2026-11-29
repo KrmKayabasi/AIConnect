@@ -1,0 +1,16 @@
+flowchart LR
+    Member["UT-02 Member"]
+
+    subgraph Issues["Issue Module"]
+        UC15(["UC-15: Open issue"])
+        UC16(["UC-16: Browse and filter issues"])
+        UC17(["UC-17: Reply / propose solution"])
+        UC18(["UC-18: Edit or delete own issue content"])
+        UC19(["UC-19: Manage issue status"])
+    end
+
+    Member --> UC15
+    Member --> UC16
+    Member --> UC17
+    Member --> UC18
+    Member --> UC19

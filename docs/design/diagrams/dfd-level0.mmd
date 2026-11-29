@@ -1,0 +1,17 @@
+flowchart LR
+    Guest[Guest]
+    Member[Member]
+    CAdmin[Community Admin]
+    Admin[Administrator]
+    API[External Model API]
+    System([AI Connect])
+    Guest -->|registration and sign-in| System
+    System -->|confirmation, tokens| Guest
+    Member -->|posts, media, articles, issues, communities, AI requests| System
+    System -->|feeds, profiles, suggestions, notifications| Member
+    CAdmin -->|member and post management| System
+    System -->|member lists and results| CAdmin
+    Admin -->|reviews and taxonomy| System
+    System -->|review queue and results| Admin
+    System -->|prompt and media| API
+    API -->|suggestion and usage| System
