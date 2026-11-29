@@ -1,22 +1,29 @@
-"""Integration and unit tests for WBS-5.4a home feed query, cursor pagination, and GET /feed."""
+"""Integration and unit tests for WBS-5.4a/5.4b home feed query, pagination, and Redis cache."""
 
 from __future__ import annotations
 
+import logging
 import uuid
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
+from redis import Redis
+from redis.exceptions import RedisError
+from sqlalchemy import event
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core import storage
+from app.core.config import get_settings
 from app.core.errors import AppException
 from app.core.pagination import decode_cursor, encode_cursor
+from app.core.redis import get_redis
 from app.modules.account.models import User
 from app.modules.community.models import CommunityMembership, CommunityRole, CommunityStatus
-from app.modules.post import repository, service
+from app.modules.post import cache, repository, service
 from app.modules.post.models import Comment, Follow, Media, MediaKind, Post, PostLike
 from scripts import seed_performance
 from tests.factories import make_comment, make_community, make_post
@@ -25,6 +32,12 @@ from tests.postgres import requires_postgres
 pytestmark = requires_postgres
 
 BASE = "/api/v1"
+
+
+@pytest.fixture(autouse=True)
+def _flush_feed_redis(monkeypatch: pytest.MonkeyPatch, redis_store: Redis) -> None:
+    """Ensure every feed test starts and finishes with an empty test Redis database."""
+    monkeypatch.setattr("app.modules.post.cache.get_redis", lambda: redis_store)
 
 
 @pytest.fixture
@@ -271,7 +284,8 @@ def test_feed_cursor_pagination_has_no_duplicates_or_gaps_even_when_posts_arrive
     assert len(page["items"]) == 2
     assert page["next_cursor"] is not None
 
-    # Insert brand-new posts by both viewer and followee_1 between page 1 and page 2 requests.
+    # Insert brand-new posts by both viewer and followee_1 between page 1 and page 2 requests,
+    # and invalidate the cache as a real post creation does.
     newer_followee_post = make_post(
         session,
         followee_1,
@@ -284,6 +298,7 @@ def test_feed_cursor_pagination_has_no_duplicates_or_gaps_even_when_posts_arrive
         body="Viewer post arrived mid-pagination",
         created_at=base_time + timedelta(minutes=11),
     )
+    cache.invalidate_feed_cache([viewer.id, followee_1.id], db=session)
 
     collected_ids = [item["id"] for item in page["items"]]
     seen_cursors: set[str] = set()
@@ -485,6 +500,7 @@ def test_cache_seam_list_feed_post_ids_and_fresh_hydration(
 
     # 3. If a cached page's posts are deleted before hydration, next_cursor is still built from
     # the last (id, created_at) pair returned by list_feed_post_ids so paging does not stop early.
+    cache.invalidate_feed_cache([viewer.id], db=session)
     ghost_id = uuid.uuid4()
     ghost_created_at = base_time + timedelta(minutes=5)
     stale_page_keys = [
@@ -593,6 +609,7 @@ def test_seed_performance_script_and_explain_analyze_use_ix_posts_author_feed(
     plan_text = "\n".join(bench.explain_first_page + bench.explain_cursor_page)
     assert "ix_posts_author_feed" in plan_text
     assert bench.p95_ms <= 300.0
+    assert bench.cached_p95_ms <= 300.0
 
     # Clean-only removes all seeded perf_user_* rows
     assert seed_performance.main(["--clean-only"], session_factory=session_factory) == 0
@@ -607,3 +624,556 @@ def test_seed_performance_script_and_explain_analyze_use_ix_posts_author_feed(
     monkeypatch.setattr(seed_performance.get_settings(), "ENVIRONMENT", "production")
     with pytest.raises(seed_performance.PerformanceSeedError, match="production"):
         seed_performance.seed_performance_data(session)
+
+
+@contextmanager
+def _capture_sql_statements(session: Session):
+    """Record every SQL statement executed on `session`'s connection inside the block."""
+    statements: list[str] = []
+    target = session.bind
+
+    def _before_cursor_execute(_conn, _cursor, statement, _parameters, _context, _executemany):
+        statements.append(statement)
+
+    event.listen(target, "before_cursor_execute", _before_cursor_execute)
+    try:
+        yield statements
+    finally:
+        event.remove(target, "before_cursor_execute", _before_cursor_execute)
+
+
+def test_feed_cache_hit_runs_no_id_query_and_matches_uncached_response(
+    client: TestClient,
+    session: Session,
+    redis_store: Redis,
+    make_member,
+    auth_headers,
+    fake_storage: dict[str, int],
+) -> None:
+    viewer = make_member()
+    followee = make_member()
+    _seed_follow(session, viewer, followee)
+
+    base_time = datetime(2026, 11, 25, 10, 0, 0, tzinfo=UTC)
+    make_post(session, viewer, body="Own post", created_at=base_time)
+    make_post(
+        session,
+        followee,
+        body="Followee post",
+        created_at=base_time + timedelta(minutes=1),
+    )
+
+    headers = auth_headers(viewer)
+    key = cache.feed_data_key(viewer.id, 0)
+    assert key == f"feed:v1:{viewer.id}:0"
+    assert not redis_store.exists(key)
+
+    with (
+        patch.object(
+            repository,
+            "list_feed_post_ids",
+            wraps=repository.list_feed_post_ids,
+        ) as spy_id_query,
+        _capture_sql_statements(session) as miss_sql,
+    ):
+        miss_resp = client.get(f"{BASE}/feed", headers=headers)
+
+    assert miss_resp.status_code == 200
+    assert spy_id_query.call_count == 1
+    assert redis_store.exists(key) == 1
+    ttl = redis_store.ttl(key)
+    assert 0 < ttl <= get_settings().FEED_CACHE_TTL_SECONDS
+    assert any("UNION ALL" in sql for sql in miss_sql)
+
+    with (
+        patch.object(
+            repository,
+            "list_feed_post_ids",
+            wraps=repository.list_feed_post_ids,
+        ) as spy_id_query_hit,
+        _capture_sql_statements(session) as hit_sql,
+    ):
+        hit_resp = client.get(f"{BASE}/feed", headers=headers)
+
+    assert hit_resp.status_code == 200
+    assert hit_resp.json() == miss_resp.json()
+    assert spy_id_query_hit.call_count == 0
+    assert not any("UNION ALL" in sql for sql in hit_sql)
+    assert len(hit_sql) == len(miss_sql) - 1
+
+    # An empty feed cached in Redis runs 0 SQL queries on a cache hit in service.list_feed.
+    newcomer = make_member()
+    assert service.list_feed(session, viewer_id=newcomer.id).items == []
+    with _capture_sql_statements(session) as empty_hit_sql:
+        cached_empty = service.list_feed(session, viewer_id=newcomer.id)
+    assert cached_empty.items == []
+    assert cached_empty.next_cursor is None
+    assert empty_hit_sql == []
+
+
+def test_feed_cache_serves_pages_inside_window_and_queries_db_beyond_window(
+    client: TestClient,
+    session: Session,
+    redis_store: Redis,
+    make_member,
+    auth_headers,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(get_settings(), "FEED_CACHE_SIZE", 4)
+    viewer = make_member()
+    followee = make_member()
+    _seed_follow(session, viewer, followee)
+
+    base_time = datetime(2026, 11, 25, 12, 0, 0, tzinfo=UTC)
+    posts = [
+        make_post(
+            session,
+            followee if idx % 2 else viewer,
+            body=f"Window post {idx}",
+            created_at=base_time + timedelta(minutes=idx),
+        )
+        for idx in range(6)
+    ]
+    expected_ids = [str(p.id) for p in reversed(posts)]
+    headers = auth_headers(viewer)
+
+    # First collect the uncached 3-page walk (by invalidating before each page).
+    uncached_pages: list[dict] = []
+    cursor: str | None = None
+    for _ in range(3):
+        cache.invalidate_feed_cache([viewer.id], redis=redis_store)
+        params: dict[str, object] = {"limit": 2}
+        if cursor is not None:
+            params["cursor"] = cursor
+        resp = client.get(f"{BASE}/feed", params=params, headers=headers)
+        assert resp.status_code == 200
+        page_data = resp.json()
+        uncached_pages.append(page_data)
+        cursor = page_data["next_cursor"]
+
+    cache.invalidate_feed_cache([viewer.id], redis=redis_store)
+
+    with patch.object(
+        repository,
+        "list_feed_post_ids",
+        wraps=repository.list_feed_post_ids,
+    ) as spy_id_query:
+        # Page 1 (items 0..1): cache miss -> 1 ID query populates the 4-item window.
+        p1 = client.get(f"{BASE}/feed", params={"limit": 2}, headers=headers).json()
+        assert spy_id_query.call_count == 1
+        assert p1 == uncached_pages[0]
+
+        # Repeat Page 1: cache hit -> 0 ID queries.
+        p1_repeat = client.get(f"{BASE}/feed", params={"limit": 2}, headers=headers).json()
+        assert spy_id_query.call_count == 1
+        assert p1_repeat == uncached_pages[0]
+
+        # Page 2 (items 2..3): still inside the 4-item window -> 0 ID queries!
+        p2 = client.get(
+            f"{BASE}/feed",
+            params={"limit": 2, "cursor": p1["next_cursor"]},
+            headers=headers,
+        ).json()
+        assert spy_id_query.call_count == 1
+        assert p2 == uncached_pages[1]
+
+        # Page 3 (items 4..5): outside the 4-item window -> falls back to database (1 ID query).
+        p3 = client.get(
+            f"{BASE}/feed",
+            params={"limit": 2, "cursor": p2["next_cursor"]},
+            headers=headers,
+        ).json()
+        assert spy_id_query.call_count == 2
+        assert p3 == uncached_pages[2]
+
+    all_ids = [item["id"] for page in (p1, p2, p3) for item in page["items"]]
+    assert all_ids == expected_ids
+
+
+def test_feed_cache_invalidates_on_post_create_delete_and_not_on_text_edit(
+    client: TestClient,
+    session: Session,
+    redis_store: Redis,
+    make_member,
+    auth_headers,
+    fake_storage: dict[str, int],
+) -> None:
+    viewer = make_member()
+    followee = make_member()
+    unfollowed = make_member()
+    _seed_follow(session, viewer, followee)
+
+    viewer_headers = auth_headers(viewer)
+    followee_headers = auth_headers(followee)
+    unfollowed_headers = auth_headers(unfollowed)
+
+    viewer_gen = cache.feed_gen_key(viewer.id)
+    followee_gen = cache.feed_gen_key(followee.id)
+    unfollowed_gen = cache.feed_gen_key(unfollowed.id)
+
+    # Warm all three users' caches (generation 0).
+    for hdrs in (viewer_headers, followee_headers, unfollowed_headers):
+        assert client.get(f"{BASE}/feed", headers=hdrs).status_code == 200
+    assert (
+        redis_store.exists(
+            cache.feed_data_key(viewer.id, 0),
+            cache.feed_data_key(followee.id, 0),
+            cache.feed_data_key(unfollowed.id, 0),
+        )
+        == 3
+    )
+    assert redis_store.get(viewer_gen) is None
+    assert redis_store.get(followee_gen) is None
+    assert redis_store.get(unfollowed_gen) is None
+
+    # 1. Followee creates a post -> invalidates followee and viewer (follower), not unfollowed.
+    create_resp = client.post(
+        f"{BASE}/posts",
+        json={"body": "Fresh post from followee"},
+        headers=followee_headers,
+    )
+    assert create_resp.status_code == 201
+    post_id = create_resp.json()["id"]
+    assert int(redis_store.get(followee_gen)) == 1
+    assert int(redis_store.get(viewer_gen)) == 1
+    assert redis_store.get(unfollowed_gen) is None
+
+    # Next feed request for viewer and followee repopulates cache at generation 1 with the new post.
+    viewer_feed = client.get(f"{BASE}/feed", headers=viewer_headers).json()
+    assert [item["id"] for item in viewer_feed["items"]] == [post_id]
+    assert client.get(f"{BASE}/feed", headers=followee_headers).status_code == 200
+    assert (
+        redis_store.exists(cache.feed_data_key(viewer.id, 1), cache.feed_data_key(followee.id, 1))
+        == 2
+    )
+
+    # 2. Editing a post's text changes no order -> NO invalidation, and hydration serves new text.
+    edit_resp = client.patch(
+        f"{BASE}/posts/{post_id}",
+        json={"body": "Updated post text while cached"},
+        headers=followee_headers,
+    )
+    assert edit_resp.status_code == 200
+    assert int(redis_store.get(followee_gen)) == 1
+    assert int(redis_store.get(viewer_gen)) == 1
+    assert (
+        redis_store.exists(cache.feed_data_key(viewer.id, 1), cache.feed_data_key(followee.id, 1))
+        == 2
+    )
+
+    with patch.object(
+        repository,
+        "list_feed_post_ids",
+        wraps=repository.list_feed_post_ids,
+    ) as spy_id_query:
+        after_edit = client.get(f"{BASE}/feed", headers=viewer_headers).json()
+        assert spy_id_query.call_count == 0
+    assert after_edit["items"][0]["body"] == "Updated post text while cached"
+    assert after_edit["items"][0]["edited_at"] is not None
+
+    # 3. Deleting the post invalidates followee and viewer caches; post disappears on next read.
+    del_resp = client.delete(f"{BASE}/posts/{post_id}", headers=followee_headers)
+    assert del_resp.status_code == 204
+    assert int(redis_store.get(followee_gen)) == 2
+    assert int(redis_store.get(viewer_gen)) == 2
+    assert client.get(f"{BASE}/feed", headers=viewer_headers).json()["items"] == []
+
+
+def test_feed_cache_invalidates_on_follow_unfollow_and_account_deletion(
+    client: TestClient,
+    session: Session,
+    redis_store: Redis,
+    make_member,
+    auth_headers,
+    fake_storage: dict[str, int],
+) -> None:
+    viewer = make_member()
+    target = make_member()
+    target_post = make_post(session, target, body="Target post")
+
+    viewer_headers = auth_headers(viewer)
+    target_headers = auth_headers(target)
+    viewer_gen = cache.feed_gen_key(viewer.id)
+    target_gen = cache.feed_gen_key(target.id)
+
+    # Warm both caches before following (generation 0).
+    assert client.get(f"{BASE}/feed", headers=viewer_headers).json()["items"] == []
+    assert len(client.get(f"{BASE}/feed", headers=target_headers).json()["items"]) == 1
+    assert (
+        redis_store.exists(cache.feed_data_key(viewer.id, 0), cache.feed_data_key(target.id, 0))
+        == 2
+    )
+    assert redis_store.get(viewer_gen) is None
+    assert redis_store.get(target_gen) is None
+
+    # 1. Follow target -> increments follower's generation counter, leaves target intact.
+    assert (
+        client.put(f"{BASE}/users/{target.id}/followers/me", headers=viewer_headers).status_code
+        == 201
+    )
+    assert int(redis_store.get(viewer_gen)) == 1
+    assert redis_store.get(target_gen) is None
+    assert [
+        item["id"] for item in client.get(f"{BASE}/feed", headers=viewer_headers).json()["items"]
+    ] == [str(target_post.id)]
+    assert redis_store.exists(cache.feed_data_key(viewer.id, 1)) == 1
+
+    # 2. Unfollow target -> increments follower's generation counter.
+    assert (
+        client.delete(f"{BASE}/users/{target.id}/followers/me", headers=viewer_headers).status_code
+        == 200
+    )
+    assert int(redis_store.get(viewer_gen)) == 2
+    assert client.get(f"{BASE}/feed", headers=viewer_headers).json()["items"] == []
+
+    # 3. Follow target again, warm both caches, then target deletes account -> both incremented.
+    assert (
+        client.put(f"{BASE}/users/{target.id}/followers/me", headers=viewer_headers).status_code
+        == 201
+    )
+    assert len(client.get(f"{BASE}/feed", headers=viewer_headers).json()["items"]) == 1
+    assert len(client.get(f"{BASE}/feed", headers=target_headers).json()["items"]) == 1
+    assert int(redis_store.get(viewer_gen)) == 3
+    assert redis_store.get(target_gen) is None
+
+    del_account_resp = client.post(
+        f"{BASE}/users/me/deletion",
+        json={"password": "Test_password_123"},
+        headers=target_headers,
+    )
+    assert del_account_resp.status_code == 204
+    assert int(redis_store.get(target_gen)) == 1
+    assert int(redis_store.get(viewer_gen)) == 4
+    assert client.get(f"{BASE}/feed", headers=viewer_headers).json()["items"] == []
+
+
+def test_rolled_back_writes_do_not_invalidate_cache_and_failed_invalidation_is_logged(
+    client: TestClient,
+    session: Session,
+    redis_store: Redis,
+    make_member,
+    auth_headers,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    viewer = make_member()
+    author = make_member()
+    _seed_follow(session, viewer, author)
+    existing_post = make_post(session, author, body="Existing post")
+    session.commit()
+
+    viewer_headers = auth_headers(viewer)
+    author_headers = auth_headers(author)
+    viewer_gen = cache.feed_gen_key(viewer.id)
+    author_gen = cache.feed_gen_key(author.id)
+
+    # Warm both caches.
+    assert len(client.get(f"{BASE}/feed", headers=viewer_headers).json()["items"]) == 1
+    assert len(client.get(f"{BASE}/feed", headers=author_headers).json()["items"]) == 1
+    assert redis_store.get(viewer_gen) is None
+    assert redis_store.get(author_gen) is None
+
+    # 1. Rolled-back post deletion (simulated DB failure on delete_post) leaves Redis keys intact.
+    def fail_delete(*_args, **_kwargs):
+        raise OperationalError("DELETE", {}, RuntimeError("delete failed"))
+
+    with patch.object(repository, "delete_post", side_effect=fail_delete):
+        resp = client.delete(f"{BASE}/posts/{existing_post.id}", headers=author_headers)
+        assert resp.status_code == 503
+    assert redis_store.get(viewer_gen) is None
+    assert redis_store.get(author_gen) is None
+
+    # 2. Rolled-back delete_user_content inside a nested transaction invalidates nothing.
+    with session.begin_nested() as nested:
+        service.delete_user_content(session, author.id)
+        nested.rollback()
+    assert redis_store.get(viewer_gen) is None
+    assert redis_store.get(author_gen) is None
+
+    # 3. Failed Redis invalidation during after-commit is logged and never fails the write.
+    def broken_pipe(*_args, **_kwargs):
+        raise RedisError("redis pipeline failed")
+
+    monkeypatch.setattr(redis_store, "pipeline", broken_pipe)
+    with caplog.at_level(logging.WARNING, logger="app.modules.post"):
+        create_resp = client.post(
+            f"{BASE}/posts",
+            json={"body": "Succeeds despite Redis pipeline failure"},
+            headers=author_headers,
+        )
+    assert create_resp.status_code == 201
+    assert "Failed to invalidate feed cache" in caplog.text
+
+
+def test_with_redis_stopped_or_corrupt_feed_falls_back_to_db_and_logs_warning(
+    client: TestClient,
+    session: Session,
+    redis_store: Redis,
+    unreachable_redis: Redis,
+    make_member,
+    auth_headers,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    fake_storage: dict[str, int],
+) -> None:
+    viewer = make_member()
+    followee = make_member()
+    _seed_follow(session, viewer, followee)
+
+    base_time = datetime(2026, 11, 26, 9, 0, 0, tzinfo=UTC)
+    make_post(session, viewer, body="Viewer post", created_at=base_time)
+    make_post(
+        session,
+        followee,
+        body="Followee post",
+        created_at=base_time + timedelta(minutes=1),
+    )
+
+    headers = auth_headers(viewer)
+    cached_resp = client.get(f"{BASE}/feed", headers=headers)
+    assert cached_resp.status_code == 200
+    expected_payload = cached_resp.json()
+
+    # 1. With Redis stopped (unreachable_redis), GET /feed logs a warning and returns same page.
+    # Override CurrentUser so authentication succeeds and the feed route receives unreachable_redis.
+    from app.modules.account.dependencies import get_current_user
+
+    viewer_user = service.account_service.get_public_users(session, [viewer.id])[viewer.id]
+    client.app.dependency_overrides[get_current_user] = lambda: viewer_user
+    client.app.dependency_overrides[get_redis] = lambda: unreachable_redis
+    with caplog.at_level(logging.WARNING, logger="app.modules.post"):
+        fallback_resp = client.get(f"{BASE}/feed", headers=headers)
+    assert fallback_resp.status_code == 200
+    assert fallback_resp.json() == expected_payload
+    assert "Redis unavailable while reading feed cache" in caplog.text
+
+    # Restore overrides and verify corrupt JSON payload + failed Redis write fallback
+    client.app.dependency_overrides.pop(get_current_user, None)
+    client.app.dependency_overrides[get_redis] = lambda: redis_store
+    redis_store.set(cache.feed_data_key(viewer.id, 0), "{not-valid-json")
+
+    def fail_set(*_args, **_kwargs):
+        raise RedisError("redis set failed")
+
+    monkeypatch.setattr(redis_store, "set", fail_set)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="app.modules.post"):
+        corrupt_resp = client.get(f"{BASE}/feed", headers=headers)
+    assert corrupt_resp.status_code == 200
+    assert corrupt_resp.json() == expected_payload
+    assert "Corrupt feed cache payload" in caplog.text
+    assert "Redis unavailable while writing feed cache" in caplog.text
+
+
+def test_feed_cache_generation_counter_prevents_stale_window_race_condition(
+    client: TestClient,
+    session: Session,
+    redis_store: Redis,
+    make_member,
+    auth_headers,
+) -> None:
+    """Verify concurrent invalidation during cache miss writes to obsolete key."""
+    viewer = make_member()
+    followee = make_member()
+    _seed_follow(session, viewer, followee)
+    p1 = make_post(session, viewer, body="Initial post")
+    session.commit()
+
+    headers = auth_headers(viewer)
+    followee_headers = auth_headers(followee)
+
+    # 1. Viewer starts feed request at gen 0; before writing window to Redis, followee posts.
+    original_set = redis_store.set
+
+    def delayed_cache_fill_with_concurrent_post(name, value, **kwargs):
+        resp = client.post(
+            f"{BASE}/posts",
+            json={"body": "Concurrent post while viewer fills cache"},
+            headers=followee_headers,
+        )
+        assert resp.status_code == 201
+        return original_set(name, value, **kwargs)
+
+    with patch.object(redis_store, "set", side_effect=delayed_cache_fill_with_concurrent_post):
+        miss_resp = client.get(f"{BASE}/feed", headers=headers)
+        assert miss_resp.status_code == 200
+
+    # Viewer's generation counter was incremented to 1 by the followee post commit.
+    assert int(redis_store.get(cache.feed_gen_key(viewer.id))) == 1
+    # The stale window was written to gen 0 (key ending in :0).
+    assert redis_store.exists(cache.feed_data_key(viewer.id, 0)) == 1
+
+    # 2. Viewer's subsequent feed request reads generation 1, misses gen 0, and gets fresh post!
+    next_feed = client.get(f"{BASE}/feed", headers=headers).json()
+    items = next_feed["items"]
+    assert len(items) == 2
+    assert items[0]["body"] == "Concurrent post while viewer fills cache"
+    assert items[1]["id"] == str(p1.id)
+    # The new window is cached at gen 1.
+    assert redis_store.exists(cache.feed_data_key(viewer.id, 1)) == 1
+
+
+def test_community_post_create_and_delete_does_not_invalidate_feed_cache(
+    client: TestClient,
+    session: Session,
+    redis_store: Redis,
+    make_member,
+    auth_headers,
+) -> None:
+    """Community posts never appear in home feed; they must not invalidate home feed cache."""
+    admin = make_member()
+    follower = make_member()
+    _seed_follow(session, follower, admin)
+    community = _make_approved_community(session, admin)
+    session.commit()
+
+    admin_headers = auth_headers(admin)
+    follower_headers = auth_headers(follower)
+
+    # Warm feed caches for both.
+    assert client.get(f"{BASE}/feed", headers=admin_headers).status_code == 200
+    assert client.get(f"{BASE}/feed", headers=follower_headers).status_code == 200
+    assert redis_store.get(cache.feed_gen_key(admin.id)) is None
+    assert redis_store.get(cache.feed_gen_key(follower.id)) is None
+
+    # 1. Admin creates a community post -> home feed caches are NOT invalidated.
+    create_resp = client.post(
+        f"{BASE}/posts",
+        json={"body": "Community announcement", "community_id": str(community.id)},
+        headers=admin_headers,
+    )
+    assert create_resp.status_code == 201
+    post_id = create_resp.json()["id"]
+    assert redis_store.get(cache.feed_gen_key(admin.id)) is None
+    assert redis_store.get(cache.feed_gen_key(follower.id)) is None
+
+    # 2. Admin deletes the community post -> home feed caches are still NOT invalidated.
+    del_resp = client.delete(f"{BASE}/posts/{post_id}", headers=admin_headers)
+    assert del_resp.status_code == 204
+    assert redis_store.get(cache.feed_gen_key(admin.id)) is None
+    assert redis_store.get(cache.feed_gen_key(follower.id)) is None
+
+
+def test_nested_transaction_soft_rollback_preserves_outer_pending_invalidation(
+    session: Session,
+    redis_store: Redis,
+    make_member,
+) -> None:
+    """A soft rollback from a savepoint must not discard invalidations queued by outer tx."""
+    user = make_member()
+    session.commit()
+
+    # Outer transaction queues an invalidation for user.
+    cache.schedule_feed_invalidation(session, [user.id])
+    assert redis_store.get(cache.feed_gen_key(user.id)) is None
+
+    # Nested savepoint begins and rolls back (e.g. handled inner exception).
+    with session.begin_nested() as nested:
+        nested.rollback()
+
+    # The pending invalidation should still be present in session.info.
+    assert user.id in session.info[cache._PENDING_IDS_KEY]
+
+    # Outer transaction commits -> invalidation runs and increments generation counter!
+    session.commit()
+    assert int(redis_store.get(cache.feed_gen_key(user.id))) == 1
