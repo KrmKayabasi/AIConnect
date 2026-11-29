@@ -215,43 +215,71 @@ Each reads as *The system* **shall** (or **should** where marked optional).
 
 ### 3.1 User Types
 
-| ID | Actor | Description / rights |
-|---|---|---|
-| UT-01 | Guest | Unauthenticated visitor; may register and sign in. |
-| UT-02 | Member | Registered user; authors and manages own content ("issue author"/"requester" are per-item relations). |
-| UT-04 | Administrator | Platform admin (seeded); all member rights plus community review/archive/delete and taxonomy; no community-admin right unless an admin of that community; no content moderation. |
-| UT-05 | External Model API | Third-party AI service via the AI module; secondary actor, never initiates. |
-| UT-06 | Community Admin | A member with the *admin* role in one community (specialization of Member), by approval or promotion; edits it, promotes/demotes admins, removes members, deletes its posts. |
+| ID | Actor | Description / responsibilities | Goals / typical actions | Related FRs |
+|---|---|---|---|---|
+| UT-01 | Guest | Unauthenticated visitor. | Register; sign in. | FR-01, 02 |
+| UT-02 | Member | Registered user; authors and manages own content ("issue author"/"requester" are per-item relations). | Post, follow, like, comment; write articles and issues; join communities; search; use the AI assistant. | FR-01–82 |
+| UT-04 | Administrator | Platform admin (seeded); member rights plus community review/archive/delete and taxonomy; no content moderation. | Review requests; manage topics and tags; archive or delete communities. | FR-09, 28, 29, 43, 44, 50, 87 |
+| UT-05 | External Model API | Third-party AI service via the AI module; secondary actor, never initiates. | Return inference, draft or edit output. | FR-57–59 |
+| UT-06 | Community Admin | A member with the *admin* role in one community (specialization of Member), by approval or promotion. | Edit the community; promote/demote admins; remove members; delete its posts. | FR-49, 83–86 |
 
 UT-03 (old owner role) is retired. Platform and community roles are independent; a platform admin gains community rights only as a community admin. Authorship is per item (FR-08); only the issue author accepts a solution or closes/reopens (FR-34, FR-35).
 
 ### 3.2 User Scenarios
 
-**Personas**
+#### Personas
 
-| ID | Name | User type | Context |
-|---|---|---|---|
-| P-01 | Elif | UT-02 Member | ML student; posts results and tutorials. |
-| P-02 | Burak | UT-02 Member | Backend dev deploying LLMs; asks and answers. |
-| P-03 | Selin | UT-02 Member / UT-06 Community Admin | Runs a paper-reading club; wants a community. |
-| P-04 | Emre | UT-04 Administrator | Reviews requests; maintains taxonomy. |
-| P-05 | Deniz | UT-01 Guest | First-time visitor. |
+| ID | Name | User type | Goals and context | Relevant needs or constraints |
+|---|---|---|---|---|
+| P-01 | Elif | UT-02 Member | ML student; posts results and tutorials. | Quick media posts and tags. |
+| P-02 | Burak | UT-02 Member | Backend dev deploying LLMs; asks and answers. | Issues, solutions and search. |
+| P-03 | Selin | UT-02 Member / UT-06 Community Admin | Runs a paper-reading club; wants a community. | Community approval and moderation. |
+| P-04 | Emre | UT-04 Administrator | Reviews requests; maintains taxonomy. | A clear admin review queue. |
+| P-05 | Deniz | UT-01 Guest | First-time visitor. | Easy sign-up and a first follow. |
 
-**Scenarios** (full steps in §3.4):
+#### Scenario Narratives
 
-| SC | Persona | Scenario | FRs |
-|---|---|---|---|
-| SC-01 | P-05 | A guest signs up, edits the profile, sees fallback recommendations, signs out on one device. | FR-01–06, 56 |
-| SC-02 | P-01 | A member posts a chart, follows someone, comments; a deleted comment with a reply leaves `[deleted]`. | FR-11–21 |
-| SC-03 | P-01 | Writes a tagged Markdown article with live preview. | FR-22–27 |
-| SC-04 | P-02 | Opens a tagged issue, accepts the working solution, closes and later reopens it. | FR-30–40 |
-| SC-05 | P-03 | A community is approved; the admin promotes a helper, deletes an off-topic post, removes a member. | FR-41–49, 83–86 |
-| SC-06 | P-02 | Runs keyword search and sees tag-based recommendations. | FR-51–56 |
-| SC-07 | P-01 | Acknowledges the AI notice, runs a background request, publishes an "AI-assisted" post. | FR-57–69 |
-| SC-08 | P-04 | Approves/rejects requests, manages taxonomy, archives/deletes communities, but cannot touch others' content. | FR-09, 28, 29, 43, 44, 50, 87 |
-| SC-09 | P-03 | Receives live notifications that wait while away and reset on mark-read. | FR-70–82 |
+Full step-by-step flows are in §3.4.
 
-**User Stories** — one per user-facing WBS activity; acceptance is verified via §2.1 and §3.4.
+**SC-01 — Join and settle in**
+Persona: P-05 — Deniz (Guest → Member). Related requirements: FR-01–07, 10, 56.
+Deniz signs up, signs in and edits his profile, interest tags and avatar. His empty feed shows fallback recommendations, so he follows a user, then signs out on one device; later he deletes a throwaway account and its content.
+
+**SC-02 — Post and converse**
+Persona: P-01 — Elif. Related requirements: FR-08, 11–21.
+Elif posts a chart, follows a researcher and comments on a thread. Only she can edit her own post and comments; a reply she deletes that still has children becomes a `[deleted]` placeholder.
+
+**SC-03 — Write an article**
+Persona: P-01 — Elif. Related requirements: FR-22–27.
+Elif writes a tagged Markdown article with live preview and publishes it under a topic, then edits it later. Readers browse and filter articles by topic and tag.
+
+**SC-04 — Resolve an issue**
+Persona: P-02 — Burak. Related requirements: FR-30–40.
+Burak opens a tagged issue, gathers replies and proposed solutions, accepts the one that works and closes it. Reopening later keeps the accepted solution.
+
+**SC-05 — Run a community**
+Persona: P-03 — Selin (Community Admin). Related requirements: FR-41–49, 83–86.
+Selin's community request is approved and she becomes its first admin. She promotes a helper to admin, deletes an off-topic post, edits the description and removes a disruptive member.
+
+**SC-06 — Discover**
+Persona: P-02 — Burak. Related requirements: FR-51–56.
+Burak searches across posts, articles, issues, communities and users with filters, and sees "Suggested for you" and "Who to follow" from shared tags and his follow graph.
+
+**SC-07 — Use the AI assistant**
+Persona: P-01 — Elif. Related requirements: FR-57–69.
+Elif acknowledges the AI notice, runs a background inference on her image, reviews and edits the suggestion, and publishes an "AI-assisted" post. A failed request can be retried and a pending one cancelled.
+
+**SC-08 — Administer the platform**
+Persona: P-04 — Emre (Administrator). Related requirements: FR-09, 28, 29, 43, 44, 49, 50, 87.
+Emre reviews the oldest pending requests, approves or rejects them with a reason, manages topics and tags, and archives or deletes a community. He cannot edit or delete members' content.
+
+**SC-09 — Stay notified**
+Persona: P-03 — Selin. Related requirements: FR-70–82.
+Selin receives live notifications about replies, solutions and community activity. Those arriving while she is away appear with an unread count on return and reset when she marks them read.
+
+#### User Stories Linked to the Project Plan
+
+One per user-facing WBS activity; acceptance is verified via §2.1 and §3.4.
 
 | US | WBS | SC | Story | FRs |
 |---|---|---|---|---|
@@ -418,6 +446,7 @@ flowchart LR
 ```
 
 *Account: a guest registers and signs in; a member views and edits their profile and may delete the account.*
+**Functionality covered:** T-04 (FR-01–10, UC-01–05).
 
 #### 3.3.3 Functionality-Specific Use Case Diagram — Post & Feed
 
@@ -441,6 +470,7 @@ flowchart LR
 ```
 
 *Post & Feed: a member creates and manages posts, follows users, likes and comments, and reads the home feed.*
+**Functionality covered:** T-05 (FR-11–21, UC-06–10).
 
 #### 3.3.4 Functionality-Specific Use Case Diagram — Articles and Taxonomy
 
@@ -464,6 +494,7 @@ flowchart LR
 ```
 
 *Articles & Taxonomy: members publish, edit and read articles; an administrator manages topics and tags.*
+**Functionality covered:** T-06 (FR-22–29, UC-11–14).
 
 #### 3.3.5 Functionality-Specific Use Case Diagram — Issues
 
@@ -487,6 +518,7 @@ flowchart LR
 ```
 
 *Issues: a member opens, browses, answers and manages the status of issues.*
+**Functionality covered:** T-07 (FR-30–40, UC-15–19).
 
 #### 3.3.6 Functionality-Specific Use Case Diagram — Communities
 
@@ -518,6 +550,7 @@ flowchart LR
 ```
 
 *Communities: members request, join and post; an administrator reviews requests and, with a community admin, manages a community (UC-24); a community admin also manages its members.*
+**Functionality covered:** T-08 (FR-41–50, 83–87, UC-20–24, 31).
 
 #### 3.3.7 Functionality-Specific Use Case Diagram — Search and Recommendations
 
@@ -539,6 +572,7 @@ flowchart LR
 ```
 
 *Search & Recommendation: a member searches and views recommendations; recommendations (UC-26) extend the home feed (UC-10), and following (UC-08) extends recommendations. UC-08/UC-10 are owned by Post & Feed.*
+**Functionality covered:** T-09 (FR-51–56, UC-25, 26).
 
 #### 3.3.8 Functionality-Specific Use Case Diagram — AI Assistant
 
@@ -563,6 +597,7 @@ flowchart LR
 ```
 
 *AI Assistant: a member requests inference or a draft/edit and reviews the suggestion; the review (UC-29) extends UC-27/UC-28, which call the Model API.*
+**Functionality covered:** T-10 (FR-57–69, UC-27–29).
 
 #### 3.3.9 Functionality-Specific Use Case Diagram — Notifications (optional)
 
@@ -578,6 +613,7 @@ flowchart LR
 ```
 
 *Notifications (optional): a member receives typed notifications of others' actions.*
+**Functionality covered:** T-11 (FR-70–82, UC-30).
 
 ---
 
