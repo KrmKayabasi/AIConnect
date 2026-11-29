@@ -593,12 +593,13 @@ Its core record IDs and `event_id` support idempotent processing and UI deduplic
   with the returned/read-back count rather than assuming it must always be zero.
 - Required events and recipients: `comment_reply` → parent comment author;
   `issue_reply` and `solution_proposed` → issue author; `solution_accepted` →
-  solution author; `community_join` → community requester;
+  solution author; `community_join` → every community admin of that community,
+  one notification per admin (FR-74);
   `community_approved`/`community_rejected` → requester, including rejection reason.
   Compare actor and recipient and suppress self-notifications (FR-77).
   The ERD also permits `follow`, `post_like`, `comment`, `new_post`, `new_article`,
-  `new_issue`; their enum presence alone does not add another required FR or
-  allow a public event-generation endpoint.
+  `new_issue`; they have no FR and are out of scope for v1. Their enum presence
+  alone does not add another required FR or allow a public event-generation endpoint.
 - The WebSocket is a transport contract, not a REST JSON operation. Validate the
   Origin against allowed frontend origins. Browser clients keep access JWTs in
   memory and send them in the **first frame**, not in a URL, cookie, subprotocol

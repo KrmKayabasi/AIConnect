@@ -1,0 +1,16 @@
+flowchart LR
+    Member["UT-02 Member"]
+
+    subgraph PostFeed["Post & Feed Module"]
+        UC06(["UC-06: Create post"])
+        UC07(["UC-07: Edit or delete own post"])
+        UC08(["UC-08: Follow / unfollow user"])
+        UC09(["UC-09: Like and comment"])
+        UC10(["UC-10: Read home feed"])
+    end
+
+    Member --> UC06
+    Member --> UC07
+    Member --> UC08
+    Member --> UC09
+    Member --> UC10

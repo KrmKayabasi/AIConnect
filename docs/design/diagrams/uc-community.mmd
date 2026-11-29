@@ -1,0 +1,24 @@
+flowchart LR
+    Member["UT-02 Member"]
+    Admin["UT-04 Administrator"]
+    CAdmin["UT-06 Community Admin"]
+
+    subgraph Communities["Community Module"]
+        UC20(["UC-20: Request community"])
+        UC21(["UC-21: Review community request"])
+        UC22(["UC-22: Join / leave community"])
+        UC23(["UC-23: Post in community and read its feed"])
+        UC24(["UC-24: Manage community"])
+        UC31(["UC-31: View/manage community members"])
+    end
+
+    Admin -.->|is a| Member
+    CAdmin -.->|is a| Member
+    Member --> UC20
+    Member --> UC22
+    Member --> UC23
+    Admin --> UC21
+    Admin --> UC24
+    CAdmin --> UC24
+    CAdmin --> UC31
+    Member --> UC31

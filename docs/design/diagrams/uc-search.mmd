@@ -1,0 +1,14 @@
+flowchart LR
+    Member["UT-02 Member"]
+    UC08(["UC-08: Follow / unfollow user (Post & Feed)"])
+    UC10(["UC-10: Read home feed (Post & Feed)"])
+
+    subgraph SearchRec["Search & Recommendation Modules"]
+        UC25(["UC-25: Search content"])
+        UC26(["UC-26: View recommendations"])
+    end
+
+    Member --> UC25
+    Member --> UC26
+    UC26 -.->|«extend»| UC10
+    UC08 -.->|«extend»| UC26

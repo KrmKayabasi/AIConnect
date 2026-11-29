@@ -383,7 +383,7 @@ The Project Plan describes groups; the Community module with community admins re
 |---|---|---|
 | `notifications` | `UNIQUE (event_id)` | The Kafka consumer is idempotent: a redelivered event does not create a second notification. |
 | `notifications` | `actor_id → users.id`, nullable | `NULL` for system notifications. |
-| `notifications` | `CHECK (type IN ('follow', 'post_like', 'comment', 'comment_reply', 'community_join', 'community_approved', 'community_rejected', 'new_post', 'new_article', 'new_issue', 'issue_reply', 'solution_proposed', 'solution_accepted'))`; `type varchar(30)` | Event types from WBS-11.1, plus the decision on a community request. |
+| `notifications` | `CHECK (type IN ('follow', 'post_like', 'comment', 'comment_reply', 'community_join', 'community_approved', 'community_rejected', 'new_post', 'new_article', 'new_issue', 'issue_reply', 'solution_proposed', 'solution_accepted'))`; `type varchar(30)` | Event types from WBS-11.1, plus the decision on a community request. Only the seven types with an FR are generated (FR-70–FR-76); `follow`, `post_like`, `comment`, `new_post`, `new_article` and `new_issue` have no FR and are out of scope for v1, kept in the constraint so a later version can add them without a migration. |
 | `notifications` | `entity_type varchar(30)`, `entity_id uuid` without a foreign key | Points at a post, article, issue, comment or community. A deleted entity leaves the notification in place and the UI shows "no longer available". |
 | `notifications` | `INDEX (recipient_id, created_at DESC, id DESC)`; `INDEX (recipient_id) WHERE read_at IS NULL` | Notification list; unread counter. |
 

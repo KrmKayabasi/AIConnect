@@ -1,0 +1,8 @@
+flowchart LR
+    Member["UT-02 Member"]
+
+    subgraph Notif["Notification Module (optional)"]
+        UC30(["UC-30: Receive notifications"])
+    end
+
+    Member --> UC30

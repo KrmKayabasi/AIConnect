@@ -1,0 +1,18 @@
+flowchart LR
+    Guest["UT-01 Guest"]
+    Member["UT-02 Member"]
+
+    subgraph Account["Account Module"]
+        UC01(["UC-01: Register account"])
+        UC02(["UC-02: Sign in / sign out"])
+        UC03(["UC-03: Manage own profile"])
+        UC04(["UC-04: View user profile"])
+        UC05(["UC-05: Delete account"])
+    end
+
+    Guest --> UC01
+    Guest --> UC02
+    Member --> UC02
+    Member --> UC03
+    Member --> UC04
+    Member --> UC05
