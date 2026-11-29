@@ -969,17 +969,17 @@ flowchart TB
         P7([P7 Recommendations])
         P8([P8 AI Assistance])
         P9([P9 Notifications])
+        D1[(D1 PostgreSQL)]
+        D2[(D2 Redis)]
+        D3[(D3 MinIO)]
+        D4[(D4 Search index)]
+        K[(K Kafka events)]
     end
-    D1[(D1 PostgreSQL)]
-    D2[(D2 Redis)]
-    D3[(D3 MinIO)]
-    D4[(D4 Search index)]
-    K[(K Kafka events)]
 
     Guest -->|credentials| P1
+    P1 -->|confirmation, tokens| Guest
     Member -->|credentials, profile, avatar| P1
     P1 -->|tokens, profile| Member
-    P1 -->|tokens| Guest
     P1 -->|sessions| D2
     D2 -->|sessions| P1
     P1 -->|users, roles| D1
@@ -988,12 +988,13 @@ flowchart TB
     D3 -->|avatar bytes| P1
     P1 -->|content events| K
 
-    Member -->|posts, likes, comments, feed request| P2
-    CAdmin -->|post deletion| P5
-    P5 -->|post deletion| P2
-    P2 -->|feed, posts| Member
-    P2 -->|posts, comments| D1
-    D1 -->|posts, comments| P2
+    Member -->|posts, media, likes, comments, follows, feed request| P2
+    CAdmin -->|post deletion| P2
+    P2 -->|role check| P5
+    P5 -->|role decision| P2
+    P2 -->|feed, posts, comments, media URLs, follower lists| Member
+    P2 -->|posts, comments, follows, likes| D1
+    D1 -->|posts, comments, follows, likes| P2
     P2 -->|media bytes| D3
     D3 -->|media bytes| P2
     P2 -->|feed cache| D2
@@ -1003,12 +1004,13 @@ flowchart TB
     Member -->|articles| P3
     Admin -->|taxonomy| P3
     P3 -->|articles, taxonomy| Member
+    P3 -->|taxonomy| Admin
     P3 -->|articles, taxonomy| D1
     D1 -->|articles, taxonomy| P3
     P3 -->|content events| K
 
     Member -->|issues, replies, solutions| P4
-    P4 -->|issues, solutions| Member
+    P4 -->|issues, replies, solutions| Member
     P4 -->|issue rows| D1
     D1 -->|issue rows| P4
     P4 -->|content events| K
@@ -1017,8 +1019,8 @@ flowchart TB
     CAdmin -->|member management| P5
     Admin -->|community reviews| P5
     P5 -->|community pages, member lists| Member
-    P5 -->|member lists| CAdmin
-    P5 -->|review results| Admin
+    P5 -->|member lists, results| CAdmin
+    P5 -->|review queue, results| Admin
     P5 -->|communities, memberships| D1
     D1 -->|communities, memberships| P5
     P5 -->|content events| K
@@ -1033,10 +1035,13 @@ flowchart TB
     P7 -->|recommendations| Member
     D1 -->|candidates| P7
 
-    Member -->|AI request, cancel| P8
-    P8 -->|suggestions| Member
-    P8 -->|requests, cost| D1
+    Member -->|AI request, cancel, review decision| P8
+    P8 -->|suggestions, job receipt| Member
+    P1 -->|notice state| P8
+    P8 -->|requests, suggestions, cost| D1
     D1 -->|requests, suggestions| P8
+    P8 -->|rate counter| D2
+    D2 -->|rate counter| P8
     D3 -->|media bytes| P8
     P8 -->|prompt, media| API
     API -->|suggestion, usage| P8
@@ -1048,7 +1053,7 @@ flowchart TB
     D1 -->|notifications| P9
 ```
 
-Every process reads and writes its own rows in D1 (PostgreSQL); sessions and the feed cache live in D2 (Redis) and media bytes in D3 (MinIO), each store returning what a process reads. Content changes (from P1–P5) publish events to the Kafka log (K); only P6 (Search) consumes them to index D4, and P9 (Notifications) consumes them to notify members, so search and notifications stay current without cross-module writes (TC-08, D-10, NFR-24). Guests reach only P1.
+Every process reads and writes its own rows in D1 (PostgreSQL); sessions and the feed cache live in D2 (Redis) and media bytes in D3 (MinIO), each store returning what a process reads. Content changes (from P1–P5) publish events to the Kafka log (K); only P6 (Search) consumes them to index D4, and P9 (Notifications) consumes them to notify members, so search and notifications stay current without cross-module writes (TC-08, D-10, NFR-24). P7 (Recommendations) and P8 (AI) own no content tables: P7 reads candidate views through other modules' services and P8 reads the member's AI-notice state from Account (P1), per module ownership (NFR-26). Guests reach only P1.
 
 #### 5.3.3 Level 2 — AI Assistance (P8)
 
@@ -1065,24 +1070,26 @@ flowchart TB
         P83([8.3 Record cost and usage])
         P84([8.4 Store and decide suggestion])
     end
-    Member -->|kind, prompt, media ids| P81
-    D1 -->|notice ack| P81
+    Member -->|kind, prompt, source text, media ids| P81
+    D1 -->|notice ack, request status| P81
     D2 -->|rate count| P81
     P81 -->|rate increment| D2
     P81 -->|pending request| D1
-    P81 -->|ai_job_receipt| Member
+    P81 -->|job receipt| Member
+    P81 -->|error or 429| Member
     P81 -->|pending request| P82
     Member -->|cancel| P82
     D3 -->|media bytes| P82
     P82 -->|prompt, media| API
-    API -->|result or error| P82
+    API -->|result, error, usage| P82
     P82 -->|tokens, cost, latency| P83
     P83 -->|cost log| D1
     P82 -->|suggestion| P84
     P82 -->|failure status| D1
     P84 -->|suggestion, status| D1
     P84 -->|suggestion for review| Member
-    Member -->|review_decision| P84
+    Member -->|review decision| P84
+    P84 -->|accepted or edited text| Member
 ```
 
-**Notes.** Admission (8.1) checks the AI notice (FR-69) and the Redis rate limit (NFR-07), stores the request and returns an `ai_job_receipt`; the worker (8.2) reads media and calls the provider (timeout, retries); a failure sets `status = failed` with no suggestion; 8.3 logs cost; 8.4 stores the suggestion and the member's decision. A member may cancel a pending request (FR-63). Nothing publishes automatically — a post is created later via P2.
+**Notes.** Admission (8.1) checks the AI notice (FR-69) and the Redis rate limit (NFR-07), stores the request and returns a job receipt; the worker (8.2) reads media and calls the provider (timeout, retries); a failure sets `status = failed` with no suggestion; 8.3 logs cost; 8.4 stores the suggestion and the member's decision. A member may cancel a pending or running request (FR-63). This level details the P8 box of Level 1 — the same Member↔P8 and D1/D2/D3↔P8 flows appear here, balanced. Nothing publishes automatically — a post is created later via P2.
