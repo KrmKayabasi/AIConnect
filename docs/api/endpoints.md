@@ -13,6 +13,8 @@ operations. WBS-4.1a implements registration, login, refresh and current user;
 WBS-4.1b adds logout, session revocation, refresh rotation and login rate limiting.
 WBS-8.1 implements the Community table, community posts, the community feed and
 post deletion by a community admin (FR-85).
+WBS-7.1 implements issues, proposed solutions, status and acceptance; issue
+replies follow in WBS-7.1b.
 The AI model-selection helpers require bearer authentication as of WBS-4.2;
 their remaining error-contract discrepancy is recorded in [Review items](#review-items).
 All other operations below are planned. Proposed schema names describe payloads;
@@ -329,13 +331,13 @@ solution's author, not automatically the parent issue author.
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
-| POST | `/issues` | Member | `IssueCreate {title, body_md, tag_ids}` | **201** `IssueResponse`, `status=open` | `validation_error`; `not_found` for tag references | FR-30 |
+| POST | `/issues` | Member | `IssueCreate {title, body_md, tag_ids}` | **201** `IssueResponse`, `status=open` | `validation_error`, also for unknown tag IDs | FR-30 |
 | GET | `/issues/{issue_id}` | Member | Path issue UUID | **200** `IssueResponse` | `not_found` | FR-31 |
 | GET | `/issues` | Member | `C`, `tag_id?`, `status?` (`open`, `closed`) | **200** `CursorPage[IssueSummary]` | Common only | FR-40 |
 | GET | `/users/{user_id}/issues` | Member | `C` | **200** `CursorPage[IssueSummary]` | `not_found` | FR-05, FR-31 |
 | PATCH | `/issues/{issue_id}` | Author; issue must be open | `IssueUpdate {title?, body_md?, tag_ids?}` | **200** `IssueResponse` | `forbidden`; `not_found`; `conflict` if closed; `validation_error` | FR-08, FR-36 |
 | DELETE | `/issues/{issue_id}` | Author, open or closed | None | **204**, no body | `forbidden`; `not_found` | FR-08, FR-37 |
-| PUT | `/issues/{issue_id}/status` | Issue author | `IssueStatusUpdate {status: open or closed}` | **200** `IssueResponse` | `forbidden`; `not_found`; `validation_error` | FR-35 |
+| PUT | `/issues/{issue_id}/status` | Issue author | `IssueStatusUpdate {status: open or closed}` | **200** `IssueResponse`; repeating the current status is a no-op | `forbidden`; `not_found`; `validation_error` | FR-35 |
 | GET | `/issues/{issue_id}/replies` | Member | `C`; root replies, newest first | **200** `CursorPage[IssueReplyResponse]` | `not_found` | FR-31, FR-32, FR-38 |
 | POST | `/issues/{issue_id}/replies` | Member; issue must be open | `IssueReplyCreate {body, parent_id?}`; body is Markdown | **201** `IssueReplyResponse` | `not_found`; `conflict` if closed/placeholder; `validation_error` | FR-32 |
 | GET | `/issue-replies/{reply_id}/replies` | Member | `C`; children in chronological order | **200** `CursorPage[IssueReplyResponse]` | `not_found` | FR-31, FR-32, FR-38 |
@@ -343,9 +345,9 @@ solution's author, not automatically the parent issue author.
 | DELETE | `/issue-replies/{reply_id}` | Author, open or closed | None | **204**, no body | `forbidden`; `not_found`; `conflict` for existing placeholder | FR-08, FR-38 |
 | GET | `/issues/{issue_id}/solutions` | Member | `C`, newest first | **200** `CursorPage[SolutionResponse]` | `not_found` | FR-31, FR-33, FR-34 |
 | POST | `/issues/{issue_id}/solutions` | Member; issue must be open | `SolutionCreate {body_md}` | **201** `SolutionResponse` | `not_found`; `conflict` if closed; `validation_error` | FR-33 |
-| PATCH | `/issue-solutions/{solution_id}` | Author; parent issue must be open | `SolutionUpdate {body_md}` | **200** `SolutionResponse` | `forbidden`; `not_found`; `conflict` if closed | FR-08, FR-36 |
+| PATCH | `/issue-solutions/{solution_id}` | Author; parent issue must be open | `SolutionUpdate {body_md}` | **200** `SolutionResponse` | `forbidden`; `not_found`; `conflict` if closed; `validation_error` | FR-08, FR-36 |
 | DELETE | `/issue-solutions/{solution_id}` | Author, open or closed | None | **204**, no body | `forbidden`; `not_found` | FR-08, FR-39 |
-| PUT | `/issues/{issue_id}/accepted-solution` | Issue author; issue must be open | `AcceptedSolutionUpdate {solution_id}` | **201** first acceptance / **200** replacement or repeat, `AcceptedSolutionResponse` | `forbidden`; `not_found`; `conflict` if closed; `validation_error` for wrong issue | FR-34 |
+| PUT | `/issues/{issue_id}/accepted-solution` | Issue author; issue must be open | `AcceptedSolutionUpdate {solution_id}` | **201** first acceptance / **200** replacement or repeat, `AcceptedSolutionResponse` | `forbidden`; `not_found`; `conflict` if closed; `validation_error` for an unknown solution or one of another issue | FR-34 |
 | DELETE | `/issues/{issue_id}/accepted-solution` | Issue author; issue must be open | None | **200** `AcceptedSolutionResponse` with `accepted_solution: null`; repeat is a no-op | `forbidden`; `not_found`; `conflict` if closed | FR-34 |
 
 **Issue payloads and behavior**
@@ -355,6 +357,19 @@ solution's author, not automatically the parent issue author.
   `accepted_solution` is a `SolutionResponse` or null and is fetched independently
   of the current solutions page, so it can always be highlighted at the top.
   The UI renders that ID only once if it also occurs in the normal paged list.
+  `reply_count` counts live replies (not `[deleted]` placeholders); `solution_count`
+  counts all proposed solutions.
+- `IssueSummary` is `IssueResponse` without `body_md` and `accepted_solution`.
+  Issue lists are newest first by `(created_at, id)`; `tag_id` and `status` filters
+  intersect. Solution lists are newest first by `(created_at, id)`.
+- Text is normalized like article bodies. Defaults: title 1–200 characters
+  (single line), description 1–50,000, solution 1–20,000, and 1–5 distinct
+  existing tags (`ISSUE_TITLE_MAX_LENGTH`, `ISSUE_BODY_MAX_LENGTH`,
+  `ISSUE_SOLUTION_MAX_LENGTH`, `ISSUE_MAX_TAGS`). `IssueUpdate` needs at least
+  one field; a text or tag change sets `edited_at`, resubmitting the same values
+  does not.
+- Checks run in the order: issue or solution missing (404) → not the author or
+  issue author (403) → closed issue (409) → invalid reference (422).
 - Reply nodes have the same structural fields/placeholder rules as post comments,
   but their body is Markdown. Parents must belong to the same issue; child pages
   advance oldest first with a cursor, not offsets. `SolutionResponse` contains

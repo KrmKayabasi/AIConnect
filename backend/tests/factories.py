@@ -16,7 +16,7 @@ from app.modules.account.models import Role, User
 from app.modules.ai_assistant.models import AIRequest, AIRequestKind
 from app.modules.article.models import Article, ArticleStatus, ArticleTag, Tag, Topic
 from app.modules.community.models import Community
-from app.modules.issue.models import Issue
+from app.modules.issue.models import Issue, IssueSolution
 from app.modules.post.models import Comment, Post
 
 MEMBER_ROLE_ID = 1
@@ -121,6 +121,15 @@ def make_issue(session: Session, author: User, **fields: object) -> Issue:
     session.add(issue)
     session.flush()
     return issue
+
+
+def make_solution(session: Session, issue: Issue, author: User, **fields: object) -> IssueSolution:
+    solution = IssueSolution(
+        issue_id=issue.id, author_id=author.id, body_md="Lower the learning rate.", **fields
+    )
+    session.add(solution)
+    session.flush()
+    return solution
 
 
 def make_community(session: Session, *, name: str, **fields: object) -> Community:

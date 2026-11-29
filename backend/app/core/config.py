@@ -131,6 +131,11 @@ class Settings(BaseSettings):
     ARTICLE_BODY_MAX_LENGTH: int = Field(default=50000, ge=1)
     ARTICLE_MAX_TAGS: int = Field(default=5, ge=1)
     ARTICLE_EXCERPT_LENGTH: int = Field(default=200, ge=1)
+    # Issue text limits (WBS-7.1); issues.title is varchar(200).
+    ISSUE_TITLE_MAX_LENGTH: int = Field(default=200, ge=1, le=200)
+    ISSUE_BODY_MAX_LENGTH: int = Field(default=50000, ge=1)
+    ISSUE_SOLUTION_MAX_LENGTH: int = Field(default=20000, ge=1)
+    ISSUE_MAX_TAGS: int = Field(default=5, ge=1)
     POST_MAX_IMAGES: int = Field(default=POST_MAX_IMAGES, ge=1)
 
     @model_validator(mode="after")

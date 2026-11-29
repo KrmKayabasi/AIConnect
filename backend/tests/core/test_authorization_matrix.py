@@ -27,6 +27,7 @@ from app.modules.community.models import (
     CommunityRole,
     CommunityStatus,
 )
+from app.modules.issue.models import IssueSolution
 from app.modules.post.models import Media, MediaKind, Post
 from tests.postgres import requires_postgres
 
@@ -52,6 +53,8 @@ class Rule(StrEnum):
     COMMUNITY_ADMIN = "community_admin"
     # Community edits (FR-49): a community admin of that community or a platform admin.
     COMMUNITY_ADMIN_OR_ADMIN = "community_admin_or_admin"
+    # Issue status and acceptance (FR-34, FR-35): the parent issue's author only.
+    ISSUE_AUTHOR = "issue_author"
 
 
 @dataclass(frozen=True)
@@ -299,6 +302,80 @@ def article_delete_request(session: Session, owner: User) -> Request:
     return Request(f"/articles/{make_article(session, owner).id}")
 
 
+def issue_create_request(session: Session, owner: User) -> Request:
+    from tests.factories import make_tag
+
+    return Request(
+        "/issues",
+        {"json": {"title": "Matrix", "body_md": "Text", "tag_ids": [str(make_tag(session).id)]}},
+    )
+
+
+def issue_edit_request(session: Session, owner: User) -> Request:
+    from tests.factories import make_issue
+
+    return Request(f"/issues/{make_issue(session, owner).id}", {"json": {"title": "Edited"}})
+
+
+def issue_delete_request(session: Session, owner: User) -> Request:
+    from tests.factories import make_issue
+
+    return Request(f"/issues/{make_issue(session, owner).id}")
+
+
+def _issue_with_solution(
+    session: Session, owner: User, **fields: Any
+) -> tuple[uuid.UUID, uuid.UUID]:
+    """An open issue of `owner` with a solution proposed by another member."""
+    from tests.factories import make_issue, make_solution, make_user
+
+    issue = make_issue(session, owner)
+    return issue.id, make_solution(session, issue, make_user(session), **fields).id
+
+
+def issue_status_request(session: Session, owner: User) -> Request:
+    issue_id, _ = _issue_with_solution(session, owner)
+    return Request(f"/issues/{issue_id}/status", {"json": {"status": "closed"}})
+
+
+def accept_solution_request(session: Session, owner: User) -> Request:
+    issue_id, solution_id = _issue_with_solution(session, owner)
+    return Request(
+        f"/issues/{issue_id}/accepted-solution", {"json": {"solution_id": str(solution_id)}}
+    )
+
+
+def clear_acceptance_request(session: Session, owner: User) -> Request:
+    issue_id, _ = _issue_with_solution(
+        session, owner, is_accepted=True, accepted_at=datetime.now(UTC)
+    )
+    return Request(f"/issues/{issue_id}/accepted-solution")
+
+
+def solution_create_request(session: Session, owner: User) -> Request:
+    from tests.factories import make_issue
+
+    issue = make_issue(session, owner)
+    return Request(f"/issues/{issue.id}/solutions", {"json": {"body_md": "Matrix solution"}})
+
+
+def _own_solution(session: Session, owner: User) -> uuid.UUID:
+    """A solution of `owner` on another member's open issue: "author" is the solution's."""
+    from tests.factories import make_issue, make_solution, make_user
+
+    return make_solution(session, make_issue(session, make_user(session)), owner).id
+
+
+def solution_edit_request(session: Session, owner: User) -> Request:
+    return Request(
+        f"/issue-solutions/{_own_solution(session, owner)}", {"json": {"body_md": "Edited"}}
+    )
+
+
+def solution_delete_request(session: Session, owner: User) -> Request:
+    return Request(f"/issue-solutions/{_own_solution(session, owner)}")
+
+
 def taxonomy_request(kind: str, rename: bool) -> ResourceFactory:
     from tests.factories import make_tag, make_topic
 
@@ -319,6 +396,50 @@ AUTHORIZATION_MATRIX = (
         "/articles/{article_id}",
         Rule.AUTHOR,
         factory=article_delete_request,
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "POST", "/issues", Rule.MEMBER, factory=issue_create_request, success_status=201
+    ),
+    AuthorizationRow("PATCH", "/issues/{issue_id}", Rule.AUTHOR, factory=issue_edit_request),
+    AuthorizationRow(
+        "DELETE",
+        "/issues/{issue_id}",
+        Rule.AUTHOR,
+        factory=issue_delete_request,
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "PUT", "/issues/{issue_id}/status", Rule.ISSUE_AUTHOR, factory=issue_status_request
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/issues/{issue_id}/accepted-solution",
+        Rule.ISSUE_AUTHOR,
+        factory=accept_solution_request,
+        success_status=201,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/issues/{issue_id}/accepted-solution",
+        Rule.ISSUE_AUTHOR,
+        factory=clear_acceptance_request,
+    ),
+    AuthorizationRow(
+        "POST",
+        "/issues/{issue_id}/solutions",
+        Rule.MEMBER,
+        factory=solution_create_request,
+        success_status=201,
+    ),
+    AuthorizationRow(
+        "PATCH", "/issue-solutions/{solution_id}", Rule.AUTHOR, factory=solution_edit_request
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/issue-solutions/{solution_id}",
+        Rule.AUTHOR,
+        factory=solution_delete_request,
         success_status=204,
     ),
     AuthorizationRow(
@@ -564,6 +685,7 @@ def assert_write_route_coverage(
         if "{" in row.path or row.rule in {
             Rule.AUTHOR,
             Rule.AUTHOR_OR_COMMUNITY_ADMIN,
+            Rule.ISSUE_AUTHOR,
             Rule.COMMUNITY_MEMBER,
             Rule.COMMUNITY_ADMIN,
             Rule.COMMUNITY_ADMIN_OR_ADMIN,
@@ -771,4 +893,35 @@ def test_community_post_writes_allow_author_and_community_admin(
         actor = make_member()
         row.enroll_admin(session, request, actor)
     response = send(client, row, request, headers=auth_headers(actor))
+    assert response.status_code == row.success_status, response.text
+
+
+@requires_postgres
+@pytest.mark.parametrize("row", rows_for(Rule.ISSUE_AUTHOR), ids=lambda r: r.id)
+@pytest.mark.parametrize("actor_kind", ["other_member", "platform_admin", "solution_author"])
+def test_issue_author_writes_deny_everyone_else(
+    row, actor_kind, client, session, make_member, make_admin, auth_headers
+):
+    """A solution author or a platform admin gains no status or acceptance right."""
+    request = prepared(row, session, make_member())
+    if actor_kind == "solution_author":
+        issue_id = uuid.UUID(request.path.split("/")[2])
+        author_id = session.scalar(
+            select(IssueSolution.author_id).where(IssueSolution.issue_id == issue_id)
+        )
+        actor = session.get(User, author_id)
+    else:
+        actor = make_admin() if actor_kind == "platform_admin" else make_member()
+    assert_denied(send(client, row, request, headers=auth_headers(actor)), 403)
+
+
+@requires_postgres
+@pytest.mark.parametrize("row", rows_for(Rule.ISSUE_AUTHOR), ids=lambda r: r.id)
+def test_issue_author_writes_allow_the_issue_author(
+    row, client, session, make_member, auth_headers
+):
+    """The factory's owner is the issue author, so the denials above are not masked 404s."""
+    owner = make_member()
+    request = prepared(row, session, owner)
+    response = send(client, row, request, headers=auth_headers(owner))
     assert response.status_code == row.success_status, response.text
