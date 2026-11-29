@@ -15,11 +15,11 @@
 
 ## Change Log
 
-| Version | Date | Section(s) | Change |
-|---|---|---|---|
-| 1.0 | 2026-11-16 | 1–3 | Initial requirements (functional, non-functional, use cases) from Charter v1.1 and Project Plan v1.1. |
-| 1.1 | 2026-11-21 | 2–3 | Added the community-admin model (UT-06, FR-83–FR-87, UC-31) and the text-safety rule (NFR-04). |
-| 1.2 | 2026-11-29 | 2–5 | Added §4 User Interface Model and §5 Flow Diagrams; restored `shall`/`should` wording and the NFR *Applies to* column; trimmed prose to the word limit. |
+| Version | Date | Author(s) | Section(s) | Change type | Change |
+|---|---|---|---|---|---|
+| 1.0 | 2026-11-08 | Pentabytes | 1–3 | Added | Initial requirements (functional, non-functional, use cases) from Charter v1.1 and Project Plan v1.1. |
+| 1.1 | 2026-11-21 | Pentabytes | 2–3 | Updated | Added the community-admin model (UT-06, FR-83–FR-87, UC-31) and the text-safety rule (NFR-04). |
+| 1.2 | 2026-11-29 | Pentabytes | 1–5 | Updated | Added §4 User Interface Model and §5 Flow Diagrams; restored `shall`/`should` wording and the NFR *Applies to* column; addressed reviews 2 and 3. |
 
 ## Table of Contents
 
@@ -95,7 +95,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-31 | shall show an issue with description, status, tags, threaded replies, solutions, accepted first. | Must | Accepted highlighted. |
 | FR-32 | shall let a member reply to an open issue or a reply, threaded. | Must | Closed → rejected. |
 | FR-33 | shall let a member propose solutions on an open issue, shown separately. | Must | Closed → rejected. |
-| FR-34 | shall let the issue author accept one solution; a new one replaces it. | Must | Non-author refused. |
+| FR-34 | shall let the issue author accept one solution of an open issue; a new one replaces it. | Must | Non-author refused. |
 | FR-35 | shall let the issue author close/reopen; acceptance survives reopen. | Must | Life-cycle passes. |
 | FR-36 | shall let authors edit their own issue, replies and solutions while open. | Must | Closed edits refused. |
 | FR-37 | shall delete a member's own issue with replies and solutions. | Must | Gone everywhere. |
@@ -144,7 +144,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-60 | shall accept a request immediately as *pending*, process in background. | Must | Other actions work. |
 | FR-61 | shall show request status (*pending/running/completed/failed/cancelled*). | Must | Status correct. |
 | FR-62 | shall, on error/timeout, set *failed* with a message and allow retry. | Must | Retry → new request. |
-| FR-63 | shall cancel a pending request (*cancelled*); discard a late result. | Must | No late suggestion. |
+| FR-63 | shall cancel a pending or running request (*cancelled*); discard a late result. | Must | No late suggestion. |
 | FR-64 | shall load an accepted suggestion into the composer; publish nothing. | Must | No post created. |
 | FR-65 | shall open a suggestion in an inline editor; load confirmed text. | Must | No post changed. |
 | FR-66 | shall discard a rejected suggestion; composer unchanged. | Must | Hidden. |
@@ -160,7 +160,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-71 | should notify an issue author of a reply (`issue_reply`). | Could | One per reply. |
 | FR-72 | should notify an issue author of a proposed solution (`solution_proposed`). | Could | One per solution. |
 | FR-73 | should notify a solution author on acceptance (`solution_accepted`). | Could | One per acceptance. |
-| FR-74 | should notify a community's admins of a join (`community_join`). | Could | One per join. |
+| FR-74 | should notify a community's admins of a join (`community_join`). | Could | One per admin per join. |
 | FR-75 | should notify a requester on approval (`community_approved`). | Could | One per approval. |
 | FR-76 | should notify a requester on rejection, with reason (`community_rejected`). | Could | One with reason. |
 | FR-77 | should send no notification for actions on one's own content. | Could | Self-reply → none. |
@@ -178,35 +178,35 @@ Each reads as *The system* **shall** (or **should** where marked optional).
 
 | ID | Attribute | Requirement | Applies to | Verify |
 |---|---|---|---|---|
-| NFR-01 | Security | shall store passwords only as salted adaptive one-way hashes (TC-04). | FR-01–03 | DB inspection. |
-| NFR-02 | Security | shall make access tokens live shorter than refresh and reject revoked/expired. | FR-02, 03 | Token tests. |
+| NFR-01 | Security | shall store passwords only as salted adaptive one-way hashes (TC-04). | FR-01, 02, 10 | DB inspection. |
+| NFR-02 | Security | shall make access tokens live shorter than refresh and reject revoked/expired. | FR-02–04, 10 | Token tests. |
 | NFR-03 | Security | shall authorize every write and admin operation on the server. | Whole system | Per-op tests. |
 | NFR-04 | Security | shall store text as entered after normalization; render plain text as text; render Markdown without raw HTML, only `http`/`https`/`mailto` links. | Text inputs | Every payload of `tests/security/xss_payloads.txt` shows as text or is dropped; none executes. |
-| NFR-05 | Security | shall accept uploads only within allowed type/size and serve media via time-limited links. | FR-07, 11 | Abuse tests. |
+| NFR-05 | Security | shall accept uploads only within allowed type/size and serve media via time-limited links. | FR-07, 11, 57 | Abuse tests. |
 | NFR-06 | Security | shall keep secrets out of the repo and read them from the environment. | Whole system | Secret scan. |
-| NFR-07 | Security | shall rate-limit sign-in and AI requests and refuse over-limit (429). | FR-02, 57 | Limit test. |
+| NFR-07 | Security | shall rate-limit sign-in and AI requests and refuse over-limit (429). | FR-02, 57–59 | Limit test. |
 | NFR-08 | Security | shall have no open high-severity findings at release. | Whole system | CI scan/audit. |
-| NFR-09 | Performance | shall, for 100 users on the demo setup, keep feed/read/non-media writes p95 ≤ 300 ms. | FR-05, 12, 21 | Load test. |
-| NFR-10 | Performance | shall, under the same load, keep search p95 ≤ 500 ms. | FR-51 | Load test. |
+| NFR-09 | Performance | shall, for 100 users on the demo setup, keep feed/read/non-media writes p95 ≤ 300 ms. | FR-05, 12, 17, 18, 21 | Load test. |
+| NFR-10 | Performance | shall, under the same load, keep search p95 ≤ 500 ms. | FR-51, 52 | Load test. |
 | NFR-11 | Performance | shall, on the demo setup, keep max image upload p95 ≤ 2 s and video ≤ 10 s. | FR-07, 11 | Timing test. |
 | NFR-12 | Performance | shall index/de-index content within 5 s. | FR-53 | Timing test. |
-| NFR-13 | Performance | shall return AI suggestions ≤ 10 s (text/image), ≤ 30 s (video); 60 s → *failed*. | FR-57–59 | Timing/timeout test. |
+| NFR-13 | Performance | shall return AI suggestions ≤ 10 s (text/image), ≤ 30 s (video); 60 s → *failed*. | FR-57–62 | Timing/timeout test. |
 | NFR-14 | Performance (opt.) | should deliver a notification to every session within 2 s. | FR-78 | Two-browser E2E. |
-| NFR-15 | Usability | shall not block any screen on an AI result. | FR-60 | E2E. |
+| NFR-15 | Usability | shall not block any screen on an AI result. | FR-60, 61 | E2E. |
 | NFR-16 | Usability | shall show no horizontal scroll at phone (<768), tablet (768–991), desktop (≥992). | Whole UI | 375/768/1280 px. |
 | NFR-17 | Usability | shall show a clear message per error/loading state and confirm before deletion and archiving. | Whole UI | E2E. |
 | NFR-18 | Accessibility | shall meet WCAG 2.1 AA on main journeys (contrast, labels, keyboard, alt text). | Main journeys | Auto + keyboard. |
 | NFR-19 | Usability | shall present the interface in English. | Whole UI | Inspection. |
-| NFR-20 | Compatibility | shall support current Chrome, Edge, Firefox, Safari (desktop/mobile). | Whole system | Cross-browser E2E. |
+| NFR-20 | Compatibility | shall support current Chrome, Edge, Firefox, Safari (desktop/mobile). | Whole UI | Cross-browser E2E. |
 | NFR-21 | Reliability | shall report service health and restart after a crash. | Whole system | Auto-restart test. |
-| NFR-22 | Reliability | shall keep core features (FR-01–50, 83–87) working when model/search/broker is down; missed index events catch up. | FR-01–50, 83–87 | Fault injection. |
+| NFR-22 | Reliability | shall keep core features (FR-01–50, 83–87) working when model/search/broker is down; missed index events catch up. | FR-01–63, 83–87 | Fault injection. |
 | NFR-23 | Reliability | shall, when the media-store is down, fail uploads cleanly; when the session-store is down, refuse sign-in/refresh; when the DB is down, return "service unavailable". | Whole system | Fault injection. |
-| NFR-24 | Reliability | shall process events idempotently and retry them. | FR-53, 70–82 | Duplicate/failure tests. |
+| NFR-24 | Reliability | shall process events idempotently and retry them. | FR-53, 70–76 | Duplicate/failure tests. |
 | NFR-25 | Maintainability | shall change schema only via reversible versioned migrations. | Whole system | CI up/down. |
 | NFR-26 | Maintainability | shall keep one module per area owning its data, interacting via services/events, with the API contract as source of truth. | Whole system | Boundary/contract tests. |
 | NFR-27 | Maintainability | shall keep backend coverage ≥ 70%. | Backend | CI gate. |
 | NFR-28 | Responsible AI | shall never publish AI output without a member action and send the provider only what the request needs. | FR-57–69 | E2E + payload review. |
-| NFR-29 | Privacy | shall let members delete all authored content and their account. | FR-10 | Deletion E2E. |
+| NFR-29 | Privacy | shall let members delete all authored content and their account. | FR-10, 14, 20, 25, 37–39 | Deletion E2E. |
 | NFR-30 | Portability | shall start the full system with one command on a 16 GB laptop. | Whole system | Clean-clone check. |
 
 *Demo setup* = the full system on one 16 GB laptop (targets apply there). Review-added values (NFR-11, NFR-13, NFR-16, NFR-18, the interaction-tag window) need confirmation. Only free/student API tiers, with a mock fallback.
@@ -267,7 +267,7 @@ UT-03 (the old owner role) is retired. The platform role and the community role 
 | SC-02 | P-01 | A member posts a chart, follows someone, comments; a deleted comment with a reply leaves `[deleted]`. | FR-11–21 |
 | SC-03 | P-01 | Writes a tagged Markdown article with live preview. | FR-22–27 |
 | SC-04 | P-02 | Opens a tagged issue, accepts the working solution, closes and later reopens it. | FR-30–40 |
-| SC-05 | P-03 | A community is approved; the admin promotes a helper, deletes an off-topic post, removes a member. | FR-41–50, 83–86 |
+| SC-05 | P-03 | A community is approved; the admin promotes a helper, deletes an off-topic post, removes a member. | FR-41–49, 83–86 |
 | SC-06 | P-02 | Runs keyword search and sees tag-based recommendations. | FR-51–56 |
 | SC-07 | P-01 | Acknowledges the AI notice, runs a background request, publishes an "AI-assisted" post. | FR-57–69 |
 | SC-08 | P-04 | Approves/rejects requests, manages taxonomy, archives/deletes communities, but cannot touch others' content. | FR-09, 28, 29, 43, 44, 50, 87 |
@@ -366,7 +366,7 @@ flowchart LR
         UC14(["UC-14: Manage topics and tags"])
         UC21(["UC-21: Review community request"])
         UC24(["UC-24: Manage community"])
-        UC31(["UC-31: Manage community members"])
+        UC31(["UC-31: View/manage community members"])
     end
 
     Admin -.->|is a| Member
@@ -400,20 +400,21 @@ flowchart LR
     Member --> UC28
     Member --> UC29
     Member --> UC30
+    Member --> UC31
     Admin --> UC14
     Admin --> UC21
     Admin --> UC24
     CAdmin --> UC24
     CAdmin --> UC31
-    UC27 -.->|«extend»| UC29
-    UC28 -.->|«extend»| UC29
+    UC29 -.->|«extend»| UC27
+    UC29 -.->|«extend»| UC28
     UC26 -.->|«extend»| UC10
     UC08 -.->|«extend»| UC26
     UC27 --- ModelAPI
     UC28 --- ModelAPI
 ```
 
-*Whole system: guests register and sign in; members use every feature; administrators and community admins specialize Member. UC-27/UC-28 extend to review (UC-29) and call the Model API.*
+*Whole system: guests register and sign in; members use every feature; administrators and community admins specialize Member. The review step (UC-29) extends the AI requests (UC-27/UC-28), which call the Model API.*
 
 #### 3.3.2 Functionality-Specific Use Case Diagram — Account
 
@@ -523,7 +524,7 @@ flowchart LR
         UC22(["UC-22: Join / leave community"])
         UC23(["UC-23: Post in community and read its feed"])
         UC24(["UC-24: Manage community"])
-        UC31(["UC-31: Manage community members"])
+        UC31(["UC-31: View/manage community members"])
     end
 
     Admin -.->|is a| Member
@@ -535,9 +536,10 @@ flowchart LR
     Admin --> UC24
     CAdmin --> UC24
     CAdmin --> UC31
+    Member --> UC31
 ```
 
-*Communities: members request, join and post; an administrator reviews requests; a community admin manages the community and its members.*
+*Communities: members request, join and post; an administrator reviews requests and, with a community admin, manages a community (UC-24); a community admin also manages its members.*
 
 #### 3.3.7 Functionality-Specific Use Case Diagram — Search and Recommendations
 
@@ -558,7 +560,7 @@ flowchart LR
     UC08 -.->|«extend»| UC26
 ```
 
-*Search & Recommendation: a member searches and views recommendations, which extend the home feed (UC-10) and follow graph (UC-08), both owned by Post & Feed.*
+*Search & Recommendation: a member searches and views recommendations; recommendations (UC-26) extend the home feed (UC-10), and following (UC-08) extends recommendations. UC-08/UC-10 are owned by Post & Feed.*
 
 #### 3.3.8 Functionality-Specific Use Case Diagram — AI Assistant
 
@@ -576,13 +578,13 @@ flowchart LR
     Member --> UC27
     Member --> UC28
     Member --> UC29
-    UC27 -.->|«extend»| UC29
-    UC28 -.->|«extend»| UC29
+    UC29 -.->|«extend»| UC27
+    UC29 -.->|«extend»| UC28
     UC27 --- ModelAPI
     UC28 --- ModelAPI
 ```
 
-*AI Assistant: a member requests inference or a draft/edit and reviews the suggestion; UC-27/UC-28 extend to review and call the Model API.*
+*AI Assistant: a member requests inference or a draft/edit and reviews the suggestion; the review (UC-29) extends UC-27/UC-28, which call the Model API.*
 
 #### 3.3.9 Functionality-Specific Use Case Diagram — Notifications (optional)
 
@@ -630,10 +632,10 @@ One row per use case: actor, FRs, pre-condition, main flow, the key alternative/
 | UC | Name | Actor | FRs | Pre | Main flow | Alt / exception | Post |
 |---|---|---|---|---|---|---|---|
 | UC-01 | Register account | Guest | FR-01 | On sign-up | Submit username/e-mail/password → validate → create member (name=username) → open sign-in. | Taken/weak input → field error. | Member exists; no session. |
-| UC-02 | Sign in / out | Guest, Member | FR-02–04 | Has account | Enter credentials → verify → issue tokens, open feed → renew via refresh → sign out revokes this session only. | Wrong credentials → generic error; too many → 429. | Session active or revoked. |
+| UC-02 | Sign in / out | Guest, Member | FR-02–04 | Has account | Enter credentials → verify → issue tokens, open feed → renew via refresh → sign out revokes this session only. | Wrong credentials → generic error; too many → 429; expired/revoked refresh → re-auth. | Session active or revoked. |
 | UC-03 | Manage own profile | Member | FR-06, 07 | Signed in | Edit name/bio/interest tags/avatar → validate → save. | Invalid avatar → previous kept. | Profile saved. |
 | UC-04 | View user profile | Member | FR-05, 16 | Signed in | Open user → see identity, counts, Follow → see newest-first content, paged. | Deleted user → unavailable. | No change. |
-| UC-05 | Delete account | Member | FR-10, 53, 86 | Signed in | Confirm → delete account and content (replies-bearing → `[deleted]`) → revoke sessions, de-index. | Cancel → nothing; last admin → succession/archive. | Account and content gone. |
+| UC-05 | Delete account | Member | FR-10, 53, 86 | Signed in | Confirm with password → delete account and content (replies-bearing → `[deleted]`) → revoke sessions, de-index. | Cancel → nothing; last admin → succession/archive. | Account and content gone. |
 | UC-06 | Create post | Member | FR-11, 12, 21, 53, 68 | Signed in | Write text and/or attach images or one video → validate/upload → publish → show in feeds/profile, index. | Invalid/empty → rejected; AI optional (UC-27/28). | Post live and indexed. |
 | UC-07 | Edit/delete own post | Member (author) | FR-08, 13, 14, 53 | Author | Edit text → marked, re-indexed; or delete (with media, likes, comments). | Non-author → 403. | Post updated or removed. |
 | UC-08 | Follow/unfollow | Member | FR-15 | Sees a user | Follow → relation, counts, posts enter feed; unfollow reverses. | Self/duplicate → rejected. | Follow relation updated. |
@@ -648,7 +650,7 @@ One row per use case: actor, FRs, pre-condition, main flow, the key alternative/
 | UC-17 | Reply / propose solution | Member | FR-32, 33, 53 | Issue *open* | Reply threaded, or propose a solution (separate) → store, index. | Closed/empty → refused. | Reply/solution saved. |
 | UC-18 | Edit/delete issue content | Member (author) | FR-08, 36–39 | Author; edit needs *open* | Edit own issue/reply/solution; or delete (reply → `[deleted]`, solution clears acceptance). | Non-author or closed edit → refused. | Content edited or removed. |
 | UC-19 | Manage issue status | Member (issue author) | FR-31, 34, 35 | Issue author | Accept one solution (first) → close → reopen keeps acceptance; new acceptance replaces. | Non-author → refused. | Status/acceptance updated. |
-| UC-20 | Request community | Member | FR-41–43 | Signed in | Submit name + description → check name, store *pending* → on approval, requester is first admin. | Name taken → rejected. | Request *pending*. |
+| UC-20 | Request community | Member | FR-41–43 | Signed in | Submit name + description → check name → store *pending* (reviewed in UC-21). | Name taken → rejected. | Request *pending*. |
 | UC-21 | Review request | Administrator | FR-09, 43, 44, 53 | Platform admin | Open pending (oldest) → approve (active, requester admin) or reject with a reason. | Deleted requester → 409; non-admin → refused. | Request approved/rejected. |
 | UC-22 | Join/leave community | Member | FR-45–47, 86 | Approved community | Join (role member, count +1); leave keeps posts; non-members read only. | Bad-state join; last admin leave → 409. | Membership updated. |
 | UC-23 | Post in / read community | Member | FR-11, 46, 48, 53 | Member to post | Read feed → a member posts (FR-11) → stored in community feed/profile/search, never home feed. | Non-member/archived → refused. | Community post stored. |
@@ -659,7 +661,7 @@ One row per use case: actor, FRs, pre-condition, main flow, the key alternative/
 | UC-28 | AI draft or edit | Member; Model API | FR-58–63, 67, 69 | Notice acknowledged | Request a draft or edit → *pending*, background → store suggestion (edit as diff) → review (UC-29); no post changed. | Error/timeout → *failed*; cancel → *cancelled*. | Suggestion stored or request ended. |
 | UC-29 | Review AI suggestion | Member | FR-64–68 | A completed suggestion | Accept → load to composer; or edit inline then confirm; or reject → unchanged → publish later via UC-06/07 ("AI-assisted"). | Opening/cancelling the editor sends no decision. | Decision recorded; nothing auto-published. |
 | UC-30 | Receive notifications | Member | FR-70–82 | Signed in | Another user acts → create one typed notification, raise counter → deliver live → member reads/marks read. | Self-action → none; offline → wait, show with count. | Notification shown/read. |
-| UC-31 | View/manage community members | Member; Community Admin | FR-08, 83–86 | Member of community | Any member views the paginated member list with roles; a community admin promotes/demotes admins, removes a member (may rejoin) and deletes any post. | Non-admin management → 403; remove admin before demote, or last admin → 409. | List shown; roles/posts updated. |
+| UC-31 | View/manage community members | Member; Community Admin | FR-08, 83–86 | Signed in | Any member views the paginated member list with roles; a community admin promotes/demotes admins, removes a member (may rejoin) and deletes any post. | Non-admin management → 403; remove admin before demote, or last admin → 409. | List shown; roles/posts updated. |
 
 ---
 
