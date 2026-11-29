@@ -246,7 +246,7 @@ Persona: P-05 — Deniz (Guest → Member). Related requirements: FR-01–07, 10
 Deniz signs up, signs in and edits his profile, tags and avatar. His empty feed shows fallback recommendations; he follows a user, signs out on one device, and later deletes a throwaway account.
 
 **SC-02 — Post and converse**
-Persona: P-01 — Elif. Related requirements: FR-08, 11–21.
+Persona: P-01 — Elif. Related requirements: FR-05, 08, 11–21.
 Elif posts a chart, follows a researcher and comments. Only she can edit her own post and comments; a deleted reply with children becomes a `[deleted]` placeholder.
 
 **SC-03 — Write an article**
@@ -258,7 +258,7 @@ Persona: P-02 — Burak. Related requirements: FR-30–40.
 Burak opens a tagged issue, gathers replies and proposed solutions, accepts the one that works and closes it. Reopening later keeps the accepted solution.
 
 **SC-05 — Run a community**
-Persona: P-03 — Selin (Community Admin). Related requirements: FR-41–49, 83–86.
+Persona: P-03 — Selin (Community Admin). Related requirements: FR-08, 41–49, 83–86.
 Selin's request is approved and she becomes first admin. She promotes a helper, deletes an off-topic post, edits the description and removes a disruptive member.
 
 **SC-06 — Discover**
