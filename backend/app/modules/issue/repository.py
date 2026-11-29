@@ -39,11 +39,12 @@ def issue_id_of_solution(db: Session, solution_id: uuid.UUID) -> uuid.UUID | Non
 
 
 def find_solution(
-    db: Session, solution_id: uuid.UUID, *, lock: Lock = None
+    db: Session, solution_id: uuid.UUID, issue_id: uuid.UUID, *, lock: Lock = None
 ) -> IssueSolution | None:
+    """A solution of `issue_id` only, so a lock never reaches another issue's solution."""
     stmt = (
         select(IssueSolution)
-        .where(IssueSolution.id == solution_id)
+        .where(IssueSolution.id == solution_id, IssueSolution.issue_id == issue_id)
         .execution_options(populate_existing=True)
     )
     return db.scalar(_locked(stmt, lock))

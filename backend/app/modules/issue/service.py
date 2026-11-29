@@ -156,7 +156,7 @@ def _owned_solution(
     """Lock the parent issue (share) and then the solution; 404 → 403 for the author."""
     issue_id = repository.issue_id_of_solution(db, solution_id)
     issue = repository.find_issue(db, issue_id, lock="share") if issue_id else None
-    solution = repository.find_solution(db, solution_id, lock="update") if issue else None
+    solution = repository.find_solution(db, solution_id, issue.id, lock="update") if issue else None
     if solution is None:
         raise NotFoundError("Solution not found.")
     ensure_author(solution.author_id, user)
@@ -328,8 +328,8 @@ def accept_solution(
         issue = _issue(db, issue_id, lock="update")
         ensure_author(issue.author_id, user)
         _ensure_open(issue)
-        solution = repository.find_solution(db, solution_id, lock="update")
-        if solution is None or solution.issue_id != issue.id:
+        solution = repository.find_solution(db, solution_id, issue.id, lock="update")
+        if solution is None:
             raise validation_error("solution_id", "Choose a proposed solution of this issue.")
         current = repository.accepted_solutions(db, [issue.id]).get(issue.id)
         if current is None or current.id != solution.id:

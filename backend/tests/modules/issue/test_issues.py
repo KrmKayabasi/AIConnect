@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -15,7 +15,6 @@ from app.core.database import get_db
 from app.core.redis import get_redis
 from app.main import create_app
 from app.modules.account.models import Role, User
-from app.modules.article.models import Tag
 from app.modules.issue import repository
 from app.modules.issue.models import Issue, IssueReply, IssueSolution, IssueStatus, IssueTag
 from tests.factories import make_issue, make_solution, make_tag, make_user, seed_roles
@@ -414,65 +413,98 @@ def test_shared_inputs_round_trip_as_json(
         assert solution["body_md"] == source.strip()
 
 
-def test_parallel_acceptances_leave_exactly_one_accepted(
-    test_engine, test_redis, auth_headers, monkeypatch
-):
-    """Independent requests and transactions: the issue row lock serializes acceptance."""
+@pytest.fixture
+def committed(test_engine, test_redis):
+    """An app whose requests use their own sessions and transactions, and committed rows.
+
+    Each request session waits at most 5 s for a row lock, so a wrong lock fails
+    the request instead of hanging the test.
+    """
+    rows: dict[str, list] = {"issues": [], "users": []}
     created_roles = False
-    ids: dict[str, object] = {}
     try:
         with Session(test_engine) as db:
             if not db.scalar(select(Role.id).limit(1)):
                 seed_roles(db)
+                db.commit()
                 created_roles = True
-            author, helper = make_user(db), make_user(db)
-            tag = make_tag(db)
-            issue = make_issue(db, author)
-            solutions = [make_solution(db, issue, helper).id for _ in range(2)]
-            db.commit()
-            ids = {"users": [author.id, helper.id], "issue": issue.id, "tag": tag.id}
-            headers = auth_headers(author)
         application = create_app()
 
         def independent_session():
             with Session(test_engine) as db:
+                db.execute(text("SET LOCAL lock_timeout = '5s'"))
                 yield db
 
         application.dependency_overrides[get_db] = independent_session
         application.dependency_overrides[get_redis] = lambda: test_redis
-        barrier = threading.Barrier(2)
-        original = repository.find_issue
-
-        def simultaneous(db, issue_id, *, lock=None):
-            if lock == "update":
-                barrier.wait(timeout=15)
-            return original(db, issue_id, lock=lock)
-
-        monkeypatch.setattr(repository, "find_issue", simultaneous)
-
-        def accept_one(solution_id):
-            with TestClient(application) as client:
-                return accept(client, headers, ids["issue"], solution_id)
-
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            responses = list(pool.map(accept_one, solutions))
-        assert sorted(response.status_code for response in responses) == [200, 201]
-        with Session(test_engine) as db:
-            accepted = db.scalars(
-                select(IssueSolution.id).where(
-                    IssueSolution.issue_id == ids["issue"], IssueSolution.is_accepted
-                )
-            ).all()
-        assert len(accepted) == 1
-        # The request that ran second replaced the first one's acceptance.
-        last = next(r for r in responses if r.status_code == 200)
-        assert last.json()["accepted_solution"]["id"] == str(accepted[0])
+        yield application, rows
     finally:
         with Session(test_engine) as db:
-            if ids:
-                db.execute(delete(Issue).where(Issue.id == ids["issue"]))
-                db.execute(delete(Tag).where(Tag.id == ids["tag"]))
-                db.execute(delete(User).where(User.id.in_(ids["users"])))
+            db.execute(delete(Issue).where(Issue.id.in_(rows["issues"])))
+            db.execute(delete(User).where(User.id.in_(rows["users"])))
             if created_roles:
                 db.execute(delete(Role))
             db.commit()
+
+
+def seed_issue(test_engine, rows, auth_headers, solutions: int):
+    """Commit an issue with `solutions` proposals by another member; return its author's headers."""
+    with Session(test_engine) as db:
+        author, helper = make_user(db), make_user(db)
+        issue = make_issue(db, author)
+        solution_ids = [make_solution(db, issue, helper).id for _ in range(solutions)]
+        db.commit()
+        rows["users"] += [author.id, helper.id]
+        rows["issues"].append(issue.id)
+        return auth_headers(author), issue.id, solution_ids
+
+
+def test_parallel_acceptances_leave_exactly_one_accepted(
+    committed, test_engine, auth_headers, monkeypatch
+):
+    """The issue row lock serializes two acceptances that start together."""
+    application, rows = committed
+    headers, issue_id, solutions = seed_issue(test_engine, rows, auth_headers, 2)
+    barrier = threading.Barrier(2)
+    original = repository.find_issue
+
+    def simultaneous(db, issue_id, *, lock=None):
+        if lock == "update":
+            barrier.wait(timeout=15)
+        return original(db, issue_id, lock=lock)
+
+    monkeypatch.setattr(repository, "find_issue", simultaneous)
+
+    def accept_one(solution_id):
+        with TestClient(application) as client:
+            return accept(client, headers, issue_id, solution_id)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(accept_one, solutions))
+    assert sorted(response.status_code for response in responses) == [200, 201]
+    with Session(test_engine) as db:
+        accepted = db.scalars(
+            select(IssueSolution.id).where(
+                IssueSolution.issue_id == issue_id, IssueSolution.is_accepted
+            )
+        ).all()
+    assert len(accepted) == 1
+    # The request that ran second replaced the first one's acceptance.
+    last = next(r for r in responses if r.status_code == 200)
+    assert last.json()["accepted_solution"]["id"] == str(accepted[0])
+
+
+def test_accepting_another_issues_solution_does_not_lock_it(committed, test_engine, auth_headers):
+    """Only the target issue's solutions are locked, so a held lock elsewhere never blocks."""
+    application, rows = committed
+    headers, issue_id, _ = seed_issue(test_engine, rows, auth_headers, 0)
+    _, _, (foreign,) = seed_issue(test_engine, rows, auth_headers, 1)
+    with Session(test_engine) as holder:
+        holder.execute(
+            select(IssueSolution.id).where(IssueSolution.id == foreign).with_for_update()
+        )
+        with TestClient(application) as client:
+            response = accept(client, headers, issue_id, foreign)
+        holder.rollback()
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"][0]["field"] == "solution_id"
