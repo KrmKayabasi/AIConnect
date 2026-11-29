@@ -25,11 +25,11 @@
 
 ## 1. Introduction
 
-AI Connect is a browser-based social platform for people interested in AI. Members post (images or a video), publish Markdown articles with topics and tags, open *issues* for proposed solutions, and join *communities* run by their own admins. Administrators review requests and keep the taxonomy; search and recommendations aid discovery. An AI assistant analyzes media and drafts or edits text, published only after the member accepts. Notifications are optional.
+AI Connect is a browser-based social platform for people interested in AI. Members post images or a video, publish Markdown articles under topics and tags, open *issues* for proposed solutions, and join *communities* run by their own admins. Administrators review requests and keep the taxonomy; search and recommendations aid discovery. An AI assistant drafts, edits or analyses media, published only after the member accepts; notifications are optional.
 
 It specifies the functional (`FR-##`), non-functional (`NFR-##`) and technical-constraint (`TC-##`) requirements, user types, scenarios, user stories, use cases, the UI model and the flow diagrams, from the Charter v1.1, Project Plan v1.1 and the ERD (WBS-1.3, D-01). **Out of scope:** direct messaging, stories/live, native apps, payments, model training, advanced media editing, autonomous AI publishing, and admin content moderation.
 
-**Key terms.** *Taxonomy*: admin-maintained topics and tags; members pick interest tags. *`[deleted]` placeholder*: a deleted comment/reply that has replies keeps the thread but drops its text and author. *Interaction tag*: a tag a member recently engaged with (window is a Design-Spec value). *Home feed*: own and followed non-community posts, newest first.
+**Key terms.** *Taxonomy*: admin-maintained topics and tags. *`[deleted]` placeholder*: a deleted comment/reply with replies keeps the thread but drops text and author. *Interaction tag*: a tag a member recently engaged with (window is a Design-Spec value). *Home feed*: own and followed non-community posts, newest first.
 
 ---
 
@@ -39,7 +39,7 @@ It specifies the functional (`FR-##`), non-functional (`NFR-##`) and technical-c
 
 Grouped by module; `member` includes `admin`. Each entry reads as *The system* **shall** (Must) or **should** (Should/Could) do what follows. Task and deliverable mapping is in the coverage matrix (§3.4.1).
 
-**Account — T-04 · D-05, D-14**
+**Account — T-04, D-05, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -54,7 +54,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-09 | shall let only platform admins review/archive/delete communities and manage taxonomy; name/description shared with community admins (FR-49). | Must | Member → 403. |
 | FR-10 | shall delete the account and its authored content and revoke all sessions on confirmation; replies-bearing nodes → `[deleted]`; requested communities remain. | Must | Sign-in fails; content gone. |
 
-**Post & Feed — T-05 · D-06, D-14**
+**Post & Feed — T-05, D-06, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-20 | shall delete a childless comment, else keep `[deleted]` with replies. | Must | Placeholder kept. |
 | FR-21 | shall build a home feed of own + followed non-community posts, newest first, no gaps. | Must | Exactly those, no duplicates. |
 
-**Article & Taxonomy — T-06 · D-07, D-14**
+**Article & Taxonomy — T-06, D-07, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -83,7 +83,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-28 | shall let an admin create/rename unique topics and delete an unused topic. | Must | Duplicate/in-use refused. |
 | FR-29 | shall let an admin create/rename unique tags and delete a tag unused by articles/issues/profiles. | Must | Duplicate/in-use refused. |
 
-**Issue — T-07 · D-08, D-14**
+**Issue — T-07, D-08, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -99,7 +99,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-39 | shall delete a member's own solution; if accepted, the issue then has none. | Must | Acceptance cleared. |
 | FR-40 | shall list issues newest first, filter by tag and status. | Must | Filters exact. |
 
-**Community — T-08 · D-09, D-14**
+**Community — T-08, D-09, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -119,7 +119,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-86 | shall keep ≥1 community admin; on last admin's deletion, earliest-joined member succeeds, else archive. | Must | Last-admin leave/demote → 409. |
 | FR-87 | should let a platform admin delete a community with memberships and posts (no data kept). | Should | Non-platform-admin → 403. |
 
-**Search & Recommendation — T-09 · D-02, D-10, D-11, D-14**
+**Search & Recommendation — T-09, D-02, D-10, D-11, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -130,7 +130,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-55 | shall show "Who to follow": users sharing a tag or followed by a followed user; exclude self/followed. | Must | Rules hold. |
 | FR-56 | should fill empty lists with newest items and most-followed users. | Should | Non-empty for new member. |
 
-**AI Assistant — T-10 · D-12, D-14**
+**AI Assistant — T-10, D-12, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -148,7 +148,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-68 | shall label suggestions AI-generated and posts from them "AI-assisted". | Must | Others unlabelled. |
 | FR-69 | shall warn before the first AI request; proceed only after acknowledgement. | Must | Nothing sent before. |
 
-**Notification (optional) — T-11 · D-13, D-14**
+**Notification (optional) — T-11, D-13, D-14**
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
@@ -166,7 +166,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-81 | should show a newest-first, paginated list linking to the content. | Could | Order/links correct. |
 | FR-82 | should show an unread counter; mark one or all read. | Could | Resets on read. |
 
-**Notes.** Except FR-01–FR-03, every requirement needs a signed-in user. Platform admins are seeded and never edit others' content. All text is stored as entered and rendered safely; Markdown in article/issue text, replies and solutions is rendered without raw HTML (NFR-04). Design-Spec values: password policy, token lifetimes, rate limits, upload limits, post length, suggestion retention.
+**Notes.** Except FR-01–FR-03, every requirement needs a signed-in user. Platform admins are seeded and never edit others' content. All text is stored as entered and rendered safely, Markdown without raw HTML (NFR-04). Design-Spec values: password policy, token lifetimes, rate limits, upload limits, post length, suggestion retention.
 
 ### 2.2 Non-functional Requirements
 
@@ -207,7 +207,7 @@ Each reads as *The system* **shall** (or **should** where marked optional).
 
 *Demo setup* = the full system on one 16 GB laptop. Review-added values (NFR-11, 13, 16, 18, the interaction-tag window) need confirmation. Free/student API tiers only, with a mock fallback.
 
-**Stack and constraints.** Backend: Python/FastAPI/SQLAlchemy on PostgreSQL (Alembic migrations); JWT access/refresh with a Redis revocation list and feed cache; Argon2/bcrypt hashing; MinIO with presigned URLs; Elasticsearch; Apache Kafka (content events and AI jobs); WebSocket real-time; React/Vite/Bootstrap responsive frontend; Docker Compose. Process: GitHub with reviewed PRs and CI (lint, tests, coverage, audit); free/student tiers only; code freeze 2026-12-25.
+**Stack and constraints.** Python/FastAPI/SQLAlchemy on PostgreSQL (Alembic); JWT access/refresh with Redis revocation and feed cache; Argon2/bcrypt; MinIO presigned URLs; Elasticsearch; Apache Kafka (content events and AI jobs); WebSockets; React/Vite/Bootstrap frontend; Docker Compose. Process: GitHub reviewed PRs, CI (lint, tests, coverage, audit); free/student tiers; code freeze 2026-12-25.
 
 ---
 
@@ -243,15 +243,15 @@ Full step-by-step flows are in §3.4.
 
 **SC-01 — Join and settle in**
 Persona: P-05 — Deniz (Guest → Member). Related requirements: FR-01–07, 10, 56.
-Deniz signs up, signs in and edits his profile, interest tags and avatar. His empty feed shows fallback recommendations, so he follows a user, then signs out on one device; later he deletes a throwaway account and its content.
+Deniz signs up, signs in and edits his profile, tags and avatar. His empty feed shows fallback recommendations; he follows a user, signs out on one device, and later deletes a throwaway account.
 
 **SC-02 — Post and converse**
 Persona: P-01 — Elif. Related requirements: FR-08, 11–21.
-Elif posts a chart, follows a researcher and comments on a thread. Only she can edit her own post and comments; a reply she deletes that still has children becomes a `[deleted]` placeholder.
+Elif posts a chart, follows a researcher and comments. Only she can edit her own post and comments; a deleted reply with children becomes a `[deleted]` placeholder.
 
 **SC-03 — Write an article**
 Persona: P-01 — Elif. Related requirements: FR-22–27.
-Elif writes a tagged Markdown article with live preview and publishes it under a topic, then edits it later. Readers browse and filter articles by topic and tag.
+Elif writes a tagged Markdown article with live preview, publishes it under a topic and later edits it. Readers browse and filter by topic and tag.
 
 **SC-04 — Resolve an issue**
 Persona: P-02 — Burak. Related requirements: FR-30–40.
@@ -259,7 +259,7 @@ Burak opens a tagged issue, gathers replies and proposed solutions, accepts the 
 
 **SC-05 — Run a community**
 Persona: P-03 — Selin (Community Admin). Related requirements: FR-41–49, 83–86.
-Selin's community request is approved and she becomes its first admin. She promotes a helper to admin, deletes an off-topic post, edits the description and removes a disruptive member.
+Selin's request is approved and she becomes first admin. She promotes a helper, deletes an off-topic post, edits the description and removes a disruptive member.
 
 **SC-06 — Discover**
 Persona: P-02 — Burak. Related requirements: FR-51–56.
@@ -267,15 +267,15 @@ Burak searches across posts, articles, issues, communities and users with filter
 
 **SC-07 — Use the AI assistant**
 Persona: P-01 — Elif. Related requirements: FR-57–69.
-Elif acknowledges the AI notice, runs a background inference on her image, reviews and edits the suggestion, and publishes an "AI-assisted" post. A failed request can be retried and a pending one cancelled.
+Elif acknowledges the AI notice, runs a background inference, reviews and edits the suggestion, and publishes an "AI-assisted" post. A failed request retries; a pending one cancels.
 
 **SC-08 — Administer the platform**
 Persona: P-04 — Emre (Administrator). Related requirements: FR-09, 28, 29, 43, 44, 49, 50, 87.
-Emre reviews the oldest pending requests, approves or rejects them with a reason, manages topics and tags, and archives or deletes a community. He cannot edit or delete members' content.
+Emre reviews the oldest pending requests, approves or rejects with a reason, manages topics and tags, and archives or deletes a community. He cannot touch members' content.
 
 **SC-09 — Stay notified**
 Persona: P-03 — Selin. Related requirements: FR-70–82.
-Selin receives live notifications about replies, solutions and community activity. Those arriving while she is away appear with an unread count on return and reset when she marks them read.
+Selin gets live notifications of replies, solutions and community activity. Those arriving while away appear with an unread count and reset when she marks them read.
 
 #### User Stories Linked to the Project Plan
 
@@ -454,10 +454,10 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 |---|---|
 | Goal | Authenticate a member and end sessions securely |
 | Actors | UT-01 Guest, UT-02 Member |
-| Task · FRs | T-04 · FR-02–04 |
+| Task, FRs | T-04, FR-02–04 |
 
 **Pre-condition:** the actor has a registered account.
-**Main flow:** 1. **Actor:** enters an identifier (username or e-mail) and password. 2. **System:** verifies credentials, issues access + refresh tokens and opens the home feed. 3. **Actor:** keeps using the app; the client renews the access token via the refresh token. 4. **Actor:** signs out. 5. **System:** revokes the current session only.
+**Main flow:** 1. **Actor:** enters an identifier and password. 2. **System:** verifies credentials, issues access + refresh tokens, opens the feed. 3. **Actor:** the client renews the access token via refresh. 4. **Actor:** signs out. 5. **System:** revokes the current session only.
 **A1 (step 3):** a valid, non-revoked refresh token yields a new access token.
 **E1 (step 2):** bad credentials show a generic error; too many attempts return 429 with a retry wait; a revoked or expired refresh token forces re-authentication.
 **Post-condition:** a session is active, or the current session is revoked.
@@ -467,10 +467,10 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 |---|---|
 | Goal | Publish a post to the author's feeds and search |
 | Actors | UT-02 Member |
-| Task · FRs | T-05 · FR-11, 12, 21, 53, 68 |
+| Task, FRs | T-05, FR-11, 12, 21, 53, 68 |
 
 **Pre-condition:** signed in.
-**Main flow:** 1. **Actor:** writes text and/or attaches images or one video. 2. **System:** validates length, type and size and uploads media. 3. **Actor:** publishes. 4. **System:** stores the post, shows it in the home feed and profile and indexes it.
+**Main flow:** 1. **Actor:** writes text and/or attaches images or one video. 2. **System:** validates and uploads media. 3. **Actor:** publishes. 4. **System:** stores the post, shows it in feed and profile, indexes it.
 **A1 (step 1):** the member runs the AI assistant (UC-27/28) and loads an accepted suggestion, which marks the post AI-assisted (FR-68).
 **E1 (step 2):** an empty post, images and a video together, or over-limit input is rejected with a message; the text is kept.
 **Post-condition:** a post is live and indexed, or nothing is created.
@@ -480,10 +480,10 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 |---|---|
 | Goal | Publish a Markdown article under a topic and tags |
 | Actors | UT-02 Member |
-| Task · FRs | T-06 · FR-22, 23, 53 |
+| Task, FRs | T-06, FR-22, 23, 53 |
 
 **Pre-condition:** signed in.
-**Main flow:** 1. **Actor:** writes a title and Markdown body with live preview and picks one topic and at least one tag. 2. **Actor:** publishes. 3. **System:** validates the fields and taxonomy, stores the article, lists it and indexes it.
+**Main flow:** 1. **Actor:** writes a title and Markdown body with preview, picks a topic and ≥1 tag. 2. **Actor:** publishes. 3. **System:** validates fields and taxonomy, stores, lists and indexes the article.
 **A1 (step 1):** the author keeps editing a draft before publishing.
 **E1 (step 2):** a missing field or an unknown topic/tag is rejected; input is kept.
 **Post-condition:** the article is published and searchable, or nothing is stored.
@@ -493,7 +493,7 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 |---|---|
 | Goal | Let the issue author accept a solution and open/close the issue |
 | Actors | UT-02 Member (issue author) |
-| Task · FRs | T-07 · FR-31, 34, 35 |
+| Task, FRs | T-07, FR-31, 34, 35 |
 
 **Pre-condition:** the actor authored an open issue with proposed solutions.
 **Main flow:** 1. **Actor:** accepts one proposed solution. 2. **System:** marks it accepted and shows it first. 3. **Actor:** closes the issue. 4. **System:** sets the status to closed. 5. **Actor:** later reopens it. 6. **System:** reopens the issue, keeping the accepted solution.
@@ -506,7 +506,7 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 |---|---|
 | Goal | Find content and people across the platform |
 | Actors | UT-02 Member |
-| Task · FRs | T-09 · FR-51–53 |
+| Task, FRs | T-09, FR-51–53 |
 
 **Pre-condition:** signed in.
 **Main flow:** 1. **Actor:** enters a keyword. 2. **System:** returns ranked, highlighted results across posts, articles, issues, approved communities and users. 3. **Actor:** filters by type, and by tag for articles and issues.
@@ -519,7 +519,7 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 |---|---|
 | Goal | Decide on a completed AI suggestion without auto-publishing |
 | Actors | UT-02 Member |
-| Task · FRs | T-10 · FR-64–68 |
+| Task, FRs | T-10, FR-64–68 |
 
 **Pre-condition:** a completed suggestion exists.
 **Main flow:** 1. **Actor:** opens the suggestion. 2. **Actor:** accepts it. 3. **System:** loads it into the composer (labelled AI-assisted); the post is published later via UC-06/07.
@@ -532,7 +532,7 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 |---|---|
 | Goal | Deliver typed notifications of others' actions |
 | Actors | UT-02 Member |
-| Task · FRs | T-11 · FR-70–82 |
+| Task, FRs | T-11, FR-70–82 |
 
 **Pre-condition:** signed in.
 **Main flow:** 1. **System:** another user acts on the member's content. 2. **System:** creates one typed notification and raises the unread counter. 3. **System:** delivers it live to the member's sessions. 4. **Actor:** opens the list and marks items read.
@@ -545,10 +545,10 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 |---|---|
 | Goal | View a community's roster and let its admin manage members and posts |
 | Actors | UT-02 Member, UT-06 Community Admin |
-| Task · FRs | T-08 · FR-08, 83–86 |
+| Task, FRs | T-08, FR-08, 83–86 |
 
 **Pre-condition:** signed in; the community is approved.
-**Main flow:** 1. **Actor (any member):** opens the paginated member list with roles. 2. **Actor (community admin):** promotes a member or demotes an admin. 3. **Community admin:** removes a member (who may rejoin). 4. **Community admin:** deletes any post in the community.
+**Main flow:** 1. **Any member:** opens the paginated member list with roles. 2. **Community admin:** promotes a member or demotes an admin. 3. **Community admin:** removes a member (who may rejoin). 4. **Community admin:** deletes any post.
 **A1 (step 2):** a community admin self-demotes while another admin remains.
 **E1 (steps 2–4):** a non-admin management action returns 403; removing an admin before demotion, or removing the last admin, returns 409.
 **Post-condition:** the roster is shown; roles, membership and posts are updated.
@@ -654,10 +654,10 @@ The schema lives in one PostgreSQL database, owned per module; the full columns,
 | `community_memberships.role` | enum | community role: `member` or `admin` (independent of platform role) |
 | `posts.community_id` | FK, nullable | null = home-feed post; set = community post |
 | `posts.ai_assisted` | boolean | true when the post came from an accepted or edited AI suggestion |
-| `comments`/`issue_replies` `deleted_at` · `author_id` | timestamp · FK nullable | `[deleted]` placeholder when `deleted_at` is set, `author_id` null and `body` cleared |
+| `comments`/`issue_replies` `deleted_at`, `author_id` | timestamp, FK nullable | `[deleted]` placeholder when `deleted_at` is set, `author_id` null and `body` cleared |
 | `media.object_key` | varchar UK | MinIO object key for the uploaded file |
 | `notifications.event_id` | uuid UK | Kafka event id for idempotent delivery |
-| `*.status` | enum | `articles` draft/published · `issues` open/closed · `communities` pending/approved/rejected/archived · `ai_requests` pending/running/completed/failed/cancelled · `ai_suggestions` pending/accepted/edited/rejected |
+| `*.status` | enum | `articles` draft/published, `issues` open/closed, `communities` pending/approved/rejected/archived, `ai_requests` pending/running/completed/failed/cancelled, `ai_suggestions` pending/accepted/edited/rejected |
 | 7 join tables | composite PK | `user_interests`, `follows`, `post_likes`, `article_tags`, `issue_tags`, `community_memberships`, `ai_request_media` are keyed by their FK pair |
 
 ### 5.2 Important Data Considerations
