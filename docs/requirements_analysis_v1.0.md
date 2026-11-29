@@ -669,31 +669,22 @@ The WBS-3.1 wireframe boards are under `design/wireframes/` (notes in the [wiref
 
 ![User flow](design/wireframes/09-user-flow.png)
 
-Boards 01–13 are wireframed below; the remaining screens are listed for coverage and are wireframed in Sprint 5 (WBS-3.4). Backend-only requirements (e.g. FR-03 token refresh, FR-53 indexing, FR-70–FR-77 notification creation) have no screen row. The *US* column links each screen to its user story (§3.2) and *Comp.* to its deliverable module (D-##).
+Following Template §4 ("7–10 distinct screens … one representative screen when layouts are similar"), the wireframed boards below cover the most important workflows. Screens for issues, communities, search, recommendations and notifications are wireframed in Sprint 5 (WBS-3.4). Backend-only requirements (e.g. FR-03 token refresh, FR-53 indexing, FR-70–FR-77 notification creation) have no screen row. The *US* column links each screen to its user story (§3.2) and *Comp.* to its deliverable modules (D-##); every screen also ships in the web frontend (D-14).
 
 | Screen | Use case(s) | FR(s) | US | Comp. | Status |
 |---|---|---|---|---|---|
-| UI-01 Sign up | UC-01 | FR-01 | US-01, 08 | D-05 | wireframed |
-| UI-02 Log in | UC-02 | FR-02 | US-02, 08 | D-05 | wireframed |
-| UI-03 Own profile | UC-02, 03, 04, 07 | FR-04, 05, 08, 13, 14 | US-03, 06, 08 | D-05 | wireframed |
-| UI-04 Other user's profile | UC-04, 08 | FR-05, 15, 16 | US-06, 10 | D-05/06 | wireframed |
-| UI-05 Edit profile | UC-03 | FR-06, 07 | US-05 | D-05 | wireframed |
-| UI-06 Home feed | UC-07, 09, 10 | FR-12, 13, 14, 17, 21 | US-09, 11, 12 | D-06 | wireframed |
-| UI-07 Post composer | UC-06, 27, 28, 29 | FR-11, 57–69 | US-09, 31, 33 | D-06/12 | wireframed |
-| UI-08 Post detail | UC-07, 09 | FR-08, 12, 13, 14, 17–20 | US-09, 11 | D-06 | wireframed |
-| UI-09 Article list | UC-13 | FR-27 | US-16 | D-07 | wireframed |
-| UI-10 Article detail | UC-12, 13 | FR-24, 25, 26 | US-14, 16 | D-07 | wireframed |
-| UI-11 Article editor | UC-11, 12 | FR-22–25 | US-14, 16 | D-07 | wireframed |
-| UI-12 Issue list and filter | UC-15, 16 | FR-30, 40 | US-17, 20 | D-08 | planned |
-| UI-13 Issue detail | UC-17, 18, 19 | FR-31–39 | US-18, 19 | D-08 | planned |
-| UI-14 Community directory | UC-22 | FR-45 | US-23, 25 | D-09 | planned |
-| UI-15 Community request and "My requests" | UC-20 | FR-41, 42 | US-21, 25 | D-09 | planned |
-| UI-16 Community page and feed | UC-22, 23 | FR-46, 47, 48, 85 | US-23, 36 | D-09 | planned |
-| UI-17 Community member management | UC-24, 31 | FR-49, 83, 84, 86 | US-24, 36 | D-09 | planned |
-| UI-18 Search results | UC-25 | FR-51, 52 | US-27 | D-10 | planned |
-| UI-19 Recommendations widgets | UC-26 | FR-54–56 | US-28, 29 | D-11 | planned |
-| UI-20 Admin: review queue + taxonomy | UC-14, 21, 24 | FR-09, 28, 29, 43, 44, 50, 87 | US-04, 15, 22, 24 | D-07/09 | wireframed (taxonomy) |
-| UI-21 Notifications and settings | UC-05, 30 | FR-10, 78–82 | US-07, 35 | D-13 | planned |
+| UI-01 Sign up | UC-01 | FR-01 | US-01, 08 | D-05, D-14 | wireframed |
+| UI-02 Log in | UC-02 | FR-02 | US-02, 08 | D-05, D-14 | wireframed |
+| UI-03 Own profile | UC-02, 03, 04, 05, 07 | FR-04, 05, 08, 10, 13, 14, 16 | US-03, 06, 07, 08 | D-05, D-06, D-14 | wireframed |
+| UI-04 Other user's profile | UC-04, 08 | FR-05, 15, 16 | US-06, 10 | D-05, D-06, D-14 | wireframed |
+| UI-05 Edit profile | UC-03 | FR-06, 07 | US-05 | D-05, D-14 | wireframed |
+| UI-06 Home feed | UC-07, 09, 10 | FR-08, 12, 13, 14, 17, 21 | US-09, 11, 12, 13 | D-06, D-14 | wireframed |
+| UI-07 Post composer | UC-06, 27, 28, 29 | FR-11, 57–69 | US-09, 13, 30, 31, 32, 33 | D-06, D-12, D-14 | wireframed |
+| UI-08 Post detail | UC-07, 09 | FR-08, 12, 13, 14, 17–20 | US-09, 11, 13 | D-06, D-14 | wireframed |
+| UI-09 Article list | UC-13 | FR-26, 27 | US-16 | D-07, D-14 | wireframed |
+| UI-10 Article detail | UC-12, 13 | FR-08, 24, 25, 26 | US-14, 16 | D-07, D-14 | wireframed |
+| UI-11 Article editor | UC-11, 12 | FR-22, 23, 24 | US-14, 16 | D-07, D-14 | wireframed |
+| UI-20 Admin: review queue + taxonomy | UC-14, 21, 24 | FR-09, 28, 29, 43, 44, 50, 87 | US-04, 15, 22, 24 | D-07, D-09, D-14 | wireframed (taxonomy) |
 
 **Wireframed boards.**
 
@@ -733,7 +724,7 @@ UI-11: a Markdown editor with live preview and topic/tag pickers.
 ![Taxonomy admin](design/wireframes/13-taxonomy-admin.png)
 UI-20 (taxonomy): an administrator creates, renames and deletes unused topics and tags.
 
-Boards 01 and 09 predate the UC-01 sign-in flow and the username-only display name; they are regenerated in WBS-3.4a, and the prose above is authoritative.
+Boards 01 and 09 are being updated to match the UC-01 sign-in flow and the username-only display name; the prose above is authoritative.
 
 ---
 
