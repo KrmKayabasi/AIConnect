@@ -1,12 +1,144 @@
 """SQLAlchemy 2.x database queries for the issue module."""
 
 import uuid
+from collections import defaultdict
+from collections.abc import Sequence
+from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select, tuple_, update
 from sqlalchemy.orm import Session
 
-from .models import IssueTag
+from app.core.pagination import KeysetCursor
+
+from .models import Issue, IssueReply, IssueSolution, IssueStatus, IssueTag
+
+# "share" blocks status changes and acceptance while a solution is written;
+# "update" serializes status changes, edits and acceptance on one issue.
+Lock = Literal["share", "update"] | None
 
 
 def count_tag_usage(db: Session, tag_id: uuid.UUID) -> int:
     return db.scalar(select(func.count()).where(IssueTag.tag_id == tag_id))
+
+
+def _locked(stmt, lock: Lock):
+    if lock == "update":
+        return stmt.with_for_update()
+    if lock == "share":
+        return stmt.with_for_update(read=True)
+    return stmt
+
+
+def find_issue(db: Session, issue_id: uuid.UUID, *, lock: Lock = None) -> Issue | None:
+    stmt = select(Issue).where(Issue.id == issue_id).execution_options(populate_existing=True)
+    return db.scalar(_locked(stmt, lock))
+
+
+def issue_id_of_solution(db: Session, solution_id: uuid.UUID) -> uuid.UUID | None:
+    return db.scalar(select(IssueSolution.issue_id).where(IssueSolution.id == solution_id))
+
+
+def find_solution(
+    db: Session, solution_id: uuid.UUID, issue_id: uuid.UUID, *, lock: Lock = None
+) -> IssueSolution | None:
+    """A solution of `issue_id` only, so a lock never reaches another issue's solution."""
+    stmt = (
+        select(IssueSolution)
+        .where(IssueSolution.id == solution_id, IssueSolution.issue_id == issue_id)
+        .execution_options(populate_existing=True)
+    )
+    return db.scalar(_locked(stmt, lock))
+
+
+def accepted_solutions(
+    db: Session, issue_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, IssueSolution]:
+    if not issue_ids:
+        return {}
+    stmt = (
+        select(IssueSolution)
+        .where(IssueSolution.issue_id.in_(issue_ids), IssueSolution.is_accepted)
+        .execution_options(populate_existing=True)
+    )
+    return {solution.issue_id: solution for solution in db.scalars(stmt)}
+
+
+def tag_ids(db: Session, issue_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list[uuid.UUID]]:
+    links: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+    if issue_ids:
+        rows = db.execute(
+            select(IssueTag.issue_id, IssueTag.tag_id).where(IssueTag.issue_id.in_(issue_ids))
+        )
+        for issue_id, tag_id in rows:
+            links[issue_id].append(tag_id)
+    return links
+
+
+def replace_tags(db: Session, issue_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> None:
+    db.execute(delete(IssueTag).where(IssueTag.issue_id == issue_id))
+    db.add_all(IssueTag(issue_id=issue_id, tag_id=tag_id) for tag_id in ids)
+    db.flush()
+
+
+def _counts(db: Session, column, issue_ids: Sequence[uuid.UUID], *where) -> dict[uuid.UUID, int]:
+    if not issue_ids:
+        return {}
+    stmt = select(column, func.count()).where(column.in_(issue_ids), *where).group_by(column)
+    return {issue_id: count for issue_id, count in db.execute(stmt)}
+
+
+def reply_counts(db: Session, issue_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """Live replies only; `[deleted]` placeholders are not counted."""
+    return _counts(db, IssueReply.issue_id, issue_ids, IssueReply.deleted_at.is_(None))
+
+
+def solution_counts(db: Session, issue_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, int]:
+    return _counts(db, IssueSolution.issue_id, issue_ids)
+
+
+def issue_page(
+    db: Session,
+    *,
+    author_id: uuid.UUID | None,
+    tag_id: uuid.UUID | None,
+    status: IssueStatus | None,
+    after: KeysetCursor | None,
+    limit: int,
+) -> list[Issue]:
+    stmt = select(Issue)
+    if author_id is not None:
+        stmt = stmt.where(Issue.author_id == author_id)
+    if status is not None:
+        stmt = stmt.where(Issue.status == status)
+    if tag_id is not None:
+        stmt = stmt.where(
+            select(IssueTag.issue_id)
+            .where(IssueTag.issue_id == Issue.id, IssueTag.tag_id == tag_id)
+            .exists()
+        )
+    if after:
+        stmt = stmt.where(tuple_(Issue.created_at, Issue.id) < (after.created_at, after.id))
+    return list(db.scalars(stmt.order_by(Issue.created_at.desc(), Issue.id.desc()).limit(limit)))
+
+
+def solution_page(
+    db: Session, issue_id: uuid.UUID, *, after: KeysetCursor | None, limit: int
+) -> list[IssueSolution]:
+    stmt = select(IssueSolution).where(IssueSolution.issue_id == issue_id)
+    if after:
+        stmt = stmt.where(
+            tuple_(IssueSolution.created_at, IssueSolution.id) < (after.created_at, after.id)
+        )
+    order = (IssueSolution.created_at.desc(), IssueSolution.id.desc())
+    return list(db.scalars(stmt.order_by(*order).limit(limit)))
+
+
+def clear_acceptance(db: Session, issue_id: uuid.UUID) -> None:
+    """Unset the accepted solution of an issue; the caller holds the issue row lock."""
+    db.execute(
+        update(IssueSolution)
+        .where(IssueSolution.issue_id == issue_id, IssueSolution.is_accepted)
+        .values(is_accepted=False, accepted_at=None)
+        .execution_options(synchronize_session="fetch")
+    )
+    db.flush()
