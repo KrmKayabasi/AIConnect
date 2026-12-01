@@ -169,6 +169,14 @@ class Settings(BaseSettings):
     AI_PRICE_PER_1K_INPUT_TOKENS: Decimal = Field(default=Decimal("0"), ge=0)
     AI_PRICE_PER_1K_OUTPUT_TOKENS: Decimal = Field(default=Decimal("0"), ge=0)
 
+    # Kafka event broker & AI background worker (TC-08, WBS-10.2b, WBS-9.1)
+    KAFKA_BOOTSTRAP_SERVERS: str = "localhost:9092"
+    KAFKA_PUBLISH_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0.0)
+    AI_REQUEST_TOPIC: str = "ai.requests"
+    AI_WORKER_STALE_SECONDS: int = Field(default=120, ge=1)
+    AI_QUEUE_STALE_SECONDS: int = Field(default=300, ge=1)
+    AI_WORKER_HEARTBEAT_PATH: str = "/tmp/ai_worker_heartbeat"
+
     @field_validator(
         "AI_API_KEY",
         "AI_OPENAI_API_KEY",

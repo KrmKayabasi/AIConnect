@@ -3,15 +3,134 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Date, Row, cast, func, or_, select
+from sqlalchemy import Date, Row, and_, cast, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.modules.ai_assistant.models import AIRequest
+from app.modules.ai_assistant.models import (
+    AIRequest,
+    AIRequestKind,
+    AIRequestStatus,
+    AISuggestion,
+    AISuggestionStatus,
+)
 
 
 def get_request(session: Session, request_id: uuid.UUID) -> AIRequest | None:
     """Return one ai_requests row by primary key."""
     return session.get(AIRequest, request_id)
+
+
+def lock_request_for_update(session: Session, request_id: uuid.UUID) -> AIRequest | None:
+    """Lock and reload one ai_requests row with FOR UPDATE."""
+    stmt = (
+        select(AIRequest)
+        .where(AIRequest.id == request_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return session.scalars(stmt).one_or_none()
+
+
+def claim_request(
+    session: Session,
+    request_id: uuid.UUID,
+    *,
+    now: datetime,
+    stale_cutoff: datetime,
+) -> AIRequest | None:
+    """Atomically claim a pending or stale-running request row for worker execution (NFR-24)."""
+    stmt = (
+        update(AIRequest)
+        .where(
+            AIRequest.id == request_id,
+            or_(
+                AIRequest.status == AIRequestStatus.PENDING,
+                and_(
+                    AIRequest.status == AIRequestStatus.RUNNING,
+                    func.coalesce(AIRequest.started_at, AIRequest.created_at) < stale_cutoff,
+                ),
+            ),
+        )
+        .values(
+            status=AIRequestStatus.RUNNING,
+            started_at=now,
+            updated_at=now,
+        )
+        .returning(AIRequest.id)
+    )
+    claimed_id = session.scalar(stmt)
+    if claimed_id is None:
+        return None
+    return session.get(AIRequest, claimed_id, populate_existing=True)
+
+
+def create_suggestion(
+    session: Session,
+    *,
+    request_id: uuid.UUID,
+    content: str,
+) -> AISuggestion:
+    """Insert a pending ai_suggestions row for a completed AI request."""
+    suggestion = AISuggestion(
+        request_id=request_id,
+        content=content,
+        status=AISuggestionStatus.PENDING,
+    )
+    session.add(suggestion)
+    session.flush()
+    return suggestion
+
+
+def fail_stale_running_requests(
+    session: Session,
+    *,
+    now: datetime,
+    stale_cutoff: datetime,
+) -> list[tuple[uuid.UUID, AIRequestKind, datetime]]:
+    """Mark running requests older than `stale_cutoff` as failed with `worker_lost`."""
+    stmt = (
+        update(AIRequest)
+        .where(
+            AIRequest.status == AIRequestStatus.RUNNING,
+            func.coalesce(AIRequest.started_at, AIRequest.created_at) < stale_cutoff,
+        )
+        .values(
+            status=AIRequestStatus.FAILED,
+            completed_at=now,
+            error_code="worker_lost",
+            updated_at=now,
+        )
+        .returning(
+            AIRequest.id,
+            AIRequest.kind,
+            func.coalesce(AIRequest.started_at, AIRequest.created_at),
+        )
+    )
+    return [(row[0], row[1], row[2]) for row in session.execute(stmt).all()]
+
+
+def fail_stale_pending_requests(
+    session: Session,
+    *,
+    now: datetime,
+    stale_cutoff: datetime,
+) -> list[tuple[uuid.UUID, AIRequestKind, datetime]]:
+    """Mark pending requests older than `stale_cutoff` as failed with `queue_lost`."""
+    stmt = (
+        update(AIRequest)
+        .where(
+            AIRequest.status == AIRequestStatus.PENDING,
+            AIRequest.created_at < stale_cutoff,
+        )
+        .values(
+            status=AIRequestStatus.FAILED,
+            completed_at=now,
+            error_code="queue_lost",
+            updated_at=now,
+        )
+        .returning(AIRequest.id, AIRequest.kind, AIRequest.created_at)
+    )
+    return [(row[0], row[1], row[2]) for row in session.execute(stmt).all()]
 
 
 def usage_by_day_and_provider(session: Session, since: datetime) -> list[Row]:

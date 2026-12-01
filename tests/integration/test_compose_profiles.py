@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = {'postgres', 'redis', 'minio', 'minio-init'}
-FULL = CORE | {'elasticsearch', 'kafka'}
+FULL = CORE | {'elasticsearch', 'kafka', 'kafka-init', 'migrator', 'ai-worker'}
 
 
 def config(*profiles, overrides=None, env_file=None):
@@ -41,19 +41,35 @@ class ComposeProfiles(unittest.TestCase):
         self.assertTrue(all(services[name].get('healthcheck')
                             for name in CORE-{'minio-init'}))
 
-    def test_full_adds_exactly_two_services(self):
+    def test_full_adds_expected_services_including_kafka_init_and_ai_worker(self):
         services = config('full')['services']
         self.assertEqual(set(services), FULL)
-        for name in ('elasticsearch', 'kafka'):
+        for name in ('elasticsearch', 'kafka', 'ai-worker'):
             self.assertEqual(services[name]['profiles'], ['full'])
             self.assertEqual(services[name]['restart'], 'unless-stopped')
             self.assertGreater(services[name]['healthcheck']['retries'], 0)
-        self.assertEqual(len([s for s in services.values() if s.get('healthcheck')]), 5)
+        self.assertEqual(services['kafka-init']['restart'], 'no')
+        self.assertIn('--partitions 3', services['kafka-init']['entrypoint'][-1])
+        self.assertIn('--replication-factor 1', services['kafka-init']['entrypoint'][-1])
+        self.assertEqual(services['ai-worker']['command'], ['python', '-m', 'app.modules.ai_assistant.worker'])
+        self.assertEqual(
+            services['ai-worker']['depends_on']['kafka-init']['condition'],
+            'service_completed_successfully',
+        )
+        self.assertEqual(
+            services['ai-worker']['depends_on']['migrator']['condition'],
+            'service_completed_successfully',
+        )
+        self.assertEqual(
+            services['ai-worker']['depends_on']['postgres']['condition'],
+            'service_healthy',
+        )
+        self.assertEqual(len([s for s in services.values() if s.get('healthcheck') and not s['healthcheck'].get('disable')]), 6)
 
     def test_app_is_independently_opt_in(self):
         app = CORE | {'migrator', 'backend', 'frontend'}
         self.assertEqual(set(config('app')['services']), app)
-        self.assertEqual(set(config('full', 'app')['services']), FULL | {'migrator', 'backend', 'frontend'})
+        self.assertEqual(set(config('full', 'app')['services']), FULL | {'backend', 'frontend'})
 
     def test_migrator_runs_once_before_the_backend(self):
         services = config('app')['services']

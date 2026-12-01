@@ -86,6 +86,7 @@ class AIRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str | None] = mapped_column(String(50))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     suggestions: Mapped[list["AISuggestion"]] = relationship(

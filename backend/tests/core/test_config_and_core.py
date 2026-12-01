@@ -92,10 +92,22 @@ def test_settings_database_url_encodes_special_chars_and_parses_cors() -> None:
     assert json_settings.test_database_name == "aiconnect_test"
     assert json_settings.FEED_CACHE_TTL_SECONDS == 300
     assert json_settings.FEED_CACHE_SIZE == 200
+    assert Settings.model_fields["KAFKA_BOOTSTRAP_SERVERS"].default == "localhost:9092"
+    assert json_settings.KAFKA_BOOTSTRAP_SERVERS in {"localhost:9092", "kafka:9092"}
+    assert json_settings.KAFKA_PUBLISH_TIMEOUT_SECONDS == 5.0
+    assert json_settings.AI_REQUEST_TOPIC == "ai.requests"
+    assert json_settings.AI_WORKER_STALE_SECONDS == 120
+    assert json_settings.AI_QUEUE_STALE_SECONDS == 300
     with pytest.raises(ValidationError):
         Settings(_env_file=None, FEED_CACHE_TTL_SECONDS=0)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, FEED_CACHE_SIZE=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, KAFKA_PUBLISH_TIMEOUT_SECONDS=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, AI_WORKER_STALE_SECONDS=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, AI_QUEUE_STALE_SECONDS=0)
 
 
 def test_settings_ai_api_keys_and_deprecated_key_removal() -> None:
