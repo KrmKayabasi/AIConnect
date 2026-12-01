@@ -582,7 +582,7 @@ describe('WBS-4.4a account pages and forms', () => {
               }),
             );
           }
-          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+          if (url.includes(`/users/${AUTH_ME.id}/posts`) || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected call' }, 500));
@@ -748,7 +748,7 @@ describe('WBS-4.4a account pages and forms', () => {
             patchCalls += 1;
             return Promise.resolve(jsonResponse(OWN_PROFILE));
           }
-          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+          if (url.includes(`/users/${AUTH_ME.id}/posts`) || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
@@ -834,7 +834,7 @@ describe('WBS-4.4a account pages and forms', () => {
           if (url.endsWith('/tags')) {
             return Promise.resolve(jsonResponse({ items: [TAG_LLM] }));
           }
-          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+          if (url.includes(`/users/${AUTH_ME.id}/posts`) || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
@@ -941,7 +941,7 @@ describe('WBS-4.4a account pages and forms', () => {
               }),
             );
           }
-          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+          if (url.includes(`/users/${AUTH_ME.id}/posts`) || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
@@ -1002,7 +1002,7 @@ describe('WBS-4.4a account pages and forms', () => {
           if (url.endsWith('/tags')) {
             return Promise.resolve(jsonResponse({ items: [TAG_LLM] }));
           }
-          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+          if (url.includes(`/users/${AUTH_ME.id}/posts`) || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
@@ -1095,7 +1095,7 @@ describe('WBS-4.4a account pages and forms', () => {
             }
             return Promise.resolve(jsonResponse({ ...OWN_PROFILE, avatar_url: currentAvatarUrl }));
           }
-          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+          if (url.includes(`/users/${AUTH_ME.id}/posts`) || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
@@ -1218,7 +1218,7 @@ describe('WBS-4.4a account pages and forms', () => {
             patchCalls += 1;
             return Promise.resolve(jsonResponse({ ...OWN_PROFILE, avatar_url: currentAvatarUrl }));
           }
-          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+          if (url.includes(`/users/${AUTH_ME.id}/posts`) || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
@@ -1452,7 +1452,7 @@ describe('WBS-4.4a account pages and forms', () => {
               }),
             );
           }
-          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+          if (url.includes(`/users/${AUTH_ME.id}/posts`) || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
@@ -1635,7 +1635,7 @@ describe('WBS-4.4a account pages and forms', () => {
               }),
             );
           }
-          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+          if (url.includes(`/users/${AUTH_ME.id}/posts`) || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           if (url.endsWith('/users/me/deletion') && init?.method === 'POST') {
@@ -1759,7 +1759,7 @@ describe('WBS-4.4a account pages and forms', () => {
               jsonResponse({ detail: 'Unavailable.', code: 'service_unavailable' }, 503),
             );
           }
-          if (url.includes('/posts')) {
+          if (url.includes('/posts') || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
@@ -1948,7 +1948,7 @@ describe('WBS-4.4a account pages and forms', () => {
           if (url.endsWith('/tags')) {
             return Promise.resolve(jsonResponse({ items: [TAG_LLM] }));
           }
-          if (url.includes(`/users/${AUTH_ME.id}/posts`)) {
+          if (url.includes(`/users/${AUTH_ME.id}/posts`) || url.includes('/articles')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
