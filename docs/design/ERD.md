@@ -251,6 +251,7 @@ erDiagram
         numeric cost_usd "nullable"
         integer latency_ms "nullable"
         varchar error_code "nullable"
+        timestamptz started_at "nullable"
         timestamptz completed_at "nullable"
         timestamptz created_at
         timestamptz updated_at

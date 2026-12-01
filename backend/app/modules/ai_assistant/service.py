@@ -122,6 +122,28 @@ _COST_QUANTUM = Decimal("0.000001")  # ai_requests.cost_usd is numeric(10, 6)
 _ERROR_CODE_MAX_LENGTH = 50  # ai_requests.error_code is varchar(50)
 UNEXPECTED_ERROR_CODE = "UNEXPECTED_ERROR"
 
+PUBLIC_ERROR_DETAILS: dict[str, str] = {
+    "provider_unavailable": "The AI service is currently unavailable. Please try again later.",
+    "timeout": "The AI request timed out before the model responded. Please try again.",
+    "rate_limited": "The AI service is temporarily rate-limited. Please wait and try again.",
+    "invalid_response": "The AI service returned an invalid response. Please try again.",
+    "input_unavailable": "The requested input media or context could not be loaded.",
+    "unsupported_kind": "This AI request type is not supported yet.",
+    "worker_lost": "The background worker stopped before completing this request. Please retry.",
+    "queue_lost": "The queued request did not start in time and expired. Please retry.",
+}
+
+
+def public_error_detail(error_code: str | None) -> str | None:
+    """Return safe explanatory detail derived strictly from a public error code (FR-62)."""
+    if not error_code:
+        return None
+    normalized = error_code.strip().lower()
+    return PUBLIC_ERROR_DETAILS.get(
+        normalized,
+        "The AI request could not be completed. Please try again.",
+    )
+
 
 def get_provider_status(settings: Settings | None = None) -> ProviderStatus:
     """Report whether the model provider can be called, without calling it (NFR-22).
@@ -219,6 +241,9 @@ class AIUsageService:
             },
         )
         return row
+
+
+UsageRecorder = AIUsageService
 
 
 def get_usage_summary(
