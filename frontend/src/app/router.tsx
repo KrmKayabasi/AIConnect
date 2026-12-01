@@ -3,6 +3,7 @@ import { env } from '@/config/env';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { MainLayout } from '@/layouts/MainLayout';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { AdminRoute } from '@/routes/AdminRoute';
 import { DevStyleGuideRoute } from '@/routes/DevStyleGuideRoute';
 import { ProtectedRoute } from '@/routes/ProtectedRoute';
 import {
@@ -13,9 +14,14 @@ import {
   SettingsPage,
 } from '@features/account';
 import { AiAssistantPage } from '@features/ai-assistant';
-import { ArticlesPage } from '@features/article';
-import { HomePage, PostComposerPage, PostDetailPage, PostEditPage } from '@features/feed';
+import {
+  ArticleDetailPage,
+  ArticleEditorPage,
+  ArticlesPage,
+  TaxonomyAdminPage,
+} from '@features/article';
 import { CommunitiesPage } from '@features/community';
+import { HomePage, PostComposerPage, PostDetailPage, PostEditPage } from '@features/feed';
 import { IssuesPage } from '@features/issue';
 import { NotificationsPage } from '@features/notification';
 import { RecommendationsPage } from '@features/recommendation';
@@ -40,7 +46,6 @@ export const appRoutes: RouteObject[] = [
     element: <MainLayout />,
     children: [
       { path: '/', element: <HomePage /> },
-      { path: '/articles', element: <ArticlesPage /> },
       { path: '/issues', element: <IssuesPage /> },
       { path: '/communities', element: <CommunitiesPage /> },
       { path: '/search', element: <SearchPage /> },
@@ -48,7 +53,7 @@ export const appRoutes: RouteObject[] = [
       ...devOnlyRoutes,
       {
         element: <ProtectedRoute />,
-        // Post and profile APIs require a signed-in member, so these screens do too.
+        // Backend APIs for profiles, posts, articles, and taxonomy require a signed-in member.
         children: [
           { path: '/profile', element: <ProfilePage /> },
           { path: '/profile/articles', element: <ProfilePage section="articles" /> },
@@ -63,6 +68,18 @@ export const appRoutes: RouteObject[] = [
           { path: '/posts/new', element: <PostComposerPage /> },
           { path: '/posts/:postId', element: <PostDetailPage /> },
           { path: '/posts/:postId/edit', element: <PostEditPage /> },
+          { path: '/articles', element: <ArticlesPage /> },
+          { path: '/articles/new', element: <ArticleEditorPage mode="create" /> },
+          { path: '/articles/:articleId', element: <ArticleDetailPage /> },
+          { path: '/articles/:articleId/edit', element: <ArticleEditorPage mode="edit" /> },
+          {
+            path: '/admin/taxonomy',
+            element: (
+              <AdminRoute>
+                <TaxonomyAdminPage />
+              </AdminRoute>
+            ),
+          },
           { path: '/ai-assistant', element: <AiAssistantPage /> },
           { path: '/notifications', element: <NotificationsPage /> },
         ],

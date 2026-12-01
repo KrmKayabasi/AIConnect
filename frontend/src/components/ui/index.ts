@@ -27,6 +27,10 @@ export type {
 export { LoadingSpinner } from './LoadingSpinner';
 export type { LoadingSpinnerProps, SpinnerSize, SpinnerVariant } from './LoadingSpinner';
 
+export { MarkdownContent } from './MarkdownContent';
+export type { MarkdownContentProps } from './MarkdownContent';
+export { safeMarkdownUrl } from './markdownUrl';
+
 export { AiAssistedBadge, PostCard } from './PostCard';
 export type { PostAuthor, PostCardLayout, PostCardProps } from './PostCard';
 

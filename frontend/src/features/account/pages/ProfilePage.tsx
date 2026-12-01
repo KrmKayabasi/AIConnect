@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { PostCardSkeleton, ProfileCard, UserList, UserPostList } from '@features/feed';
+import { UserArticleList } from '@features/article';
 import { ApiError } from '@shared/api/client';
 import type { AuthUser, PublicProfileResponse } from '@/types/account';
 import { useAuth } from '../hooks/useAuth';
@@ -232,16 +233,7 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
           section === 'posts' ? (
             <UserPostList userId={profile.id} username={profile.username} isOwn={isOwn} />
           ) : section === 'articles' ? (
-            <div className="aic-card">
-              <EmptyState
-                title="No articles yet"
-                description={
-                  isOwn
-                    ? 'Your published technical articles will appear here once article authoring is available.'
-                    : `u/${profile.username} has not published any articles yet.`
-                }
-              />
-            </div>
+            <UserArticleList userId={profile.id} username={profile.username} isOwn={isOwn} />
           ) : section === 'issues' ? (
             <div className="aic-card">
               <EmptyState

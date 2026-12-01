@@ -288,6 +288,23 @@ export function MainLayout() {
                 </NavLink>
               </li>
             ))}
+            {isAuthenticated && user?.role === 'admin' ? (
+              <li>
+                <NavLink
+                  to="/admin/taxonomy"
+                  onClick={closeMenu}
+                  className={({ isActive }) =>
+                    `aic-sidenav-link ${isActive ? 'is-active' : ''}`.trim()
+                  }
+                >
+                  <NavIcon>
+                    <path d="M4 7h7l8 8-6 6-8-8V7z" />
+                    <circle cx="8" cy="11" r="1" fill="currentColor" />
+                  </NavIcon>
+                  <span>Taxonomy</span>
+                </NavLink>
+              </li>
+            ) : null}
           </ul>
 
           <div className="aic-sidenav-footer">
