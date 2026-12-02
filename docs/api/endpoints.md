@@ -13,8 +13,8 @@ operations. WBS-4.1a implements registration, login, refresh and current user;
 WBS-4.1b adds logout, session revocation, refresh rotation and login rate limiting.
 WBS-8.1 implements the Community table, community posts, the community feed and
 post deletion by a community admin (FR-85).
-WBS-7.1 implements issues, proposed solutions, status and acceptance; issue
-replies follow in WBS-7.1b.
+WBS-7.1 implements issues, threaded replies, proposed solutions, status and
+acceptance.
 The AI model-selection helpers require bearer authentication as of WBS-4.2;
 their remaining error-contract discrepancy is recorded in [Review items](#review-items).
 All other operations below are planned. Proposed schema names describe payloads;
@@ -363,9 +363,9 @@ solution's author, not automatically the parent issue author.
   Issue lists are newest first by `(created_at, id)`; `tag_id` and `status` filters
   intersect. Solution lists are newest first by `(created_at, id)`.
 - Text is normalized like article bodies. Defaults: title 1–200 characters
-  (single line), description 1–50,000, solution 1–20,000, and 1–5 distinct
-  existing tags (`ISSUE_TITLE_MAX_LENGTH`, `ISSUE_BODY_MAX_LENGTH`,
-  `ISSUE_SOLUTION_MAX_LENGTH`, `ISSUE_MAX_TAGS`). `IssueUpdate` needs at least
+  (single line), description 1–50,000, solution 1–20,000, reply 1–10,000, and
+  1–5 distinct existing tags (`ISSUE_TITLE_MAX_LENGTH`, `ISSUE_BODY_MAX_LENGTH`,
+  `ISSUE_SOLUTION_MAX_LENGTH`, `ISSUE_REPLY_MAX_LENGTH`, `ISSUE_MAX_TAGS`). `IssueUpdate` needs at least
   one field; a text or tag change sets `edited_at`, resubmitting the same values
   does not.
 - Checks run in the order: issue or solution missing (404) → not the author or

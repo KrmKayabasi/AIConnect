@@ -4,7 +4,14 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 from pydantic.json_schema import SkipJsonSchema
 
 from app.core.config import get_settings
@@ -38,6 +45,10 @@ def _solution(value: str) -> str:
     return _checked_text(clean_plain_text(value), get_settings().ISSUE_SOLUTION_MAX_LENGTH)
 
 
+def _reply(value: str) -> str:
+    return _checked_text(clean_plain_text(value), get_settings().ISSUE_REPLY_MAX_LENGTH)
+
+
 def _tags(ids: list[uuid.UUID]) -> list[uuid.UUID]:
     limit = get_settings().ISSUE_MAX_TAGS
     if not 1 <= len(ids) <= limit or len(set(ids)) != len(ids):
@@ -48,6 +59,7 @@ def _tags(ids: list[uuid.UUID]) -> list[uuid.UUID]:
 Title = Annotated[str, AfterValidator(_title)]
 Body = Annotated[str, AfterValidator(_body)]
 SolutionBody = Annotated[str, AfterValidator(_solution)]
+ReplyBody = Annotated[str, AfterValidator(_reply)]
 TagIds = Annotated[list[uuid.UUID], AfterValidator(_tags)]
 
 
@@ -90,6 +102,33 @@ class SolutionUpdate(SolutionCreate):
 
 class AcceptedSolutionUpdate(WriteModel):
     solution_id: uuid.UUID
+
+
+class IssueReplyCreate(WriteModel):
+    """A root reply, or a reply to `parent_id` of the same issue (FR-32)."""
+
+    body: ReplyBody
+    parent_id: uuid.UUID | None = None
+
+
+class IssueReplyUpdate(WriteModel):
+    body: ReplyBody
+
+
+class IssueReplyResponse(BaseModel):
+    """A reply; `author` and `body` are null for a `[deleted]` placeholder (FR-38).
+
+    The fields are those of `CommentResponse`; `body` is Markdown.
+    """
+
+    id: uuid.UUID
+    parent_id: uuid.UUID | None
+    author: UserSummary | None
+    body: str | None
+    created_at: datetime
+    edited_at: datetime | None
+    deleted_at: datetime | None
+    reply_count: int = Field(ge=0)
 
 
 class SolutionResponse(BaseModel):

@@ -16,7 +16,7 @@ from app.modules.account.models import Role, User
 from app.modules.ai_assistant.models import AIRequest, AIRequestKind
 from app.modules.article.models import Article, ArticleStatus, ArticleTag, Tag, Topic
 from app.modules.community.models import Community
-from app.modules.issue.models import Issue, IssueSolution
+from app.modules.issue.models import Issue, IssueReply, IssueSolution
 from app.modules.post.models import Comment, Post
 
 MEMBER_ROLE_ID = 1
@@ -130,6 +130,29 @@ def make_solution(session: Session, issue: Issue, author: User, **fields: object
     session.add(solution)
     session.flush()
     return solution
+
+
+def make_reply(
+    session: Session,
+    issue: Issue,
+    author: User | None,
+    *,
+    parent: IssueReply | None = None,
+    **fields: object,
+) -> IssueReply:
+    """A live reply, or a `[deleted]` placeholder when `author` is None."""
+    values: dict[str, object] = (
+        {"body": "Same here."} if author else {"body": None, "deleted_at": datetime.now(UTC)}
+    )
+    reply = IssueReply(
+        issue_id=issue.id,
+        author_id=author.id if author else None,
+        parent_id=parent.id if parent else None,
+        **{**values, **fields},
+    )
+    session.add(reply)
+    session.flush()
+    return reply
 
 
 def make_community(session: Session, *, name: str, **fields: object) -> Community:

@@ -376,6 +376,29 @@ def solution_delete_request(session: Session, owner: User) -> Request:
     return Request(f"/issue-solutions/{_own_solution(session, owner)}")
 
 
+def reply_create_request(session: Session, owner: User) -> Request:
+    """A root reply to another member's open issue (FR-32)."""
+    from tests.factories import make_issue, make_user
+
+    issue = make_issue(session, make_user(session))
+    return Request(f"/issues/{issue.id}/replies", {"json": {"body": "Matrix reply"}})
+
+
+def _own_reply(session: Session, owner: User) -> uuid.UUID:
+    """A reply of `owner` on another member's open issue: "author" is the reply's."""
+    from tests.factories import make_issue, make_reply, make_user
+
+    return make_reply(session, make_issue(session, make_user(session)), owner).id
+
+
+def reply_edit_request(session: Session, owner: User) -> Request:
+    return Request(f"/issue-replies/{_own_reply(session, owner)}", {"json": {"body": "Edited"}})
+
+
+def reply_delete_request(session: Session, owner: User) -> Request:
+    return Request(f"/issue-replies/{_own_reply(session, owner)}")
+
+
 def taxonomy_request(kind: str, rename: bool) -> ResourceFactory:
     from tests.factories import make_tag, make_topic
 
@@ -440,6 +463,21 @@ AUTHORIZATION_MATRIX = (
         "/issue-solutions/{solution_id}",
         Rule.AUTHOR,
         factory=solution_delete_request,
+        success_status=204,
+    ),
+    AuthorizationRow(
+        "POST",
+        "/issues/{issue_id}/replies",
+        Rule.MEMBER,
+        factory=reply_create_request,
+        success_status=201,
+    ),
+    AuthorizationRow("PATCH", "/issue-replies/{reply_id}", Rule.AUTHOR, factory=reply_edit_request),
+    AuthorizationRow(
+        "DELETE",
+        "/issue-replies/{reply_id}",
+        Rule.AUTHOR,
+        factory=reply_delete_request,
         success_status=204,
     ),
     AuthorizationRow(

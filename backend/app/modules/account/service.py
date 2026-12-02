@@ -480,14 +480,19 @@ def delete_account(
     try:
         # Communities the user requested stay (FR-10, ON DELETE SET NULL on requested_by).
         # A community whose last community admin this is gets a new one, or is archived
-        # (FR-86). Articles, issues and issue replies are added to the cleanup by their
-        # owners in WBS-6.1 and WBS-7.1.
-        # Imported here: Community's schemas build on Post's, which import Account.
+        # (FR-86). Comments and issue replies are removed or become `[deleted]`
+        # placeholders (FR-20, FR-38) before the user row goes, so no live one loses its
+        # author (`live_has_author`). Articles, issues and solutions go with the database
+        # cascade.
+        # Imported here: Community's schemas build on Post's, and Issue's service uses
+        # Account's, both of which import this module.
         from app.modules.community import handle_user_deletion
+        from app.modules.issue import service as issue_service
 
         handle_user_deletion(db, user_id)
         media_keys = post_service.delete_user_content(db, user_id)
         object_keys.extend(media_keys)
+        issue_service.delete_user_replies(db, user_id)
         repository.delete_user(db, user_id)
         db.commit()
         db.expire_all()

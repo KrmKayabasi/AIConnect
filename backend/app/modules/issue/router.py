@@ -15,6 +15,9 @@ from .schemas import (
     AcceptedSolutionResponse,
     AcceptedSolutionUpdate,
     IssueCreate,
+    IssueReplyCreate,
+    IssueReplyResponse,
+    IssueReplyUpdate,
     IssueResponse,
     IssueStatus,
     IssueStatusUpdate,
@@ -99,6 +102,70 @@ def user_issues(
     limit: Limit = 20,
 ) -> CursorPage[IssueSummary]:
     return service.list_issues(db, user, author_id=user_id, cursor=cursor, limit=limit)
+
+
+@router.get(
+    "/issues/{issue_id}/replies",
+    responses=_READ,
+    summary="List an issue's root replies newest first (FR-31, FR-32)",
+)
+def list_replies(
+    issue_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+    cursor: str | None = None,
+    limit: Limit = 20,
+) -> CursorPage[IssueReplyResponse]:
+    return service.list_replies(db, user, issue_id, cursor=cursor, limit=limit)
+
+
+@router.post(
+    "/issues/{issue_id}/replies",
+    status_code=201,
+    responses=_errors(404, 409),
+    summary="Reply to an open issue or to one of its replies (FR-32)",
+)
+def create_reply(
+    issue_id: uuid.UUID, data: IssueReplyCreate, user: CurrentUser, db: DbSession
+) -> IssueReplyResponse:
+    return service.create_reply(db, user, issue_id, data)
+
+
+@router.get(
+    "/issue-replies/{reply_id}/replies",
+    responses=_READ,
+    summary="List a reply's replies oldest first (FR-32, FR-38)",
+)
+def list_child_replies(
+    reply_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+    cursor: str | None = None,
+    limit: Limit = 20,
+) -> CursorPage[IssueReplyResponse]:
+    return service.list_child_replies(db, user, reply_id, cursor=cursor, limit=limit)
+
+
+@router.patch(
+    "/issue-replies/{reply_id}",
+    responses=_WRITE,
+    summary="Edit a reply of an open issue (FR-36)",
+)
+def update_reply(
+    reply_id: uuid.UUID, data: IssueReplyUpdate, user: CurrentUser, db: DbSession
+) -> IssueReplyResponse:
+    return service.update_reply(db, user, reply_id, data)
+
+
+@router.delete(
+    "/issue-replies/{reply_id}",
+    status_code=204,
+    responses=_errors(403, 404, 409),
+    summary="Delete a reply, or leave [deleted] if it has replies (FR-38)",
+)
+def delete_reply(reply_id: uuid.UUID, user: CurrentUser, db: DbSession) -> Response:
+    service.delete_reply(db, user, reply_id)
+    return Response(status_code=204)
 
 
 @router.get(
