@@ -246,9 +246,11 @@ counts; `followed_by_me` is always false on the caller's own profile. See the
   - On success, in one transaction: `post.service.delete_user_content(db, user_id)`
     removes leaf comments, turns comments with replies into `[deleted]`
     placeholders (`author_id = null`, `body = null`, `deleted_at` set), and
-    collects the user's media object keys; then the `users` row is deleted
-    (cascading posts, media rows, interests, likes, follows, etc.; communities
-    the user requested remain with `requested_by = null`).
+    collects the user's media object keys; `issue.service.delete_user_replies(db,
+    user_id)` applies the same rule to issue replies (FR-38); then the `users`
+    row is deleted (cascading posts, media rows, articles, issues, solutions,
+    interests, likes, follows, etc.; communities the user requested remain with
+    `requested_by = null`).
   - After commit: `revoke_all_sessions` ends every Redis session for the user,
     avatar and media objects are deleted from MinIO (failures are logged with the
     keys without rolling back the deletion), the `refresh_token` cookie is

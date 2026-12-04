@@ -1,8 +1,9 @@
-"""Business rules and transaction boundaries for the issue module (FR-30 – FR-37, FR-39, FR-40).
+"""Business rules and transaction boundaries for the issue module (FR-30 – FR-40).
 
-Every write locks the issue row before it touches a solution. Status changes,
-edits, new solutions and acceptance on one issue are therefore serialized, and
-all of them take the locks in the same order. Replies are WBS-7.1b.
+Every write locks the issue row before it touches a solution or a reply. Status
+changes, edits, new solutions, new replies and acceptance on one issue are
+therefore serialized, and all of them take the locks in the same order: the issue,
+then the parent reply or the reply being changed.
 """
 
 import uuid
@@ -22,11 +23,14 @@ from app.modules.article import service as taxonomy
 from app.modules.post import build_user_summaries
 
 from . import repository
-from .models import Issue, IssueSolution, IssueStatus
+from .models import Issue, IssueReply, IssueSolution, IssueStatus
 from .repository import Lock
 from .schemas import (
     AcceptedSolutionResponse,
     IssueCreate,
+    IssueReplyCreate,
+    IssueReplyResponse,
+    IssueReplyUpdate,
     IssueResponse,
     IssueSummary,
     IssueUpdate,
@@ -74,6 +78,28 @@ def _solutions(
         )
         for row in solutions
         if row.author_id in authors
+    ]
+
+
+def _replies(
+    db: Session, viewer_id: uuid.UUID, rows: Sequence[tuple[IssueReply, int]]
+) -> list[IssueReplyResponse]:
+    """Placeholders have no author; a live reply always has one (`live_has_author`)."""
+    authors = build_user_summaries(
+        db, viewer_id, [reply.author_id for reply, _ in rows if reply.author_id]
+    )
+    return [
+        IssueReplyResponse(
+            id=reply.id,
+            parent_id=reply.parent_id,
+            author=authors.get(reply.author_id) if reply.author_id else None,
+            body=reply.body,
+            created_at=reply.created_at,
+            edited_at=reply.edited_at,
+            deleted_at=reply.deleted_at,
+            reply_count=replies,
+        )
+        for reply, replies in rows
     ]
 
 
@@ -161,6 +187,19 @@ def _owned_solution(
         raise NotFoundError("Solution not found.")
     ensure_author(solution.author_id, user)
     return issue, solution
+
+
+def _owned_reply(db: Session, user: UserResponse, reply_id: uuid.UUID) -> tuple[Issue, IssueReply]:
+    """Lock the parent issue (share) and then the reply; 404 → 409 placeholder → 403."""
+    issue_id = repository.issue_id_of_reply(db, reply_id)
+    issue = repository.find_issue(db, issue_id, lock="share") if issue_id else None
+    reply = repository.find_reply(db, reply_id, issue.id, lock="update") if issue else None
+    if reply is None:
+        raise NotFoundError("Reply not found.")
+    if reply.deleted_at is not None:
+        raise ConflictError("This reply is deleted.")
+    ensure_author(reply.author_id, user)
+    return issue, reply
 
 
 # --- Issues -------------------------------------------------------------------------------
@@ -354,3 +393,98 @@ def clear_accepted_solution(
         result = AcceptedSolutionResponse(issue_id=issue.id, accepted_solution=None)
         db.commit()
         return result
+
+
+# --- Replies (FR-32, FR-36, FR-38) --------------------------------------------------------
+
+
+def _reply_page(
+    db: Session,
+    viewer: UserResponse,
+    scope: str,
+    cursor: str | None,
+    limit: int,
+    **where: uuid.UUID,
+) -> CursorPage[IssueReplyResponse]:
+    after = decode_cursor(cursor, scope)
+    rows = repository.reply_page(db, after=after, limit=limit + 1, **where)
+    page = rows[:limit]
+    last = page[-1][0] if page else None
+    next_cursor = encode_cursor(scope, last.created_at, last.id) if len(rows) > limit else None
+    return CursorPage(items=_replies(db, viewer.id, page), next_cursor=next_cursor)
+
+
+def list_replies(
+    db: Session, user: UserResponse, issue_id: uuid.UUID, *, cursor: str | None, limit: int
+) -> CursorPage[IssueReplyResponse]:
+    """Root replies, newest first by `(created_at, id)`."""
+    with _database(db):
+        _issue(db, issue_id)
+        return _reply_page(db, user, f"issue_replies:{issue_id}", cursor, limit, issue_id=issue_id)
+
+
+def list_child_replies(
+    db: Session, user: UserResponse, reply_id: uuid.UUID, *, cursor: str | None, limit: int
+) -> CursorPage[IssueReplyResponse]:
+    """Direct children of a reply, oldest first; the cursor moves forward (FR-32)."""
+    with _database(db):
+        if repository.issue_id_of_reply(db, reply_id) is None:
+            raise NotFoundError("Reply not found.")
+        scope = f"issue_reply_children:{reply_id}"
+        return _reply_page(db, user, scope, cursor, limit, parent_id=reply_id)
+
+
+def create_reply(
+    db: Session, user: UserResponse, issue_id: uuid.UUID, data: IssueReplyCreate
+) -> IssueReplyResponse:
+    """The parent's row lock keeps its deletion from deciding without this reply."""
+    with _database(db):
+        issue = _issue(db, issue_id, lock="share")
+        _ensure_open(issue)
+        if data.parent_id is not None:
+            parent = repository.find_reply(db, data.parent_id, issue.id, lock="update")
+            if parent is None:
+                raise validation_error("parent_id", "Choose a reply of this issue.")
+            if parent.deleted_at is not None:
+                raise ConflictError("Cannot reply to a deleted reply.")
+        reply = IssueReply(
+            issue_id=issue.id, author_id=user.id, parent_id=data.parent_id, body=data.body
+        )
+        db.add(reply)
+        db.flush()
+        (result,) = _replies(db, user.id, [(reply, 0)])
+        db.commit()
+        return result
+
+
+def update_reply(
+    db: Session, user: UserResponse, reply_id: uuid.UUID, data: IssueReplyUpdate
+) -> IssueReplyResponse:
+    """`edited_at` changes only when the normalized text does (FR-36)."""
+    with _database(db):
+        issue, reply = _owned_reply(db, user, reply_id)
+        _ensure_open(issue)
+        if data.body != reply.body:
+            reply.body = data.body
+            reply.edited_at = _now()
+            db.flush()
+        (result,) = _replies(db, user.id, [(reply, repository.child_count(db, reply.id))])
+        db.commit()
+        return result
+
+
+def delete_reply(db: Session, user: UserResponse, reply_id: uuid.UUID) -> None:
+    """Allowed while closed; a reply with children becomes `[deleted]` (FR-38)."""
+    with _database(db):
+        _, reply = _owned_reply(db, user, reply_id)
+        repository.remove_reply(db, reply, _now())
+        db.commit()
+
+
+def delete_user_replies(db: Session, user_id: uuid.UUID) -> None:
+    """Remove or anonymize a member's replies for account deletion; never commits.
+
+    The caller deletes the user row in the same transaction. Issues and solutions of
+    the user go with the database cascade.
+    """
+    repository.remove_user_replies(db, user_id, _now())

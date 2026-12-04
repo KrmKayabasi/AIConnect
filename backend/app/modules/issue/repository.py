@@ -3,10 +3,11 @@
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import delete, func, select, tuple_, update
-from sqlalchemy.orm import Session
+from sqlalchemy import Select, delete, func, select, tuple_, update
+from sqlalchemy.orm import Session, aliased
 
 from app.core.pagination import KeysetCursor
 
@@ -140,5 +141,101 @@ def clear_acceptance(db: Session, issue_id: uuid.UUID) -> None:
         .where(IssueSolution.issue_id == issue_id, IssueSolution.is_accepted)
         .values(is_accepted=False, accepted_at=None)
         .execution_options(synchronize_session="fetch")
+    )
+    db.flush()
+
+
+# --- Replies ------------------------------------------------------------------------------
+
+
+def issue_id_of_reply(db: Session, reply_id: uuid.UUID) -> uuid.UUID | None:
+    return db.scalar(select(IssueReply.issue_id).where(IssueReply.id == reply_id))
+
+
+def find_reply(
+    db: Session, reply_id: uuid.UUID, issue_id: uuid.UUID, *, lock: Lock = None
+) -> IssueReply | None:
+    """A reply of `issue_id` only, so a lock never reaches another issue's reply."""
+    stmt = (
+        select(IssueReply)
+        .where(IssueReply.id == reply_id, IssueReply.issue_id == issue_id)
+        .execution_options(populate_existing=True)
+    )
+    return db.scalar(_locked(stmt, lock))
+
+
+def _child_count(parent_id) -> Select:
+    child = aliased(IssueReply)
+    return select(func.count()).select_from(child).where(child.parent_id == parent_id)
+
+
+def child_count(db: Session, reply_id: uuid.UUID) -> int:
+    """All direct children, placeholders included, as `reply_count` reports them."""
+    return db.scalar(_child_count(reply_id))
+
+
+def reply_page(
+    db: Session,
+    *,
+    issue_id: uuid.UUID | None = None,
+    parent_id: uuid.UUID | None = None,
+    after: KeysetCursor | None,
+    limit: int,
+) -> list[tuple[IssueReply, int]]:
+    """Root replies of `issue_id` newest first, or children of `parent_id` oldest first.
+
+    Each row carries the reply's direct child count.
+    """
+    count = _child_count(IssueReply.id).scalar_subquery().label("reply_count")
+    stmt = select(IssueReply, count)
+    key = tuple_(IssueReply.created_at, IssueReply.id)
+    if parent_id is None:
+        stmt = stmt.where(IssueReply.issue_id == issue_id, IssueReply.parent_id.is_(None))
+        if after:
+            stmt = stmt.where(key < (after.created_at, after.id))
+        order = (IssueReply.created_at.desc(), IssueReply.id.desc())
+    else:
+        stmt = stmt.where(IssueReply.parent_id == parent_id)
+        if after:
+            stmt = stmt.where(key > (after.created_at, after.id))
+        order = (IssueReply.created_at.asc(), IssueReply.id.asc())
+    rows = db.execute(stmt.order_by(*order).limit(limit))
+    return [(reply, int(replies)) for reply, replies in rows]
+
+
+def remove_reply(db: Session, reply: IssueReply, deleted_at: datetime) -> None:
+    """Delete a leaf or turn a reply with children into a `[deleted]` placeholder (FR-38).
+
+    The caller holds the reply's row lock, so no child can be added meanwhile.
+    """
+    if child_count(db, reply.id):
+        reply.author_id = None
+        reply.body = None
+        reply.deleted_at = deleted_at
+    else:
+        db.delete(reply)
+    db.flush()
+
+
+def remove_user_replies(db: Session, user_id: uuid.UUID, deleted_at: datetime) -> None:
+    """Apply FR-38 to every reply of `user_id` before the user row is deleted.
+
+    The user's replies are locked first. A reply being added under one of them holds
+    its parent's lock, so it is committed and seen here, or it waits and then finds
+    its parent removed (422) or a placeholder (409), never a parent deleted under it.
+    Leaves go repeatedly, so a chain of the user's own replies is removed bottom-up.
+    """
+    own = select(IssueReply.id).where(IssueReply.author_id == user_id)
+    db.execute(own.order_by(IssueReply.id).with_for_update())
+    child = aliased(IssueReply)
+    has_child = select(child.id).where(child.parent_id == IssueReply.id).exists()
+    while db.execute(
+        delete(IssueReply).where(IssueReply.author_id == user_id, ~has_child)
+    ).rowcount:
+        pass
+    db.execute(
+        update(IssueReply)
+        .where(IssueReply.author_id == user_id)
+        .values(author_id=None, body=None, deleted_at=deleted_at)
     )
     db.flush()

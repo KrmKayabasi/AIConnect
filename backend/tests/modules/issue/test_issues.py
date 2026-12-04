@@ -5,19 +5,14 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.database import get_db
-from app.core.redis import get_redis
-from app.main import create_app
-from app.modules.account.models import Role, User
 from app.modules.issue import repository
 from app.modules.issue.models import Issue, IssueReply, IssueSolution, IssueStatus, IssueTag
-from tests.factories import make_issue, make_solution, make_tag, make_user, seed_roles
+from tests.factories import make_issue, make_solution, make_tag, make_user
 from tests.postgres import requires_postgres
 
 pytestmark = requires_postgres
@@ -31,15 +26,6 @@ def issue_url(issue_id) -> str:
 
 def solution_url(solution_id) -> str:
     return f"{BASE}/issue-solutions/{solution_id}"
-
-
-@pytest.fixture
-def opening(session):
-    return {
-        "title": "  Why does\r\nrecall drop? ",
-        "body_md": "## Context\n\nRecall drops on **long** queries.\r\n",
-        "tag_ids": [str(make_tag(session).id)],
-    }
 
 
 def open_issue(client, headers, data) -> dict:
@@ -413,40 +399,6 @@ def test_shared_inputs_round_trip_as_json(
         assert solution["body_md"] == source.strip()
 
 
-@pytest.fixture
-def committed(test_engine, test_redis):
-    """An app whose requests use their own sessions and transactions, and committed rows.
-
-    Each request session waits at most 5 s for a row lock, so a wrong lock fails
-    the request instead of hanging the test.
-    """
-    rows: dict[str, list] = {"issues": [], "users": []}
-    created_roles = False
-    try:
-        with Session(test_engine) as db:
-            if not db.scalar(select(Role.id).limit(1)):
-                seed_roles(db)
-                db.commit()
-                created_roles = True
-        application = create_app()
-
-        def independent_session():
-            with Session(test_engine) as db:
-                db.execute(text("SET LOCAL lock_timeout = '5s'"))
-                yield db
-
-        application.dependency_overrides[get_db] = independent_session
-        application.dependency_overrides[get_redis] = lambda: test_redis
-        yield application, rows
-    finally:
-        with Session(test_engine) as db:
-            db.execute(delete(Issue).where(Issue.id.in_(rows["issues"])))
-            db.execute(delete(User).where(User.id.in_(rows["users"])))
-            if created_roles:
-                db.execute(delete(Role))
-            db.commit()
-
-
 def seed_issue(test_engine, rows, auth_headers, solutions: int):
     """Commit an issue with `solutions` proposals by another member; return its author's headers."""
     with Session(test_engine) as db:
@@ -508,3 +460,25 @@ def test_accepting_another_issues_solution_does_not_lock_it(committed, test_engi
         holder.rollback()
     assert response.status_code == 422, response.text
     assert response.json()["errors"][0]["field"] == "solution_id"
+
+
+def test_issue_tags_follow_the_shared_taxonomy(
+    client, session, make_member, make_admin, auth_headers, opening
+):
+    """Tags are read from the article taxonomy, and an issue's tag blocks deletion (FR-29)."""
+    headers, admin = auth_headers(make_member()), auth_headers(make_admin())
+    created = open_issue(client, headers, opening)
+    (tag_id,) = opening["tag_ids"]
+    renamed = client.patch(f"{BASE}/tags/{tag_id}", headers=admin, json={"name": "Retrieval"})
+    assert renamed.status_code == 200, renamed.text
+    for item in (
+        client.get(issue_url(created["id"]), headers=headers).json(),
+        client.get(ISSUES, headers=headers).json()["items"][0],
+    ):
+        assert item["tags"] == [renamed.json()]
+
+    blocked = client.delete(f"{BASE}/tags/{tag_id}", headers=admin)
+    assert blocked.status_code == 409, blocked.text
+    assert blocked.json()["errors"][0]["field"] == "tag_id"
+    assert "articles: 0, issues: 1, profiles: 0" in blocked.json()["detail"]
+    assert session.get(IssueTag, (uuid.UUID(created["id"]), uuid.UUID(tag_id)))
