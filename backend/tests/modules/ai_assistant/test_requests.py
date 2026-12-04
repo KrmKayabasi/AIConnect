@@ -197,6 +197,33 @@ def test_media_validation_rejects_others_media_video_and_unknown_model(
     assert bad_model.json()["errors"][0]["field"] == "model_id"
 
 
+def test_media_ids_rejected_for_draft_and_edit(
+    client, session, make_member, auth_headers, fake_queue
+) -> None:
+    member = make_member()
+    image = _media(session, member)
+    _ack(session, member)
+    headers = auth_headers(member)
+
+    for kind, extra in (
+        ("post_draft", {}),
+        ("post_edit", {"source_text": "original composer text"}),
+    ):
+        body = {
+            "kind": kind,
+            "prompt": "Write about retrieval-augmented generation.",
+            "media_ids": [str(image.id)],
+            **extra,
+        }
+        resp = client.post(f"{API}/ai/requests", json=body, headers=headers)
+        assert resp.status_code == 422, resp.text
+        assert resp.json()["errors"][0]["field"] == "media_ids"
+
+    # Nothing was admitted: no row stored and no message queued.
+    assert client.get(f"{API}/ai/requests", headers=headers).json()["items"] == []
+    assert fake_queue.request_ids == []
+
+
 # --------------------------------------------------------------------------- read + cancel
 
 

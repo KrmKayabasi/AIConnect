@@ -386,6 +386,10 @@ def _validate_request(
         return prompt, None, model, provider
 
     # post_draft / post_edit (provider input is built later, WBS-10.3)
+    if media_ids:
+        raise validation_error(
+            "media_ids", "media_ids are only allowed for media inference requests."
+        )
     if not prompt:
         raise validation_error("prompt", "A prompt is required for this request.")
     if kind == AIRequestKind.POST_EDIT and not (data.source_text and data.source_text.strip()):
