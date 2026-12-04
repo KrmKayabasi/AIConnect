@@ -97,6 +97,15 @@ def clear_input_builders() -> None:
     _input_builders.clear()
 
 
+def register_default_input_builders() -> None:
+    """Register the input builders this module ships with (media inference)."""
+    register_input_builder(AIRequestKind.MEDIA_INFERENCE, service.media_inference_input_builder)
+
+
+# Register on import so any process that imports the worker can build provider requests.
+register_default_input_builders()
+
+
 def map_error_to_public_code(error: BaseException) -> str:
     """Map internal exceptions to safe public `ai_requests.error_code` values (FR-62)."""
     if isinstance(error, ProviderTimeout | TimeoutError):

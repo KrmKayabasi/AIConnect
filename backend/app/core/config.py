@@ -169,6 +169,17 @@ class Settings(BaseSettings):
     AI_PRICE_PER_1K_INPUT_TOKENS: Decimal = Field(default=Decimal("0"), ge=0)
     AI_PRICE_PER_1K_OUTPUT_TOKENS: Decimal = Field(default=Decimal("0"), ge=0)
 
+    # AI request admission (WBS-10.2a): per-member quota, media and prompt limits
+    # (FR-57, FR-60, FR-69, NFR-07).
+    AI_USER_REQUEST_LIMIT: int = Field(default=10, ge=1)
+    AI_USER_REQUEST_WINDOW_SECONDS: int = Field(default=3600, ge=1)
+    AI_MAX_MEDIA_PER_REQUEST: int = Field(default=4, ge=1)
+    AI_PROMPT_MAX_LENGTH: int = Field(default=2000, ge=1)
+    AI_NOTICE_TEXT: str = (
+        "AI features send the content you choose to an external model provider. "
+        "Nothing is published without your review and approval."
+    )
+
     # Kafka event broker & AI background worker (TC-08, WBS-10.2b, WBS-9.1)
     KAFKA_BOOTSTRAP_SERVERS: str = "localhost:9092"
     KAFKA_PUBLISH_TIMEOUT_SECONDS: float = Field(default=5.0, gt=0.0)

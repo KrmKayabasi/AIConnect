@@ -8,6 +8,7 @@ module, so only this module reads or writes it (module-boundary rule).
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, File, UploadFile, status
@@ -119,6 +120,55 @@ def delete_media(db: DbSession, *, media_id: uuid.UUID, requester_id: uuid.UUID)
     storage.delete_objects([media.object_key])
     db.delete(media)
     db.commit()
+
+
+# ---------------------------------------------------------------- public read API
+
+
+@dataclass(frozen=True)
+class OwnedMediaRef:
+    """Lightweight media metadata for other modules (no ORM object crosses the boundary)."""
+
+    id: uuid.UUID
+    kind: str  # "image" or "video"
+    content_type: str
+
+
+def get_owned_media(
+    db: DbSession, *, owner_id: uuid.UUID, media_ids: list[uuid.UUID]
+) -> list[OwnedMediaRef]:
+    """Return metadata for each media id, in the given order, that `owner_id` owns.
+
+    Raises NotFoundError if any id is unknown or owned by someone else (so callers never
+    learn another member's media exists).
+    """
+    if not media_ids:
+        return []
+    rows = {m.id: m for m in db.scalars(select(Media).where(Media.id.in_(set(media_ids)))).all()}
+    refs: list[OwnedMediaRef] = []
+    for media_id in media_ids:
+        media = rows.get(media_id)
+        if media is None or media.owner_id != owner_id:
+            raise NotFoundError("Media not found.")
+        refs.append(
+            OwnedMediaRef(id=media.id, kind=media.kind.value, content_type=media.content_type)
+        )
+    return refs
+
+
+def load_media_bytes(
+    db: DbSession, *, owner_id: uuid.UUID, media_id: uuid.UUID
+) -> tuple[bytes, str]:
+    """Return (bytes, content_type) for one owned media, loaded from object storage.
+
+    Raises NotFoundError when the row is unknown/not owned or its object is gone from
+    storage; ServiceUnavailableError when storage cannot be reached.
+    """
+    media = _get_media(db, media_id)
+    if media is None or media.owner_id != owner_id:
+        raise NotFoundError("Media not found.")
+    data, _content_type = storage.get_object(media.object_key)
+    return data, media.content_type
 
 
 # ---------------------------------------------------------------- router

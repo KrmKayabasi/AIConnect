@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import UploadFile
@@ -33,6 +34,7 @@ from . import repository, security, sessions
 from .models import User
 from .schemas import (
     AccessTokenResponse,
+    AINoticeResponse,
     AvatarResponse,
     DeleteAccountRequest,
     LoginRequest,
@@ -515,3 +517,32 @@ def delete_account(
 def count_tag_usage(db: Session, tag_id: uuid.UUID) -> int:
     """Return the number of links for the taxonomy deletion check."""
     return repository.count_tag_usage(db, tag_id)
+
+
+def _ai_notice(acknowledged_at: datetime | None) -> AINoticeResponse:
+    return AINoticeResponse(text=get_settings().AI_NOTICE_TEXT, acknowledged_at=acknowledged_at)
+
+
+def get_ai_notice_acknowledged_at(db: Session, user_id: uuid.UUID) -> datetime | None:
+    """When `user_id` acknowledged the AI notice, or None (public API for the AI module)."""
+    return _load_user(db, user_id).ai_notice_acknowledged_at
+
+
+def get_ai_notice(db: Session, user_id: uuid.UUID) -> AINoticeResponse:
+    """Return the AI usage notice and this member's acknowledgement timestamp (FR-69)."""
+    return _ai_notice(_load_user(db, user_id).ai_notice_acknowledged_at)
+
+
+def acknowledge_ai_notice(db: Session, user_id: uuid.UUID) -> AINoticeResponse:
+    """Record acknowledgement once; acknowledging again keeps the first timestamp (FR-69)."""
+    user = _load_user(db, user_id, for_update=True)
+    if user.ai_notice_acknowledged_at is None:
+        try:
+            user.ai_notice_acknowledged_at = datetime.now(UTC)
+            db.commit()
+        except SQLAlchemyError:
+            db.rollback()
+            raise ServiceUnavailableError(
+                "Account service is unavailable. Try again later."
+            ) from None
+    return _ai_notice(user.ai_notice_acknowledged_at)

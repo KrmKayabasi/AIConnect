@@ -3,12 +3,14 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Date, Row, and_, cast, func, or_, select, update
+from sqlalchemy import Date, Row, and_, cast, func, or_, select, tuple_, update
 from sqlalchemy.orm import Session
 
+from app.core.pagination import KeysetCursor
 from app.modules.ai_assistant.models import (
     AIRequest,
     AIRequestKind,
+    AIRequestMedia,
     AIRequestStatus,
     AISuggestion,
     AISuggestionStatus,
@@ -158,3 +160,63 @@ def usage_by_day_and_provider(session: Session, since: datetime) -> list[Row]:
         .order_by(day, AIRequest.provider)
     )
     return list(session.execute(stmt).all())
+
+
+def create_request(
+    session: Session,
+    *,
+    user_id: uuid.UUID,
+    kind: AIRequestKind,
+    prompt: str,
+    source_text: str | None,
+    provider: str,
+    model: str | None,
+    media_ids: list[uuid.UUID],
+) -> AIRequest:
+    """Insert a pending ai_requests row and its ai_request_media rows (WBS-10.2a)."""
+    row = AIRequest(
+        user_id=user_id,
+        kind=kind,
+        status=AIRequestStatus.PENDING,
+        prompt=prompt,
+        source_text=source_text,
+        provider=provider,
+        model=model,
+    )
+    session.add(row)
+    session.flush()
+    for media_id in media_ids:
+        session.add(AIRequestMedia(request_id=row.id, media_id=media_id))
+    session.flush()
+    return row
+
+
+def request_page(
+    session: Session,
+    *,
+    user_id: uuid.UUID,
+    status: AIRequestStatus | None,
+    kind: AIRequestKind | None,
+    after: KeysetCursor | None,
+    limit: int,
+) -> list[AIRequest]:
+    """Keyset page of the caller's requests, newest first, optionally filtered."""
+    stmt = select(AIRequest).where(AIRequest.user_id == user_id)
+    if status is not None:
+        stmt = stmt.where(AIRequest.status == status)
+    if kind is not None:
+        stmt = stmt.where(AIRequest.kind == kind)
+    if after:
+        stmt = stmt.where(tuple_(AIRequest.created_at, AIRequest.id) < (after.created_at, after.id))
+    stmt = stmt.order_by(AIRequest.created_at.desc(), AIRequest.id.desc()).limit(limit)
+    return list(session.scalars(stmt))
+
+
+def media_ids_for_request(session: Session, request_id: uuid.UUID) -> list[uuid.UUID]:
+    """Return the media ids attached to an inference request, in a stable order."""
+    stmt = (
+        select(AIRequestMedia.media_id)
+        .where(AIRequestMedia.request_id == request_id)
+        .order_by(AIRequestMedia.media_id)
+    )
+    return list(session.scalars(stmt))

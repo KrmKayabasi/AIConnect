@@ -8,6 +8,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 
 from redis import Redis
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -834,3 +835,10 @@ def delete_comment(
     except SQLAlchemyError:
         db.rollback()
         raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+
+
+def post_belongs_to(db: Session, post_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+    """True if `post_id` exists and is authored by `user_id` (public API for the AI module)."""
+    return (
+        db.scalar(select(Post.id).where(Post.id == post_id, Post.author_id == user_id)) is not None
+    )

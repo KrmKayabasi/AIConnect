@@ -21,6 +21,12 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.main import create_app
 from app.modules.account.models import User
+from app.modules.ai_assistant.models import AIRequest, AIRequestKind, AIRequestStatus
+from app.modules.ai_assistant.queue import (
+    FakeAIRequestQueue,
+    reset_request_queue,
+    set_request_queue,
+)
 from app.modules.community.models import (
     Community,
     CommunityMembership,
@@ -111,6 +117,39 @@ def media_delete_request(session: Session, owner: User) -> Request:
     session.add(media)
     session.flush()
     return Request(f"/media/{media.id}")
+
+
+def ai_request_create_request(session: Session, owner: User) -> Request:
+    """Acknowledge the notice and attach an owned image, so admission reaches 201."""
+    owner.ai_notice_acknowledged_at = datetime.now(UTC)
+    media = Media(
+        owner_id=owner.id,
+        kind=MediaKind.IMAGE,
+        object_key=f"media/{owner.id}/{uuid.uuid4().hex}.png",
+        content_type="image/png",
+        size_bytes=len(_PNG_PROBE),
+    )
+    session.add(media)
+    session.flush()
+    return Request(
+        "/ai/requests",
+        {"json": {"kind": "media_inference", "media_ids": [str(media.id)]}},
+    )
+
+
+def ai_request_cancel_request(session: Session, owner: User) -> Request:
+    """A pending AI request owned by the caller, targeted for cancellation (FR-63)."""
+    request = AIRequest(
+        user_id=owner.id,
+        kind=AIRequestKind.MEDIA_INFERENCE,
+        status=AIRequestStatus.PENDING,
+        prompt="",
+        source_text=None,
+        provider="mock",
+    )
+    session.add(request)
+    session.flush()
+    return Request(f"/ai/requests/{request.id}/status", {"json": {"status": "cancelled"}})
 
 
 def follow_request(session: Session, owner: User) -> Request:
@@ -660,6 +699,27 @@ AUTHORIZATION_MATRIX = (
         factory=comment_delete_request,
         success_status=204,
     ),
+    AuthorizationRow(
+        "POST",
+        "/ai/requests",
+        Rule.MEMBER,
+        factory=ai_request_create_request,
+        success_status=201,
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/ai/requests/{request_id}/status",
+        Rule.MEMBER,
+        factory=ai_request_cancel_request,
+        success_status=200,
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/users/me/ai-notice",
+        Rule.SELF,
+        kwargs={"json": {"acknowledged": True}},
+        success_status=200,
+    ),
 )
 
 
@@ -722,6 +782,14 @@ def assert_denied(response, status: int) -> None:
 
 def rows_for(*rules: Rule) -> list[AuthorizationRow]:
     return [row for row in AUTHORIZATION_MATRIX if row.rule in rules]
+
+
+@pytest.fixture(autouse=True)
+def _ai_request_queue_fake():
+    """Keep AI admission off real Kafka during matrix checks (backend-test has no broker)."""
+    set_request_queue(FakeAIRequestQueue())
+    yield
+    reset_request_queue()
 
 
 def test_every_write_route_has_an_authorization_rule():
