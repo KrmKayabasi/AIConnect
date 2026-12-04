@@ -7,13 +7,15 @@ from fastapi import APIRouter, Cookie, File, Request, Response, UploadFile, stat
 
 from app.core.config import get_settings
 from app.core.deps import DbSession
-from app.core.errors import ErrorResponse
+from app.core.errors import ErrorResponse, validation_error
 from app.core.redis import RedisClient
 
 from . import service
 from .dependencies import BearerToken, CurrentUser
 from .schemas import (
     AccessTokenResponse,
+    AINoticeAcknowledgement,
+    AINoticeResponse,
     AvatarResponse,
     DeleteAccountRequest,
     LoginRequest,
@@ -148,6 +150,31 @@ def me(user: CurrentUser) -> UserResponse:
 )
 def update_me(data: ProfileUpdate, user: CurrentUser, db: DbSession) -> UserProfileResponse:
     return service.update_profile(db, user.id, data)
+
+
+@router.get(
+    "/users/me/ai-notice",
+    response_model=AINoticeResponse,
+    responses=_ERRORS,
+    summary="Get the AI usage notice and acknowledgement (FR-69)",
+)
+def get_ai_notice(user: CurrentUser, db: DbSession) -> AINoticeResponse:
+    return service.get_ai_notice(db, user.id)
+
+
+@router.put(
+    "/users/me/ai-notice",
+    response_model=AINoticeResponse,
+    responses={**_ERRORS, 422: {"model": ErrorResponse}},
+    summary="Acknowledge the AI usage notice (FR-69)",
+    description="Records acknowledgement once; acknowledging again is a no-op.",
+)
+def acknowledge_ai_notice(
+    data: AINoticeAcknowledgement, user: CurrentUser, db: DbSession
+) -> AINoticeResponse:
+    if not data.acknowledged:
+        raise validation_error("acknowledged", "Acknowledgement must be true.")
+    return service.acknowledge_ai_notice(db, user.id)
 
 
 @router.put(

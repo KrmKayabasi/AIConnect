@@ -16,7 +16,7 @@ from minio.error import S3Error
 from urllib3.exceptions import HTTPError
 
 from app.core.config import get_settings
-from app.core.errors import ServiceUnavailableError
+from app.core.errors import NotFoundError, ServiceUnavailableError
 
 _client: Minio | None = None
 _presign_client: Minio | None = None
@@ -93,6 +93,30 @@ def presigned_get_url(key: str) -> str:
         )
     except (S3Error, HTTPError) as exc:
         raise _unavailable() from exc
+
+
+def get_object(key: str) -> tuple[bytes, str]:
+    """Read an object's bytes and content type.
+
+    Raises NotFoundError when the key is missing (e.g. media deleted from storage) and
+    ServiceUnavailableError when MinIO cannot be reached.
+    """
+    settings = get_settings()
+    try:
+        response = _storage().get_object(settings.MINIO_BUCKET, key)
+    except S3Error as exc:
+        if exc.code in {"NoSuchKey", "NoSuchObject", "NoSuchBucket"}:
+            raise NotFoundError("Media object not found in storage.") from exc
+        raise _unavailable() from exc
+    except HTTPError as exc:
+        raise _unavailable() from exc
+    try:
+        data = response.read()
+        content_type = response.headers.get("Content-Type", "application/octet-stream")
+    finally:
+        response.close()
+        response.release_conn()
+    return data, content_type
 
 
 def storage_ok() -> bool:

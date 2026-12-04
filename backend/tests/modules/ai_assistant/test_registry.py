@@ -699,38 +699,45 @@ def test_validate_model_endpoint_resolves_display_names(client: TestClient) -> N
 
 
 def test_validate_model_endpoint_rejects_incompatible_modality(client: TestClient) -> None:
-    """POST /api/v1/ai/models/validate returns 400 for cross-modality misuse."""
+    """POST /api/v1/ai/models/validate returns a 422 field error for cross-modality misuse."""
     payload = {
         "model_id": "gemini-omni-1.2-flash",
         "expected_modality": "text",
     }
     response = client.post("/api/v1/ai/models/validate", json=payload)
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
     data = response.json()
-    assert "detail" in data
+    assert data["code"] == "validation_error"
+    assert data["errors"][0]["field"] == "model_id"
     assert "video" in data["detail"]
     assert "text" in data["detail"]
 
 
 def test_validate_model_endpoint_rejects_unknown_model(client: TestClient) -> None:
-    """POST /api/v1/ai/models/validate returns 400 for unknown model."""
+    """POST /api/v1/ai/models/validate returns a 422 field error for unknown model."""
     payload = {
         "model_id": "unknown-model-xyz",
         "expected_modality": "text",
     }
     response = client.post("/api/v1/ai/models/validate", json=payload)
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert "Unknown model identifier" in response.json()["detail"]
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    data = response.json()
+    assert data["code"] == "validation_error"
+    assert data["errors"][0]["field"] == "model_id"
+    assert "Unknown model identifier" in data["detail"]
 
 
 def test_validate_model_endpoint_rejects_provider_mismatch(client: TestClient) -> None:
-    """POST /api/v1/ai/models/validate returns 400 for provider mismatch."""
+    """POST /api/v1/ai/models/validate returns a 422 field error for provider mismatch."""
     payload = {
         "model_id": "claude-haiku-5-5",
         "expected_modality": "text",
         "provider": "google",
     }
     response = client.post("/api/v1/ai/models/validate", json=payload)
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert "does not match requested provider" in response.json()["detail"]
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    data = response.json()
+    assert data["code"] == "validation_error"
+    assert data["errors"][0]["field"] == "model_id"
+    assert "does not match requested provider" in data["detail"]

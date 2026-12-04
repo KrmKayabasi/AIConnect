@@ -1,6 +1,7 @@
 """Public account DTOs. Credentials never appear in response schemas."""
 
 import uuid
+from datetime import datetime
 from typing import Any, Literal, Self
 
 from pydantic import (
@@ -185,3 +186,22 @@ class DeleteAccountRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class AINoticeResponse(BaseModel):
+    """The AI usage notice and whether the member has acknowledged it (FR-69)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    text: str = Field(..., description="AI usage notice shown before any AI feature.")
+    acknowledged_at: datetime | None = Field(
+        default=None, description="When the member acknowledged the notice, or null."
+    )
+
+
+class AINoticeAcknowledgement(BaseModel):
+    """Request body to acknowledge the AI usage notice (FR-69)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    acknowledged: bool = Field(..., description="Must be true to record acknowledgement.")

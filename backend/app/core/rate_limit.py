@@ -78,6 +78,28 @@ def enforce(
         raise RateLimitedError(detail, retry_after=max(retry_after, 1))
 
 
+_REFUND_SCRIPT = """
+for i, key in ipairs(KEYS) do
+  local v = redis.call('GET', key)
+  if v and tonumber(v) > 0 then
+    redis.call('DECR', key)
+  end
+end
+return 1
+"""
+
+
+def refund(redis: Redis, rule: RateLimit, keys: Sequence[str]) -> None:
+    """Give back one counted hit per key, for an action admitted here but refused later.
+
+    Never drops a counter below zero, so it is safe after the window has already reset.
+    """
+    if not keys:
+        return
+    with redis_required():
+        redis.eval(_REFUND_SCRIPT, len(keys), *(_redis_key(rule, key) for key in keys))
+
+
 def reset(redis: Redis, rule: RateLimit, keys: Sequence[str]) -> None:
     """Clear the counters of the given keys (for tests and administrative unlocks)."""
     if keys:

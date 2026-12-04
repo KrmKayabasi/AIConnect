@@ -520,7 +520,7 @@ private prompts, media references or suggestions.
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
 | GET | `/ai/models` | Member (bearer required, WBS-4.2) | `modality?` (`text`, `image`, `video`), `provider?` | **200** `ModalityModelsResponse` (implemented helper) | Common only | FR-57, FR-58, FR-59 |
-| POST | `/ai/models/validate` | Member (bearer required, WBS-4.2) | `ModelValidateRequest {model_id, expected_modality, provider?}` | **200** `ModelValidateResponse` (implemented helper) | Target: 422 `validation_error` for unknown/incompatible model (current helper: 400 `bad_request`) | FR-57, FR-58, FR-59 |
+| POST | `/ai/models/validate` | Member (bearer required, WBS-4.2) | `ModelValidateRequest {model_id, expected_modality, provider?}` | **200** `ModelValidateResponse` (implemented helper) | 422 `validation_error` for an unknown/incompatible model, naming `model_id`, `provider` or `expected_modality` | FR-57, FR-58, FR-59 |
 | POST | `/ai/requests` | Member who acknowledged the AI notice | `AIRequestCreate {kind, prompt, media_ids?, source_text?, source_post_id?, model_id?, provider?}` | **201** `AIRequestResponse`, `status=pending` | `forbidden` if notice not acknowledged; `validation_error`; `not_found`; `rate_limited` | FR-57, FR-58, FR-59, FR-60, FR-62, FR-69 |
 | GET | `/ai/requests` | Member, own requests only | `C`, `status?`, `kind?` | **200** `CursorPage[AIRequestResponse]` | Common only | FR-61, FR-62, FR-67 |
 | GET | `/ai/requests/{request_id}` | Request owner | Path request UUID | **200** `AIRequestResponse` | `not_found` when missing or not owned | FR-61, FR-62 |
@@ -538,10 +538,15 @@ private prompts, media references or suggestions.
   being edited. It is request context, not a new ERD column or permission to
   mutate that post; persist this binding as request context so publication can
   validate it later. Validate model/modality/media compatibility before admission.
-  The target for unknown models/providers or incompatible modality is 422
+  Unknown models/providers or an incompatible modality return 422
   `validation_error`, with the offending `model_id`, `provider` or
-  `expected_modality`/`media_ids` named in `errors`; the helpers' current 400
-  `bad_request` is implementation drift, not the target contract.
+  `expected_modality`/`media_ids` named in `errors`. `media_ids` are accepted only
+  for `media_inference`; supplying them on a `post_draft`/`post_edit` request is a
+  422 `validation_error` on `media_ids`.
+- Admission limits are configured server-side: at most `AI_USER_REQUEST_LIMIT`
+  requests per member within `AI_USER_REQUEST_WINDOW_SECONDS` (429 `rate_limited`
+  once exceeded, the budget untouched), at most `AI_MAX_MEDIA_PER_REQUEST` images
+  on an inference request, and a prompt of at most `AI_PROMPT_MAX_LENGTH` characters.
 - Creation stores a request and returns **201 pending** without waiting for the
   provider. Request statuses are `pending`, `running`, `completed`, `failed`,
   `cancelled`. The worker transitions `pending → running → completed/failed`.
@@ -706,12 +711,10 @@ implementation tests or reviewer approval.
 - [x] **AI helper authentication:** WBS-4.2 adds public Account `CurrentUser` to
   `/ai/models` and `/ai/models/validate`. Both reject missing tokens with 401 and
   advertise bearer authentication in OpenAPI; neither is a guest exception.
-- [ ] **AI error-contract drift:** the helpers' generated 422 schemas must be
-  aligned with the shared ErrorResponse
-  when that router is updated. Unknown/incompatible model selection must change
-  from current 400 `bad_request` to target 422 `validation_error` with field errors.
-  This error-contract change remains with the AI owner in WBS-10.2/10.3;
-  WBS-4.2 changes authentication only.
+- [x] **AI error-contract drift:** the model helpers now return the shared
+  ErrorResponse. Unknown/incompatible model selection returns 422
+  `validation_error` with field errors instead of 400 `bad_request` (WBS-10.2a);
+  WBS-4.2 changed authentication only.
 - [ ] **Cross-document alignment:** the ERD still describes optional article
   publish/unpublish and physical community deletion behaviors. They do not create
   endpoints here: FR-22 publishes an article, and FR-50 archives a community.

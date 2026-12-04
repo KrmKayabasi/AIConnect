@@ -1,10 +1,13 @@
 """Pydantic request and response schemas for the ai_assistant module."""
 
-from datetime import date
+import uuid
+from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.modules.ai_assistant.models import AIRequestKind, AIRequestStatus
 from app.modules.ai_assistant.registry import AIModality
 
 
@@ -70,3 +73,48 @@ class AIUsageDay(BaseModel):
     input_tokens: int
     output_tokens: int
     cost_usd: Decimal
+
+
+class AIRequestCreate(BaseModel):
+    """Request to start an asynchronous AI call (WBS-10.2a, FR-57/60/69)."""
+
+    model_config = ConfigDict(extra="forbid", protected_namespaces=())
+
+    kind: AIRequestKind = Field(..., description="What the model is asked to do.")
+    prompt: str | None = Field(
+        default=None, description="Instruction for the model; required for drafts and edits."
+    )
+    media_ids: list[uuid.UUID] | None = Field(
+        default=None, description="Caller-owned image ids for media inference."
+    )
+    source_text: str | None = Field(default=None, description="Existing text to edit (post_edit).")
+    source_post_id: uuid.UUID | None = Field(
+        default=None, description="Caller's post the request relates to."
+    )
+    model_id: str | None = Field(default=None, description="Preferred model id or slug.")
+    provider: str | None = Field(default=None, description="Preferred provider.")
+
+
+class AIRequestResponse(BaseModel):
+    """State of one asynchronous AI call (FR-61/62)."""
+
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
+
+    id: uuid.UUID
+    kind: AIRequestKind
+    status: AIRequestStatus
+    created_at: datetime
+    completed_at: datetime | None = None
+    error_code: str | None = None
+    error_detail: str | None = Field(
+        default=None, description="Safe explanation derived from error_code (FR-62)."
+    )
+    suggestion_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
+class AIRequestStatusUpdate(BaseModel):
+    """Client-settable status change; only cancellation is allowed (FR-63)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["cancelled"] = Field(..., description="Must be 'cancelled'.")

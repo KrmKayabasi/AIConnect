@@ -1,12 +1,23 @@
 """HTTP route definitions for the ai_assistant module."""
 
-from fastapi import APIRouter, HTTPException, Query, status
+import uuid
+from typing import Annotated
 
-from app.core.errors import ErrorResponse
+from fastapi import APIRouter, Query, status
+
+from app.core.deps import DbSession
+from app.core.errors import ErrorResponse, validation_error
+from app.core.pagination import CursorPage
+from app.core.redis import RedisClient
 from app.modules.account import CurrentUser
 from app.modules.ai_assistant import service
 from app.modules.ai_assistant.registry import AIModality, InvalidModelModalityError
 from app.modules.ai_assistant.schemas import (
+    AIRequestCreate,
+    AIRequestKind,
+    AIRequestResponse,
+    AIRequestStatus,
+    AIRequestStatusUpdate,
     ModalityModelsResponse,
     ModelValidateRequest,
     ModelValidateResponse,
@@ -16,6 +27,8 @@ router = APIRouter(
     prefix="/ai",
     responses={401: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
 )
+
+Limit = Annotated[int, Query(ge=1, le=50)]
 
 
 @router.get(
@@ -35,6 +48,7 @@ def list_models(
 @router.post(
     "/models/validate",
     response_model=ModelValidateResponse,
+    responses={422: {"model": ErrorResponse}},
     summary="Validate model compatibility for a given modality",
 )
 def validate_model(
@@ -49,7 +63,76 @@ def validate_model(
             provider=payload.provider,
         )
     except (InvalidModelModalityError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc),
-        ) from exc
+        raise validation_error("model_id", str(exc)) from exc
+
+
+@router.post(
+    "/requests",
+    status_code=status.HTTP_201_CREATED,
+    response_model=AIRequestResponse,
+    responses={
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
+    },
+    summary="Create an AI request (FR-57, FR-60, FR-69)",
+    description=(
+        "Accepts the request as pending and queues it for the background worker. The provider "
+        "is never called here. Requires the AI notice acknowledged; per-member rate limited."
+    ),
+)
+def create_ai_request(
+    data: AIRequestCreate,
+    user: CurrentUser,
+    db: DbSession,
+    redis: RedisClient,
+) -> AIRequestResponse:
+    return service.create_request(db, redis, user_id=user.id, data=data)
+
+
+@router.get(
+    "/requests",
+    response_model=CursorPage[AIRequestResponse],
+    summary="List the caller's AI requests, newest first (FR-61)",
+)
+def list_ai_requests(
+    user: CurrentUser,
+    db: DbSession,
+    status: AIRequestStatus | None = Query(default=None, description="Filter by status"),
+    kind: AIRequestKind | None = Query(default=None, description="Filter by kind"),
+    cursor: str | None = None,
+    limit: Limit = 20,
+) -> CursorPage[AIRequestResponse]:
+    return service.list_requests(
+        db, user_id=user.id, status=status, kind=kind, cursor=cursor, limit=limit
+    )
+
+
+@router.get(
+    "/requests/{request_id}",
+    response_model=AIRequestResponse,
+    responses={404: {"model": ErrorResponse}},
+    summary="Show one of the caller's AI requests (FR-61)",
+)
+def get_ai_request(
+    request_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+) -> AIRequestResponse:
+    return service.get_request_detail(db, user_id=user.id, request_id=request_id)
+
+
+@router.put(
+    "/requests/{request_id}/status",
+    response_model=AIRequestResponse,
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+    summary="Cancel a pending or running AI request (FR-63)",
+)
+def update_ai_request_status(
+    request_id: uuid.UUID,
+    data: AIRequestStatusUpdate,
+    user: CurrentUser,
+    db: DbSession,
+) -> AIRequestResponse:
+    return service.cancel_request(db, user_id=user.id, request_id=request_id)
