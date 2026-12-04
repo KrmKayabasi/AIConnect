@@ -45,6 +45,17 @@ def _community():
     return community
 
 
+def _ai_service():
+    """ai_assistant's public service, imported on use.
+
+    ai_assistant.service imports this module's public API at module load, so a module-level
+    import here would close an import cycle; defer it to call time.
+    """
+    from app.modules.ai_assistant import service as ai_service
+
+    return ai_service
+
+
 def _to_media_response(media: Media) -> schemas.MediaResponse:
     return schemas.MediaResponse(
         id=media.id,
@@ -181,9 +192,11 @@ def create_post(
             raise NotFoundError("Community not found.")
         _community().ensure_member(db, community_id, author.id)
 
-    # WBS-10.3 will implement AI suggestion provenance claiming on post creation.
-    if "ai_suggestion_id" in data.model_fields_set and data.ai_suggestion_id is not None:
-        raise validation_error("ai_suggestion_id", "AI suggestions are not available yet.")
+    suggestion_id = data.ai_suggestion_id if "ai_suggestion_id" in data.model_fields_set else None
+    if suggestion_id is not None:
+        # Validate (and lock) the suggestion before any post is written, so an invalid one
+        # (422/409) never leaves a dangling post. The lock is held until this write commits.
+        _ai_service().use_suggestion(db, user_id=author.id, suggestion_id=suggestion_id)
 
     settings = get_settings()
     cleaned_body = (
@@ -238,6 +251,19 @@ def create_post(
             media_row.post_id = post.id
             media_row.position = position
         if ordered_media:
+            db.flush()
+
+        if suggestion_id is not None:
+            # The Post write is the only step that turns a suggestion into content (FR-68).
+            # The suggestion was already validated and locked above; claim it single-use now
+            # that the post exists, so provenance and the post commit together (NFR-26).
+            _ai_service().use_suggestion(
+                db,
+                user_id=author.id,
+                suggestion_id=suggestion_id,
+                resulting_post_id=post.id,
+            )
+            post.ai_assisted = True
             db.flush()
 
         media_responses = [_to_media_response(item) for item in ordered_media]
@@ -320,26 +346,46 @@ def update_post(
     if not data.model_fields_set:
         raise validation_error("body", "At least one field must be provided.")
 
-    # WBS-10.3 will implement AI suggestion provenance claiming on post edit.
-    if "ai_suggestion_id" in data.model_fields_set and data.ai_suggestion_id is not None:
-        raise validation_error("ai_suggestion_id", "AI suggestions are not available yet.")
+    suggestion_id = data.ai_suggestion_id if "ai_suggestion_id" in data.model_fields_set else None
+    has_body = "body" in data.model_fields_set
 
-    if "body" not in data.model_fields_set:
+    # Provenance-only edits (FR-68) are allowed; supplying neither is not.
+    if not has_body and suggestion_id is None:
         raise validation_error("body", "At least one field must be provided.")
-    if data.body is None:
-        raise validation_error("body", "Post body cannot be null.")
 
-    new_body = _sanitize_post_body(data.body, get_settings().POST_MAX_LENGTH)
-    if new_body is None and not post.media:
-        raise validation_error(
-            "body",
-            "Post body cannot be empty when the post has no media attachments.",
+    if suggestion_id is not None:
+        # Validate (and lock) the suggestion before mutating the post, so a rejection
+        # (422/409) leaves the post unchanged. An edit suggestion bound to a source post may
+        # be published only by editing that same post; the AI service enforces the binding.
+        _ai_service().use_suggestion(
+            db, user_id=editor.id, suggestion_id=suggestion_id, patched_post_id=post.id
         )
-    if new_body != post.body:
-        post.body = new_body
-        post.edited_at = datetime.now(UTC)
+
+    if has_body:
+        if data.body is None:
+            raise validation_error("body", "Post body cannot be null.")
+        new_body = _sanitize_post_body(data.body, get_settings().POST_MAX_LENGTH)
+        if new_body is None and not post.media:
+            raise validation_error(
+                "body",
+                "Post body cannot be empty when the post has no media attachments.",
+            )
+        if new_body != post.body:
+            post.body = new_body
+            post.edited_at = datetime.now(UTC)
 
     try:
+        if suggestion_id is not None:
+            # Claim the (already validated and locked) suggestion single-use now, so the
+            # provenance and the edit commit together (NFR-26).
+            _ai_service().use_suggestion(
+                db,
+                user_id=editor.id,
+                suggestion_id=suggestion_id,
+                resulting_post_id=post.id,
+                patched_post_id=post.id,
+            )
+            post.ai_assisted = True
         db.commit()
         db.refresh(post)
     except SQLAlchemyError:

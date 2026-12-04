@@ -8,8 +8,17 @@ are sent to external model providers.
 
 from typing import TYPE_CHECKING
 
+from app.core.config import get_settings
+
 if TYPE_CHECKING:
     from app.modules.ai_assistant.providers.base import ProviderRequest
+
+
+def _post_length_constraint() -> str:
+    """Instruct the model to keep a draft/edit within the post length limit (POST_MAX_LENGTH)."""
+    limit = get_settings().POST_MAX_LENGTH
+    return f"<constraints>\nThe post must be at most {limit} characters.\n</constraints>"
+
 
 MEDIA_INFERENCE_SYSTEM = (
     "<system_role>\n"
@@ -69,6 +78,7 @@ def render_prompt(request: "ProviderRequest") -> str:
         if request.source_text:
             parts.append(f"<context>\n{request.source_text.strip()}\n</context>")
         parts.append(f"<drafting_instructions>\n{request.prompt.strip()}\n</drafting_instructions>")
+        parts.append(_post_length_constraint())
         return "\n\n".join(parts)
 
     if "post_edit" in kind:
@@ -76,6 +86,7 @@ def render_prompt(request: "ProviderRequest") -> str:
         source = request.source_text or ""
         parts.append(f"<source_text>\n{source.strip()}\n</source_text>")
         parts.append(f"<editing_instructions>\n{request.prompt.strip()}\n</editing_instructions>")
+        parts.append(_post_length_constraint())
         return "\n\n".join(parts)
 
     # Fallback for generic or custom kinds

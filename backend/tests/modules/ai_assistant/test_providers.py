@@ -24,7 +24,7 @@ from typing import Any
 import httpx
 import pytest
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.modules.ai_assistant.prompts import render_prompt
 from app.modules.ai_assistant.providers import (
     MediaInput,
@@ -225,6 +225,11 @@ def test_prompt_templates_preserve_privacy_nfr28() -> None:
     rendered_edit = render_prompt(req_edit)
     assert "This model run fast." in rendered_edit
     assert "Fix grammar" in rendered_edit
+
+    # Draft and edit prompts cap the output at POST_MAX_LENGTH characters.
+    limit = get_settings().POST_MAX_LENGTH
+    assert f"at most {limit} characters" in rendered_draft
+    assert f"at most {limit} characters" in rendered_edit
 
 
 def test_prompt_templates_includes_source_text_for_drafting() -> None:

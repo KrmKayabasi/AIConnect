@@ -169,6 +169,7 @@ def create_request(
     kind: AIRequestKind,
     prompt: str,
     source_text: str | None,
+    source_post_id: uuid.UUID | None = None,
     provider: str,
     model: str | None,
     media_ids: list[uuid.UUID],
@@ -180,6 +181,7 @@ def create_request(
         status=AIRequestStatus.PENDING,
         prompt=prompt,
         source_text=source_text,
+        source_post_id=source_post_id,
         provider=provider,
         model=model,
     )
@@ -219,4 +221,50 @@ def media_ids_for_request(session: Session, request_id: uuid.UUID) -> list[uuid.
         .where(AIRequestMedia.request_id == request_id)
         .order_by(AIRequestMedia.media_id)
     )
+    return list(session.scalars(stmt))
+
+
+def get_suggestion(session: Session, suggestion_id: uuid.UUID) -> AISuggestion | None:
+    """Return one ai_suggestions row by primary key."""
+    return session.get(AISuggestion, suggestion_id)
+
+
+def lock_suggestion_for_update(session: Session, suggestion_id: uuid.UUID) -> AISuggestion | None:
+    """Lock and reload one ai_suggestions row with FOR UPDATE (decision and single-use claim)."""
+    stmt = (
+        select(AISuggestion)
+        .where(AISuggestion.id == suggestion_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return session.scalars(stmt).one_or_none()
+
+
+def suggestion_page(
+    session: Session,
+    *,
+    user_id: uuid.UUID,
+    status: AISuggestionStatus | None,
+    request_id: uuid.UUID | None,
+    after: KeysetCursor | None,
+    limit: int,
+) -> list[AISuggestion]:
+    """Keyset page of the caller's suggestions, newest first, optionally filtered.
+
+    Ownership is enforced by joining through the parent ai_requests row.
+    """
+    stmt = (
+        select(AISuggestion)
+        .join(AIRequest, AISuggestion.request_id == AIRequest.id)
+        .where(AIRequest.user_id == user_id)
+    )
+    if status is not None:
+        stmt = stmt.where(AISuggestion.status == status)
+    if request_id is not None:
+        stmt = stmt.where(AISuggestion.request_id == request_id)
+    if after:
+        stmt = stmt.where(
+            tuple_(AISuggestion.created_at, AISuggestion.id) < (after.created_at, after.id)
+        )
+    stmt = stmt.order_by(AISuggestion.created_at.desc(), AISuggestion.id.desc()).limit(limit)
     return list(session.scalars(stmt))

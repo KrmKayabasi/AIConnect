@@ -263,7 +263,7 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
     assert resp_reuse.status_code == 422
     assert resp_reuse.json()["errors"][0]["field"] == "media_ids"
 
-    # An unknown community is 404 (WBS-8.1b); AI suggestions are not available yet (WBS-10.3)
+    # An unknown community is 404 (WBS-8.1b).
     resp_comm = client.post(
         f"{BASE}/posts",
         json={"body": "Hello", "community_id": str(uuid.uuid4())},
@@ -271,6 +271,7 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
     )
     assert resp_comm.status_code == 404
 
+    # An unknown/unowned AI suggestion is rejected by the publication guard (WBS-10.2b).
     resp_ai = client.post(
         f"{BASE}/posts",
         json={"body": "Hello", "ai_suggestion_id": str(uuid.uuid4())},
@@ -278,7 +279,7 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
     )
     assert resp_ai.status_code == 422
     assert resp_ai.json()["errors"][0]["field"] == "ai_suggestion_id"
-    assert "not available yet" in resp_ai.json()["errors"][0]["message"].lower()
+    assert "unavailable" in resp_ai.json()["errors"][0]["message"].lower()
 
 
 def test_post_body_preserves_literal_markup_on_create_and_edit(

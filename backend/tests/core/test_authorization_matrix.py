@@ -21,7 +21,13 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.main import create_app
 from app.modules.account.models import User
-from app.modules.ai_assistant.models import AIRequest, AIRequestKind, AIRequestStatus
+from app.modules.ai_assistant.models import (
+    AIRequest,
+    AIRequestKind,
+    AIRequestStatus,
+    AISuggestion,
+    AISuggestionStatus,
+)
 from app.modules.ai_assistant.queue import (
     FakeAIRequestQueue,
     reset_request_queue,
@@ -150,6 +156,30 @@ def ai_request_cancel_request(session: Session, owner: User) -> Request:
     session.add(request)
     session.flush()
     return Request(f"/ai/requests/{request.id}/status", {"json": {"status": "cancelled"}})
+
+
+def ai_suggestion_decide_request(session: Session, owner: User) -> Request:
+    """A pending suggestion on the caller's completed request, targeted for a decision (FR-64)."""
+    now = datetime.now(UTC)
+    request = AIRequest(
+        user_id=owner.id,
+        kind=AIRequestKind.POST_DRAFT,
+        status=AIRequestStatus.COMPLETED,
+        prompt="Draft a post about vector databases.",
+        source_text=None,
+        provider="mock",
+        completed_at=now,
+    )
+    session.add(request)
+    session.flush()
+    suggestion = AISuggestion(
+        request_id=request.id,
+        content="Vector databases index embeddings for fast similarity search.",
+        status=AISuggestionStatus.PENDING,
+    )
+    session.add(suggestion)
+    session.flush()
+    return Request(f"/ai/suggestions/{suggestion.id}", {"json": {"status": "accepted"}})
 
 
 def follow_request(session: Session, owner: User) -> Request:
@@ -711,6 +741,13 @@ AUTHORIZATION_MATRIX = (
         "/ai/requests/{request_id}/status",
         Rule.MEMBER,
         factory=ai_request_cancel_request,
+        success_status=200,
+    ),
+    AuthorizationRow(
+        "PATCH",
+        "/ai/suggestions/{suggestion_id}",
+        Rule.MEMBER,
+        factory=ai_suggestion_decide_request,
         success_status=200,
     ),
     AuthorizationRow(

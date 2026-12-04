@@ -563,7 +563,14 @@ private prompts, media references or suggestions.
 - Suggestion statuses are exactly `pending`, `accepted`, `edited`, `rejected`.
   `AISuggestionResponse` contains `{id, request_id, content, status, created_at,
   decided_at, resulting_post_id, ai_generated: true, source_text?, diff?}`.
-  An edit suggestion's diff is derived against the stored source snapshot.
+  `source_text` and `diff` are present only for `post_edit` suggestions; they are
+  null/absent for drafts. The diff is derived against the stored source snapshot
+  (`source_text`) and is a list of word-level segments `{op, text}`, in order,
+  where `op` is `equal` (unchanged), `insert` (only in `content`) or `delete`
+  (only in `source_text`). `text` preserves original whitespace; concatenating the
+  `text` of `equal`+`insert` segments reproduces `content`, and `equal`+`delete`
+  reproduces `source_text`. A word substitution appears as a `delete` immediately
+  followed by an `insert`.
   Confirming `edited` requires nonblank `content`; accept uses the stored text.
   The decision records `decided_at` and returns the text for the composer.
   Reject leaves the composer unchanged. Opening/cancelling the inline editor
@@ -727,8 +734,10 @@ implementation tests or reviewer approval.
   links and the tag. Do not silently change the requirement in a catalogue PR.
 - [x] **Article persistence alignment:** Nullable `articles.edited_at` records changes
   to title, Markdown body, topic or tag set. Publication and no-op edits leave it alone.
-- [ ] **AI persistence alignment:** Add durable source-post binding and a single-use
-  guard that survives resulting-post deletion.
+- [x] **AI persistence alignment:** `ai_requests.source_post_id` (nullable, no FK) keeps
+  the edit's source-post binding even after that post is deleted, and `ai_suggestions.used_at`
+  is a single-use guard kept separate from `resulting_post_id` (nulled on post deletion) so a
+  consumed suggestion stays consumed after its resulting post is deleted.
 
 Before merge, record reviewer decisions in the PR and update this catalogue when
 an agreed contract changes. Re-export OpenAPI only when implementation routes or
