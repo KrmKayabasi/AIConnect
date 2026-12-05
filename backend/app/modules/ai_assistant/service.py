@@ -1,6 +1,8 @@
 """Business rules and transaction boundaries for the ai_assistant module."""
 
+import difflib
 import logging
+import re
 import uuid
 from datetime import UTC, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
@@ -13,6 +15,7 @@ from app.core import rate_limit
 from app.core.config import Settings, get_settings
 from app.core.errors import (
     ConflictError,
+    FieldError,
     ForbiddenError,
     NotFoundError,
     ServiceUnavailableError,
@@ -22,7 +25,13 @@ from app.core.pagination import CursorPage, decode_cursor, encode_cursor
 from app.core.rate_limit import RateLimit
 from app.modules.account import service as account_service
 from app.modules.ai_assistant import repository
-from app.modules.ai_assistant.models import AIRequest, AIRequestKind, AIRequestStatus
+from app.modules.ai_assistant.models import (
+    AIRequest,
+    AIRequestKind,
+    AIRequestStatus,
+    AISuggestion,
+    AISuggestionStatus,
+)
 from app.modules.ai_assistant.providers import (
     MediaInput,
     ProviderError,
@@ -41,7 +50,10 @@ from app.modules.ai_assistant.registry import (
 from app.modules.ai_assistant.schemas import (
     AIRequestCreate,
     AIRequestResponse,
+    AISuggestionDecision,
+    AISuggestionResponse,
     AIUsageDay,
+    DiffSegment,
     ModalityModelsResponse,
     ModelSpecResponse,
     ModelValidateResponse,
@@ -446,6 +458,7 @@ def create_request(
         kind=kind,
         prompt=prompt,
         source_text=source_text,
+        source_post_id=data.source_post_id if kind in _PROMPT_KINDS else None,
         provider=provider or settings.AI_PROVIDER,
         model=model,
         media_ids=media_ids,
@@ -550,3 +563,194 @@ def media_inference_input_builder(ai_request: AIRequest) -> ProviderRequest:
     if db is None:
         raise InputUnavailableError("No database session bound to the AI request.")
     return build_provider_request(db, ai_request)
+
+
+def post_text_input_builder(ai_request: AIRequest) -> ProviderRequest:
+    """Build the text-generation provider input for post_draft and post_edit (WBS-10.2b).
+
+    Only the instruction (prompt) and, for an edit, the composer snapshot (source_text)
+    are sent to the provider; no post, user, or media state leaves the system (NFR-28).
+    The template per kind is applied by prompts.render_prompt.
+    """
+    return ProviderRequest(
+        kind=ai_request.kind.value,
+        prompt=ai_request.prompt or "",
+        source_text=ai_request.source_text,
+    )
+
+
+# --------------------------------------------------------------------------- suggestions
+
+_SUGGESTION_DECIDABLE = {AISuggestionStatus.ACCEPTED, AISuggestionStatus.EDITED}
+_WORD_TOKEN = re.compile(r"\S+\s*|\s+")
+
+
+def _tokenize(text: str) -> list[str]:
+    """Split text into word-plus-trailing-whitespace tokens that rejoin to the original."""
+    return _WORD_TOKEN.findall(text)
+
+
+def compute_word_diff(source: str, target: str) -> list[DiffSegment]:
+    """Word-level diff of `source` -> `target` as equal/insert/delete segments (FR-59).
+
+    A `replace` opcode is emitted as a `delete` of the source words followed by an
+    `insert` of the target words, so the client can render removals and additions.
+    """
+    src = _tokenize(source)
+    tgt = _tokenize(target)
+    matcher = difflib.SequenceMatcher(a=src, b=tgt, autojunk=False)
+    segments: list[DiffSegment] = []
+    for op, i1, i2, j1, j2 in matcher.get_opcodes():
+        if op == "equal":
+            segments.append(DiffSegment(op="equal", text="".join(src[i1:i2])))
+        elif op == "delete":
+            segments.append(DiffSegment(op="delete", text="".join(src[i1:i2])))
+        elif op == "insert":
+            segments.append(DiffSegment(op="insert", text="".join(tgt[j1:j2])))
+        else:  # replace
+            segments.append(DiffSegment(op="delete", text="".join(src[i1:i2])))
+            segments.append(DiffSegment(op="insert", text="".join(tgt[j1:j2])))
+    return segments
+
+
+def _suggestion_response(suggestion: AISuggestion) -> AISuggestionResponse:
+    """Serialize a suggestion, adding the source text and diff for edits (FR-59)."""
+    request = suggestion.request
+    is_edit = request.kind == AIRequestKind.POST_EDIT
+    source_text = request.source_text if is_edit else None
+    diff = (
+        compute_word_diff(source_text, suggestion.content)
+        if is_edit and source_text is not None
+        else None
+    )
+    return AISuggestionResponse(
+        id=suggestion.id,
+        request_id=suggestion.request_id,
+        content=suggestion.content,
+        status=suggestion.status,
+        created_at=suggestion.created_at,
+        decided_at=suggestion.decided_at,
+        resulting_post_id=suggestion.resulting_post_id,
+        ai_generated=True,
+        source_text=source_text,
+        diff=diff,
+    )
+
+
+def list_suggestions(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    cursor: str | None,
+    limit: int,
+    status: AISuggestionStatus | None = None,
+    request_id: uuid.UUID | None = None,
+) -> CursorPage[AISuggestionResponse]:
+    """Return the caller's own suggestions, newest first, filtered by status/request (FR-67)."""
+    scope = f"ai_suggestions:{user_id}:{status or ''}:{request_id or ''}"
+    after = decode_cursor(cursor, scope)
+    rows = repository.suggestion_page(
+        db, user_id=user_id, status=status, request_id=request_id, after=after, limit=limit + 1
+    )
+    page = rows[:limit]
+    next_cursor = (
+        encode_cursor(scope, page[-1].created_at, page[-1].id) if len(rows) > limit else None
+    )
+    return CursorPage(items=[_suggestion_response(row) for row in page], next_cursor=next_cursor)
+
+
+def get_suggestion_detail(
+    db: Session, *, user_id: uuid.UUID, suggestion_id: uuid.UUID
+) -> AISuggestionResponse:
+    """Return one of the caller's suggestions; 404 when missing or owned by someone else."""
+    row = repository.get_suggestion(db, suggestion_id)
+    if row is None or row.request.user_id != user_id:
+        raise NotFoundError("AI suggestion not found.")
+    return _suggestion_response(row)
+
+
+def decide_suggestion(
+    db: Session, *, user_id: uuid.UUID, suggestion_id: uuid.UUID, data: AISuggestionDecision
+) -> AISuggestionResponse:
+    """Accept, edit, or reject a pending suggestion; a second decision is a 409 (FR-64-66)."""
+    row = repository.lock_suggestion_for_update(db, suggestion_id)
+    if row is None or row.request.user_id != user_id:
+        raise NotFoundError("AI suggestion not found.")
+    if row.status != AISuggestionStatus.PENDING:
+        raise ConflictError("This AI suggestion has already been decided.")
+
+    now = datetime.now(UTC)
+    if data.status == "edited":
+        content = (data.content or "").strip()
+        if not content:
+            raise validation_error("content", "Edited content must not be blank.")
+        row.content = data.content
+        row.status = AISuggestionStatus.EDITED
+    elif data.status == "accepted":
+        row.status = AISuggestionStatus.ACCEPTED
+    else:
+        row.status = AISuggestionStatus.REJECTED
+    row.decided_at = now
+    row.updated_at = now
+    db.commit()
+    db.refresh(row)
+    return _suggestion_response(row)
+
+
+def use_suggestion(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    suggestion_id: uuid.UUID,
+    resulting_post_id: uuid.UUID | None = None,
+    patched_post_id: uuid.UUID | None = None,
+) -> None:
+    """Validate an accepted/edited suggestion for a Post write and, when a post id is given,
+    claim it single-use (FR-68, NFR-26).
+
+    The single public entry point the Post module uses. For a create, the module calls it once
+    with ``resulting_post_id=None`` to validate *before* the post is written (so an invalid
+    suggestion never creates a post), then again with the new post's id to record consumption;
+    the FOR UPDATE lock taken on the first call is held for the whole Post write, so concurrent
+    publications serialize and only one wins. For an edit the module calls it once with the
+    patched post's id, since the post already exists.
+
+    Raises:
+        validation_error: unknown/not-owned suggestion, not accepted/edited, or a source-post
+            binding that does not match the write (all 422, naming `ai_suggestion_id`).
+        ConflictError: the suggestion was already used (409, naming `ai_suggestion_id`).
+    """
+    row = repository.lock_suggestion_for_update(db, suggestion_id)
+    if row is None or row.request.user_id != user_id:
+        raise validation_error("ai_suggestion_id", "Unknown or unavailable AI suggestion.")
+    if row.status not in _SUGGESTION_DECIDABLE:
+        raise validation_error(
+            "ai_suggestion_id", "The AI suggestion must be accepted or edited before it is used."
+        )
+    if row.used_at is not None:
+        raise ConflictError(
+            "This AI suggestion has already been used to publish.",
+            errors=[FieldError(field="ai_suggestion_id", message="Suggestion already used.")],
+        )
+
+    if row.request.kind == AIRequestKind.POST_EDIT:
+        source_post_id = row.request.source_post_id
+        if patched_post_id is None:
+            if source_post_id is not None:
+                raise validation_error(
+                    "ai_suggestion_id",
+                    "This edit suggestion is bound to an existing post; edit that post instead.",
+                )
+        elif source_post_id is None or source_post_id != patched_post_id:
+            raise validation_error(
+                "ai_suggestion_id", "This edit suggestion does not apply to this post."
+            )
+
+    if resulting_post_id is None:
+        return  # validate-only pass (before the post exists); the lock is held until commit.
+
+    now = datetime.now(UTC)
+    row.used_at = now
+    row.resulting_post_id = resulting_post_id
+    row.updated_at = now
+    db.flush()

@@ -244,6 +244,7 @@ erDiagram
         varchar status "pending | running | completed | failed | cancelled"
         text prompt
         text source_text "nullable, draft to edit"
+        uuid source_post_id "nullable, no FK; binding survives post deletion"
         varchar provider
         varchar model "nullable until run"
         integer input_tokens "nullable"
@@ -268,6 +269,7 @@ erDiagram
         varchar status "pending | accepted | edited | rejected"
         uuid resulting_post_id FK "nullable"
         timestamptz decided_at "nullable"
+        timestamptz used_at "nullable; single-use guard, survives post deletion"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -398,6 +400,7 @@ The Project Plan describes groups; the Community module with community admins re
 | `ai_request_media` | `PRIMARY KEY (request_id, media_id)`; `INDEX (media_id)` | Input images/videos of an inference request. Deleting the media removes the link; the request and its cost record stay. |
 | `ai_suggestions` | `CHECK (status IN ('pending', 'accepted', 'edited', 'rejected'))`; `CHECK ((status = 'pending') = (decided_at IS NULL))`; `status varchar(20)` | Suggestions are only stored; nothing is published without a user decision. |
 | `ai_suggestions` | `resulting_post_id → posts.id ON DELETE SET NULL`; `CHECK (resulting_post_id IS NULL OR status IN ('accepted', 'edited'))` | Links an accepted or edited suggestion to the post the user published. Deleting the post keeps the suggestion. |
+| `ai_suggestions` | `used_at timestamptz` nullable | Single-use guard: set when the suggestion is published through a Post write. Kept separate from `resulting_post_id` (which is nulled on post deletion) so reuse stays blocked even after the resulting post is deleted. |
 | `ai_suggestions` | `INDEX (request_id)` | Suggestions of a request. |
 
 ## Feed query

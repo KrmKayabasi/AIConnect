@@ -18,6 +18,9 @@ from app.modules.ai_assistant.schemas import (
     AIRequestResponse,
     AIRequestStatus,
     AIRequestStatusUpdate,
+    AISuggestionDecision,
+    AISuggestionResponse,
+    AISuggestionStatus,
     ModalityModelsResponse,
     ModelValidateRequest,
     ModelValidateResponse,
@@ -136,3 +139,59 @@ def update_ai_request_status(
     db: DbSession,
 ) -> AIRequestResponse:
     return service.cancel_request(db, user_id=user.id, request_id=request_id)
+
+
+@router.get(
+    "/suggestions",
+    response_model=CursorPage[AISuggestionResponse],
+    summary="List the caller's AI suggestions, newest first (FR-59, FR-67)",
+)
+def list_ai_suggestions(
+    user: CurrentUser,
+    db: DbSession,
+    status: AISuggestionStatus | None = Query(default=None, description="Filter by status"),
+    request_id: uuid.UUID | None = Query(default=None, description="Filter by request id"),
+    cursor: str | None = None,
+    limit: Limit = 20,
+) -> CursorPage[AISuggestionResponse]:
+    return service.list_suggestions(
+        db,
+        user_id=user.id,
+        status=status,
+        request_id=request_id,
+        cursor=cursor,
+        limit=limit,
+    )
+
+
+@router.get(
+    "/suggestions/{suggestion_id}",
+    response_model=AISuggestionResponse,
+    responses={404: {"model": ErrorResponse}},
+    summary="Show one of the caller's AI suggestions (FR-59, FR-67)",
+)
+def get_ai_suggestion(
+    suggestion_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+) -> AISuggestionResponse:
+    return service.get_suggestion_detail(db, user_id=user.id, suggestion_id=suggestion_id)
+
+
+@router.patch(
+    "/suggestions/{suggestion_id}",
+    response_model=AISuggestionResponse,
+    responses={
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+    summary="Accept, edit, or reject an AI suggestion (FR-64, FR-65, FR-66)",
+)
+def decide_ai_suggestion(
+    suggestion_id: uuid.UUID,
+    data: AISuggestionDecision,
+    user: CurrentUser,
+    db: DbSession,
+) -> AISuggestionResponse:
+    return service.decide_suggestion(db, user_id=user.id, suggestion_id=suggestion_id, data=data)

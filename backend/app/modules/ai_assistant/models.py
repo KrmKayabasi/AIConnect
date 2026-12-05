@@ -17,6 +17,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    Uuid,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -79,6 +80,8 @@ class AIRequest(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     prompt: Mapped[str] = mapped_column(Text)
     source_text: Mapped[str | None] = mapped_column(Text)
+    # No foreign key on purpose: the binding must survive deletion of the source post.
+    source_post_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     provider: Mapped[str] = mapped_column(String(50))
     model: Mapped[str | None] = mapped_column(String(100))
     input_tokens: Mapped[int | None] = mapped_column(Integer)
@@ -144,5 +147,9 @@ class AISuggestion(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("posts.id", ondelete="SET NULL"),
     )
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Single-use guard: set when the suggestion is published through a Post write.
+    # Kept separate from resulting_post_id (SET NULL on delete) so reuse stays blocked
+    # even after the resulting post is deleted (FR-68).
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     request: Mapped[AIRequest] = relationship(back_populates="suggestions")

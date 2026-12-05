@@ -98,8 +98,10 @@ def clear_input_builders() -> None:
 
 
 def register_default_input_builders() -> None:
-    """Register the input builders this module ships with (media inference)."""
+    """Register the input builders this module ships with (media inference, drafts, edits)."""
     register_input_builder(AIRequestKind.MEDIA_INFERENCE, service.media_inference_input_builder)
+    register_input_builder(AIRequestKind.POST_DRAFT, service.post_text_input_builder)
+    register_input_builder(AIRequestKind.POST_EDIT, service.post_text_input_builder)
 
 
 # Register on import so any process that imports the worker can build provider requests.

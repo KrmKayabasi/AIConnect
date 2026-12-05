@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.ai_assistant.models import AIRequestKind, AIRequestStatus
+from app.modules.ai_assistant.models import AIRequestKind, AIRequestStatus, AISuggestionStatus
 from app.modules.ai_assistant.registry import AIModality
 
 
@@ -118,3 +118,51 @@ class AIRequestStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["cancelled"] = Field(..., description="Must be 'cancelled'.")
+
+
+class DiffSegment(BaseModel):
+    """One word-level segment of an edit diff computed against the stored source text.
+
+    `op` is `equal` (unchanged), `insert` (present only in the edited text), or `delete`
+    (present only in the source text). Concatenating the `text` of `equal`+`insert`
+    segments reproduces the suggestion; `equal`+`delete` reproduces the source.
+    """
+
+    op: Literal["equal", "insert", "delete"] = Field(..., description="Segment operation.")
+    text: str = Field(..., description="Verbatim text of this segment, whitespace preserved.")
+
+
+class AISuggestionResponse(BaseModel):
+    """A stored AI suggestion the member can review, decide, and later publish (FR-59/64-68)."""
+
+    model_config = ConfigDict(protected_namespaces=())
+
+    id: uuid.UUID
+    request_id: uuid.UUID
+    content: str
+    status: AISuggestionStatus
+    created_at: datetime
+    decided_at: datetime | None = None
+    resulting_post_id: uuid.UUID | None = None
+    ai_generated: Literal[True] = Field(
+        default=True, description="Always true: suggestions are produced by an AI model."
+    )
+    source_text: str | None = Field(
+        default=None, description="The edited post's original text (post_edit only)."
+    )
+    diff: list[DiffSegment] | None = Field(
+        default=None, description="Word-level diff of source_text vs content (post_edit only)."
+    )
+
+
+class AISuggestionDecision(BaseModel):
+    """The member's decision on a suggestion; `edited` requires non-blank `content` (FR-64-66)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["accepted", "edited", "rejected"] = Field(
+        ..., description="accepted (use as-is), edited (use amended content), or rejected."
+    )
+    content: str | None = Field(
+        default=None, description="Amended composer text; required and non-blank when edited."
+    )
