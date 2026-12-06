@@ -521,7 +521,7 @@ private prompts, media references or suggestions.
 |---|---|---|---|---|---|---|
 | GET | `/ai/models` | Member (bearer required, WBS-4.2) | `modality?` (`text`, `image`, `video`), `provider?` | **200** `ModalityModelsResponse` (implemented helper) | Common only | FR-57, FR-58, FR-59 |
 | POST | `/ai/models/validate` | Member (bearer required, WBS-4.2) | `ModelValidateRequest {model_id, expected_modality, provider?}` | **200** `ModelValidateResponse` (implemented helper) | 422 `validation_error` for an unknown/incompatible model, naming `model_id`, `provider` or `expected_modality` | FR-57, FR-58, FR-59 |
-| POST | `/ai/requests` | Member who acknowledged the AI notice | `AIRequestCreate {kind, prompt, media_ids?, source_text?, source_post_id?, model_id?, provider?}` | **201** `AIRequestResponse`, `status=pending` | `forbidden` if notice not acknowledged; `validation_error`; `not_found`; `rate_limited` | FR-57, FR-58, FR-59, FR-60, FR-62, FR-69 |
+| POST | `/ai/requests` | Member who acknowledged the AI notice | `AIRequestCreate {kind, prompt, media_ids?, source_text?, source_post_id?, model_id?, provider?}` (`media_ids`: 1–`AI_MAX_MEDIA_PER_REQUEST` images OR 1 video `<= AI_VIDEO_MAX_BYTES`, never mixed) | **201** `AIRequestResponse`, `status=pending` | `forbidden` if notice not acknowledged; `validation_error`; `not_found`; `rate_limited` | FR-57, FR-58, FR-59, FR-60, FR-62, FR-69 |
 | GET | `/ai/requests` | Member, own requests only | `C`, `status?`, `kind?` | **200** `CursorPage[AIRequestResponse]` | Common only | FR-61, FR-62, FR-67 |
 | GET | `/ai/requests/{request_id}` | Request owner | Path request UUID | **200** `AIRequestResponse` | `not_found` when missing or not owned | FR-61, FR-62 |
 | PUT | `/ai/requests/{request_id}/status` | Request owner | `AIRequestCancel {status: cancelled}` | **200** `AIRequestResponse` | `not_found`; `conflict` if completed/failed | FR-63 |
@@ -546,7 +546,14 @@ private prompts, media references or suggestions.
 - Admission limits are configured server-side: at most `AI_USER_REQUEST_LIMIT`
   requests per member within `AI_USER_REQUEST_WINDOW_SECONDS` (429 `rate_limited`
   once exceeded, the budget untouched), at most `AI_MAX_MEDIA_PER_REQUEST` images
-  on an inference request, and a prompt of at most `AI_PROMPT_MAX_LENGTH` characters.
+  **or** `AI_MAX_VIDEOS_PER_REQUEST` (1) video up to `AI_VIDEO_MAX_BYTES`
+  (10 MiB, smaller than `MEDIA_VIDEO_MAX_BYTES` because media is sent inline)
+  on an inference request — mixing images and videos or exceeding the video
+  limit returns 422 `validation_error` on `media_ids` — and a prompt of at most
+  `AI_PROMPT_MAX_LENGTH` characters. Model compatibility is validated against the
+  inferred `image` or `video` modality (unknown or incompatible models return 422
+  on `model_id`). Providers or models without video support fail asynchronously
+  with the safe public `error_code` `unsupported_media`.
 - Creation stores a request and returns **201 pending** without waiting for the
   provider. Request statuses are `pending`, `running`, `completed`, `failed`,
   `cancelled`. The worker transitions `pending → running → completed/failed`.

@@ -24,9 +24,11 @@ from app.core.config import Settings
 from app.core.kafka import ConsumedMessage, KafkaConsumeError, build_event_envelope
 from app.core.logging import JsonLogFormatter
 from app.modules.account.models import Role, User
+from app.modules.ai_assistant import service
 from app.modules.ai_assistant.models import (
     AIRequest,
     AIRequestKind,
+    AIRequestMedia,
     AIRequestStatus,
     AISuggestion,
     AISuggestionStatus,
@@ -51,6 +53,7 @@ from app.modules.ai_assistant.worker import (
     register_input_builder,
     run_recovery_sweep,
 )
+from app.modules.post.models import Media, MediaKind
 from tests.factories import make_user
 from tests.postgres import requires_postgres
 
@@ -237,6 +240,10 @@ def test_worker_succeeds_creates_pending_suggestion_and_records_usage(
     ]
     assert [t["status"] for t in transitions] == ["running", "completed"]
     assert all(t["ai_request_id"] == str(request_id) for t in transitions)
+    assert transitions[-1]["kind"] == "post_draft"
+    assert transitions[-1]["modality"] == "text"
+    assert isinstance(transitions[-1]["total_latency_ms"], int)
+    assert transitions[-1]["total_latency_ms"] >= 0
     assert all("LoRA rank selection" not in json.dumps(t) for t in transitions)
 
 
@@ -709,3 +716,191 @@ def test_mock_worker_p95_latency_on_50_requests_meets_nfr13(
     p50_ms = statistics.median(ordered)
     p95_ms = ordered[p95_idx]
     assert p95_ms <= 10_000.0, f"Mock p95={p95_ms:.2f}ms exceeded 10s target (p50={p50_ms:.2f}ms)"
+
+
+def _create_committed_video_request(
+    worker_db: tuple[Any, list[uuid.UUID]],
+    *,
+    prompt: str = "Describe the demo video clip",
+    provider: str = "mock",
+    model: str | None = None,
+) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID]:
+    session_factory, created_user_ids = worker_db
+    with session_factory() as db:
+        user = make_user(db)
+        created_user_ids.append(user.id)
+        video = Media(
+            owner_id=user.id,
+            kind=MediaKind.VIDEO,
+            object_key=f"media/{user.id}/{uuid.uuid4().hex}.mp4",
+            content_type="video/mp4",
+            size_bytes=2048,
+        )
+        db.add(video)
+        db.flush()
+        req = AIRequest(
+            user_id=user.id,
+            kind=AIRequestKind.MEDIA_INFERENCE,
+            status=AIRequestStatus.PENDING,
+            prompt=prompt,
+            provider=provider,
+            model=model,
+        )
+        db.add(req)
+        db.flush()
+        db.add(AIRequestMedia(request_id=req.id, media_id=video.id))
+        db.commit()
+        return user.id, video.id, req.id
+
+
+@pytest.mark.parametrize(
+    ("ai_provider", "model_id", "key_overrides"),
+    [
+        ("openai", None, {"AI_OPENAI_API_KEY": "sk-test-openai"}),
+        ("anthropic", None, {"AI_ANTHROPIC_API_KEY": "sk-ant-test"}),
+        ("google", "gemini-3.1-flash-lite-image", {"AI_GOOGLE_API_KEY": "aiza-test-google"}),
+    ],
+)
+def test_worker_video_unsupported_provider_or_model_fails_with_public_code(
+    worker_db: tuple[Any, list[uuid.UUID]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ai_provider: str,
+    model_id: str | None,
+    key_overrides: dict[str, object],
+) -> None:
+    """Video requests routed to providers/models without video support fail safely (FR-62)."""
+    session_factory, _ = worker_db
+    register_input_builder(AIRequestKind.MEDIA_INFERENCE, service.media_inference_input_builder)
+    monkeypatch.setattr(
+        "app.core.storage.get_object",
+        lambda key: (b"\x00\x00\x00\x18ftypisom" + b"\x00" * 32, "video/mp4"),
+    )
+    _, _, req_id = _create_committed_video_request(
+        worker_db,
+        provider=ai_provider,
+        model=model_id,
+    )
+
+    outcome = process_request(
+        req_id,
+        session_factory=session_factory,
+        settings=_settings(tmp_path, AI_PROVIDER=ai_provider, **key_overrides),
+    )
+    assert outcome == "failed"
+    req, suggestions = _load_request(session_factory, req_id)
+    assert req.status == AIRequestStatus.FAILED
+    assert req.error_code == "unsupported_media"
+    assert suggestions == []
+    detail = public_error_detail(req.error_code)
+    assert detail is not None
+    assert "not support this media type" in detail
+
+
+def test_worker_video_mock_slow_mode_succeeds_and_times_out(
+    worker_db: tuple[Any, list[uuid.UUID]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """MockProvider slow mode works for video within timeout and fails on timeout."""
+    session_factory, _ = worker_db
+    register_input_builder(AIRequestKind.MEDIA_INFERENCE, service.media_inference_input_builder)
+    monkeypatch.setattr(
+        "app.core.storage.get_object",
+        lambda key: (b"\x00\x00\x00\x18ftypisom" + b"\x00" * 32, "video/mp4"),
+    )
+
+    _, _, ok_id = _create_committed_video_request(worker_db, prompt="Slow video ok")
+    ok_outcome = process_request(
+        ok_id,
+        session_factory=session_factory,
+        settings=_settings(tmp_path, AI_MOCK_MODE="slow", AI_MOCK_DELAY_SECONDS=0.01),
+    )
+    assert ok_outcome == "completed"
+    req_ok, sug_ok = _load_request(session_factory, ok_id)
+    assert req_ok.status == AIRequestStatus.COMPLETED
+    assert len(sug_ok) == 1
+    assert sug_ok[0].status == AISuggestionStatus.PENDING
+    assert "Mock video caption" in sug_ok[0].content
+
+    _, _, timeout_id = _create_committed_video_request(worker_db, prompt="Slow video timeout")
+    timeout_outcome = process_request(
+        timeout_id,
+        session_factory=session_factory,
+        settings=_settings(
+            tmp_path,
+            AI_MOCK_MODE="slow",
+            AI_MOCK_DELAY_SECONDS=65.0,
+            AI_TIMEOUT_SECONDS=60.0,
+        ),
+    )
+    assert timeout_outcome == "failed"
+    req_to, sug_to = _load_request(session_factory, timeout_id)
+    assert req_to.status == AIRequestStatus.FAILED
+    assert req_to.error_code == "timeout"
+    assert sug_to == []
+
+
+def test_mock_worker_video_p95_latency_on_20_requests_meets_nfr13(
+    worker_db: tuple[Any, list[uuid.UUID]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Measure admission-to-completed latency across 20 mock video requests (NFR-13 <= 30s)."""
+    register_input_builder(AIRequestKind.MEDIA_INFERENCE, service.media_inference_input_builder)
+    monkeypatch.setattr(
+        "app.core.storage.get_object",
+        lambda key: (b"\x00\x00\x00\x18ftypisom" + b"\x00" * 32, "video/mp4"),
+    )
+    session_factory, _ = worker_db
+    cfg = _settings(tmp_path, AI_MOCK_MODE="succeed", AI_REQUESTS_PER_MINUTE=500)
+    queue = FakeAIRequestQueue()
+
+    latencies_ms: list[float] = []
+    with caplog.at_level(logging.INFO, logger="app.modules.ai_assistant"):
+        for i in range(20):
+            t0 = time.perf_counter()
+            _, _, req_id = _create_committed_video_request(
+                worker_db,
+                prompt=f"Video benchmark {i}",
+            )
+            env = queue.enqueue(req_id)
+            msg = ConsumedMessage(
+                topic="ai.requests",
+                partition=i % 3,
+                offset=i,
+                key=str(req_id),
+                value=env.model_dump_json().encode("utf-8"),
+                raw=None,
+            )
+            outcome = process_kafka_message(
+                msg,
+                session_factory=session_factory,
+                settings=cfg,
+            )
+            assert outcome == "completed"
+            latencies_ms.append((time.perf_counter() - t0) * 1000.0)
+
+    completed_logs = [
+        json.loads(JsonLogFormatter().format(rec))
+        for rec in caplog.records
+        if rec.name == "app.modules.ai_assistant.worker"
+        and rec.getMessage().startswith("ai_request_transition")
+    ]
+    completed_video_logs = [entry for entry in completed_logs if entry["status"] == "completed"]
+    assert len(completed_video_logs) == 20
+    assert all(entry["kind"] == "media_inference" for entry in completed_video_logs)
+    assert all(entry["modality"] == "video" for entry in completed_video_logs)
+    assert all(
+        isinstance(entry["total_latency_ms"], int) and entry["total_latency_ms"] >= 0
+        for entry in completed_video_logs
+    )
+
+    ordered = sorted(latencies_ms)
+    p95_idx = min(len(ordered) - 1, int(0.95 * len(ordered)))
+    p50_ms = statistics.median(ordered)
+    p95_ms = ordered[p95_idx]
+    assert (
+        p95_ms <= 30_000.0
+    ), f"Mock video p95={p95_ms:.2f}ms exceeded 30s target (p50={p50_ms:.2f}ms)"

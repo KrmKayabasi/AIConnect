@@ -59,6 +59,11 @@ class ProviderRequest:
         object.__setattr__(self, "source_text", source_text)
         object.__setattr__(self, "media", tuple(media_list))
 
+    @property
+    def has_video(self) -> bool:
+        """Return True when any attached media item has a video MIME type."""
+        return any(item.content_type.strip().lower().startswith("video/") for item in self.media)
+
 
 @dataclass(frozen=True)
 class ProviderResult:

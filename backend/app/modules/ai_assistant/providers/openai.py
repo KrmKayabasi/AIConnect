@@ -15,7 +15,7 @@ from app.modules.ai_assistant.registry import find_model
 
 from ._http import execute_http_request
 from .base import ModelProvider, ProviderRequest, ProviderResult, SlidingWindowThrottle
-from .errors import ProviderBadResponse
+from .errors import ProviderBadResponse, ProviderUnsupportedMedia
 
 
 class OpenAIProvider(ModelProvider):
@@ -47,6 +47,13 @@ class OpenAIProvider(ModelProvider):
         self._client = client
 
     def _build_payload(self, request: ProviderRequest) -> dict[str, Any]:
+        if request.has_video:
+            msg = (
+                f"Model '{self.model}' on OpenAI-compatible provider "
+                "does not support video inference."
+            )
+            raise ProviderUnsupportedMedia(msg, retryable=False)
+
         prompt_text = render_prompt(request)
 
         if not request.media:

@@ -98,6 +98,10 @@ def test_settings_database_url_encodes_special_chars_and_parses_cors() -> None:
     assert json_settings.AI_REQUEST_TOPIC == "ai.requests"
     assert json_settings.AI_WORKER_STALE_SECONDS == 120
     assert json_settings.AI_QUEUE_STALE_SECONDS == 300
+    assert Settings.model_fields["AI_MAX_VIDEOS_PER_REQUEST"].default == 1
+    assert Settings.model_fields["AI_VIDEO_MAX_BYTES"].default == 10 * 1024 * 1024
+    assert json_settings.AI_MAX_VIDEOS_PER_REQUEST >= 1
+    assert json_settings.AI_VIDEO_MAX_BYTES >= 1
     with pytest.raises(ValidationError):
         Settings(_env_file=None, FEED_CACHE_TTL_SECONDS=0)
     with pytest.raises(ValidationError):
@@ -108,6 +112,10 @@ def test_settings_database_url_encodes_special_chars_and_parses_cors() -> None:
         Settings(_env_file=None, AI_WORKER_STALE_SECONDS=0)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, AI_QUEUE_STALE_SECONDS=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, AI_MAX_VIDEOS_PER_REQUEST=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, AI_VIDEO_MAX_BYTES=0)
 
 
 def test_settings_ai_api_keys_and_deprecated_key_removal() -> None:

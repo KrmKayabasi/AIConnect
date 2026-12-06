@@ -51,8 +51,10 @@ from app.modules.ai_assistant.providers import (
     ProviderResult,
     ProviderTimeout,
     ProviderUnavailable,
+    ProviderUnsupportedMedia,
     get_provider,
 )
+from app.modules.ai_assistant.registry import AIModality
 
 logger = logging.getLogger("app.modules.ai_assistant.worker")
 
@@ -114,6 +116,8 @@ def map_error_to_public_code(error: BaseException) -> str:
         return "timeout"
     if isinstance(error, ProviderRateLimited):
         return "rate_limited"
+    if isinstance(error, ProviderUnsupportedMedia):
+        return "unsupported_media"
     if isinstance(error, ProviderBadResponse):
         return "invalid_response"
     if isinstance(error, ProviderUnavailable):
@@ -132,22 +136,31 @@ def _log_transition(
     status: AIRequestStatus | str,
     latency_ms: int | None,
     error_code: str | None = None,
+    total_latency_ms: int | None = None,
+    modality: str | None = None,
 ) -> None:
     kind_val = kind.value if isinstance(kind, AIRequestKind) else str(kind)
     status_val = status.value if isinstance(status, AIRequestStatus) else str(status)
     logger.info(
-        "ai_request_transition request_id=%s kind=%s status=%s latency_ms=%s",
+        (
+            "ai_request_transition request_id=%s kind=%s modality=%s "
+            "status=%s latency_ms=%s total_latency_ms=%s"
+        ),
         request_id,
         kind_val,
+        modality,
         status_val,
         latency_ms,
+        total_latency_ms,
         extra={
             "log_fields": {
                 "event": "ai_request_transition",
                 "ai_request_id": str(request_id),
                 "kind": kind_val,
+                "modality": modality,
                 "status": status_val,
                 "latency_ms": latency_ms,
+                "total_latency_ms": total_latency_ms,
                 "error_code": error_code,
             }
         },
@@ -239,6 +252,8 @@ def process_request(
     # 1. Idempotent claim + input build in Transaction 1
     provider_request: ProviderRequest | None = None
     input_error: Exception | None = None
+    req_model: str | None = None
+    req_modality: AIModality | None = None
     with session_factory() as db:
         row = repository.claim_request(
             db,
@@ -252,6 +267,7 @@ def process_request(
 
         req_kind = row.kind
         req_created_at = row.created_at
+        req_model = row.model
         db.commit()
 
         _log_transition(
@@ -269,6 +285,12 @@ def process_request(
         else:
             try:
                 provider_request = builder(row)
+                if provider_request.has_video:
+                    req_modality = AIModality.VIDEO
+                elif provider_request.media:
+                    req_modality = AIModality.IMAGE
+                else:
+                    req_modality = AIModality.TEXT
             except InputUnavailableError as exc:
                 input_error = exc
             except Exception:
@@ -278,6 +300,8 @@ def process_request(
                     exc_info=True,
                 )
                 input_error = InputUnavailableError("Failed to prepare request inputs.")
+
+    req_modality_str = req_modality.value if req_modality is not None else None
 
     # 2. Execute external provider outside any DB transaction (NFR-13 timeout)
     provider_called = False
@@ -290,7 +314,10 @@ def process_request(
     else:
         assert provider_request is not None
         provider_called = True
-        provider = (provider_factory or get_provider)(cfg)
+        if provider_factory is not None:
+            provider = provider_factory(cfg)
+        else:
+            provider = get_provider(cfg, model=req_model, modality=req_modality)
         t0 = time.perf_counter()
         try:
             outcome = _invoke_provider_with_timeout(
@@ -331,6 +358,8 @@ def process_request(
                 status=AIRequestStatus.CANCELLED,
                 latency_ms=latency_ms,
                 error_code=locked.error_code,
+                total_latency_ms=_elapsed_ms(req_created_at, finish_time),
+                modality=req_modality_str,
             )
             return "cancelled"
 
@@ -367,6 +396,8 @@ def process_request(
         status=final_status,
         latency_ms=latency_ms,
         error_code=final_error_code,
+        total_latency_ms=_elapsed_ms(req_created_at, finish_time),
+        modality=req_modality_str,
     )
     return final_status.value
 

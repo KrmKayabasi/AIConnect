@@ -8126,7 +8126,7 @@
               }
             ],
             "title": "Media Ids",
-            "description": "Caller-owned image ids for media inference."
+            "description": "Caller-owned image ids (1-4) or a single video id for media inference; never mixed."
           },
           "source_text": {
             "anyOf": [

@@ -60,3 +60,10 @@ class ProviderBadResponse(ProviderError):
 
     error_code: str = "PROVIDER_BAD_RESPONSE"
     retryable: bool = False
+
+
+class ProviderUnsupportedMedia(ProviderError):
+    """Provider or model does not support one or more attached media types (e.g. video)."""
+
+    error_code: str = "PROVIDER_UNSUPPORTED_MEDIA"
+    retryable: bool = False

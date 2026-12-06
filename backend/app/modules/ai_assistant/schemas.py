@@ -85,7 +85,10 @@ class AIRequestCreate(BaseModel):
         default=None, description="Instruction for the model; required for drafts and edits."
     )
     media_ids: list[uuid.UUID] | None = Field(
-        default=None, description="Caller-owned image ids for media inference."
+        default=None,
+        description=(
+            "Caller-owned image ids (1-4) or a single video id for media inference; never mixed."
+        ),
     )
     source_text: str | None = Field(default=None, description="Existing text to edit (post_edit).")
     source_post_id: uuid.UUID | None = Field(

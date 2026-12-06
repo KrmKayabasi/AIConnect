@@ -175,6 +175,10 @@ class Settings(BaseSettings):
     AI_USER_REQUEST_LIMIT: int = Field(default=10, ge=1)
     AI_USER_REQUEST_WINDOW_SECONDS: int = Field(default=3600, ge=1)
     AI_MAX_MEDIA_PER_REQUEST: int = Field(default=4, ge=1)
+    AI_MAX_VIDEOS_PER_REQUEST: int = Field(default=1, ge=1)
+    # Smaller than MEDIA_VIDEO_MAX_BYTES (100 MiB) because video is sent inline
+    # (base64 +33%) to external model APIs (20 MB total inline request cap).
+    AI_VIDEO_MAX_BYTES: int = Field(default=10 * 1024 * 1024, ge=1)  # 10 MiB
     AI_PROMPT_MAX_LENGTH: int = Field(default=2000, ge=1)
     AI_NOTICE_TEXT: str = (
         "AI features send the content you choose to an external model provider. "
