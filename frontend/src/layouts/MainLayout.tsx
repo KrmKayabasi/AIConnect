@@ -288,6 +288,13 @@ export function MainLayout() {
                 </NavLink>
               </li>
             ))}
+            {isAuthenticated && user?.role === 'admin' && (
+              <li>
+                <NavLink className="aic-sidenav-link" onClick={closeMenu} to="/admin/communities">
+                  Community review queue
+                </NavLink>
+              </li>
+            )}
             {isAuthenticated && user?.role === 'admin' ? (
               <li>
                 <NavLink

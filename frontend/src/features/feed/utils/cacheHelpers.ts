@@ -31,10 +31,13 @@ export function isCommentDeleted(comment: CommentResponse): boolean {
   return comment.deleted_at !== null || (comment.author === null && comment.body === null);
 }
 
-/** Matches any `['users', userId, 'posts', ...]` infinite query. */
-function isUserPostsQuery(query: Query): boolean {
+/** Profile and community timelines both cache cursor pages of posts. */
+function isPostListQuery(query: Query): boolean {
   const [scope, , resource] = query.queryKey;
-  return scope === 'users' && resource === 'posts';
+  return (
+    (scope === 'users' && resource === 'posts') ||
+    (scope === 'communities' && typeof resource === 'string' && resource.endsWith('/posts'))
+  );
 }
 
 function mapInfiniteItems<T extends { id: string }>(
@@ -114,7 +117,7 @@ export function patchPostInCaches(
     mapInfiniteItems(existing, (post) => (post.id === postId ? updater(post) : post)),
   );
   queryClient.setQueriesData<InfiniteData<CursorPage<PostResponse>>>(
-    { predicate: isUserPostsQuery },
+    { predicate: isPostListQuery },
     (existing) => mapInfiniteItems(existing, (post) => (post.id === postId ? updater(post) : post)),
   );
 }
@@ -126,7 +129,7 @@ export function removePostFromCaches(queryClient: QueryClient, postId: string): 
     filterInfiniteItems(existing, (post) => post.id !== postId),
   );
   queryClient.setQueriesData<InfiniteData<CursorPage<PostResponse>>>(
-    { predicate: isUserPostsQuery },
+    { predicate: isPostListQuery },
     (existing) => filterInfiniteItems(existing, (post) => post.id !== postId),
   );
 }

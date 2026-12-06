@@ -117,13 +117,18 @@ function publishErrorMessage(error: unknown): string {
 }
 
 /** Create post (wireframe 07, FR-11) — Reddit-style editor card with Text / Images / Video tabs. */
-export function PostComposerPage() {
+export function PostComposerPage({ community }: { community?: { id: string; name: string } } = {}) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
   // Opened directly (no in-app history): Cancel goes to the feed instead of leaving the site.
-  const goBack = () => (location.key === 'default' ? navigate('/') : navigate(-1));
+  const goBack = () =>
+    community
+      ? navigate('/communities/' + community.id)
+      : location.key === 'default'
+        ? navigate('/')
+        : navigate(-1);
   const bodyId = useId();
   const uploads = useMediaUploads();
 
@@ -186,13 +191,20 @@ export function PostComposerPage() {
       const post = await createPost({
         ...(trimmed ? { body } : {}),
         media_ids: uploads.mediaIds,
+        ...(community ? { community_id: community.id } : {}),
       });
       uploads.releaseAll();
       queryClient.setQueryData(feedKeys.post(post.id), post);
-      prependPostToFeedCache(queryClient, post);
+      if (community) {
+        void queryClient.invalidateQueries({
+          queryKey: ['communities', user?.id, '/communities/' + community.id + '/posts'],
+        });
+      } else {
+        prependPostToFeedCache(queryClient, post);
+      }
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       guard.allowNextNavigation();
-      navigate(postPath(post.id));
+      navigate(community ? '/communities/' + community.id : postPath(post.id));
     } catch (error) {
       submittingRef.current = false;
       setSubmitting(false);
@@ -252,7 +264,7 @@ export function PostComposerPage() {
                 decorative
               />
               <span className="fw-semibold">u/{user.username}</span>
-              <span className="text-body-secondary">· your profile</span>
+              <span className="text-body-secondary">· {community?.name ?? 'your profile'}</span>
             </span>
           ) : null}
         </header>

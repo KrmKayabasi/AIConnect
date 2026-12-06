@@ -20,7 +20,7 @@ import {
   ArticlesPage,
   TaxonomyAdminPage,
 } from '@features/article';
-import { CommunitiesPage } from '@features/community';
+import { CommunitiesPage, CommunityPage, ReviewQueue } from '@features/community';
 import { HomePage, PostComposerPage, PostDetailPage, PostEditPage } from '@features/feed';
 import { IssuesPage } from '@features/issue';
 import { NotificationsPage } from '@features/notification';
@@ -47,7 +47,6 @@ export const appRoutes: RouteObject[] = [
     children: [
       { path: '/', element: <HomePage /> },
       { path: '/issues', element: <IssuesPage /> },
-      { path: '/communities', element: <CommunitiesPage /> },
       { path: '/search', element: <SearchPage /> },
       { path: '/recommendations', element: <RecommendationsPage /> },
       ...devOnlyRoutes,
@@ -55,6 +54,18 @@ export const appRoutes: RouteObject[] = [
         element: <ProtectedRoute />,
         // Backend APIs for profiles, posts, articles, and taxonomy require a signed-in member.
         children: [
+          { path: '/communities', element: <CommunitiesPage /> },
+          { path: '/communities/:communityId', element: <CommunityPage /> },
+          { path: '/communities/:communityId/new', element: <CommunityPage view="compose" /> },
+          { path: '/communities/:communityId/members', element: <CommunityPage view="members" /> },
+          {
+            path: '/admin/communities',
+            element: (
+              <AdminRoute>
+                <ReviewQueue />
+              </AdminRoute>
+            ),
+          },
           { path: '/profile', element: <ProfilePage /> },
           { path: '/profile/articles', element: <ProfilePage section="articles" /> },
           { path: '/profile/issues', element: <ProfilePage section="issues" /> },
