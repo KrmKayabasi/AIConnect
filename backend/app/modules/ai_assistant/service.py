@@ -162,6 +162,7 @@ PUBLIC_ERROR_DETAILS: dict[str, str] = {
     "rate_limited": "The AI service is temporarily rate-limited. Please wait and try again.",
     "invalid_response": "The AI service returned an invalid response. Please try again.",
     "input_unavailable": "The requested input media or context could not be loaded.",
+    "unsupported_media": "The configured AI model or provider does not support this media type.",
     "unsupported_kind": "This AI request type is not supported yet.",
     "worker_lost": "The background worker stopped before completing this request. Please retry.",
     "queue_lost": "The queued request did not start in time and expired. Please retry.",
@@ -365,6 +366,15 @@ def _resolve_model(data: AIRequestCreate, modality: AIModality) -> tuple[str | N
     return None, None
 
 
+def _format_byte_limit(limit_bytes: int) -> str:
+    """Format a byte threshold consistently with core upload errors."""
+    if limit_bytes % (1024 * 1024) == 0:
+        return f"{limit_bytes // (1024 * 1024)} MiB ({limit_bytes} bytes)"
+    if limit_bytes % 1024 == 0:
+        return f"{limit_bytes // 1024} KiB ({limit_bytes} bytes)"
+    return f"{limit_bytes} bytes"
+
+
 def _validate_request(
     db: Session,
     user_id: uuid.UUID,
@@ -383,18 +393,53 @@ def _validate_request(
     if kind == AIRequestKind.MEDIA_INFERENCE:
         if not media_ids:
             raise validation_error(
-                "media_ids", "At least one image is required for media inference."
+                "media_ids", "At least one image or video is required for media inference."
             )
-        if len(media_ids) > settings.AI_MAX_MEDIA_PER_REQUEST:
+        max_possible = max(settings.AI_MAX_MEDIA_PER_REQUEST, settings.AI_MAX_VIDEOS_PER_REQUEST)
+        if len(media_ids) > max_possible:
+            video_unit = "video" if settings.AI_MAX_VIDEOS_PER_REQUEST == 1 else "videos"
             raise validation_error(
                 "media_ids",
-                f"At most {settings.AI_MAX_MEDIA_PER_REQUEST} images are allowed per request.",
+                f"At most {settings.AI_MAX_MEDIA_PER_REQUEST} images or "
+                f"{settings.AI_MAX_VIDEOS_PER_REQUEST} {video_unit} are allowed per request.",
             )
         # Ownership: another member's or an unknown media id is a 404 (never leaks existence).
-        for ref in get_owned_media(db, owner_id=user_id, media_ids=media_ids):
-            if ref.kind != "image":
-                raise validation_error("media_ids", "video inference is not available yet")
-        model, provider = _resolve_model(data, AIModality.IMAGE)
+        refs = get_owned_media(db, owner_id=user_id, media_ids=media_ids)
+        for ref in refs:
+            if ref.kind not in {"image", "video"}:
+                raise validation_error("media_ids", "Unsupported media type for inference.")
+
+        images = [ref for ref in refs if ref.kind == "image"]
+        videos = [ref for ref in refs if ref.kind == "video"]
+        if images and videos:
+            raise validation_error(
+                "media_ids", "Cannot mix images and videos in the same media inference request."
+            )
+        if videos:
+            if len(videos) > settings.AI_MAX_VIDEOS_PER_REQUEST:
+                video_unit = "video" if settings.AI_MAX_VIDEOS_PER_REQUEST == 1 else "videos"
+                raise validation_error(
+                    "media_ids",
+                    f"At most {settings.AI_MAX_VIDEOS_PER_REQUEST} "
+                    f"{video_unit} allowed per request.",
+                )
+            for ref in videos:
+                if ref.size_bytes > settings.AI_VIDEO_MAX_BYTES:
+                    raise validation_error(
+                        "media_ids",
+                        f"Video exceeds the {_format_byte_limit(settings.AI_VIDEO_MAX_BYTES)} "
+                        "limit for AI inference.",
+                    )
+            modality = AIModality.VIDEO
+        else:
+            if len(images) > settings.AI_MAX_MEDIA_PER_REQUEST:
+                raise validation_error(
+                    "media_ids",
+                    f"At most {settings.AI_MAX_MEDIA_PER_REQUEST} images are allowed per request.",
+                )
+            modality = AIModality.IMAGE
+
+        model, provider = _resolve_model(data, modality)
         return prompt, None, model, provider
 
     # post_draft / post_edit (provider input is built later, WBS-10.3)
@@ -529,7 +574,7 @@ def cancel_request(db: Session, *, user_id: uuid.UUID, request_id: uuid.UUID) ->
 
 
 def build_provider_request(db: Session, ai_request: AIRequest) -> ProviderRequest:
-    """Build the image-inference provider input: only the prompt and image bytes (NFR-28).
+    """Build the media-inference provider input: only the prompt and image or video bytes (NFR-28).
 
     Raises InputUnavailableError when the attached media can no longer be loaded, which the
     worker maps to the public `input_unavailable` error code (FR-62).

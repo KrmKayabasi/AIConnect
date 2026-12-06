@@ -132,6 +132,7 @@ class OwnedMediaRef:
     id: uuid.UUID
     kind: str  # "image" or "video"
     content_type: str
+    size_bytes: int = 0
 
 
 def get_owned_media(
@@ -151,7 +152,12 @@ def get_owned_media(
         if media is None or media.owner_id != owner_id:
             raise NotFoundError("Media not found.")
         refs.append(
-            OwnedMediaRef(id=media.id, kind=media.kind.value, content_type=media.content_type)
+            OwnedMediaRef(
+                id=media.id,
+                kind=media.kind.value,
+                content_type=media.content_type,
+                size_bytes=media.size_bytes,
+            )
         )
     return refs
 

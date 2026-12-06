@@ -33,15 +33,18 @@ from app.modules.ai_assistant.providers import (
     ProviderRequest,
     ProviderTimeout,
     ProviderUnavailable,
+    ProviderUnsupportedMedia,
     SlidingWindowThrottle,
     UnconfiguredProvider,
     get_provider,
     reset_shared_throttle,
+    resolve_model_name,
 )
 from app.modules.ai_assistant.providers.anthropic import AnthropicProvider
 from app.modules.ai_assistant.providers.google import GoogleGeminiProvider
 from app.modules.ai_assistant.providers.mock import MockProvider
 from app.modules.ai_assistant.providers.openai import OpenAICompatibleProvider, OpenAIProvider
+from app.modules.ai_assistant.registry import AIModality
 
 # ---------------------------------------------------------------------------
 # 1. MockProvider Tests
@@ -1352,6 +1355,140 @@ def test_factory_unsupported_provider_raises_value_error() -> None:
     s_invalid = Settings.model_construct(AI_PROVIDER="unsupported_vendor")
     with pytest.raises(ValueError, match="Unsupported AI_PROVIDER"):
         get_provider(s_invalid)
+
+
+@pytest.mark.anyio
+async def test_mock_provider_video_caption_and_slow_mode() -> None:
+    """MockProvider generates a video caption and honors slow delay/timeout for video."""
+    video_req = ProviderRequest(
+        kind="media_inference",
+        prompt="What happens in this clip?",
+        media_bytes=b"\x00\x00\x00\x18ftypisom",
+        media_content_type="video/mp4",
+    )
+    assert video_req.has_video is True
+
+    succeed_provider = MockProvider(mode="succeed", model="mock-video")
+    res = await succeed_provider.generate(video_req)
+    assert "Mock video caption" in res.text
+    assert "video/mp4" in res.text
+    assert "What happens in this clip?" in res.text
+    assert res.input_tokens == 320
+    assert res.output_tokens == 65
+
+    blank_prompt_res = await succeed_provider.generate(
+        ProviderRequest(
+            kind="media_inference",
+            prompt="   ",
+            media_bytes=b"\x00\x00\x00\x18ftypisom",
+            media_content_type="video/mp4",
+        )
+    )
+    assert "Mock video caption" in blank_prompt_res.text
+
+    slow_ok = MockProvider(mode="slow", delay_seconds=0.01, timeout_seconds=1.0)
+    slow_res = await slow_ok.generate(video_req)
+    assert "Mock video caption" in slow_res.text
+    assert slow_res.latency_ms >= 10
+
+    slow_timeout = MockProvider(mode="slow", delay_seconds=65.0, timeout_seconds=60.0)
+    with pytest.raises(ProviderTimeout):
+        await slow_timeout.generate(video_req)
+
+
+@pytest.mark.anyio
+async def test_providers_without_video_support_raise_unsupported_media_without_http() -> None:
+    """OpenAI, Anthropic, and image-only Google models fail with ProviderUnsupportedMedia."""
+    http_calls = 0
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal http_calls
+        http_calls += 1
+        return httpx.Response(200, json={})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    video_req = ProviderRequest(
+        kind="media_inference",
+        prompt="Describe clip",
+        media_bytes=b"\x00\x00\x00\x18ftypisom",
+        media_content_type="video/mp4",
+    )
+
+    for provider in (
+        OpenAIProvider(api_key="k", model="gpt-6-luna", client=client),
+        AnthropicProvider(api_key="k", model="claude-haiku-5-5", client=client),
+        GoogleGeminiProvider(api_key="k", model="gemini-3.1-flash-lite-image", client=client),
+    ):
+        with pytest.raises(ProviderUnsupportedMedia) as exc_info:
+            await provider.generate(video_req)
+        assert exc_info.value.error_code == "PROVIDER_UNSUPPORTED_MEDIA"
+        assert exc_info.value.retryable is False
+
+    assert http_calls == 0
+
+
+@pytest.mark.anyio
+async def test_google_gemini_provider_video_inline_data_payload_hygiene_nfr28() -> None:
+    """GoogleGeminiProvider sends only the video inline_data and prompt text (NFR-28)."""
+    captured_requests: list[dict[str, Any]] = []
+    captured_urls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_requests.append(json.loads(request.read()))
+        captured_urls.append(str(request.url))
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{"content": {"parts": [{"text": "A benchmark animation."}]}}],
+                "usageMetadata": {"promptTokenCount": 250, "candidatesTokenCount": 18},
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GoogleGeminiProvider(
+        api_key="gemini-key",
+        model="gemini-omni-1.2-flash",
+        client=client,
+    )
+    req = ProviderRequest(
+        kind="media_inference",
+        prompt="Summarize the motion.",
+        media_bytes=b"\x00\x00\x00\x18ftypisom",
+        media_content_type="video/mp4",
+    )
+    result = await provider.generate(req)
+
+    assert result.text == "A benchmark animation."
+    assert result.model == "gemini-omni-1.2-flash"
+    assert captured_urls[0].endswith("/models/gemini-omni-1.2-flash:generateContent")
+    payload = captured_requests[0]
+    assert set(payload.keys()) == {"contents"}
+    parts = payload["contents"][0]["parts"]
+    assert len(parts) == 2
+    assert parts[0]["inline_data"]["mime_type"] == "video/mp4"
+    assert "Summarize the motion." in parts[1]["text"]
+
+
+def test_factory_selects_video_model_for_google_modality() -> None:
+    """get_provider selects AI_DEFAULT_VIDEO_MODEL for Google video requests unless overridden."""
+    s_google = Settings(_env_file=None, AI_PROVIDER="google", AI_GOOGLE_API_KEY="k")
+    assert resolve_model_name(s_google, modality=AIModality.VIDEO) == "gemini-omni-1.2-flash"
+    p_default = get_provider(s_google, modality=AIModality.VIDEO)
+    assert isinstance(p_default, GoogleGeminiProvider)
+    assert p_default.model == "gemini-omni-1.2-flash"
+
+    p_explicit = get_provider(
+        s_google,
+        model="gemini-omni-1.1-flash",
+        modality=AIModality.VIDEO,
+    )
+    assert isinstance(p_explicit, GoogleGeminiProvider)
+    assert p_explicit.model == "gemini-omni-1.1-flash"
+
+    # Offline invariant: mock provider ignores remote model routing and remains MockProvider.
+    s_mock = Settings(_env_file=None, AI_PROVIDER="mock")
+    p_mock = get_provider(s_mock, model="gemini-omni-1.2-flash", modality=AIModality.VIDEO)
+    assert isinstance(p_mock, MockProvider)
 
 
 # ---------------------------------------------------------------------------

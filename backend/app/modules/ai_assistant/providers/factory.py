@@ -3,6 +3,7 @@
 import httpx
 
 from app.core.config import Settings, get_settings
+from app.modules.ai_assistant.registry import AIModality
 
 from .anthropic import AnthropicProvider
 from .base import ModelProvider, SlidingWindowThrottle
@@ -30,15 +31,34 @@ _shared_throttle: SlidingWindowThrottle | None = None
 _NVIDIA_FALLBACK_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
 
-def resolve_model_name(cfg: Settings) -> str:
+def resolve_model_name(
+    cfg: Settings,
+    *,
+    modality: AIModality | str | None = None,
+    requested_model: str | None = None,
+) -> str:
     """Return the model name the configured provider will be asked to use.
 
     AI_MODEL_NAME defaults to an NVIDIA model, so the other hosted providers fall back
     to their own default model when it still names one.
     """
+    if requested_model and requested_model.strip():
+        return requested_model.strip()
+
     provider_name = cfg.AI_PROVIDER.strip().lower()
     if provider_name == "mock":
         return cfg.AI_MODEL_NAME
+
+    modality_val = (
+        modality.value
+        if isinstance(modality, AIModality)
+        else (str(modality).strip().lower() if modality else None)
+    )
+    if provider_name in {"google", "gemini"} and modality_val == "video":
+        if "nvidia/" not in cfg.AI_MODEL_NAME and cfg.AI_MODEL_NAME.strip():
+            return cfg.AI_MODEL_NAME.strip()
+        return cfg.AI_DEFAULT_VIDEO_MODEL
+
     if provider_name == "nvidia":
         return cfg.AI_MODEL_NAME or _NVIDIA_FALLBACK_MODEL
     if "nvidia/" not in cfg.AI_MODEL_NAME:
@@ -70,6 +90,8 @@ def get_provider(
     *,
     http_client: httpx.AsyncClient | None = None,
     throttle: SlidingWindowThrottle | None = None,
+    model: str | None = None,
+    modality: AIModality | str | None = None,
 ) -> ModelProvider:
     """Select and instantiate a ModelProvider implementation according to AI_PROVIDER."""
     cfg = settings or get_settings()
@@ -84,7 +106,7 @@ def get_provider(
             mode=cfg.AI_MOCK_MODE,
             delay_seconds=cfg.AI_MOCK_DELAY_SECONDS,
             timeout_seconds=cfg.AI_TIMEOUT_SECONDS,
-            model=cfg.AI_MODEL_NAME,
+            model=model or cfg.AI_MODEL_NAME,
             throttle=active_throttle,
         )
 
@@ -92,11 +114,11 @@ def get_provider(
         msg = f"Unsupported AI_PROVIDER: '{cfg.AI_PROVIDER}'"
         raise ValueError(msg)
 
-    model = resolve_model_name(cfg)
+    resolved_model = resolve_model_name(cfg, modality=modality, requested_model=model)
     secret = cfg.ai_api_key()
     if secret is None:
         # NFR-22: no key in local development is not fatal; calls fail, the API keeps working.
-        return UnconfiguredProvider(provider=provider_name, model=model)
+        return UnconfiguredProvider(provider=provider_name, model=resolved_model)
     api_key = secret.get_secret_value()
     on_nvidia_url = "integrate.api.nvidia.com" in cfg.AI_BASE_URL
 
@@ -104,7 +126,7 @@ def get_provider(
         return OpenAIProvider(
             base_url="https://api.openai.com/v1" if on_nvidia_url else cfg.AI_BASE_URL,
             api_key=api_key,
-            model=model,
+            model=resolved_model,
             timeout_seconds=cfg.AI_TIMEOUT_SECONDS,
             max_retries=cfg.AI_MAX_RETRIES,
             throttle=active_throttle,
@@ -115,7 +137,7 @@ def get_provider(
         return OpenAIProvider(
             base_url=cfg.AI_BASE_URL,
             api_key=api_key,
-            model=model,
+            model=resolved_model,
             timeout_seconds=cfg.AI_TIMEOUT_SECONDS,
             max_retries=cfg.AI_MAX_RETRIES,
             throttle=active_throttle,
@@ -126,7 +148,7 @@ def get_provider(
         return AnthropicProvider(
             base_url="https://api.anthropic.com/v1" if on_nvidia_url else cfg.AI_BASE_URL,
             api_key=api_key,
-            model=model,
+            model=resolved_model,
             timeout_seconds=cfg.AI_TIMEOUT_SECONDS,
             max_retries=cfg.AI_MAX_RETRIES,
             throttle=active_throttle,
@@ -138,7 +160,7 @@ def get_provider(
             "https://generativelanguage.googleapis.com/v1beta" if on_nvidia_url else cfg.AI_BASE_URL
         ),
         api_key=api_key,
-        model=model,
+        model=resolved_model,
         timeout_seconds=cfg.AI_TIMEOUT_SECONDS,
         max_retries=cfg.AI_MAX_RETRIES,
         throttle=active_throttle,

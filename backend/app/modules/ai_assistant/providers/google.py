@@ -12,11 +12,11 @@ from typing import Any
 import httpx
 
 from app.modules.ai_assistant.prompts import render_prompt
-from app.modules.ai_assistant.registry import find_model
+from app.modules.ai_assistant.registry import AIModality, find_model
 
 from ._http import execute_http_request
 from .base import ModelProvider, ProviderRequest, ProviderResult, SlidingWindowThrottle
-from .errors import ProviderBadResponse
+from .errors import ProviderBadResponse, ProviderUnsupportedMedia
 
 
 class GoogleGeminiProvider(ModelProvider):
@@ -43,6 +43,12 @@ class GoogleGeminiProvider(ModelProvider):
         self._client = client
 
     def _build_payload(self, request: ProviderRequest) -> dict[str, Any]:
+        if request.has_video:
+            spec = find_model(self.model)
+            if spec is not None and spec.modality == AIModality.IMAGE:
+                msg = f"Model '{self.model}' does not support video inference."
+                raise ProviderUnsupportedMedia(msg, retryable=False)
+
         prompt_text = render_prompt(request)
 
         parts: list[dict[str, Any]] = []

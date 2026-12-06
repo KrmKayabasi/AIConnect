@@ -59,12 +59,30 @@ class MockProvider(ModelProvider):
         kind_str = str(request.kind).lower()
         if "media_inference" in kind_str:
             media_count = len(request.media)
-            text = (
-                f"Mock media inference: Analyzed {media_count} media asset(s). "
-                f"Technical diagram showing architecture for '{request.prompt}'."
-            )
-            input_tokens = 120
-            output_tokens = 45
+            if request.has_video:
+                video_types = ", ".join(
+                    dict.fromkeys(
+                        item.content_type
+                        for item in request.media
+                        if item.content_type.strip().lower().startswith("video/")
+                    )
+                )
+                prompt_note = (
+                    f" Answering prompt '{request.prompt}'." if request.prompt.strip() else ""
+                )
+                text = (
+                    f"Mock video caption: Analyzed {media_count} video clip(s) ({video_types}). "
+                    f"Sequence demonstrates key frames and technical transitions.{prompt_note}"
+                )
+                input_tokens = 320
+                output_tokens = 65
+            else:
+                text = (
+                    f"Mock media inference: Analyzed {media_count} media asset(s). "
+                    f"Technical diagram showing architecture for '{request.prompt}'."
+                )
+                input_tokens = 120
+                output_tokens = 45
         elif "post_draft" in kind_str:
             text = (
                 f"Mock post draft: High-performance architecture overview. "

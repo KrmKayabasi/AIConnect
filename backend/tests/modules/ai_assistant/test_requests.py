@@ -54,14 +54,20 @@ def fake_queue() -> Generator[FakeAIRequestQueue, None, None]:
         reset_request_queue()
 
 
-def _media(session: Session, owner, kind: MediaKind = MediaKind.IMAGE) -> Media:
+def _media(
+    session: Session,
+    owner,
+    kind: MediaKind = MediaKind.IMAGE,
+    *,
+    size_bytes: int = 16,
+) -> Media:
     content_type = "image/png" if kind == MediaKind.IMAGE else "video/mp4"
     media = Media(
         owner_id=owner.id,
         kind=kind,
         object_key=f"media/{uuid.uuid4().hex}",
         content_type=content_type,
-        size_bytes=16,
+        size_bytes=size_bytes,
     )
     session.add(media)
     session.flush()
@@ -166,7 +172,7 @@ def test_per_member_limit_returns_429_then_recovers_after_window(
 # --------------------------------------------------------------------------- validation
 
 
-def test_media_validation_rejects_others_media_video_and_unknown_model(
+def test_media_validation_rejects_others_media_and_unknown_model(
     client, session, make_member, auth_headers, fake_queue
 ) -> None:
     member = make_member()
@@ -182,10 +188,13 @@ def test_media_validation_rejects_others_media_video_and_unknown_model(
         == 404
     )
 
-    video = _media(session, member, MediaKind.VIDEO)
-    bad_video = client.post(f"{API}/ai/requests", json=_media_body(video), headers=headers)
-    assert bad_video.status_code == 422
-    assert "video inference is not available yet" in bad_video.text
+    others_video = _media(session, other, MediaKind.VIDEO)
+    assert (
+        client.post(
+            f"{API}/ai/requests", json=_media_body(others_video), headers=headers
+        ).status_code
+        == 404
+    )
 
     image = _media(session, member)
     bad_model = client.post(
@@ -195,6 +204,116 @@ def test_media_validation_rejects_others_media_video_and_unknown_model(
     )
     assert bad_model.status_code == 422
     assert bad_model.json()["errors"][0]["field"] == "model_id"
+
+
+def test_create_video_inference_accepts_single_video_and_valid_video_model(
+    client, session, make_member, auth_headers, fake_queue
+) -> None:
+    member = make_member()
+    video = _media(session, member, MediaKind.VIDEO, size_bytes=2048)
+    _ack(session, member)
+    headers = auth_headers(member)
+
+    default_resp = client.post(
+        f"{API}/ai/requests",
+        json=_media_body(video, prompt="Summarize the clip."),
+        headers=headers,
+    )
+    assert default_resp.status_code == 201, default_resp.text
+    default_data = default_resp.json()
+    assert default_data["status"] == "pending"
+    assert default_data["kind"] == "media_inference"
+    assert default_data["error_code"] is None
+
+    explicit_resp = client.post(
+        f"{API}/ai/requests",
+        json=_media_body(
+            video,
+            prompt="Analyze keyframes.",
+            model_id="gemini-omni-1.2-flash",
+            provider="google",
+        ),
+        headers=headers,
+    )
+    assert explicit_resp.status_code == 201, explicit_resp.text
+    explicit_id = uuid.UUID(explicit_resp.json()["id"])
+    stored = repository.get_request(session, explicit_id)
+    assert stored is not None
+    assert stored.model == "gemini-omni-1.2-flash"
+    assert stored.provider == "google"
+
+    # Only request IDs are queued; no prompt or video payload leaves over Kafka (NFR-28).
+    assert fake_queue.request_ids == [uuid.UUID(default_data["id"]), explicit_id]
+    serialized = fake_queue.messages[-1][2].model_dump_json()
+    assert "Analyze keyframes." not in serialized
+
+
+def test_video_validation_rejects_mixed_multiple_oversized_and_incompatible_models(
+    client, session, make_member, auth_headers, fake_queue
+) -> None:
+    member = make_member()
+    _ack(session, member)
+    headers = auth_headers(member)
+
+    image = _media(session, member, MediaKind.IMAGE)
+    video_one = _media(session, member, MediaKind.VIDEO, size_bytes=1024)
+    video_two = _media(session, member, MediaKind.VIDEO, size_bytes=1024)
+
+    # 1. Mixing image and video
+    mixed = client.post(
+        f"{API}/ai/requests",
+        json={"kind": "media_inference", "media_ids": [str(image.id), str(video_one.id)]},
+        headers=headers,
+    )
+    assert mixed.status_code == 422, mixed.text
+    assert mixed.json()["errors"][0]["field"] == "media_ids"
+
+    # 2. More than one video
+    two_videos = client.post(
+        f"{API}/ai/requests",
+        json={"kind": "media_inference", "media_ids": [str(video_one.id), str(video_two.id)]},
+        headers=headers,
+    )
+    assert two_videos.status_code == 422, two_videos.text
+    assert two_videos.json()["errors"][0]["field"] == "media_ids"
+
+    # 3. Video exceeding AI_VIDEO_MAX_BYTES reports the limit in the error message
+    video_limit = get_settings().AI_VIDEO_MAX_BYTES
+    oversized = _media(session, member, MediaKind.VIDEO, size_bytes=video_limit + 1)
+    too_large = client.post(
+        f"{API}/ai/requests",
+        json=_media_body(oversized),
+        headers=headers,
+    )
+    assert too_large.status_code == 422, too_large.text
+    assert too_large.json()["errors"][0]["field"] == "media_ids"
+    limit_mib = video_limit // (1024 * 1024)
+    assert (
+        f"{limit_mib} MiB" in too_large.text or str(video_limit) in too_large.text
+    ), too_large.text
+
+    # 4. Unknown, text-only, or image-only models fail on model_id
+    for bad_model_id in ("no-such-video-model", "gpt-6-luna", "gemini-3.1-flash-lite-image"):
+        bad_model = client.post(
+            f"{API}/ai/requests",
+            json=_media_body(video_one, model_id=bad_model_id),
+            headers=headers,
+        )
+        assert bad_model.status_code == 422, bad_model.text
+        assert bad_model.json()["errors"][0]["field"] == "model_id"
+
+    # 5. Mismatched provider for a valid video model
+    bad_provider = client.post(
+        f"{API}/ai/requests",
+        json=_media_body(video_one, model_id="gemini-omni-1.2-flash", provider="openai"),
+        headers=headers,
+    )
+    assert bad_provider.status_code == 422, bad_provider.text
+    assert bad_provider.json()["errors"][0]["field"] == "provider"
+
+    # None of the invalid requests were admitted or queued.
+    assert client.get(f"{API}/ai/requests", headers=headers).json()["items"] == []
+    assert fake_queue.request_ids == []
 
 
 def test_media_ids_rejected_for_draft_and_edit(
@@ -342,7 +461,85 @@ def test_build_provider_request_carries_only_prompt_and_image_bytes(
     assert str(image.id) not in repr(provider_request)
 
 
+def test_build_provider_request_carries_only_prompt_and_video_bytes(
+    session, make_member, monkeypatch
+) -> None:
+    member = make_member()
+    video = _media(session, member, MediaKind.VIDEO, size_bytes=2048)
+    row = repository.create_request(
+        session,
+        user_id=member.id,
+        kind=AIRequestKind.MEDIA_INFERENCE,
+        prompt="Summarize video",
+        source_text=None,
+        provider="mock",
+        model=None,
+        media_ids=[video.id],
+    )
+    session.commit()
+
+    mp4_bytes = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 32
+    monkeypatch.setattr(
+        service,
+        "load_media_bytes",
+        lambda db, *, owner_id, media_id: (mp4_bytes, "video/mp4"),
+    )
+    provider_request = service.build_provider_request(session, row)
+
+    assert provider_request.prompt == "Summarize video"
+    assert provider_request.has_video is True
+    assert len(provider_request.media) == 1
+    assert provider_request.media[0].data == mp4_bytes
+    assert provider_request.media[0].content_type == "video/mp4"
+    assert provider_request.media[0].filename is None
+    assert str(member.id) not in repr(provider_request)
+    assert str(video.id) not in repr(provider_request)
+    assert str(row.id) not in repr(provider_request)
+
+
 # --------------------------------------------------------------------------- worker end-to-end
+
+
+def test_worker_completes_video_inference_with_one_pending_suggestion(
+    session, make_member, monkeypatch, tmp_path
+) -> None:
+    register_input_builder(AIRequestKind.MEDIA_INFERENCE, service.media_inference_input_builder)
+    member = make_member()
+    video = _media(session, member, MediaKind.VIDEO, size_bytes=2048)
+    row = repository.create_request(
+        session,
+        user_id=member.id,
+        kind=AIRequestKind.MEDIA_INFERENCE,
+        prompt="Caption the demo clip",
+        source_text=None,
+        provider="mock",
+        model=None,
+        media_ids=[video.id],
+    )
+    session.commit()
+
+    mp4_bytes = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 32
+    monkeypatch.setattr("app.core.storage.get_object", lambda key: (mp4_bytes, "video/mp4"))
+    settings = Settings(
+        _env_file=None,
+        AI_PROVIDER="mock",
+        AI_MOCK_MODE="succeed",
+        AI_TIMEOUT_SECONDS=5.0,
+        AI_WORKER_HEARTBEAT_PATH=str(tmp_path / "heartbeat"),
+    )
+    outcome = process_request(
+        row.id, session_factory=lambda: _same_session(session), settings=settings
+    )
+
+    assert outcome == "completed"
+    session.refresh(row)
+    assert row.status == AIRequestStatus.COMPLETED
+    suggestions = list(
+        session.scalars(select(AISuggestion).where(AISuggestion.request_id == row.id))
+    )
+    assert len(suggestions) == 1
+    assert suggestions[0].status == AISuggestionStatus.PENDING
+    assert "Mock video caption" in suggestions[0].content
 
 
 def test_worker_completes_media_inference_with_one_suggestion(

@@ -16,6 +16,7 @@ from .errors import (
     ProviderRateLimited,
     ProviderTimeout,
     ProviderUnavailable,
+    ProviderUnsupportedMedia,
 )
 from .factory import get_provider, get_shared_throttle, reset_shared_throttle, resolve_model_name
 from .unconfigured import UNCONFIGURED_ERROR_CODE, UnconfiguredProvider
@@ -30,6 +31,7 @@ __all__ = [
     "ProviderResult",
     "ProviderTimeout",
     "ProviderUnavailable",
+    "ProviderUnsupportedMedia",
     "SlidingWindowThrottle",
     "UNCONFIGURED_ERROR_CODE",
     "UnconfiguredProvider",
