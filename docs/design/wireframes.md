@@ -7,6 +7,8 @@ boards 10–13; the core 01–09 source/export pairs retain their existing layou
 
 Extension: **WBS-3.4b / issue #110 · 29 November 2026** adds issue, community and review-queue boards 14–19.
 
+**WBS-3.4c · 6 December 2026** adds boards 20–22 and aligns 01, 02 and 09 with the implemented authentication flow. T-11 was dropped; there is no notification board 23.
+
 This pack supports the Sprint 2 account UI and Sprint 3 feed UI. It makes the core journey reviewable before implementation and supports customer feedback for [R-04 in the Project Plan](../project_plan_v1.1.md#6-risks). It follows the React + Bootstrap constraint in both project-plan versions. All sample names and content are illustrative.
 
 **Status:** artifacts prepared for frontend and customer review; no frontend-lead or Product Owner approval has been recorded. Approval must be given by the reviewers in the PR. This pack does not establish customer agreement by itself.
@@ -19,15 +21,15 @@ The v2 layouts use compact 40px controls, 384px-wide authentication fields, alig
 
 | ID | Screen / PNG export | Editable source | Main elements |
 |---|---|---|---|
-| 01 | [Sign up](wireframes/01-sign-up.png) | [Excalidraw](wireframes/01-sign-up.excalidraw) | Display name, username, email, password with visibility toggle, confirmation, Create account, Log in link. |
-| 02 | [Log in](wireframes/02-log-in.png) | [Excalidraw](wireframes/02-log-in.excalidraw) | Email, password with visibility toggle, Log in, Sign up link, credential/service feedback. |
+| 01 | [Sign up](wireframes/01-sign-up.png) | [Excalidraw](wireframes/01-sign-up.excalidraw) | Username (initial display name), e-mail, password with visibility toggle, confirmation, Create account, Log in link. |
+| 02 | [Log in](wireframes/02-log-in.png) | [Excalidraw](wireframes/02-log-in.excalidraw) | Username or e-mail, password with visibility toggle, Log in, Sign up link, credential/service feedback. |
 | 03 | [Own profile](wireframes/03-own-profile.png) | [Excalidraw](wireframes/03-own-profile.excalidraw) | Avatar/initials, display name, handle, bio, interest tags, following/follower counts, Edit profile, own posts with Edit/Delete, Log out. |
 | 04 | [Other user's profile](wireframes/04-other-profile.png) | [Excalidraw](wireframes/04-other-profile.excalidraw) | Public identity, bio, interest tags, counts, Follow/Following toggle, posts. |
 | 05 | [Edit profile](wireframes/05-edit-profile.png) | [Excalidraw](wireframes/05-edit-profile.excalidraw) | Avatar upload/preview/removal, display name, bio, interest tags, Save changes, Cancel and discard confirmation. |
 | 06 | [Home feed](wireframes/06-home-feed.png) | [Excalidraw](wireframes/06-home-feed.excalidraw) | Navigation, direct profile-link entry, composer entry, newest-first posts, author links, Like, Comments, View post, own post actions, Load more. |
 | 07 | [Post composer](wireframes/07-post-composer.png) | [Excalidraw](wireframes/07-post-composer.excalidraw) | Textarea, image/video picker, media preview/removal, upload progress/cancel, AI suggestions entry, Publish, Cancel. |
 | 08 | [Post detail with comments](wireframes/08-post-detail.png) | [Excalidraw](wireframes/08-post-detail.excalidraw) | Back to feed, author, timestamp, body, optional media, Like, comment list/count, Load more comments, reply field, Comment, own post Edit/Delete. |
-| 09 | [User flow](wireframes/09-user-flow.png) | [Excalidraw](wireframes/09-user-flow.excalidraw) | Visitor → register → feed → create post → view a profile → follow; publication/detail bridge and recovery notes. |
+| 09 | [User flow](wireframes/09-user-flow.png) | [Excalidraw](wireframes/09-user-flow.excalidraw) | Visitor → register → sign in → feed → create post → view a profile → follow; publication/detail bridge and recovery notes. |
 | 10 | [Article list — UI-09](wireframes/10-article-list.png) | [Excalidraw](wireframes/10-article-list.excalidraw) | Topic/tag intersection filters, newest-first excerpt cards, Write article → 12, Read article → 11, Load more (FR-26, FR-27). |
 | 11 | [Article detail — UI-10](wireframes/11-article-detail.png) | [Excalidraw](wireframes/11-article-detail.excalidraw) | Safe rendered Markdown, author/date/topic/tags, author-only Edit/Delete; entry from the profile Articles tabs of [PR #82](https://github.com/KrmKayabasi/AIConnect/pull/82) → 11 (FR-24–26). |
 | 12 | [Article editor — UI-11](wireframes/12-article-editor.png) | [Excalidraw](wireframes/12-article-editor.excalidraw) | Title, Markdown/live preview, one topic, 1–5 existing tags, field errors, Publish/Save and discard guard (FR-22–24). |
@@ -38,6 +40,9 @@ The v2 layouts use compact 40px controls, 384px-wide authentication fields, alig
 | 17 | [Community page & feed — UI-16](wireframes/17-community-feed.png) | [Excalidraw](wireframes/17-community-feed.excalidraw) | Membership actions, edit details, member composer, feed and community-admin post deletion. |
 | 18 | [Member management — UI-17](wireframes/18-member-management.png) | [Excalidraw](wireframes/18-member-management.excalidraw) | Newest-joined members, scoped roles, pagination, promote/demote/remove and last-admin refusals. |
 | 19 | [Admin review queue — UI-20, part](wireframes/19-admin-review-queue.png) | [Excalidraw](wireframes/19-admin-review-queue.excalidraw) | Oldest-first pending requests, approval, rejection with reason, archive and confirmed deletion. |
+| 20 | [Search results](wireframes/20-search-results.png) | [Excalidraw](wireframes/20-search-results.excalidraw) | Keyword input, type tabs, conditional tag filter, highlighted matches and Load more (FR-51–52). |
+| 21 | [Home with recommendations](wireframes/21-home-recommendations.png) | [Excalidraw](wireframes/21-home-recommendations.excalidraw) | Suggested articles/issues and people to follow alongside the home feed (FR-54–56). |
+| 22 | [AI suggestion review](wireframes/22-ai-suggestion-review.png) | [Excalidraw](wireframes/22-ai-suggestion-review.excalidraw) | First-use notice, cancellable requests, labeled suggestion and edit diff, decisions and explicit publication (FR-57–69). |
 
 ## State and interaction contract
 
@@ -45,8 +50,8 @@ These notes are also embedded in the screen boards. “Empty” is the initial b
 
 | Screen | Empty | Loading | Error / recovery |
 |---|---|---|---|
-| 01 Sign up | Labeled blank form; Create account disabled until required fields pass validation. | Creating account; prevent duplicate submit, preserve values and mask passwords. | Invalid input beside the field; duplicate username/email asks for correction; service failure keeps input and offers Retry. |
-| 02 Log in | Blank credentials; disabled submit until filled. | Signing in; prevent duplicate submit and keep email. | Generic invalid-credentials alert; retry-wait message for rate limit; service failure offers Retry. |
+| 01 Sign up | Labeled blank form; validate required fields on submit. | Creating account; prevent duplicate submit, preserve values and mask passwords. | Invalid input beside the field; duplicate username/email asks for correction; service failure clears passwords and keeps username/e-mail. |
+| 02 Log in | Blank credentials on direct entry; after registration show success and prefill username. | Signing in; prevent duplicate submit and keep the identifier. | Generic invalid-credentials alert; retry-wait message for rate limit; service failure offers Retry. |
 | 03 Own profile | Initials if no avatar; missing optional fields get a hint; no posts shows Create post. | Skeleton identity and post cards. | Retry profile load; a post-list failure retries only that section. |
 | 04 Other profile | Initials and optional-field fallback; no posts message with Follow still available. | Skeleton identity/posts; pending Follow disables repeat actions. | Missing user shows Profile unavailable; failed Follow/Unfollow restores the previous state/count and offers Retry. |
 | 05 Edit profile | Optional bio/tags may be blank; initials if no avatar. | Load saved values before enabling edits; show upload progress with cancellation; disable duplicate Save. | Field feedback; invalid avatar type/size preserves the previous avatar; failed save retains edits and offers Retry. |
@@ -63,6 +68,9 @@ These notes are also embedded in the screen boards. “Empty” is the initial b
 | 17 Community page & feed | Invite members to post or other readers to join. | Keep posts visible while paging. | 404 not_found for unavailable communities, 409 conflict on last-admin leave. |
 | 18 Member management | Show an empty member list. | Disable the affected row during a write. | 409 conflict for last-admin demotion or removal of an admin, 403 forbidden after permission loss. |
 | 19 Admin review queue | Show queue clear for the selected status. | Disable the pending decision until saved. | 422 validation_error for missing rejection reason, 409 conflict for stale review. |
+| 20 Search results | No matches: change query or clear tag. | Append next offset page; reset on filter changes. | 503: show Search unavailable and Retry. |
+| 21 Home with recommendations | Use eligible fallbacks; omit empty widgets. | Fetch each widget separately from feed. | Retry only failed widget; undo failed Follow. |
+| 22 AI suggestion review | Offer notice and first request. | Keep draft while pending/running; allow Cancel. | 503: keep draft; 429: wait; 409: refresh stale decision. |
 
 ### Article and taxonomy handoff (10–13)
 
@@ -103,15 +111,28 @@ the current taxonomy API does not expose related article, issue or profile total
 | 17 Community page & feed | Wrap header actions | Stack composer and feed | Wide feed with compact actions |
 | 18 Member management | Stack member cards | Role below member name | Align name, role and actions |
 | 19 Admin review queue | Stack list and decision | Stack selected request detail | Queue and decision side by side |
+| 20 Search results | Scrollable type tabs | Search and submit share a row | Wide result list |
+| 21 Home with recommendations | Stack both widgets after first post | Pair widgets after first post | Sidebar beside feed |
+| 22 AI suggestion review | Stack notice, history and review | Stack review with inline actions | History beside suggestion |
 
 These are responsive design notes for NFR-16, not claims of implemented browser
 tests. At each viewport, preserve labels, keyboard focus, readable text and
 44px mobile touch targets; only long code/table regions may scroll horizontally.
 The annotation rail is documentation and never part of the product UI.
 
+### Known differences from the core boards
+
+- **03 · Own profile.** The implemented header also links to Settings.
+- **03 · Own profile.** Posts, Articles, Issues, Followers and Following have separate profile sections.
+- **04 · Other profile.** The same section navigation exposes published content and relationship lists beyond the illustrated Posts view.
+- **07 · Composer.** The implemented image and video tabs enforce separate media choices.
+- **07 · Composer.** The AI review entry is planned for WBS-10.4; board 22 shows its interaction.
+- **08 · Post detail.** Comments support threaded replies and deleted-parent placeholders beyond the flat example.
+- **08 · Post detail.** Edit opens a dedicated post-edit screen.
+
 ### Navigation and write actions
 
-- Successful registration establishes the session and opens feed **06**. Successful login also opens **06**, or the originally requested protected screen after session expiry. If the eventual API requires login after registration, update **01** and **09** together before implementation.
+- Registration creates the account, then opens **02** with a success message. Sign-in opens the feed **06** or the requested local route.
 - Own avatar/name opens **03**; another author's identity opens **04**. **03** links to **05**; Save returns to **03** with a success alert. Cancel returns unchanged, with Discard changes / Keep editing if dirty.
 - Feed → Create post **07** → Publish → detail **08**. Returning to feed shows the new post first (proposed inclusion of the member's own posts, to confirm against the feed API contract). For the first-follow walkthrough, return to feed and enter a known profile link such as `/u/mira`, then Open profile → **04**. This direct navigation also works when the new member has no followed users; it does not depend on search, recommendations or a populated feed. Validate that the link is a local profile route; missing users get the **04** not-found state. The example handle must exist in meeting demo data. Existing members can also select a feed author. A user cannot follow their own account.
 - **04** changes Follow to Following on success; tapping Following unfollows. Update the follower count consistently. Follow/Unfollow failures roll back both the label and count.
@@ -123,7 +144,7 @@ The annotation rail is documentation and never part of the product UI.
 
 Image and video uploads share a picker, preview, progress, cancel, retry and remove pattern; videos have a play control. Unsupported type/size errors appear beside the picker. Exact allowed formats, size limits, password policy, text/tag limits and pagination parameters are **not agreed by these wireframes**; align their displayed hints with WBS-3.3 and the relevant backend contracts before coding.
 
-AI suggestions is an explicit optional entry in **07**. Explain that the current text/media is sent for suggestions before the user invokes it. The full labeled suggestion review with accept/edit/reject belongs to **WBS-3.4** and WBS-10.4. Preserve the current draft across that handoff; returning from review only changes the draft after user acceptance. AI must never publish automatically. If AI is unavailable, retain the draft and allow ordinary posting.
+AI suggestions is an explicit optional entry in **07**. Explain that the current text/media is sent for suggestions before the user invokes it. The full labeled suggestion review with accept/edit/reject is drawn on **22** for WBS-10.4. Preserve the current draft across that handoff; returning from review only changes the draft after user acceptance. AI must never publish automatically. If AI is unavailable, retain the draft and allow ordinary posting.
 
 ## Component reuse and responsive handoff
 
@@ -153,13 +174,13 @@ Use persistent field labels, visible keyboard focus and text alongside status in
 
 ## Customer meeting walkthrough and PR review
 
-Start with [09 User flow](wireframes/09-user-flow.png), then present **01 → 06 → 07 → 08 → 06 → 04**, using the known profile link in **06** and ending on Following. Show **02**, **03** and **05** for the returning-member and profile-edit paths. Use the state notes to discuss an empty feed, failed upload and failed follow. Record requested changes as `customer-requests` issues within 48 hours, per R-04; update affected sources and PNGs together.
+Start with [09 User flow](wireframes/09-user-flow.png), then present **01 → 02 → 06 → 07 → 08 → 06 → 04**, using the known profile link in **06** and ending on Following. Show **02**, **03** and **05** for the returning-member and profile-edit paths. Use the state notes to discuss an empty feed, failed upload and failed follow. Record requested changes as `customer-requests` issues within 48 hours, per R-04; update affected sources and PNGs together.
 
 The following are intentionally pending human review:
 
 - [ ] **Frontend lead — Oğuzhan Gündoğdu:** confirm in the PR that all eight screens and their states can be built with the WBS-3.1a design system; record component substitutions or missing components.
 - [ ] **Product Owner — Alperen Kara:** approve the core journey and screen scope; record customer feedback and any resulting issues.
-- [ ] Confirm registration/session behavior, own-post feed inclusion, direct profile navigation and backend-owned validation limits before frontend implementation.
+- [ ] Confirm own-post feed inclusion, direct profile navigation and backend-owned validation limits before frontend implementation.
 
 Suggested frontend review statement: “I reviewed screens 01–08 and flow 09 against WBS-3.1a. These screens and states can be implemented with the design system; required component changes are listed in this review.” This is a prompt for the reviewer, not an approval already given.
 
@@ -167,8 +188,7 @@ Articles and taxonomy administration are covered by **10–13 / WBS-3.4a**.
 Boards **14–19 / WBS-3.4b** cover issues, communities and platform review.
 Walk through 14 → 15 as the issue author, then 16 → 17 → 18 as a community admin.
 Switch to a platform administrator for 19. Alternative states on 15, 17 and 19
-are shown together for review. Search, recommendations, AI review, notifications
-and settings follow in WBS-3.4c.
+are shown together for review. Continue to **20–22** for search, feed recommendations and composer review.
 
 For the article walkthrough, open **10 → 11 → 12**, discuss the phone tabs and
 discard guard, then show **13** with its in-use deletion refusal. Frontend lead
@@ -199,6 +219,8 @@ python tools/design/generate_article_wireframes.py
 
 Generate boards **14–19** with `python tools/design/generate_issue_community_wireframes.py`.
 
+Regenerate **01, 02, 09 and 20–22** with `python tools/design/generate_discovery_wireframes.py`.
+
 To render a single existing board without regenerating its editable source:
 
 ```sh
@@ -216,9 +238,9 @@ If you edit a board in Excalidraw, export its PNG there as well; port edits back
 Keep the generators, renderer and `requirements.txt` under `tools/design/` in
 version control. The [article generator](../../tools/design/generate_article_wireframes.py)
 reuses existing board primitives and renderer. The deliverable folder contains
-19 editable sources and 19 PNG exports; scripts are not needed for presentation.
+22 editable sources and 22 PNG exports; scripts are not needed for presentation.
 
-Delivery checks: 19 source/export pairs (18 screen boards and one flow), readable state
+Delivery checks: 22 source/export pairs (21 screen boards and one flow), readable state
 notes on each screen, valid scene data, 1600 × 1100 PNG dimensions, no text overflow
 in the strict renderer, and visual inspection of new exports. The 10–13 index and
 state rows plus responsive notes cover issue #85; human approvals remain separate.
