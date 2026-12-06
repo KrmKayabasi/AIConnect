@@ -6,8 +6,11 @@ from .service import (
     build_user_summaries,
     delete_user_content,
     follow_stats,
+    follower_counts,
     following_ids,
+    most_followed_user_ids,
     post_belongs_to,
+    second_degree_follow_counts,
 )
 
 __all__ = [
@@ -15,10 +18,13 @@ __all__ = [
     "build_user_summaries",
     "delete_user_content",
     "follow_stats",
+    "follower_counts",
     "following_ids",
     "get_owned_media",
     "load_media_bytes",
+    "most_followed_user_ids",
     "post_belongs_to",
     "schemas",
+    "second_degree_follow_counts",
     "service",
 ]

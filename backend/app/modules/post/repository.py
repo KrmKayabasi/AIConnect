@@ -318,6 +318,58 @@ def get_follower_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
     return list(db.scalars(select(Follow.follower_id).where(Follow.followee_id == user_id)).all())
 
 
+def count_followed_by_users(
+    db: Session,
+    follower_ids: Sequence[uuid.UUID],
+    exclude_user_ids: Sequence[uuid.UUID] = (),
+) -> dict[uuid.UUID, int]:
+    """Return ``{candidate_id: count_of_follower_ids_following_candidate}``."""
+    if not follower_ids:
+        return {}
+    stmt = select(Follow.followee_id, func.count().label("cnt")).where(
+        Follow.follower_id.in_(follower_ids)
+    )
+    if exclude_user_ids:
+        stmt = stmt.where(Follow.followee_id.notin_(exclude_user_ids))
+    stmt = stmt.group_by(Follow.followee_id)
+    return {row.followee_id: int(row.cnt) for row in db.execute(stmt).all()}
+
+
+def get_follower_counts(
+    db: Session,
+    user_ids: Sequence[uuid.UUID],
+) -> dict[uuid.UUID, int]:
+    """Return ``{user_id: total_follower_count}`` for the requested users (omitting zeros)."""
+    if not user_ids:
+        return {}
+    rows = db.execute(
+        select(Follow.followee_id, func.count().label("cnt"))
+        .where(Follow.followee_id.in_(user_ids))
+        .group_by(Follow.followee_id)
+    ).all()
+    return {row.followee_id: int(row.cnt) for row in rows}
+
+
+def list_most_followed_user_ids(
+    db: Session,
+    *,
+    exclude_user_ids: Sequence[uuid.UUID] = (),
+    limit: int,
+) -> list[uuid.UUID]:
+    """Return up to ``limit`` followee IDs ordered by follower count desc, user ID asc."""
+    if limit <= 0:
+        return []
+    stmt = select(Follow.followee_id)
+    if exclude_user_ids:
+        stmt = stmt.where(Follow.followee_id.notin_(exclude_user_ids))
+    stmt = (
+        stmt.group_by(Follow.followee_id)
+        .order_by(func.count().desc(), Follow.followee_id.asc())
+        .limit(limit)
+    )
+    return list(db.scalars(stmt).all())
+
+
 def list_follow_relations(
     db: Session,
     user_id: uuid.UUID,

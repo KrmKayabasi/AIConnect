@@ -104,3 +104,36 @@ def delete_user(db: Session, user_id: uuid.UUID) -> None:
 
 def count_tag_usage(db: Session, tag_id: uuid.UUID) -> int:
     return db.scalar(select(func.count()).where(UserInterest.tag_id == tag_id))
+
+
+def count_shared_interest_users(
+    db: Session,
+    user_id: uuid.UUID,
+    exclude_user_ids: Sequence[uuid.UUID] = (),
+) -> dict[uuid.UUID, int]:
+    """Return ``{user_id: shared_tag_count}`` for users sharing at least one tag."""
+    caller_tags = select(UserInterest.tag_id).where(UserInterest.user_id == user_id)
+    stmt = select(UserInterest.user_id, func.count().label("cnt")).where(
+        UserInterest.tag_id.in_(caller_tags),
+        UserInterest.user_id != user_id,
+    )
+    if exclude_user_ids:
+        stmt = stmt.where(UserInterest.user_id.notin_(exclude_user_ids))
+    stmt = stmt.group_by(UserInterest.user_id)
+    return {row.user_id: int(row.cnt) for row in db.execute(stmt).all()}
+
+
+def list_user_ids(
+    db: Session,
+    *,
+    exclude_user_ids: Sequence[uuid.UUID] = (),
+    limit: int,
+) -> list[uuid.UUID]:
+    """Return up to ``limit`` user IDs ordered ascending by UUID."""
+    if limit <= 0:
+        return []
+    stmt = select(User.id)
+    if exclude_user_ids:
+        stmt = stmt.where(User.id.notin_(exclude_user_ids))
+    stmt = stmt.order_by(User.id.asc()).limit(limit)
+    return list(db.scalars(stmt).all())

@@ -7113,6 +7113,79 @@
         }
       }
     },
+    "/api/v1/recommendations/users": {
+      "get": {
+        "tags": [
+          "recommendation"
+        ],
+        "summary": "Recommend \"Who to follow\" users (FR-55, FR-56)",
+        "description": "Return a bounded, deterministically ranked \"Who to follow\" list for the caller.\n\nCandidates (FR-55): members who share at least one interest tag with the caller or\nare followed by at least one user the caller follows. The caller and users the caller\nalready follows are always excluded.\n\nRanking rule:\n  1. ``shared_interest_tags + followed_users_following_candidate`` descending,\n  2. candidate's total ``follower_count`` descending,\n  3. candidate's ``user_id`` ascending.\n\nFallback rule (FR-56): when no candidate qualifies under FR-55, return eligible users\n(still excluding the caller and already-followed users) ordered by total\n``follower_count`` descending, then ``user_id`` ascending.",
+        "operationId": "recommend_users_api_v1_recommendations_users_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "description": "Maximum number of recommended users to return (1-50).",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Maximum number of recommended users to return (1-50)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserRecommendationList"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/ai/models": {
       "get": {
         "tags": [
@@ -10982,6 +11055,23 @@
         ],
         "title": "UserProfileResponse",
         "description": "Public-to-members profile view (FR-05); never exposes email or storage keys."
+      },
+      "UserRecommendationList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "UserRecommendationList",
+        "description": "Bounded, deterministically ranked \"Who to follow\" list (FR-55, FR-56)."
       },
       "UserResponse": {
         "properties": {
