@@ -124,6 +124,53 @@ def following_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
         raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
 
 
+def second_degree_follow_counts(
+    db: Session,
+    *,
+    follower_ids: Iterable[uuid.UUID],
+    exclude_user_ids: Iterable[uuid.UUID] = (),
+) -> dict[uuid.UUID, int]:
+    """Return ``{candidate_id: count}`` of users in ``follower_ids`` who follow the candidate."""
+    followers = list(dict.fromkeys(follower_ids))
+    if not followers:
+        return {}
+    excluded = list(dict.fromkeys(exclude_user_ids))
+    try:
+        return repository.count_followed_by_users(db, followers, excluded)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
+
+
+def follower_counts(
+    db: Session,
+    user_ids: Iterable[uuid.UUID],
+) -> dict[uuid.UUID, int]:
+    """Return total follower counts keyed by user ID (entries with zero followers omitted)."""
+    unique_ids = list(dict.fromkeys(user_ids))
+    if not unique_ids:
+        return {}
+    try:
+        return repository.get_follower_counts(db, unique_ids)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
+
+
+def most_followed_user_ids(
+    db: Session,
+    *,
+    exclude_user_ids: Iterable[uuid.UUID] = (),
+    limit: int,
+) -> list[uuid.UUID]:
+    """Return up to ``limit`` user IDs ordered by follower count desc, then user ID asc."""
+    if limit <= 0:
+        return []
+    excluded = list(dict.fromkeys(exclude_user_ids))
+    try:
+        return repository.list_most_followed_user_ids(db, exclude_user_ids=excluded, limit=limit)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
+
+
 def _require_follow_target(db: Session, user_id: uuid.UUID) -> None:
     if user_id not in account_service.get_public_users(db, [user_id]):
         raise NotFoundError("User not found.")

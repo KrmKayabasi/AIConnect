@@ -283,6 +283,36 @@ def get_public_users(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, P
     return {user.id: _public_user(user) for user in users}
 
 
+def shared_interest_user_counts(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    exclude_user_ids: Iterable[uuid.UUID] = (),
+) -> dict[uuid.UUID, int]:
+    """Return ``{candidate_id: shared_tag_count}`` for shared interest tags with caller."""
+    excluded = list(dict.fromkeys(exclude_user_ids))
+    try:
+        return repository.count_shared_interest_users(db, user_id, excluded)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+
+
+def list_user_ids(
+    db: Session,
+    *,
+    exclude_user_ids: Iterable[uuid.UUID] = (),
+    limit: int,
+) -> list[uuid.UUID]:
+    """Return up to ``limit`` user IDs ordered ascending by UUID for bounded fallbacks."""
+    if limit <= 0:
+        return []
+    excluded = list(dict.fromkeys(exclude_user_ids))
+    try:
+        return repository.list_user_ids(db, exclude_user_ids=excluded, limit=limit)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+
+
 def _profile_response(
     db: Session,
     user: User,
