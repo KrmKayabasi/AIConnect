@@ -209,27 +209,30 @@ def auth(signup):
         b.text(x, 276, 'Create your account', 27, w=w)
         b.text(x, 318, 'Join the conversation about AI.', 14, MUTED, w=w)
         b.field(x, 366, 'Username', 'alperen', w)
-        b.field(x, 446, 'Email', 'alperen@example.com', w)
+        b.field(x, 446, 'E-mail', 'alperen@example.com', w)
         b.field(x, 526, 'Password', '••••••••••••', w, password=True)
         b.field(x, 606, 'Confirm password', '••••••••••••', w, password=True)
-        b.button(x, 706, 'Create account', w, True)
+        b.text(x, 683, 'Your username is also your initial display name.', 12, MUTED, w=w)
+        b.button(x, 716, 'Create account', w, True)
         b.text(x, 770, 'Already a member?', 13, MUTED, w=146)
         b.text(x+146, 770, 'Log in →', 13, w=90)
-        b.notes('Blank form with persistent labels. Create account stays disabled until valid.',
+        b.notes('Blank form with persistent labels. Validate on submit and focus the first invalid field.',
                 'Show Creating account… and prevent another submit. Keep entered values.',
-                'Show field-level validation or account conflicts. Preserve input and offer Retry on service failure.',
+                'Show field-level validation or account conflicts. Service failure clears passwords and keeps username/e-mail.',
                 'Success → sign-in [02]. Show toggles only its adjacent password field. Mobile: hide side panel, keep one form column.',
                 'Card · Form · InputGroup · Button · Spinner · inline feedback')
     else:
+        b.box(x, 308, w, 62, SOFT, EDGE)
+        b.text(x+14, 325, 'Account created successfully. Please sign in.', 14, w=w-28)
         b.text(x, 398, 'Welcome back', 27, w=w)
         b.text(x, 440, 'Log in to your AI Connect account.', 14, MUTED, w=w)
-        b.field(x, 496, 'Email', 'alperen@example.com', w)
+        b.field(x, 496, 'Username or e-mail', 'alperen', w)
         b.field(x, 584, 'Password', '••••••••••••', w, password=True)
         b.button(x, 688, 'Log in', w, True)
         b.text(x, 752, 'New to AI Connect?', 13, MUTED, w=152)
         b.text(x+152, 752, 'Sign up →', 13, w=100)
-        b.notes('Labeled blank credentials. Disable Log in until both fields are filled.',
-                'Show Signing in… and prevent another submit. Keep email; mask password.',
+        b.notes('Labeled blank credentials. After registration show success and prefill the username.',
+                'Show Signing in… and prevent another submit. Keep the identifier; mask the password.',
                 'Generic invalid-credentials alert. Rate limit shows retry wait; service failure offers Retry.',
                 'Success → feed [06] or requested route. Sign up → [01]. Show is a separate end control. Mobile: form fills available width.',
                 'Card · Form · InputGroup · Alert · Button · Spinner')
@@ -396,8 +399,8 @@ def flow():
     b = Board('09-user-flow', '09 / From visitor to first follow',
               'CUSTOMER WALKTHROUGH     ·     Six steps, with clear recovery paths')
     b.text(64, 176, 'THE CORE JOURNEY', 12, MUTED, w=500)
-    cards = [(64, 236, '01', 'Arrive', 'Visitor', 'Open Sign up [01].\nExisting members use Log in [02].'),
-             (616, 236, '02', 'Register', 'Sign up · screen 01', 'Create a valid account.\nThen log in [02] to continue.'),
+    cards = [(64, 236, '01', 'Register', 'Visitor · screen 01', 'Choose username, e-mail and password.\nConfirm password and create account.'),
+             (616, 236, '02', 'Sign in', 'Log in · screen 02', 'Account created. Enter your password.\nExisting members start here.'),
              (1168, 236, '03', 'Read the feed', 'Home · screen 06', 'See welcome or latest posts.\nChoose Create post.'),
              (1168, 582, '04', 'Create a post', 'Composer · screen 07', 'Write text and attach media.\nPublish → post detail [08].'),
              (616, 582, '05', 'View a profile', 'Profile · screen 04', 'Return to feed after publishing.\nOpen a known profile link.'),
@@ -411,8 +414,8 @@ def flow():
     for a, z in [((432, 344), (616, 344)), ((984, 344), (1168, 344)),
                  ((1352, 454), (1352, 582)), ((1168, 690), (984, 690)), ((616, 690), (432, 690))]:
         b.line(*a, *z, arrow=True, color='#9198a3')
-    b.text(456, 314, 'Sign up', 12, MUTED, w=132, align='center')
-    b.text(1008, 314, 'Log in', 12, MUTED, w=132, align='center')
+    b.text(456, 314, 'Account created', 12, MUTED, w=132, align='center')
+    b.text(1008, 314, 'Authenticated', 12, MUTED, w=132, align='center')
     b.text(1374, 508, 'Compose', 12, MUTED, w=116)
     b.text(1008, 660, 'Publish & return', 12, MUTED, w=132, align='center')
     b.text(456, 660, 'Follow', 12, MUTED, w=132, align='center')
