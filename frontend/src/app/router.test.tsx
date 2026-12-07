@@ -14,12 +14,6 @@ function renderAt(path: string) {
 }
 
 describe('app router', () => {
-  it('shows the communities placeholder page at /communities', async () => {
-    renderAt('/communities');
-
-    expect(await screen.findByRole('heading', { name: 'Communities' })).toBeInTheDocument();
-  });
-
   it('shows the 404 page for /groups', async () => {
     renderAt('/groups');
 
@@ -36,6 +30,11 @@ describe('app router', () => {
   });
 
   it.each([
+    '/communities',
+    '/communities/atlas',
+    '/communities/atlas/members',
+    '/communities/atlas/new',
+    '/admin/communities',
     '/articles',
     '/articles/new',
     '/admin/taxonomy',

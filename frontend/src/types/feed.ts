@@ -36,6 +36,7 @@ export interface PostResponse {
 }
 
 export interface PostCreateRequest {
+  community_id?: string;
   body?: string | null;
   media_ids?: string[];
 }
