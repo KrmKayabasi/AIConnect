@@ -22,7 +22,7 @@ import {
 } from '@features/article';
 import { CommunitiesPage, CommunityPage, ReviewQueue } from '@features/community';
 import { HomePage, PostComposerPage, PostDetailPage, PostEditPage } from '@features/feed';
-import { IssuesPage } from '@features/issue';
+import { IssueDetailPage, IssueEditorPage, IssuesPage } from '@features/issue';
 import { NotificationsPage } from '@features/notification';
 import { RecommendationsPage } from '@features/recommendation';
 import { SearchPage } from '@features/search';
@@ -46,7 +46,6 @@ export const appRoutes: RouteObject[] = [
     element: <MainLayout />,
     children: [
       { path: '/', element: <HomePage /> },
-      { path: '/issues', element: <IssuesPage /> },
       { path: '/search', element: <SearchPage /> },
       { path: '/recommendations', element: <RecommendationsPage /> },
       ...devOnlyRoutes,
@@ -83,6 +82,10 @@ export const appRoutes: RouteObject[] = [
           { path: '/articles/new', element: <ArticleEditorPage mode="create" /> },
           { path: '/articles/:articleId', element: <ArticleDetailPage /> },
           { path: '/articles/:articleId/edit', element: <ArticleEditorPage mode="edit" /> },
+          { path: '/issues', element: <IssuesPage /> },
+          { path: '/issues/new', element: <IssueEditorPage mode="create" /> },
+          { path: '/issues/:issueId', element: <IssueDetailPage /> },
+          { path: '/issues/:issueId/edit', element: <IssueEditorPage mode="edit" /> },
           {
             path: '/admin/taxonomy',
             element: (

@@ -1759,7 +1759,7 @@ describe('WBS-4.4a account pages and forms', () => {
               jsonResponse({ detail: 'Unavailable.', code: 'service_unavailable' }, 503),
             );
           }
-          if (url.includes('/posts') || url.includes('/articles')) {
+          if (url.includes('/posts') || url.includes('/articles') || url.includes('/issues')) {
             return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
           }
           return Promise.resolve(jsonResponse({ detail: 'Unexpected' }, 500));
