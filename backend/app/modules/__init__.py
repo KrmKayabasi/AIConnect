@@ -106,6 +106,7 @@ def get_openapi_tags(modules: tuple[ModuleInfo, ...] = MODULES) -> list[dict[str
 
 
 def load_all_models(modules: tuple[ModuleInfo, ...] = MODULES) -> None:
-    """Import SQLAlchemy model modules for every registered backend module."""
+    """Import SQLAlchemy model modules for registered modules and shared core tables."""
+    import_module("app.core.outbox")
     for module in modules:
         module.import_models()

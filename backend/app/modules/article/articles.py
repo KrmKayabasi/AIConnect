@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import NotFoundError, validation_error
 from app.core.markdown import markdown_to_text
+from app.core.outbox import record_event
 from app.core.pagination import CursorPage, decode_cursor, encode_cursor
 from app.modules.account import ensure_author
 from app.modules.account.schemas import UserResponse
@@ -76,6 +77,13 @@ def publish(db: Session, user: UserResponse, data: ArticleCreate) -> ArticleResp
         db.add(article)
         db.flush()
         repository.replace_tags(db, article, data.tag_ids)
+        if article.status == ArticleStatus.PUBLISHED:
+            record_event(
+                db,
+                event_type="article.published",
+                entity_type="article",
+                entity_id=article.id,
+            )
         result = _detail(db, article, user)
         db.commit()
         return result
@@ -111,6 +119,13 @@ def update(
                 changed = True
         if changed:
             article.edited_at = datetime.now(UTC)
+        if article.status == ArticleStatus.PUBLISHED:
+            record_event(
+                db,
+                event_type="article.updated",
+                entity_type="article",
+                entity_id=article.id,
+            )
         result = _detail(db, article, user)
         db.commit()
         return result
@@ -120,7 +135,16 @@ def delete_article(db: Session, user: UserResponse, article_id: uuid.UUID) -> No
     with database_operation(db):
         article = _visible(db, article_id, user, lock=True)
         ensure_author(article.author_id, user)
+        was_published = article.status == ArticleStatus.PUBLISHED
+        deleted_id = article.id
         db.delete(article)
+        if was_published:
+            record_event(
+                db,
+                event_type="article.deleted",
+                entity_type="article",
+                entity_id=deleted_id,
+            )
         db.commit()
 
 

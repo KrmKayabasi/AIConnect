@@ -25,6 +25,7 @@ from app.core.errors import (
     TokenInvalidError,
     validation_error,
 )
+from app.core.outbox import record_event
 from app.core.rate_limit import RateLimit
 from app.modules.article import service as article_service
 from app.modules.article.schemas import TagResponse
@@ -99,6 +100,7 @@ def register(db: Session, data: RegisterRequest) -> UserResponse:
             role=role,
             password_hash=security.hash_password(data.password.get_secret_value()),
         )
+        record_event(db, event_type="user.created", entity_type="user", entity_id=user.id)
         db.commit()
         return _user_response(user)
     except IntegrityError as exc:
@@ -396,6 +398,7 @@ def update_profile(
             user.bio = data.bio
         if "interest_tag_ids" in data.model_fields_set:
             repository.replace_user_interests(db, user.id, data.interest_tag_ids or [])
+        record_event(db, event_type="user.updated", entity_type="user", entity_id=user.id)
         db.commit()
     except SQLAlchemyError:
         db.rollback()
@@ -526,6 +529,7 @@ def delete_account(
         object_keys.extend(media_keys)
         issue_service.delete_user_replies(db, user_id)
         repository.delete_user(db, user_id)
+        record_event(db, event_type="user.deleted", entity_type="user", entity_id=user_id)
         db.commit()
         db.expire_all()
     except SQLAlchemyError:

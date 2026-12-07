@@ -28,6 +28,7 @@ from app.core.errors import (
     ServiceUnavailableError,
     validation_error,
 )
+from app.core.outbox import record_event
 from app.core.pagination import CursorPage, Page, decode_cursor, encode_cursor
 from app.modules.account.schemas import UserResponse
 from app.modules.post import service as post_service
@@ -161,6 +162,12 @@ def handle_user_deletion(db: Session, user_id: uuid.UUID) -> None:
         else:
             community.status = CommunityStatus.ARCHIVED
             community.archived_at = datetime.now(UTC)
+            record_event(
+                db,
+                event_type="community.archived",
+                entity_type="community",
+                entity_id=community.id,
+            )
     db.flush()
 
 
@@ -448,6 +455,12 @@ def review_request(
         db.flush()
         if community.status == CommunityStatus.APPROVED and community.requested_by:
             repository.add_membership(db, community.id, community.requested_by, CommunityRole.ADMIN)
+            record_event(
+                db,
+                event_type="community.approved",
+                entity_type="community",
+                entity_id=community.id,
+            )
         db.commit()
     return _request_response(db, community, user.id)
 
@@ -511,6 +524,12 @@ def update_community(
         else:
             write(None)
             db.flush()
+        record_event(
+            db,
+            event_type="community.updated",
+            entity_type="community",
+            entity_id=community.id,
+        )
         db.commit()
     return _community_response(db, community, user.id)
 
@@ -531,6 +550,12 @@ def archive_community(
         if community.status == CommunityStatus.APPROVED:
             community.status = CommunityStatus(data.status)
             community.archived_at = datetime.now(UTC)
+            record_event(
+                db,
+                event_type="community.archived",
+                entity_type="community",
+                entity_id=community.id,
+            )
             db.flush()
         elif community.status != CommunityStatus.ARCHIVED:
             raise ConflictError("Only an approved community can be archived.")
@@ -663,6 +688,13 @@ def delete_community(db: Session, *, user: UserResponse, community_id: uuid.UUID
             raise _community_not_found()
         _ensure_platform_admin(user)
         object_keys = post_service.community_media_keys(db, community.id)
-        repository.delete_community(db, community.id)
+        deleted_id = community.id
+        repository.delete_community(db, deleted_id)
+        record_event(
+            db,
+            event_type="community.deleted",
+            entity_type="community",
+            entity_id=deleted_id,
+        )
         db.commit()
     post_service.delete_media_objects(object_keys, context=f"deleting community {community_id}")

@@ -192,6 +192,11 @@ class Settings(BaseSettings):
     AI_WORKER_STALE_SECONDS: int = Field(default=120, ge=1)
     AI_QUEUE_STALE_SECONDS: int = Field(default=300, ge=1)
     AI_WORKER_HEARTBEAT_PATH: str = "/tmp/ai_worker_heartbeat"
+    CONTENT_EVENTS_TOPIC: str = "content.events"
+    OUTBOX_RELAY_BATCH_SIZE: int = Field(default=100, ge=1)
+    OUTBOX_RELAY_POLL_INTERVAL_SECONDS: float = Field(default=0.5, gt=0.0)
+    OUTBOX_RELAY_MAX_BACKOFF_SECONDS: float = Field(default=10.0, gt=0.0)
+    OUTBOX_RELAY_HEARTBEAT_PATH: str = "/tmp/event_relay_heartbeat"
 
     @field_validator(
         "AI_API_KEY",

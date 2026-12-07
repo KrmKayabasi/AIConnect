@@ -43,6 +43,11 @@ ERD_TABLE_OWNERS: dict[str, str] = {
     "ai_suggestions": "ai_assistant",
 }
 
+# Shared infrastructure tables residing in app.core rather than a single feature module.
+CORE_TABLE_MODULES: dict[str, str] = {
+    "event_outbox": "app.core.outbox",
+}
+
 CONSTRAINT_PREFIXES: dict[type, str] = {
     PrimaryKeyConstraint: "pk",
     ForeignKeyConstraint: "fk",
@@ -70,7 +75,7 @@ def _erd_mappers() -> list[Mapper]:
 
 def test_metadata_contains_exactly_the_erd_tables(erd_tables: list[Table]) -> None:
     assert len(ERD_TABLE_OWNERS) == 22
-    assert set(Base.metadata.tables) == set(ERD_TABLE_OWNERS)
+    assert set(Base.metadata.tables) == set(ERD_TABLE_OWNERS) | set(CORE_TABLE_MODULES)
 
 
 def test_each_table_is_defined_in_its_owning_module(erd_tables: list[Table]) -> None:
@@ -79,6 +84,15 @@ def test_each_table_is_defined_in_its_owning_module(erd_tables: list[Table]) -> 
     assert set(mapped) == set(ERD_TABLE_OWNERS)
     for table_name, owner in ERD_TABLE_OWNERS.items():
         assert mapped[table_name].__module__ == f"app.modules.{owner}.models", table_name
+
+    all_mapped = {
+        mapper.local_table.name: mapper.class_
+        for mapper in Base.registry.mappers
+        if getattr(mapper.local_table, "name", None) in CORE_TABLE_MODULES
+    }
+    assert set(all_mapped) == set(CORE_TABLE_MODULES)
+    for table_name, module_path in CORE_TABLE_MODULES.items():
+        assert all_mapped[table_name].__module__ == module_path, table_name
 
 
 def test_modules_without_tables_are_not_loaded_for_models() -> None:
@@ -98,7 +112,8 @@ def test_relationships_stay_inside_their_module(erd_tables: list[Table]) -> None
 
 
 def test_every_constraint_and_index_has_a_convention_name(erd_tables: list[Table]) -> None:
-    for table in erd_tables:
+    core_tables = [Base.metadata.tables[name] for name in sorted(CORE_TABLE_MODULES)]
+    for table in [*erd_tables, *core_tables]:
         for constraint in table.constraints:
             prefix = CONSTRAINT_PREFIXES[type(constraint)]
             name = constraint.name

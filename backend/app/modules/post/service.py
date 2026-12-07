@@ -22,6 +22,7 @@ from app.core.errors import (
     ServiceUnavailableError,
     validation_error,
 )
+from app.core.outbox import record_event
 from app.core.pagination import CursorPage, decode_cursor, encode_cursor
 from app.core.sanitize import clean_plain_text
 from app.modules.account import service as account_service
@@ -317,6 +318,7 @@ def create_post(
         if community_id is None:
             follower_ids = repository.get_follower_ids(db, author.id)
             cache.schedule_feed_invalidation(db, [author.id, *follower_ids])
+        record_event(db, event_type="post.created", entity_type="post", entity_id=post.id)
         db.commit()
         db.refresh(post)
     except ServiceUnavailableError:
@@ -433,6 +435,7 @@ def update_post(
                 patched_post_id=post.id,
             )
             post.ai_assisted = True
+        record_event(db, event_type="post.updated", entity_type="post", entity_id=post.id)
         db.commit()
         db.refresh(post)
     except SQLAlchemyError:
@@ -473,11 +476,13 @@ def delete_post(
         )
 
     object_keys = [item.object_key for item in post.media]
+    deleted_post_id = post.id
     try:
         if post.community_id is None:
             follower_ids = repository.get_follower_ids(db, post.author_id)
             cache.schedule_feed_invalidation(db, [post.author_id, *follower_ids])
         repository.delete_post(db, post)
+        record_event(db, event_type="post.deleted", entity_type="post", entity_id=deleted_post_id)
         db.commit()
     except SQLAlchemyError:
         db.rollback()

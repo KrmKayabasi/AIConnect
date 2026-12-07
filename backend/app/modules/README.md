@@ -175,3 +175,24 @@ the author guard and matrix runners and never ship in `create_app()`.
 4. **Verify:**
    - Start or reload the backend and open `http://localhost:8000/docs` — `<my_module>` appears automatically under `/api/v1` with its OpenAPI tag, without touching `app/main.py` or `alembic/env.py`.
    - Run `pytest` and `ruff check` before opening a pull request.
+
+## Content Events & Outbox (WBS-9.1a)
+
+Feature services record domain events in the same database transaction via
+`record_event(db, event_type=..., entity_type=..., entity_id=...)` from
+`app.core.outbox` (never in routers). `python -m app.core.outbox_relay` publishes
+rows from `event_outbox` to `content.events` (keyed by `<entity_id>`), carrying
+only the Design Spec `EventEnvelope` (`event_id`, `type`, `version`,
+`occurred_at`, `entity_type`, `entity_id`) — never user text, emails, or media keys.
+
+| `entity_type` | Event `type` | Trigger |
+|---|---|---|
+| `post` | `post.created`, `post.updated`, `post.deleted` | Post creation, text/provenance edit, and deletion by author or community admin (FR-85). |
+| `article` | `article.published`, `article.updated`, `article.deleted` | Published article lifecycle only; drafts publish nothing. |
+| `issue` | `issue.created`, `issue.updated`, `issue.status_changed`, `issue.deleted` | Opening, editing, closing/reopening, and deleting an issue. |
+| `community` | `community.approved`, `community.updated`, `community.archived`, `community.deleted` | Request approval, name/description edit, archiving, and bulk community deletion. |
+| `user` | `user.created`, `user.updated`, `user.deleted` | Registration, profile edits (name, username, bio, interest tags), and bulk account deletion. |
+
+Account deletion (`user.deleted`) and community deletion (`community.deleted`) emit
+one bulk event rather than one event per cascaded item; consumers delete related
+index documents by query.
