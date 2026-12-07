@@ -1,4 +1,5 @@
-import { useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useState, type ReactNode } from 'react';
+import { dedupeById } from '@features/feed';
 import { ConfirmModal } from '@/components/ui';
 import { ApiError } from '@shared/api/client';
 import { useCommunityAction } from './api/community';
@@ -15,7 +16,7 @@ export function Problem({ error, retry }: { error: unknown; retry?: () => void }
     <div role="alert" className="alert alert-danger">
       {detail}{' '}
       {retry && (
-        <button className="btn btn-link" onClick={retry}>
+        <button type="button" className="btn btn-link" onClick={retry}>
           Retry
         </button>
       )}
@@ -87,23 +88,43 @@ export function CommunityForm({
     </form>
   );
 }
+const ActionContext = createContext<ReturnType<typeof useCommunityAction> | null>(null);
+
+export function ActionGroup({ children }: { children: ReactNode }) {
+  const action = useCommunityAction();
+  return (
+    <ActionContext.Provider value={action}>
+      <div>
+        <fieldset disabled={action.isPending} className="d-flex flex-wrap align-items-center gap-2">
+          {children}
+        </fieldset>
+        <Problem error={action.error} />
+      </div>
+    </ActionContext.Provider>
+  );
+}
+
 export function Action({
   label,
   confirm,
   run,
+  disabled = false,
 }: {
   label: string;
   confirm?: string;
+  disabled?: boolean;
   run: () => Promise<unknown>;
 }) {
   const [open, setOpen] = useState(false);
-  const action = useCommunityAction();
+  const action = useContext(ActionContext);
+  if (!action) throw new Error('Action requires an ActionGroup');
   const apply = () => action.mutate(run, { onSettled: () => setOpen(false) });
   return (
     <>
       <button
+        type="button"
         className={'btn btn-sm ' + (confirm ? 'btn-outline-danger' : 'btn-outline-primary')}
-        disabled={action.isPending}
+        disabled={disabled || action.isPending}
         onClick={() => (confirm ? setOpen(true) : apply())}
       >
         {label}
@@ -117,11 +138,10 @@ export function Action({
         onCancel={() => setOpen(false)}
         onConfirm={apply}
       />
-      <Problem error={action.error} />
     </>
   );
 }
-export function Collection<T>({
+export function Collection<T extends { id: string }>({
   query,
   empty,
   render,
@@ -130,6 +150,7 @@ export function Collection<T>({
     data?: { pages: { items: T[] }[] };
     error: unknown;
     isPending: boolean;
+    isFetchNextPageError: boolean;
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
     fetchNextPage: () => unknown;
@@ -138,10 +159,10 @@ export function Collection<T>({
   empty: string;
   render: (item: T) => ReactNode;
 }) {
-  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const items = dedupeById(query.data?.pages.flatMap((p) => p.items) ?? []);
   return (
     <>
-      <Problem error={query.error} retry={query.refetch} />
+      <Problem error={query.isFetchNextPageError ? null : query.error} retry={query.refetch} />
       {query.isPending ? (
         <p role="status">Loading…</p>
       ) : !items.length && !query.error ? (
@@ -149,13 +170,15 @@ export function Collection<T>({
       ) : (
         items.map(render)
       )}
-      {query.hasNextPage && (
+      {query.isFetchNextPageError && <Problem error={query.error} retry={query.fetchNextPage} />}
+      {query.hasNextPage && !query.isFetchNextPageError && (
         <button
+          type="button"
           className="btn btn-outline-secondary mt-2"
           disabled={query.isFetchingNextPage}
           onClick={() => query.fetchNextPage()}
         >
-          Load more
+          {query.isFetchingNextPage ? 'Loading more...' : 'Load more'}
         </button>
       )}
     </>

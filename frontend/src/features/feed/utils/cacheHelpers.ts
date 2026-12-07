@@ -40,6 +40,21 @@ function isPostListQuery(query: Query): boolean {
   );
 }
 
+/** Archiving or deleting a community also changes profile lists and post availability. */
+export function invalidateCommunityPosts(client: QueryClient, communityId: string) {
+  return client.invalidateQueries({
+    predicate: (query) => {
+      const [scope, , resource] = query.queryKey;
+      if (scope === 'users' && resource === 'posts') return true;
+      return (
+        scope === 'posts' &&
+        query.queryKey.length === 2 &&
+        (query.state.data as PostResponse | undefined)?.community_id === communityId
+      );
+    },
+  });
+}
+
 function mapInfiniteItems<T extends { id: string }>(
   data: InfiniteData<CursorPage<T>> | undefined,
   mapper: (item: T) => T,

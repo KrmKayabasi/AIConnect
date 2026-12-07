@@ -290,8 +290,18 @@ export function MainLayout() {
             ))}
             {isAuthenticated && user?.role === 'admin' && (
               <li>
-                <NavLink className="aic-sidenav-link" onClick={closeMenu} to="/admin/communities">
-                  Community review queue
+                <NavLink
+                  className={({ isActive }) =>
+                    `aic-sidenav-link ${isActive ? 'is-active' : ''}`.trim()
+                  }
+                  onClick={closeMenu}
+                  to="/admin/communities"
+                >
+                  <NavIcon>
+                    <rect x="4" y="4" width="16" height="17" rx="2" />
+                    <path d="m8 12 3 3 5-6" />
+                  </NavIcon>
+                  <span>Community review queue</span>
                 </NavLink>
               </li>
             )}

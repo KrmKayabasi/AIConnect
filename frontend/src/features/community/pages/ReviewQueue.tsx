@@ -1,9 +1,17 @@
 import { useState } from 'react';
-import { Action, Panel, Problem } from '../components';
+import { useQueryClient } from '@tanstack/react-query';
+import { invalidateCommunityPosts } from '@features/feed';
+import { Action, ActionGroup, Panel, Problem } from '../components';
 import { pathFor, useQueue, write, type Status, type RequestRow } from '../api/community';
 function ReviewRow({ r }: { r: RequestRow }) {
   const [reason, setReason] = useState('');
   const path = pathFor(r.id);
+  const client = useQueryClient();
+  const hideCommunity = async (archive: boolean) => {
+    if (archive) await write(path + '/status', 'PUT', { status: 'archived' });
+    else await write(path, 'DELETE');
+    await invalidateCommunityPosts(client, r.id);
+  };
   const review = (status: 'approved' | 'rejected') =>
     write('/admin/community-requests/' + r.id, 'PATCH', {
       status,
@@ -11,7 +19,7 @@ function ReviewRow({ r }: { r: RequestRow }) {
     });
   return (
     <Panel title={r.name}>
-      <p>{r.description}</p>
+      {r.description && <p>{r.description}</p>}
       <p className="small text-body-secondary">
         {r.requester?.display_name ?? 'Deleted account'} ·{' '}
         {new Date(r.created_at).toLocaleDateString()} · {r.status}
@@ -31,32 +39,26 @@ function ReviewRow({ r }: { r: RequestRow }) {
           />
         </>
       )}
-      <div className="d-flex flex-wrap gap-2">
+      <ActionGroup>
         {r.status === 'pending' && (
           <>
             <Action label="Approve" run={() => review('approved')} />
-            {reason.trim() ? (
-              <Action label="Reject" run={() => review('rejected')} />
-            ) : (
-              <button className="btn btn-sm btn-outline-secondary" disabled>
-                Reject
-              </button>
-            )}
+            <Action label="Reject" disabled={!reason.trim()} run={() => review('rejected')} />
           </>
         )}
         {r.status === 'approved' && (
           <Action
             label="Archive"
             confirm={'Archive ' + r.name + ' and hide its community feed?'}
-            run={() => write(path + '/status', 'PUT', { status: 'archived' })}
+            run={() => hideCommunity(true)}
           />
         )}
         <Action
           label="Delete community"
           confirm={'Permanently delete ' + r.name + ', its memberships, posts and media?'}
-          run={() => write(path, 'DELETE')}
+          run={() => hideCommunity(false)}
         />
-      </div>
+      </ActionGroup>
     </Panel>
   );
 }
@@ -64,6 +66,10 @@ export function ReviewQueue() {
   const [status, setStatus] = useState<Status>('pending');
   const [page, setPage] = useState(1);
   const q = useQueue(status, page);
+  if (q.data) {
+    const lastPage = Math.max(1, Math.ceil(q.data.total / 20));
+    if (page > lastPage) setPage(lastPage);
+  }
   return (
     <>
       <h1 className="aic-page-title">Community review queue</h1>
@@ -93,6 +99,7 @@ export function ReviewQueue() {
       ))}
       <div className="d-flex align-items-center gap-3">
         <button
+          type="button"
           className="btn btn-outline-secondary"
           disabled={page === 1}
           onClick={() => setPage(page - 1)}
@@ -101,6 +108,7 @@ export function ReviewQueue() {
         </button>
         Page {page}
         <button
+          type="button"
           className="btn btn-outline-secondary"
           disabled={!q.data || page * 20 >= q.data.total}
           onClick={() => setPage(page + 1)}

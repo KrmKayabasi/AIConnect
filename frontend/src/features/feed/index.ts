@@ -36,3 +36,4 @@ export {
   uploadMedia,
 } from './api/feedApi';
 export { validateMediaSelection } from './utils/mediaRules';
+export { dedupeById, removePostFromCaches, invalidateCommunityPosts } from './utils/cacheHelpers';

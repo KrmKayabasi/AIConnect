@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, apiFetch } from '@shared/api/client';
+import { Directory } from './pages/Directory';
 import { CommunityPage } from './pages/CommunityPage';
 import { ReviewQueue } from './pages/ReviewQueue';
 
@@ -26,6 +27,7 @@ function openPage(path = '/communities/atlas') {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
+          <Route path="/communities" element={<Directory />} />
           <Route path="/communities/:communityId" element={<CommunityPage />} />
           <Route path="/communities/:communityId/new" element={<CommunityPage view="compose" />} />
           <Route
@@ -37,6 +39,7 @@ function openPage(path = '/communities/atlas') {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return client;
 }
 const button = (name: string) => screen.findByRole('button', { name });
 async function confirmAction(name: string) {
@@ -129,4 +132,126 @@ it('requires a nonblank rejection reason and sends the trimmed reason', async ()
       body: { status: 'rejected', rejection_reason: 'Already covered by Atlas.' },
     }),
   );
+});
+
+it.each([404, 422])('offers a way back for unavailable and malformed IDs (%s)', async (status) => {
+  vi.mocked(apiFetch).mockRejectedValue(new ApiError(status, 'unavailable', 'Details'));
+  openPage('/communities/missing');
+  expect(await screen.findByRole('heading', { name: 'Not available' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Back to communities' })).toHaveAttribute(
+    'href',
+    '/communities',
+  );
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+});
+
+it('shows joined communities and rejection reasons and refreshes request history after submission', async () => {
+  const requests = [
+    {
+      ...detail,
+      id: 'old',
+      name: 'Past request',
+      status: 'rejected',
+      rejection_reason: 'Already exists',
+    },
+  ];
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === '/communities') return { ...empty, items: [{ ...detail, joined_by_me: true }] };
+    if (path === '/community-requests' && options?.method === 'POST') {
+      requests.push({
+        ...detail,
+        id: 'new',
+        name: 'Reading group',
+        status: 'pending',
+        rejection_reason: '',
+      });
+      return {};
+    }
+    return { ...empty, items: [...requests] };
+  });
+  openPage('/communities');
+  expect(await screen.findByRole('link', { name: 'Atlas' })).toBeVisible();
+  expect(screen.getByText('Joined')).toBeVisible();
+  expect(await screen.findByText('Reason: Already exists')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Reading group' } });
+  fireEvent.click(await button('Submit request'));
+  expect(await screen.findByText('Reading group')).toBeVisible();
+  expect(apiFetch).toHaveBeenCalledWith('/community-requests', {
+    method: 'POST',
+    body: { name: 'Reading group', description: '' },
+  });
+});
+
+it('serializes queue decisions and clamps the page when its final request is approved', async () => {
+  let approved = false;
+  let finish: () => void = () => {};
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (options?.method === 'PATCH') {
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      approved = true;
+      return {};
+    }
+    const second = path.endsWith('page=2');
+    return {
+      total: approved ? 20 : 21,
+      items:
+        second && approved
+          ? []
+          : [
+              {
+                ...detail,
+                id: second ? 'last' : 'first',
+                name: second ? 'Last request' : 'First request',
+                status: 'pending',
+                created_at: '2026-12-01',
+              },
+            ],
+    };
+  });
+  openPage('/admin/communities');
+  await screen.findByText('First request');
+  fireEvent.click(await button('Next'));
+  await screen.findByText('Last request');
+  fireEvent.change(screen.getByLabelText('Rejection reason'), { target: { value: 'Duplicate' } });
+  fireEvent.click(await button('Approve'));
+  expect(await button('Delete community')).toBeDisabled();
+  expect(await button('Reject')).toBeDisabled();
+  finish();
+  expect(await screen.findByText('First request')).toBeVisible();
+  expect(await button('Previous')).toBeDisabled();
+});
+
+it('removes a post by another author from the community and cached profile after confirmed deletion', async () => {
+  const post = {
+    id: 'post1',
+    body: 'A community update',
+    author: { id: 'other', username: 'other', display_name: 'Other', avatar_url: null },
+    media: [],
+    created_at: '2026-12-01',
+    like_count: 0,
+    comment_count: 0,
+  };
+  let deleted = false;
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === '/posts/post1' && options?.method === 'DELETE') {
+      deleted = true;
+      return;
+    }
+    if (path.endsWith('/posts')) return { ...empty, items: deleted ? [] : [post] };
+    return { ...detail, my_role: 'admin', joined_by_me: true };
+  });
+  const client = openPage();
+  client.setQueryData(['posts', 'post1'], post);
+  client.setQueryData(['users', 'other', 'posts'], {
+    pages: [{ ...empty, items: [post] }],
+    pageParams: [null],
+  });
+  await confirmAction('Delete post');
+  expect(await screen.findByText('No posts yet.')).toBeVisible();
+  expect(client.getQueryData(['posts', 'post1'])).toBeUndefined();
+  expect(client.getQueryData(['users', 'other', 'posts'])).toMatchObject({
+    pages: [{ items: [] }],
+  });
 });

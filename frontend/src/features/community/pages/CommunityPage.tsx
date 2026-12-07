@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@features/account';
-import { FeedPostCard, PostComposerPage, deletePost } from '@features/feed';
+import { FeedPostCard, PostComposerPage, deletePost, removePostFromCaches } from '@features/feed';
 import type { PostResponse } from '@/types/feed';
+import { EmptyState } from '@/components/ui';
 import { ApiError } from '@shared/api/client';
-import { Collection, CommunityForm, Action, Problem, Panel } from '../components';
+import { Collection, CommunityForm, Action, ActionGroup, Problem, Panel } from '../components';
 import {
   useCommunity,
   useCollection,
@@ -26,33 +27,36 @@ function CommunityFeed({ c }: { c: Community }) {
       <div className="aic-card p-4 mb-3 text-break">
         <Link to="/communities">Communities</Link>
         <h1 className="aic-page-title mt-3">{c.name}</h1>
-        <p>{c.description}</p>
+        {c.description && <p>{c.description}</p>}
         <Link to={path + '/members'}>
           {c.member_count} {c.member_count === 1 ? 'member' : 'members'}
         </Link>
-        <div className="d-flex flex-wrap gap-2 mt-3">
-          {c.joined_by_me ? (
-            <Action
-              label="Leave"
-              confirm={'Leave ' + c.name + '? You can join again to post.'}
-              run={() => write(path + '/members/me', 'DELETE')}
-            />
-          ) : (
-            <Action label="Join" run={() => write(path + '/members/me', 'PUT')} />
-          )}
-          {(c.my_role === 'admin' || user?.role === 'admin') && (
-            <button
-              className="btn btn-sm btn-outline-secondary"
-              onClick={() => setEditing(!editing)}
-            >
-              {editing ? 'Cancel edit' : 'Edit community'}
-            </button>
-          )}
-          {c.joined_by_me && (
-            <Link className="btn btn-primary btn-sm" to={path + '/new'}>
-              Create post
-            </Link>
-          )}
+        <div className="mt-3">
+          <ActionGroup>
+            {c.joined_by_me ? (
+              <Action
+                label="Leave"
+                confirm={'Leave ' + c.name + '? You can join again to post.'}
+                run={() => write(path + '/members/me', 'DELETE')}
+              />
+            ) : (
+              <Action label="Join" run={() => write(path + '/members/me', 'PUT')} />
+            )}
+            {(c.my_role === 'admin' || user?.role === 'admin') && (
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary"
+                onClick={() => setEditing(!editing)}
+              >
+                {editing ? 'Cancel edit' : 'Edit community'}
+              </button>
+            )}
+            {c.joined_by_me && (
+              <Link className="btn btn-primary btn-sm" to={path + '/new'}>
+                Create post
+              </Link>
+            )}
+          </ActionGroup>
         </div>
       </div>
       {editing && (user?.role === 'admin' || c.my_role === 'admin') && (
@@ -74,17 +78,16 @@ function CommunityFeed({ c }: { c: Community }) {
             post={post}
             headerActions={
               (c.my_role === 'admin' || user?.id === post.author.id) && (
-                <Action
-                  label="Delete post"
-                  confirm="Permanently delete this post and its comments and media?"
-                  run={async () => {
-                    await deletePost(post.id);
-                    await client.invalidateQueries({
-                      queryKey: ['users', post.author.id, 'posts'],
-                    });
-                    client.removeQueries({ queryKey: ['posts', post.id] });
-                  }}
-                />
+                <ActionGroup>
+                  <Action
+                    label="Delete post"
+                    confirm="Permanently delete this post and its comments and media?"
+                    run={async () => {
+                      await deletePost(post.id);
+                      removePostFromCaches(client, post.id);
+                    }}
+                  />
+                </ActionGroup>
               )
             }
           />
@@ -117,7 +120,7 @@ function Members({ c }: { c: Community }) {
                   <small>@{m.username}</small> <span className="badge text-bg-light">{m.role}</span>
                 </div>
                 {c.my_role === 'admin' && (
-                  <div className="d-flex flex-wrap gap-2">
+                  <ActionGroup>
                     <Action
                       label={admin ? 'Demote' : 'Promote'}
                       run={() =>
@@ -129,7 +132,7 @@ function Members({ c }: { c: Community }) {
                       confirm={'Remove ' + m.display_name + ' from ' + c.name + '?'}
                       run={() => write(memberPath, 'DELETE')}
                     />
-                  </div>
+                  </ActionGroup>
                 )}
               </article>
             );
@@ -142,21 +145,21 @@ function Members({ c }: { c: Community }) {
 export function CommunityPage({ view = 'feed' }: { view?: 'feed' | 'members' | 'compose' }) {
   const { communityId = '' } = useParams();
   const q = useCommunity(communityId);
-  if (q.error instanceof ApiError && q.error.status === 404)
+  if (q.error instanceof ApiError && [404, 422].includes(q.error.status))
     return (
-      <>
-        <h1>Not available</h1>
-        <Link to="/communities">Back to communities</Link>
-      </>
+      <EmptyState
+        title="Not available"
+        action={<Link to="/communities">Back to communities</Link>}
+      />
     );
   if (q.error) return <Problem error={q.error} retry={q.refetch} />;
   if (!q.data) return <p role="status">Loading community…</p>;
   if (view === 'members') return <Members key={communityId} c={q.data} />;
   if (view === 'compose')
     return q.data.joined_by_me ? (
-      <PostComposerPage key={communityId} community={{ id: communityId, name: q.data.name }} />
+      <PostComposerPage key={communityId} community={{ id: q.data.id, name: q.data.name }} />
     ) : (
-      <Link to={pathFor(communityId)}>Join this community to post</Link>
+      <Link to={pathFor(q.data.id)}>Join this community to post</Link>
     );
   return <CommunityFeed key={communityId} c={q.data} />;
 }

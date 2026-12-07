@@ -125,7 +125,7 @@ export function PostComposerPage({ community }: { community?: { id: string; name
   // Opened directly (no in-app history): Cancel goes to the feed instead of leaving the site.
   const goBack = () =>
     community
-      ? navigate('/communities/' + community.id)
+      ? navigate('/communities/' + encodeURIComponent(community.id))
       : location.key === 'default'
         ? navigate('/')
         : navigate(-1);
@@ -197,14 +197,18 @@ export function PostComposerPage({ community }: { community?: { id: string; name
       queryClient.setQueryData(feedKeys.post(post.id), post);
       if (community) {
         void queryClient.invalidateQueries({
-          queryKey: ['communities', user?.id, '/communities/' + community.id + '/posts'],
+          queryKey: [
+            'communities',
+            user?.id,
+            '/communities/' + encodeURIComponent(community.id) + '/posts',
+          ],
         });
       } else {
         prependPostToFeedCache(queryClient, post);
       }
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       guard.allowNextNavigation();
-      navigate(community ? '/communities/' + community.id : postPath(post.id));
+      navigate(community ? '/communities/' + encodeURIComponent(community.id) : postPath(post.id));
     } catch (error) {
       submittingRef.current = false;
       setSubmitting(false);
