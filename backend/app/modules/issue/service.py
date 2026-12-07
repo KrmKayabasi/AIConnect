@@ -7,7 +7,7 @@ then the parent reply or the reply being changed.
 """
 
 import uuid
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError, ServiceUnavailableError, validation_error
-from app.core.pagination import CursorPage, decode_cursor, encode_cursor
+from app.core.pagination import CursorPage, KeysetCursor, decode_cursor, encode_cursor
 from app.modules.account import ensure_author
 from app.modules.account.schemas import UserResponse
 from app.modules.account.service import get_public_users
@@ -488,3 +488,45 @@ def delete_user_replies(db: Session, user_id: uuid.UUID) -> None:
     the user go with the database cascade.
     """
     repository.remove_user_replies(db, user_id, _now())
+
+
+# --- Recommendations (WBS-9.3a, FR-54, FR-56) ---------------------------------------------
+
+
+def recent_interaction_tag_ids(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    since: datetime,
+) -> set[uuid.UUID]:
+    """Return distinct tag IDs from issues `user_id` opened, replied to, or solved since `since`."""
+    try:
+        return repository.recent_interaction_tag_ids(db, user_id, since=since)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Issue service is unavailable. Try again later.") from None
+
+
+def recommend_candidates(
+    db: Session,
+    *,
+    viewer_id: uuid.UUID,
+    exclude_author_id: uuid.UUID,
+    tag_ids: Iterable[uuid.UUID] | None,
+    after: KeysetCursor | None,
+    limit: int,
+) -> list[IssueSummary]:
+    """Return newest issue candidates before `after` for recommendation merging."""
+    unique_tags = list(dict.fromkeys(tag_ids)) if tag_ids is not None else None
+    try:
+        rows = repository.recommendation_candidates(
+            db,
+            exclude_author_id=exclude_author_id,
+            tag_ids=unique_tags,
+            after=after,
+            limit=limit,
+        )
+        if not rows:
+            return []
+        return _issues(db, viewer_id, rows, detail=False)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Issue service is unavailable. Try again later.") from None

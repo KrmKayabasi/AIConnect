@@ -7113,6 +7113,95 @@
         }
       }
     },
+    "/api/v1/recommendations/content": {
+      "get": {
+        "tags": [
+          "recommendation"
+        ],
+        "summary": "Recommend \"Suggested for you\" articles and issues (FR-54, FR-56)",
+        "description": "Return a newest-first cursor page of recommended articles and issues for the caller.\n\nCandidates (FR-54): published articles and issues not authored by the caller that share at\nleast one tag with the caller's interest tags or recent interaction tags (published articles,\nauthored issues, live issue replies, and proposed solutions within\n``RECOMMENDATION_INTERACTION_DAYS``).\n\nFallback rule (FR-56): when no matching candidate exists on the first page, fall back to the\nnewest eligible published articles and issues not authored by the caller. The chosen strategy\nis bound into the opaque cursor so subsequent pages never switch strategies.",
+        "operationId": "recommend_content_api_v1_recommendations_content_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "description": "Maximum number of recommended items to return (1-50).",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Maximum number of recommended items to return (1-50)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_ContentRecommendation_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/recommendations/users": {
       "get": {
         "tags": [
@@ -7135,11 +7224,11 @@
               "type": "integer",
               "maximum": 50,
               "minimum": 1,
-              "description": "Maximum number of recommended users to return (1-50).",
+              "description": "Maximum number of recommended items to return (1-50).",
               "default": 20,
               "title": "Limit"
             },
-            "description": "Maximum number of recommended users to return (1-50)."
+            "description": "Maximum number of recommended items to return (1-50)."
           }
         ],
         "responses": {
@@ -8537,6 +8626,96 @@
         ],
         "title": "ArticleCreate"
       },
+      "ArticleRecommendation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "author": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TopicResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagResponse"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ArticleStatus"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt"
+          },
+          "type": {
+            "type": "string",
+            "const": "article",
+            "title": "Type",
+            "default": "article"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "author",
+          "title",
+          "topic",
+          "tags",
+          "status",
+          "published_at",
+          "created_at",
+          "edited_at",
+          "excerpt"
+        ],
+        "title": "ArticleRecommendation",
+        "description": "Recommended published article summary with type discriminator (FR-54, FR-56)."
+      },
       "ArticleResponse": {
         "properties": {
           "id": {
@@ -9222,6 +9401,23 @@
         "title": "CommunityUpdate",
         "description": "Edit of an approved community's name or description (FR-49)."
       },
+      "ContentRecommendation": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ArticleRecommendation"
+          },
+          {
+            "$ref": "#/components/schemas/IssueRecommendation"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type",
+          "mapping": {
+            "article": "#/components/schemas/ArticleRecommendation",
+            "issue": "#/components/schemas/IssueRecommendation"
+          }
+        }
+      },
       "CursorPage_AIRequestResponse_": {
         "properties": {
           "items": {
@@ -9383,6 +9579,33 @@
           "items"
         ],
         "title": "CursorPage[CommunityResponse]"
+      },
+      "CursorPage_ContentRecommendation_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContentRecommendation"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[ContentRecommendation]"
       },
       "CursorPage_IssueReplyResponse_": {
         "properties": {
@@ -9763,6 +9986,90 @@
           "tag_ids"
         ],
         "title": "IssueCreate"
+      },
+      "IssueRecommendation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "author": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/TagResponse"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IssueStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "edited_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited At"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "reply_count": {
+            "type": "integer",
+            "title": "Reply Count"
+          },
+          "solution_count": {
+            "type": "integer",
+            "title": "Solution Count"
+          },
+          "type": {
+            "type": "string",
+            "const": "issue",
+            "title": "Type",
+            "default": "issue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "author",
+          "title",
+          "tags",
+          "status",
+          "created_at",
+          "edited_at",
+          "closed_at",
+          "reply_count",
+          "solution_count"
+        ],
+        "title": "IssueRecommendation",
+        "description": "Recommended issue summary with type discriminator (FR-54, FR-56)."
       },
       "IssueReplyCreate": {
         "properties": {

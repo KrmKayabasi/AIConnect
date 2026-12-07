@@ -1,10 +1,14 @@
 """Business rules and transaction boundaries for the article module."""
 
+from __future__ import annotations
+
 import re
 import unicodedata
 import uuid
 from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
+from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -16,10 +20,14 @@ from app.core.errors import (
     ServiceUnavailableError,
     validation_error,
 )
+from app.core.pagination import KeysetCursor
 
 from . import repository
 from .models import Tag, Topic
 from .schemas import TagListResponse, TagResponse, TopicListResponse, TopicResponse
+
+if TYPE_CHECKING:
+    from .responses import ArticleSummary
 
 
 def list_tags(db: Session) -> TagListResponse:
@@ -150,3 +158,38 @@ def delete_taxonomy(db: Session, entry_id: uuid.UUID, *, topic: bool) -> None:
             )
         db.delete(entry)
         db.commit()
+
+
+def recent_published_tag_ids(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    since: datetime,
+) -> set[uuid.UUID]:
+    """Return distinct tag IDs of articles `user_id` published since `since` (FR-54)."""
+    try:
+        return repository.recent_published_tag_ids(db, user_id, since=since)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Article service is unavailable. Try again later.") from None
+
+
+def recommend_candidates(
+    db: Session,
+    *,
+    viewer_id: uuid.UUID,
+    exclude_author_id: uuid.UUID,
+    tag_ids: Iterable[uuid.UUID] | None,
+    after: KeysetCursor | None,
+    limit: int,
+) -> list[ArticleSummary]:
+    """Return newest published article candidates before `after` for recommendation merging."""
+    from . import articles
+
+    return articles.recommend_candidates(
+        db,
+        viewer_id=viewer_id,
+        exclude_author_id=exclude_author_id,
+        tag_ids=tag_ids,
+        after=after,
+        limit=limit,
+    )
