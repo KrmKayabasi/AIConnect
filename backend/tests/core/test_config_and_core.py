@@ -98,6 +98,10 @@ def test_settings_database_url_encodes_special_chars_and_parses_cors() -> None:
     assert json_settings.AI_REQUEST_TOPIC == "ai.requests"
     assert json_settings.AI_WORKER_STALE_SECONDS == 120
     assert json_settings.AI_QUEUE_STALE_SECONDS == 300
+    assert json_settings.CONTENT_EVENTS_TOPIC == "content.events"
+    assert json_settings.OUTBOX_RELAY_BATCH_SIZE == 100
+    assert json_settings.OUTBOX_RELAY_POLL_INTERVAL_SECONDS == 0.5
+    assert json_settings.OUTBOX_RELAY_MAX_BACKOFF_SECONDS == 10.0
     assert Settings.model_fields["AI_MAX_VIDEOS_PER_REQUEST"].default == 1
     assert Settings.model_fields["AI_VIDEO_MAX_BYTES"].default == 10 * 1024 * 1024
     assert json_settings.AI_MAX_VIDEOS_PER_REQUEST >= 1
@@ -112,6 +116,12 @@ def test_settings_database_url_encodes_special_chars_and_parses_cors() -> None:
         Settings(_env_file=None, AI_WORKER_STALE_SECONDS=0)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, AI_QUEUE_STALE_SECONDS=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, OUTBOX_RELAY_BATCH_SIZE=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, OUTBOX_RELAY_POLL_INTERVAL_SECONDS=0)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, OUTBOX_RELAY_MAX_BACKOFF_SECONDS=0)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, AI_MAX_VIDEOS_PER_REQUEST=0)
     with pytest.raises(ValidationError):

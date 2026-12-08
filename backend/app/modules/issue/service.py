@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError, ServiceUnavailableError, validation_error
+from app.core.outbox import record_event
 from app.core.pagination import CursorPage, KeysetCursor, decode_cursor, encode_cursor
 from app.modules.account import ensure_author
 from app.modules.account.schemas import UserResponse
@@ -214,6 +215,7 @@ def create_issue(db: Session, user: UserResponse, data: IssueCreate) -> IssueRes
         db.add(issue)
         db.flush()
         repository.replace_tags(db, issue.id, data.tag_ids)
+        record_event(db, event_type="issue.created", entity_type="issue", entity_id=issue.id)
         result = _detail(db, user, issue)
         db.commit()
         return result
@@ -245,6 +247,7 @@ def update_issue(
                 changed = True
         if changed:
             issue.edited_at = _now()
+            record_event(db, event_type="issue.updated", entity_type="issue", entity_id=issue.id)
         db.flush()
         result = _detail(db, user, issue)
         db.commit()
@@ -256,7 +259,9 @@ def delete_issue(db: Session, user: UserResponse, issue_id: uuid.UUID) -> None:
     with _database(db):
         issue = _issue(db, issue_id, lock="update")
         ensure_author(issue.author_id, user)
+        deleted_id = issue.id
         db.delete(issue)
+        record_event(db, event_type="issue.deleted", entity_type="issue", entity_id=deleted_id)
         db.commit()
 
 
@@ -270,6 +275,12 @@ def set_status(
         if issue.status != status:
             issue.status = status
             issue.closed_at = _now() if status == IssueStatus.CLOSED else None
+            record_event(
+                db,
+                event_type="issue.status_changed",
+                entity_type="issue",
+                entity_id=issue.id,
+            )
             db.flush()
         result = _detail(db, user, issue)
         db.commit()

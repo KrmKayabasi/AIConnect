@@ -45,6 +45,7 @@ class _FakeProducerBackend:
         self.produced: list[tuple[str, bytes | None, bytes | None]] = []
         self._callbacks: list[Any] = []
         self.poll_calls = 0
+        self.purge_calls = 0
 
     def produce(
         self,
@@ -74,6 +75,10 @@ class _FakeProducerBackend:
                 cb = self._callbacks.pop(0)
                 cb(self.delivery_err, None)
         return self.flush_remaining
+
+    def purge(self) -> None:
+        self.purge_calls += 1
+        self._callbacks.clear()
 
 
 class _FakeRawError:
@@ -212,6 +217,8 @@ def test_kafka_producer_configures_idempotence_acks_all_and_timeout() -> None:
     assert key_bytes == str(req_id).encode("utf-8")
     assert val_bytes is not None
     assert EventEnvelope.model_validate_json(val_bytes.decode("utf-8")).entity_id == str(req_id)
+    client.purge()
+    assert backends[0].purge_calls == 1
     client.close()
 
 

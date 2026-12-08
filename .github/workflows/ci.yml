@@ -172,9 +172,9 @@ jobs:
           alembic downgrade base
           alembic upgrade head
 
-      - name: Ensure ai.requests Kafka topic exists
+      - name: Ensure Kafka topics exist
         run: |
-          python -c "from app.core.kafka import ensure_topic; ensure_topic(bootstrap_servers='localhost:9092', topic='ai.requests', num_partitions=3, replication_factor=1)"
+          python -c "from app.core.kafka import ensure_topic; ensure_topic(bootstrap_servers='localhost:9092', topic='ai.requests', num_partitions=3, replication_factor=1); ensure_topic(bootstrap_servers='localhost:9092', topic='content.events', num_partitions=3, replication_factor=1)"
 
       # conftest.py creates and uses the <POSTGRES_DB>_test database.
       - name: Run tests with coverage
