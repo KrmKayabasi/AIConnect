@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 
 from sqlalchemy import delete, func, select, tuple_
 from sqlalchemy.orm import Session, selectinload
@@ -122,4 +123,61 @@ def published_page(
         stmt = stmt.where(tuple_(Article.published_at, Article.id) < (after.created_at, after.id))
     return list(
         db.scalars(stmt.order_by(Article.published_at.desc(), Article.id.desc()).limit(limit))
+    )
+
+
+def recent_published_tag_ids(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    since: datetime,
+) -> set[uuid.UUID]:
+    """Return distinct tag IDs of articles `user_id` published at or after `since` (FR-54)."""
+    stmt = (
+        select(ArticleTag.tag_id)
+        .distinct()
+        .join(Article, Article.id == ArticleTag.article_id)
+        .where(
+            Article.author_id == user_id,
+            Article.status == ArticleStatus.PUBLISHED,
+            Article.published_at >= since,
+        )
+    )
+    return set(db.scalars(stmt).all())
+
+
+def recommendation_candidates(
+    db: Session,
+    *,
+    exclude_author_id: uuid.UUID,
+    tag_ids: Sequence[uuid.UUID] | None,
+    after: KeysetCursor | None,
+    limit: int,
+) -> list[Article]:
+    """Return published articles not by `exclude_author_id`, newest first by (created_at, id).
+
+    When `tag_ids` is given, only articles carrying at least one of those tags are returned
+    without duplicates. When `tag_ids` is None, all eligible published articles are returned
+    for the FR-56 newest-content fallback.
+    """
+    if limit <= 0 or (tag_ids is not None and not tag_ids):
+        return []
+    stmt = (
+        select(Article)
+        .where(
+            Article.status == ArticleStatus.PUBLISHED,
+            Article.author_id != exclude_author_id,
+        )
+        .options(selectinload(Article.topic), selectinload(Article.tags))
+    )
+    if tag_ids is not None:
+        stmt = stmt.where(
+            select(ArticleTag.article_id)
+            .where(ArticleTag.article_id == Article.id, ArticleTag.tag_id.in_(tag_ids))
+            .exists()
+        )
+    if after is not None:
+        stmt = stmt.where(tuple_(Article.created_at, Article.id) < (after.created_at, after.id))
+    return list(
+        db.scalars(stmt.order_by(Article.created_at.desc(), Article.id.desc()).limit(limit))
     )

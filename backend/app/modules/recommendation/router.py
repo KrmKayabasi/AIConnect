@@ -6,10 +6,11 @@ from fastapi import APIRouter, Query
 
 from app.core.deps import DbSession
 from app.core.errors import ErrorResponse
+from app.core.pagination import CursorPage
 from app.modules.account import CurrentUser
 
 from . import service
-from .schemas import UserRecommendationList
+from .schemas import ContentRecommendation, UserRecommendationList
 
 router = APIRouter(
     prefix="/recommendations",
@@ -22,8 +23,33 @@ router = APIRouter(
 
 Limit = Annotated[
     int,
-    Query(ge=1, le=50, description="Maximum number of recommended users to return (1-50)."),
+    Query(ge=1, le=50, description="Maximum number of recommended items to return (1-50)."),
 ]
+
+
+@router.get(
+    "/content",
+    response_model=CursorPage[ContentRecommendation],
+    summary='Recommend "Suggested for you" articles and issues (FR-54, FR-56)',
+)
+def recommend_content(
+    user: CurrentUser,
+    db: DbSession,
+    cursor: str | None = None,
+    limit: Limit = 20,
+) -> CursorPage[ContentRecommendation]:
+    """Return a newest-first cursor page of recommended articles and issues for the caller.
+
+    Candidates (FR-54): published articles and issues not authored by the caller that share at
+    least one tag with the caller's interest tags or recent interaction tags (published articles,
+    authored issues, live issue replies, and proposed solutions within
+    ``RECOMMENDATION_INTERACTION_DAYS``).
+
+    Fallback rule (FR-56): when no matching candidate exists on the first page, fall back to the
+    newest eligible published articles and issues not authored by the caller. The chosen strategy
+    is bound into the opaque cursor so subsequent pages never switch strategies.
+    """
+    return service.recommend_content(db, user_id=user.id, cursor=cursor, limit=limit)
 
 
 @router.get(

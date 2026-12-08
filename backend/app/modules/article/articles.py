@@ -1,15 +1,17 @@
 """Article publication, author edits and newest-first reads."""
 
 import uuid
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.errors import NotFoundError, validation_error
+from app.core.errors import NotFoundError, ServiceUnavailableError, validation_error
 from app.core.markdown import markdown_to_text
 from app.core.outbox import record_event
-from app.core.pagination import CursorPage, decode_cursor, encode_cursor
+from app.core.pagination import CursorPage, KeysetCursor, decode_cursor, encode_cursor
 from app.modules.account import ensure_author
 from app.modules.account.schemas import UserResponse
 from app.modules.account.service import get_public_users
@@ -160,6 +162,17 @@ def _excerpt(body: str) -> str:
     return prefix.rstrip()
 
 
+def _summaries(db: Session, viewer_id: uuid.UUID, rows: Sequence[Article]) -> list[ArticleSummary]:
+    if not rows:
+        return []
+    authors = build_user_summaries(db, viewer_id, [row.author_id for row in rows])
+    return [
+        ArticleSummary(**_metadata(row, authors[row.author_id]), excerpt=_excerpt(row.body_md))
+        for row in rows
+        if row.author_id in authors
+    ]
+
+
 def list_articles(
     db: Session,
     user: UserResponse,
@@ -179,13 +192,32 @@ def list_articles(
             db, author_id=author_id, topic_id=topic_id, tag_id=tag_id, after=after, limit=limit + 1
         )
         page = rows[:limit]
-        authors = build_user_summaries(db, user.id, [row.author_id for row in page])
-        items = [
-            ArticleSummary(**_metadata(row, authors[row.author_id]), excerpt=_excerpt(row.body_md))
-            for row in page
-            if row.author_id in authors
-        ]
+        items = _summaries(db, user.id, page)
         next_cursor = (
             encode_cursor(scope, page[-1].published_at, page[-1].id) if len(rows) > limit else None
         )
         return CursorPage(items=items, next_cursor=next_cursor)
+
+
+def recommend_candidates(
+    db: Session,
+    *,
+    viewer_id: uuid.UUID,
+    exclude_author_id: uuid.UUID,
+    tag_ids: Iterable[uuid.UUID] | None,
+    after: KeysetCursor | None,
+    limit: int,
+) -> list[ArticleSummary]:
+    """Return newest published article candidates before `after` for recommendation merging."""
+    unique_tags = list(dict.fromkeys(tag_ids)) if tag_ids is not None else None
+    try:
+        rows = repository.recommendation_candidates(
+            db,
+            exclude_author_id=exclude_author_id,
+            tag_ids=unique_tags,
+            after=after,
+            limit=limit,
+        )
+        return _summaries(db, viewer_id, rows)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Article service is unavailable. Try again later.") from None

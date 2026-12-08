@@ -285,6 +285,14 @@ def get_public_users(db: Session, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, P
     return {user.id: _public_user(user) for user in users}
 
 
+def get_interest_tag_ids(db: Session, user_id: uuid.UUID) -> set[uuid.UUID]:
+    """Return the member's selected interest tag IDs (FR-06, FR-54)."""
+    try:
+        return set(repository.get_interest_tag_ids(db, user_id))
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+
+
 def shared_interest_user_counts(
     db: Session,
     user_id: uuid.UUID,
