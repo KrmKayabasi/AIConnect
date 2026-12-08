@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -7,7 +7,10 @@ import {
   ErrorAlert,
   FormField,
   LoadingSpinner,
-  MarkdownContent,
+  MarkdownSplitEditor,
+  TagPicker,
+  sameSortedTagIds,
+  type MarkdownEditorTab,
 } from '@/components/ui';
 import {
   ARTICLE_BODY_MAX_LENGTH,
@@ -20,32 +23,22 @@ import {
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
 import { useLeaveGuard } from '@shared/hooks/useLeaveGuard';
+import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { focusFirstInvalidField } from '@shared/utils/navigation';
 import { codePointLength } from '@shared/utils/validators';
 import type { ArticleResponse, TagResponse, TopicResponse } from '@/types/article';
 import { createArticle, updateArticle } from '../api/articleApi';
 import { articleKeys } from '../api/queryKeys';
 import { useArticle, useArticleTags, useTopics } from '../hooks/articleQueries';
-import { articlePath, useMediaQuery } from '../utils/articleFormat';
+import { articlePath } from '../utils/articleFormat';
 
 export interface ArticleEditorPageProps {
   mode: 'create' | 'edit';
 }
 
-type EditorTab = 'write' | 'preview';
-
 type ArticleFieldKey = 'title' | 'body_md' | 'topic_id' | 'tag_ids';
 
 type FieldErrors = Partial<Record<ArticleFieldKey, string | null>>;
-
-function sameSortedTagIds(left: readonly TagResponse[], right: readonly TagResponse[]): boolean {
-  if (left.length !== right.length) {
-    return false;
-  }
-  const leftSorted = left.map((tag) => tag.id).sort();
-  const rightSorted = right.map((tag) => tag.id).sort();
-  return leftSorted.every((id, index) => id === rightSorted[index]);
-}
 
 function validateArticleTitle(value: string): string | null {
   const trimmed = value.trim();
@@ -124,12 +117,6 @@ function ArticleEditorForm({
   const queryClient = useQueryClient();
   const isDesktop = useMediaQuery('(min-width: 1200px)');
 
-  const bodyFieldId = useId();
-  const bodyHintId = `${bodyFieldId}-hint`;
-  const bodyErrorId = `${bodyFieldId}-error`;
-  const writeTabId = useId();
-  const previewTabId = useId();
-
   const initialTitle = initialArticle?.title ?? '';
   const initialBody = initialArticle?.body_md ?? '';
   const initialTopicId = initialArticle?.topic?.id ?? '';
@@ -139,8 +126,7 @@ function ArticleEditorForm({
   const [bodyMd, setBodyMd] = useState(initialBody);
   const [topicId, setTopicId] = useState(initialTopicId);
   const [selectedTags, setSelectedTags] = useState<TagResponse[]>(initialTags);
-  const [selectedTagIdToAdd, setSelectedTagIdToAdd] = useState('');
-  const [activeTab, setActiveTab] = useState<EditorTab>('write');
+  const [activeTab, setActiveTab] = useState<MarkdownEditorTab>('write');
 
   const [touched, setTouched] = useState<Partial<Record<ArticleFieldKey, boolean>>>({});
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
@@ -151,8 +137,6 @@ function ArticleEditorForm({
 
   const submittingRef = useRef(false);
   const formRef = useRef<HTMLFormElement | null>(null);
-  const writeTabRef = useRef<HTMLButtonElement | null>(null);
-  const previewTabRef = useRef<HTMLButtonElement | null>(null);
   const pendingFocusFieldsRef = useRef<ArticleFieldKey[]>([]);
   const [focusSeq, setFocusSeq] = useState(0);
 
@@ -197,56 +181,15 @@ function ArticleEditorForm({
 
   const guard = useLeaveGuard(isDirty && !isSubmitting);
 
-  const selectedTagIds = new Set(selectedTags.map((tag) => tag.id));
-  const availableTags = tags.filter((tag) => !selectedTagIds.has(tag.id));
-  const atTagLimit = selectedTags.length >= ARTICLE_MAX_TAGS;
-
   const topicChoices =
     initialArticle?.topic && !topics.some((topic) => topic.id === initialArticle.topic?.id)
       ? [initialArticle.topic, ...topics]
       : topics;
 
   const titleLength = codePointLength(title);
-  const bodyLength = codePointLength(bodyMd);
-  const bodyDescribedBy = [bodyHintId, bodyError ? bodyErrorId : null].filter(Boolean).join(' ');
 
-  const selectTabWithFocus = (nextTab: EditorTab) => {
-    setActiveTab(nextTab);
-    if (nextTab === 'write') {
-      writeTabRef.current?.focus();
-    } else {
-      previewTabRef.current?.focus();
-    }
-  };
-
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (
-      event.key === 'ArrowRight' ||
-      event.key === 'ArrowLeft' ||
-      event.key === 'Home' ||
-      event.key === 'End'
-    ) {
-      event.preventDefault();
-      if (event.key === 'Home') {
-        selectTabWithFocus('write');
-      } else if (event.key === 'End') {
-        selectTabWithFocus('preview');
-      } else {
-        selectTabWithFocus(activeTab === 'write' ? 'preview' : 'write');
-      }
-    }
-  };
-
-  const handleAddTag = () => {
-    if (!selectedTagIdToAdd || atTagLimit || isSubmitting) {
-      return;
-    }
-    const found = tags.find((tag) => tag.id === selectedTagIdToAdd);
-    if (!found || selectedTagIds.has(found.id)) {
-      return;
-    }
-    setSelectedTags((prev) => [...prev, found]);
-    setSelectedTagIdToAdd('');
+  const handleAddTag = (tag: TagResponse) => {
+    setSelectedTags((prev) => [...prev, tag]);
     setTouched((prev) => ({ ...prev, tag_ids: true }));
     if (apiFieldErrors.tag_ids) {
       setApiFieldErrors((prev) => ({ ...prev, tag_ids: null }));
@@ -453,101 +396,28 @@ function ArticleEditorForm({
             required
           />
 
-          <div className="mb-3">
-            {!isDesktop ? (
-              <div role="tablist" aria-label="Editor view" className="aic-editor-tablist mb-2">
-                <button
-                  ref={writeTabRef}
-                  type="button"
-                  role="tab"
-                  id={writeTabId}
-                  aria-selected={activeTab === 'write'}
-                  tabIndex={activeTab === 'write' ? 0 : -1}
-                  className="aic-editor-tablist-tab"
-                  onClick={() => setActiveTab('write')}
-                  onKeyDown={handleTabKeyDown}
-                >
-                  Write
-                </button>
-                <button
-                  ref={previewTabRef}
-                  type="button"
-                  role="tab"
-                  id={previewTabId}
-                  aria-selected={activeTab === 'preview'}
-                  tabIndex={activeTab === 'preview' ? 0 : -1}
-                  className="aic-editor-tablist-tab"
-                  onClick={() => setActiveTab('preview')}
-                  onKeyDown={handleTabKeyDown}
-                >
-                  Preview
-                </button>
-              </div>
-            ) : null}
-
-            <div className={isDesktop ? 'aic-article-split' : 'aic-article-tabbed'}>
-              <div
-                role={isDesktop ? undefined : 'tabpanel'}
-                aria-labelledby={isDesktop ? undefined : writeTabId}
-                hidden={!isDesktop && activeTab !== 'write'}
-                className="aic-article-pane"
-              >
-                <div className="d-flex align-items-baseline justify-content-between gap-2 mb-1">
-                  <label
-                    htmlFor={bodyFieldId}
-                    className="form-label small fw-medium mb-0 d-inline-flex align-items-center gap-1"
-                  >
-                    <span>Markdown</span>
-                    <span className="text-danger" aria-hidden="true">
-                      *
-                    </span>
-                  </label>
-                  <span id={bodyHintId} className="aic-editor-counter">
-                    {bodyLength} / {ARTICLE_BODY_MAX_LENGTH}
-                  </span>
-                </div>
-
-                <textarea
-                  id={bodyFieldId}
-                  name="body_md"
-                  rows={14}
-                  className={`form-control aic-article-textarea ${bodyError ? 'is-invalid' : ''}`.trim()}
-                  value={bodyMd}
-                  onChange={(event) => {
-                    setBodyMd(event.target.value);
-                    if (apiFieldErrors.body_md) {
-                      setApiFieldErrors((prev) => ({ ...prev, body_md: null }));
-                    }
-                  }}
-                  onBlur={() => setTouched((prev) => ({ ...prev, body_md: true }))}
-                  placeholder="Write your article in Markdown..."
-                  aria-invalid={Boolean(bodyError) || undefined}
-                  aria-describedby={bodyDescribedBy}
-                  disabled={isSubmitting}
-                  required
-                />
-
-                {bodyError ? (
-                  <div id={bodyErrorId} className="invalid-feedback d-block">
-                    {bodyError}
-                  </div>
-                ) : null}
-              </div>
-
-              <div
-                role={isDesktop ? undefined : 'tabpanel'}
-                aria-labelledby={isDesktop ? undefined : previewTabId}
-                tabIndex={!isDesktop && activeTab === 'preview' ? 0 : undefined}
-                hidden={!isDesktop && activeTab !== 'preview'}
-                className="aic-article-pane"
-              >
-                <div className="aic-article-preview-label">Live preview</div>
-                <div className="aic-article-preview-box">
-                  <MarkdownContent content={bodyMd} emptyPlaceholder="Nothing to preview yet." />
-                </div>
-              </div>
-            </div>
-          </div>
+          <MarkdownSplitEditor
+            name="body_md"
+            label="Markdown"
+            value={bodyMd}
+            maxLength={ARTICLE_BODY_MAX_LENGTH}
+            onChange={(nextValue) => {
+              setBodyMd(nextValue);
+              if (apiFieldErrors.body_md) {
+                setApiFieldErrors((prev) => ({ ...prev, body_md: null }));
+              }
+            }}
+            onBlur={() => setTouched((prev) => ({ ...prev, body_md: true }))}
+            placeholder="Write your article in Markdown..."
+            previewPlaceholder="Nothing to preview yet."
+            error={bodyError}
+            disabled={isSubmitting}
+            required
+            rows={14}
+            isDesktop={isDesktop}
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+          />
 
           <div className="aic-article-taxonomy-fields">
             <FormField
@@ -576,81 +446,26 @@ function ArticleEditorForm({
               ))}
             </FormField>
 
-            <div>
-              <FormField
-                as="select"
-                id="article-tag-select"
-                name="tag_ids"
-                label="Tags"
-                value={selectedTagIdToAdd}
-                onChange={(event) => {
-                  setSelectedTagIdToAdd(event.target.value);
-                  if (apiFieldErrors.tag_ids) {
-                    setApiFieldErrors((prev) => ({ ...prev, tag_ids: null }));
-                  }
-                }}
-                hint={
-                  atTagLimit
-                    ? `${selectedTags.length} / ${ARTICLE_MAX_TAGS} selected · Remove a tag to add another.`
-                    : `${selectedTags.length} / ${ARTICLE_MAX_TAGS} selected · Choose ${ARTICLE_MIN_TAGS}–${ARTICLE_MAX_TAGS} tags.`
+            <TagPicker
+              id="article-tag-select"
+              name="tag_ids"
+              label="Tags"
+              allTags={tags}
+              selectedTags={selectedTags}
+              minTags={ARTICLE_MIN_TAGS}
+              maxTags={ARTICLE_MAX_TAGS}
+              isLoading={taxonomyLoading}
+              disabled={isSubmitting}
+              required
+              error={tagsError}
+              onAddTag={handleAddTag}
+              onRemoveTag={handleRemoveTag}
+              onSelectChange={() => {
+                if (apiFieldErrors.tag_ids) {
+                  setApiFieldErrors((prev) => ({ ...prev, tag_ids: null }));
                 }
-                error={tagsError}
-                wrapperClassName="mb-2"
-                disabled={
-                  isSubmitting || taxonomyLoading || atTagLimit || availableTags.length === 0
-                }
-                required
-              >
-                <option value="">
-                  {taxonomyLoading
-                    ? 'Loading tags…'
-                    : tags.length === 0
-                      ? 'No tags available'
-                      : atTagLimit
-                        ? `Maximum of ${ARTICLE_MAX_TAGS} tags reached`
-                        : availableTags.length === 0
-                          ? 'All available tags selected'
-                          : 'Choose a tag to add...'}
-                </option>
-                {availableTags.map((tag) => (
-                  <option key={tag.id} value={tag.id}>
-                    {tag.name}
-                  </option>
-                ))}
-              </FormField>
-
-              <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
-                <button
-                  type="button"
-                  className="btn aic-btn-surface btn-sm"
-                  onClick={handleAddTag}
-                  disabled={!selectedTagIdToAdd || atTagLimit || isSubmitting}
-                >
-                  + Add tag
-                </button>
-              </div>
-
-              <div className="aic-article-selected-tags" aria-label="Selected tags">
-                {selectedTags.length > 0 ? (
-                  selectedTags.map((tag) => (
-                    <span key={tag.id} className="aic-tag aic-tag-removable">
-                      <span>{tag.name}</span>
-                      <button
-                        type="button"
-                        className="aic-tag-remove"
-                        aria-label={`Remove tag ${tag.name}`}
-                        onClick={() => handleRemoveTag(tag.id)}
-                        disabled={isSubmitting}
-                      >
-                        &times;
-                      </button>
-                    </span>
-                  ))
-                ) : (
-                  <span className="small text-body-secondary">No tags selected yet.</span>
-                )}
-              </div>
-            </div>
+              }}
+            />
           </div>
         </div>
       </form>

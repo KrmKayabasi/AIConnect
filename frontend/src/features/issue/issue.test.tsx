@@ -416,7 +416,7 @@ describe('Issues UI (WBS-7.2)', () => {
     expect(screen.getByText('Second proposed solution')).toBeInTheDocument();
 
     // Accept sol-2 (top-most Accept button belongs to sol-2 since newest-first)
-    const acceptButtons = screen.getAllByRole('button', { name: 'Accept' });
+    const acceptButtons = screen.getAllByRole('button', { name: /^Accept solution by /i });
     fireEvent.click(acceptButtons[0]);
 
     // Pinned accepted banner appears and sol-2 text is NOT duplicated!
@@ -425,7 +425,7 @@ describe('Issues UI (WBS-7.2)', () => {
     expect(screen.getAllByText('First proposed solution')).toHaveLength(1);
 
     // Replace accepted solution with sol-1
-    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept solution by Alperen KARA' }));
     expect(await screen.findByText(/Accepted solution · Alperen KARA/i)).toBeInTheDocument();
     expect(screen.getAllByText('First proposed solution')).toHaveLength(1);
     expect(screen.getAllByText('Second proposed solution')).toHaveLength(1);
@@ -441,7 +441,7 @@ describe('Issues UI (WBS-7.2)', () => {
 
     // Own solution (sol-2) still has Delete button while closed; ConfirmModal deletes it
     const sol2Card = screen.getByRole('article', { name: 'Solution by Mira Chen' });
-    fireEvent.click(within(sol2Card).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(sol2Card).getByRole('button', { name: 'Delete solution by Mira Chen' }));
     expect(screen.getByRole('heading', { name: 'Delete this solution?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete solution' }));
     await waitFor(() => {
@@ -456,7 +456,7 @@ describe('Issues UI (WBS-7.2)', () => {
     expect(screen.getByText(/Accepted solution · Alperen KARA/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Propose a solution/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear accepted solution' }));
     await waitFor(() => {
       expect(screen.queryByText(/Accepted solution/i)).not.toBeInTheDocument();
     });
@@ -522,7 +522,7 @@ describe('Issues UI (WBS-7.2)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 reply' }));
     expect(await screen.findByText('Child follow-up from Mira')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete reply by Alperen KARA' }));
     expect(screen.getByRole('heading', { name: 'Delete this reply?' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete reply' }));
 
@@ -530,24 +530,34 @@ describe('Issues UI (WBS-7.2)', () => {
     expect(screen.queryByText('Parent note from Alperen')).not.toBeInTheDocument();
     expect(screen.getByText('Child follow-up from Mira')).toBeInTheDocument();
 
-    // Concurrent 409 conflict while posting a reply shows 409 error and switches to closed read-only view
+    // Concurrent 409 conflict while posting a reply shows 409 error, switches to closed read-only view,
+    // AND preserves the unsent draft text visibly without duplicate alerts.
     const replyBox = screen.getByLabelText(/Add a reply/i);
     fireEvent.change(replyBox, { target: { value: 'Unsent follow-up note' } });
     const replyForm = replyBox.closest('form')!;
     fireEvent.click(within(replyForm).getByRole('button', { name: 'Reply' }));
 
     expect(await screen.findByText('This issue is closed.')).toBeInTheDocument();
+    expect(screen.getAllByText('This issue is closed.')).toHaveLength(1);
     expect(await screen.findByText('Discussion is read-only')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Preserved unsent reply draft/i)).toHaveValue(
+      'Unsent follow-up note',
+    );
   });
 
   it('keeps unsent edits and shows a 409 alert when editing an issue closed concurrently (FR-36)', async () => {
-    const openIssue = makeDetail({ id: 'iss-edit-409', title: 'Initial issue title' });
+    let issueState = makeDetail({ id: 'iss-edit-409', title: 'Initial issue title' });
 
     installApi(AUTHOR_USER, (path, init) => {
       if (path.endsWith('/issues/iss-edit-409') && (!init?.method || init.method === 'GET')) {
-        return jsonResponse(openIssue);
+        return jsonResponse(issueState);
       }
       if (path.endsWith('/issues/iss-edit-409') && init?.method === 'PATCH') {
+        issueState = {
+          ...issueState,
+          status: 'closed',
+          closed_at: '2026-12-01T16:30:00Z',
+        };
         return jsonResponse({ detail: 'Issue is closed. Reopen it first.' }, 409);
       }
       return undefined;
@@ -560,7 +570,184 @@ describe('Issues UI (WBS-7.2)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByText('Issue is closed. Reopen it first.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    });
     expect(screen.getByLabelText(/Title/i)).toHaveValue('Updated title while closed');
+    expect(screen.getByLabelText(/Title/i)).toHaveAttribute('readonly');
+  });
+
+  it('deletes the accepted solution with FR-39 warning, preserves solution 409 draft, and handles leaf/closed replies cleanly', async () => {
+    const acceptedSol = makeSolution({
+      id: 'sol-acc',
+      author: { ...AUTHOR_USER, followed_by_me: false },
+      body_md: 'Accepted answer from Mira',
+      is_accepted: true,
+      accepted_at: '2026-12-01T12:00:00Z',
+    });
+    const parentReply = makeReply({
+      id: 'rep-open-parent',
+      author: { ...OTHER_USER, followed_by_me: false },
+      body: 'Open parent comment',
+      reply_count: 1,
+    });
+    const leafChild = makeReply({
+      id: 'rep-leaf-child',
+      parent_id: 'rep-open-parent',
+      author: { ...AUTHOR_USER, followed_by_me: false },
+      body: 'Leaf reply by Mira',
+      reply_count: 0,
+    });
+
+    let issueState = makeDetail({
+      id: 'iss-edge',
+      solution_count: 1,
+      reply_count: 2,
+      accepted_solution: acceptedSol,
+    });
+    let solutionsState = [acceptedSol];
+    let rootReplies = [parentReply];
+    let childReplies = [leafChild];
+    let deletedLeafChildGets = 0;
+
+    installApi(AUTHOR_USER, (path, init) => {
+      if (path.endsWith('/issues/iss-edge') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(issueState);
+      }
+      if (path.endsWith('/issues/iss-edge/solutions') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({ items: solutionsState, next_cursor: null });
+      }
+      if (path.endsWith('/issues/iss-edge/solutions') && init?.method === 'POST') {
+        issueState = { ...issueState, status: 'closed', closed_at: '2026-12-01T17:00:00Z' };
+        return jsonResponse({ detail: 'Issue closed before solution submit.' }, 409);
+      }
+      if (path.endsWith('/issue-solutions/sol-acc') && init?.method === 'DELETE') {
+        solutionsState = [];
+        issueState = { ...issueState, solution_count: 0, accepted_solution: null };
+        return new Response(null, { status: 204 });
+      }
+      if (path.endsWith('/issues/iss-edge/replies') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse({ items: rootReplies, next_cursor: null });
+      }
+      if (path.endsWith('/issue-replies/rep-open-parent/replies')) {
+        return jsonResponse({ items: childReplies, next_cursor: null });
+      }
+      if (path.endsWith('/issue-replies/rep-leaf-child/replies')) {
+        deletedLeafChildGets += 1;
+        return jsonResponse({ error: { code: 'NOT_FOUND', message: 'Not found' } }, 404);
+      }
+      if (
+        path.endsWith('/issue-replies/rep-open-parent/replies') === false &&
+        path.endsWith('/issues/iss-edge/replies') &&
+        init?.method === 'POST'
+      ) {
+        return undefined;
+      }
+      if (path.endsWith('/issue-replies/rep-leaf-child') && init?.method === 'DELETE') {
+        childReplies = [];
+        rootReplies = [{ ...parentReply, reply_count: 0 }];
+        issueState = { ...issueState, reply_count: 1 };
+        return new Response(null, { status: 204 });
+      }
+      return undefined;
+    });
+
+    renderApp(['/issues/iss-edge']);
+
+    // Delete accepted solution -> shows FR-39 warning copy and removes pinned banner
+    const acceptedCard = await screen.findByRole('article', {
+      name: 'Accepted solution by Mira Chen',
+    });
+    fireEvent.click(
+      within(acceptedCard).getByRole('button', { name: 'Delete solution by Mira Chen' }),
+    );
+    expect(
+      screen.getByText(
+        /This is currently the accepted solution\. Deleting it will leave the issue/i,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete solution' }));
+    await waitFor(() => {
+      expect(screen.queryByText(/Accepted solution · Mira Chen/i)).not.toBeInTheDocument();
+    });
+
+    // Propose a solution hits 409 -> issue refreshes to closed AND solution draft stays visible
+    const solutionInput = screen.getByLabelText(/Propose a solution/i);
+    fireEvent.change(solutionInput, { target: { value: 'Unsent solution text' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit solution' }));
+
+    expect(await screen.findByText('Issue closed before solution submit.')).toBeInTheDocument();
+    expect(await screen.findByText('Discussion is read-only')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Preserved unsent solution draft/i)).toHaveValue(
+      'Unsent solution text',
+    );
+
+    // While closed, expand parent reply and delete own leaf reply cleanly without 404 refetch on leaf children
+    fireEvent.click(screen.getByRole('button', { name: 'Show 1 reply' }));
+    expect(await screen.findByText('Leaf reply by Mira')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Reply to /i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete reply by Mira Chen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete reply' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Leaf reply by Mira')).not.toBeInTheDocument();
+    });
+    expect(deletedLeafChildGets).toBe(0);
+  });
+
+  it('preserves child reply draft even if parent reply was hard-deleted (409)', async () => {
+    const parentReply = makeReply({
+      id: 'rep-gone',
+      author: { ...OTHER_USER, followed_by_me: false },
+      body: 'Parent about to be deleted',
+      reply_count: 0,
+    });
+    let rootReplies = [parentReply];
+
+    installApi(AUTHOR_USER, (path, init) => {
+      if (path.endsWith('/issues/iss-parent-409') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(makeDetail({ id: 'iss-parent-409', reply_count: 1 }));
+      }
+      if (path.endsWith('/issues/iss-parent-409/solutions')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      if (
+        path.endsWith('/issues/iss-parent-409/replies') &&
+        (!init?.method || init.method === 'GET')
+      ) {
+        return jsonResponse({ items: rootReplies, next_cursor: null });
+      }
+      if (path.endsWith('/issues/iss-parent-409/replies') && init?.method === 'POST') {
+        rootReplies = [];
+        return jsonResponse({ detail: 'Cannot reply to a deleted reply.' }, 409);
+      }
+      return undefined;
+    });
+
+    renderApp(['/issues/iss-parent-409']);
+    expect(await screen.findByText('Parent about to be deleted')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reply to Alperen KARA' }));
+    const nestedBox = screen.getByRole('textbox', { name: 'Reply to Alperen KARA' });
+    fireEvent.change(nestedBox, { target: { value: 'Nested reply saved on 409' } });
+    fireEvent.click(within(nestedBox.closest('form')!).getByRole('button', { name: 'Reply' }));
+
+    expect(await screen.findByText('Cannot reply to a deleted reply.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Preserved unsent reply draft/i)).toHaveValue(
+      'Nested reply saved on 409',
+    );
+  });
+
+  it('renders formatted API validation error on invalid issue id (422)', async () => {
+    installApi(AUTHOR_USER, (path) => {
+      if (path.endsWith('/issues/not-a-uuid')) {
+        return jsonResponse({ detail: 'Invalid issue identifier.' }, 422);
+      }
+      return undefined;
+    });
+
+    renderApp(['/issues/not-a-uuid']);
+    expect(await screen.findByText('Could not load the issue')).toBeInTheDocument();
+    expect(screen.getByText('Invalid issue identifier.')).toBeInTheDocument();
   });
 
   it('lists the member issues on the Profile Issues tab (FR-05, FR-31)', async () => {

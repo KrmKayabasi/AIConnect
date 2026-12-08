@@ -16,8 +16,8 @@ export interface IssueTextFormProps {
   submittingLabel: string;
   requireChange?: boolean;
   onCancel?: () => void;
-  onSubmit: (value: string) => Promise<void>;
-  onConflict?: () => void;
+  /** Return `'handled'` when the caller preserves/renders conflict state externally. */
+  onSubmit: (value: string) => Promise<void | 'handled'>;
   autoFocus?: boolean;
   compact?: boolean;
   clearOnSuccess?: boolean;
@@ -37,7 +37,6 @@ export function IssueTextForm({
   requireChange = false,
   onCancel,
   onSubmit,
-  onConflict,
   autoFocus = false,
   compact = false,
   clearOnSuccess = true,
@@ -81,15 +80,12 @@ export function IssueTextForm({
     setFieldError(null);
 
     try {
-      await onSubmit(value);
-      if (clearOnSuccess) {
+      const outcome = await onSubmit(value);
+      if (outcome !== 'handled' && clearOnSuccess) {
         setValue('');
       }
     } catch (caught) {
       if (caught instanceof ApiError) {
-        if (caught.status === 409) {
-          onConflict?.();
-        }
         const apiFieldMessage = caught.fieldErrors[fieldErrorKey] ?? caught.fieldErrors.body;
         if (apiFieldMessage) {
           setFieldError(apiFieldMessage);
@@ -135,17 +131,17 @@ export function IssueTextForm({
             setFormError(null);
           }
         }}
-        disabled={submitting}
+        readOnly={submitting}
         aria-invalid={Boolean(fieldError || tooLong) || undefined}
         aria-describedby={describedBy}
       />
 
       {tooLong ? (
-        <div id={errorId} className="invalid-feedback d-block">
+        <div id={errorId} className="invalid-feedback d-block" role="alert">
           Must be at most {maxLength} characters.
         </div>
       ) : fieldError ? (
-        <div id={errorId} className="invalid-feedback d-block">
+        <div id={errorId} className="invalid-feedback d-block" role="alert">
           {fieldError}
         </div>
       ) : null}
@@ -159,7 +155,7 @@ export function IssueTextForm({
       ) : null}
 
       <div className="aic-comment-form-footer mt-2">
-        <span id={counterId} className="aic-editor-counter">
+        <span id={counterId} className={`aic-editor-counter ${tooLong ? 'is-over' : ''}`.trim()}>
           {charCount} / {maxLength}
         </span>
 

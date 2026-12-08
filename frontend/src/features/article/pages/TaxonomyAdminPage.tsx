@@ -4,6 +4,7 @@ import { ConfirmModal, EmptyState, ErrorAlert, FormField, LoadingSpinner } from 
 import { TAG_NAME_MAX_LENGTH, TOPIC_NAME_MAX_LENGTH } from '@/config/articles';
 import { ApiError } from '@shared/api/client';
 import { focusFirstInvalidField } from '@shared/utils/navigation';
+import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { codePointLength } from '@shared/utils/validators';
 import {
   createTag,
@@ -15,7 +16,6 @@ import {
 } from '../api/articleApi';
 import { articleKeys } from '../api/queryKeys';
 import { useArticleTags, useTopics } from '../hooks/articleQueries';
-import { useMediaQuery } from '../utils/articleFormat';
 
 type TaxonomyKind = 'topic' | 'tag';
 
@@ -541,6 +541,7 @@ export function TaxonomyAdminPage() {
               void queryClient.invalidateQueries({ queryKey: articleKeys.tags });
               if (action !== 'create') {
                 void queryClient.invalidateQueries({ queryKey: articleKeys.all });
+                void queryClient.invalidateQueries({ queryKey: ['issues'] });
                 void queryClient.invalidateQueries({ queryKey: ['users'] });
               }
             }}

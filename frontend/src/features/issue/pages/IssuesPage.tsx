@@ -4,7 +4,7 @@ import { EmptyState, ErrorAlert, FormField, LoadingSpinner } from '@/components/
 import type { IssueStatus } from '@/types/issue';
 import { IssueCardSkeleton, IssueSummaryCard } from '../components/IssueSummaryCard';
 import { useIssues, useIssueTags } from '../hooks/issueQueries';
-import { dedupeById } from '../utils/issueFormat';
+import { dedupeById, formatIssueError } from '../utils/issueFormat';
 
 function normalizeStatus(raw: string | null): IssueStatus | null {
   if (raw === 'open' || raw === 'closed') {
@@ -147,7 +147,10 @@ export function IssuesPage() {
       {isInitialError ? (
         <ErrorAlert
           title="Could not load issues"
-          message="Check your connection and try again with your filters intact."
+          message={formatIssueError(
+            issuesQuery.error,
+            'Check your connection and try again with your filters intact.',
+          )}
           onRetry={() => void issuesQuery.refetch()}
           isRetrying={issuesQuery.isRefetching}
         />

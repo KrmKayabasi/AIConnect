@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { useUserIssues } from '../hooks/issueQueries';
-import { dedupeById } from '../utils/issueFormat';
+import { dedupeById, formatIssueError } from '../utils/issueFormat';
 import { IssueCardSkeleton, IssueSummaryCard } from './IssueSummaryCard';
 
 export interface UserIssueListProps {
@@ -33,7 +33,12 @@ export function UserIssueList({ userId, username, isOwn }: UserIssueListProps) {
     return (
       <ErrorAlert
         title="Could not load issues"
-        message="The issue list did not load. Your profile details are still shown."
+        message={formatIssueError(
+          query.error,
+          isOwn
+            ? 'The issue list did not load. Your profile details are still shown.'
+            : 'The issue list did not load. Profile details are still shown.',
+        )}
         onRetry={() => void query.refetch()}
         isRetrying={query.isRefetching}
       />

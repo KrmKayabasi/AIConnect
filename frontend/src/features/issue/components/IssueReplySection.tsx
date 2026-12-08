@@ -7,12 +7,17 @@ import type { IssueResponse } from '@/types/issue';
 import { createReply } from '../api/issueApi';
 import { issueKeys } from '../api/queryKeys';
 import { useIssueReplies } from '../hooks/issueQueries';
-import { dedupeById } from '../utils/issueFormat';
+import { dedupeById, formatIssueError } from '../utils/issueFormat';
 import { IssueReplyItem } from './IssueReplyItem';
 import { IssueTextForm } from './IssueTextForm';
 
 export interface IssueReplySectionProps {
   issue: IssueResponse;
+}
+
+interface PreservedReplyDraft {
+  text: string;
+  message: string;
 }
 
 /**
@@ -24,9 +29,10 @@ export interface IssueReplySectionProps {
 export function IssueReplySection({ issue }: IssueReplySectionProps) {
   const queryClient = useQueryClient();
   const repliesQuery = useIssueReplies(issue.id);
-  const [sectionError, setSectionError] = useState<string | null>(null);
+  const [preservedDraft, setPreservedDraft] = useState<PreservedReplyDraft | null>(null);
 
   const isClosed = issue.status === 'closed';
+  const repliesListKey = issueKeys.replies(issue.id);
   const {
     fetchNextPage,
     hasNextPage,
@@ -37,23 +43,25 @@ export function IssueReplySection({ issue }: IssueReplySectionProps) {
   const refreshIssueAndReplies = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: issueKeys.detail(issue.id), exact: true }),
-      queryClient.invalidateQueries({ queryKey: issueKeys.replies(issue.id), exact: true }),
+      queryClient.invalidateQueries({ queryKey: repliesListKey, exact: true }),
       queryClient.invalidateQueries({ queryKey: issueKeys.lists() }),
       queryClient.invalidateQueries({ queryKey: issueKeys.userIssues(issue.author.id) }),
     ]);
   };
 
-  const handleCreateRootReply = async (body: string) => {
+  const handleCreateRootReply = async (body: string): Promise<void | 'handled'> => {
     try {
-      setSectionError(null);
+      setPreservedDraft(null);
       await createReply(issue.id, { body });
       await refreshIssueAndReplies();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
-        setSectionError(
-          caught.detail || 'This issue is closed and can no longer accept new replies.',
-        );
+        setPreservedDraft({
+          text: body,
+          message: caught.detail || 'This issue is closed and can no longer accept new replies.',
+        });
         void refreshIssueAndReplies();
+        return 'handled';
       }
       throw caught;
     }
@@ -70,12 +78,24 @@ export function IssueReplySection({ issue }: IssueReplySectionProps) {
         <span className="aic-comments-count">{issue.reply_count}</span>
       </div>
 
-      {sectionError ? (
-        <ErrorAlert
-          className="mb-3"
-          message={sectionError}
-          onDismiss={() => setSectionError(null)}
-        />
+      {preservedDraft ? (
+        <div className="aic-issue-preserved-draft mb-3">
+          <ErrorAlert
+            className="mb-2"
+            message={preservedDraft.message}
+            onDismiss={() => setPreservedDraft(null)}
+          />
+          <label className="aic-comment-form-label d-block mb-1" htmlFor="preserved-root-reply">
+            Preserved unsent reply draft (read-only)
+          </label>
+          <textarea
+            id="preserved-root-reply"
+            className="form-control aic-comment-textarea"
+            rows={3}
+            value={preservedDraft.text}
+            readOnly
+          />
+        </div>
       ) : null}
 
       {!isClosed ? (
@@ -88,7 +108,6 @@ export function IssueReplySection({ issue }: IssueReplySectionProps) {
             rows={3}
             submitLabel="Reply"
             submittingLabel="Replying…"
-            onConflict={() => void refreshIssueAndReplies()}
             onSubmit={handleCreateRootReply}
           />
         </div>
@@ -100,7 +119,7 @@ export function IssueReplySection({ issue }: IssueReplySectionProps) {
         </div>
       ) : repliesQuery.isError && !repliesQuery.data ? (
         <ErrorAlert
-          message="Could not load replies."
+          message={formatIssueError(repliesQuery.error, 'Could not load replies.')}
           onRetry={() => void repliesQuery.refetch()}
           isRetrying={repliesQuery.isRefetching}
         />
@@ -120,6 +139,8 @@ export function IssueReplySection({ issue }: IssueReplySectionProps) {
               reply={reply}
               isClosed={isClosed}
               depth={0}
+              listQueryKey={repliesListKey}
+              onPreserveDraft={setPreservedDraft}
             />
           ))}
         </ul>

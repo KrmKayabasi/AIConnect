@@ -1,4 +1,4 @@
-import type { InfiniteData } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
 import { ApiError } from '@shared/api/client';
 import { formatDate } from '@shared/utils/date';
 import type { CursorPage } from '@/types/api';
@@ -49,6 +49,19 @@ export function dedupeById<T extends { id: string }>(
     }
   }
   return unique;
+}
+
+/** Check whether `itemId` still exists in an infinite-query cache (e.g. anonymized `[deleted]`). */
+export function hasItemInInfiniteCache<T extends { id: string }>(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  itemId: string,
+): boolean {
+  const data = queryClient.getQueryData<InfiniteData<CursorPage<T>>>(queryKey);
+  if (!data) {
+    return false;
+  }
+  return data.pages.some((page) => page.items.some((item) => item.id === itemId));
 }
 
 export function formatIssueDate(isoDate: string): string {
@@ -110,8 +123,18 @@ export function formatIssueError(
     const fieldMessage = Object.values(caught.fieldErrors)[0];
     return fieldMessage || caught.detail || 'Check your input and try again.';
   }
+  if (caught.status === 429) {
+    if (caught.retryAfterSeconds && caught.retryAfterSeconds > 0) {
+      const minutes = Math.max(1, Math.ceil(caught.retryAfterSeconds / 60));
+      return `Too many requests. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`;
+    }
+    return caught.detail || 'Too many requests. Please wait a moment and try again.';
+  }
   if (caught.status === 503) {
     return 'The issue service is temporarily unavailable. Please try again.';
+  }
+  if (caught.status >= 500) {
+    return fallback;
   }
   return caught.detail || fallback;
 }

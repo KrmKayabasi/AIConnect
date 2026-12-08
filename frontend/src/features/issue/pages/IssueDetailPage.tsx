@@ -92,7 +92,7 @@ export function IssueDetailPage() {
       <div className="aic-page-main aic-reading-width">
         <ErrorAlert
           title="Could not load the issue"
-          message="Check your connection and try again."
+          message={formatIssueError(query.error, 'Check your connection and try again.')}
           onRetry={() => void query.refetch()}
           isRetrying={query.isRefetching}
         />
@@ -139,12 +139,11 @@ export function IssueDetailPage() {
     setActionError(null);
     try {
       await deleteIssue(issue.id);
-      queryClient.removeQueries({ queryKey: issueKeys.detail(issue.id), exact: true });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: issueKeys.lists() }),
-        queryClient.invalidateQueries({ queryKey: issueKeys.userIssues(issue.author.id) }),
-      ]);
+      // Navigate before clearing detail sub-caches so the still-mounted observer never refetches 404.
       navigate('/issues', { replace: true });
+      queryClient.removeQueries({ queryKey: issueKeys.detail(issue.id) });
+      void queryClient.invalidateQueries({ queryKey: issueKeys.lists() });
+      void queryClient.invalidateQueries({ queryKey: issueKeys.userIssues(issue.author.id) });
     } catch (caught) {
       deletingRef.current = false;
       setDeleting(false);

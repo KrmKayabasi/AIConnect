@@ -28,6 +28,11 @@ export interface IssueSolutionSectionProps {
   issue: IssueResponse;
 }
 
+interface PreservedDraft {
+  text: string;
+  message: string;
+}
+
 /**
  * Solutions column (board 15, FR-31, FR-33, FR-34, FR-36, FR-39):
  * - Accepted solution pinned at the top and omitted from the paged list so it never duplicates.
@@ -46,6 +51,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [preservedDraft, setPreservedDraft] = useState<PreservedDraft | null>(null);
 
   const deletingRef = useRef(false);
   const mutatingAcceptRef = useRef(false);
@@ -53,6 +59,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
   const isClosed = issue.status === 'closed';
   const isIssueAuthor = Boolean(user && user.id === issue.author.id);
   const accepted = issue.accepted_solution;
+  const isMutating = acceptingId !== null || clearing || deleting;
 
   const {
     fetchNextPage,
@@ -70,37 +77,56 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
     ]);
   };
 
-  const handleProposeSolution = async (bodyMd: string) => {
+  const handleProposeSolution = async (bodyMd: string): Promise<void | 'handled'> => {
     try {
+      setActionError(null);
+      setPreservedDraft(null);
       await createSolution(issue.id, { body_md: bodyMd });
       await refreshIssueAndSolutions();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
-        setActionError(
-          caught.detail || 'This issue is closed and can no longer accept new solutions.',
-        );
+        setPreservedDraft({
+          text: bodyMd,
+          message: caught.detail || 'This issue is closed and can no longer accept new solutions.',
+        });
         void refreshIssueAndSolutions();
+        return 'handled';
       }
       throw caught;
     }
   };
 
-  const handleEditSolution = async (solutionId: string, bodyMd: string) => {
+  const handleEditSolution = async (
+    solutionId: string,
+    bodyMd: string,
+  ): Promise<void | 'handled'> => {
     try {
+      setActionError(null);
+      setPreservedDraft(null);
       await updateSolution(solutionId, { body_md: bodyMd });
       setEditingSolutionId(null);
       await refreshIssueAndSolutions();
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) {
-        setActionError(caught.detail || 'This issue is closed and can no longer be edited.');
+        setEditingSolutionId(null);
+        setPreservedDraft({
+          text: bodyMd,
+          message: caught.detail || 'This issue is closed and can no longer be edited.',
+        });
         void refreshIssueAndSolutions();
+        return 'handled';
       }
       throw caught;
     }
   };
 
   const handleAcceptSolution = async (solutionId: string) => {
-    if (mutatingAcceptRef.current || isClosed) {
+    if (
+      mutatingAcceptRef.current ||
+      deletingRef.current ||
+      isClosed ||
+      editingSolutionId !== null
+    ) {
       return;
     }
     mutatingAcceptRef.current = true;
@@ -113,8 +139,11 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
       );
       await queryClient.invalidateQueries({ queryKey: issueKeys.solutions(issue.id), exact: true });
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 409) {
-        await refreshIssueAndSolutions();
+      if (
+        caught instanceof ApiError &&
+        (caught.status === 404 || caught.status === 409 || caught.status === 422)
+      ) {
+        void refreshIssueAndSolutions();
       }
       setActionError(formatIssueError(caught, 'Could not accept this solution. Try again.'));
     } finally {
@@ -124,7 +153,12 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
   };
 
   const handleClearAccepted = async () => {
-    if (mutatingAcceptRef.current || isClosed) {
+    if (
+      mutatingAcceptRef.current ||
+      deletingRef.current ||
+      isClosed ||
+      editingSolutionId !== null
+    ) {
       return;
     }
     mutatingAcceptRef.current = true;
@@ -137,8 +171,8 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
       );
       await queryClient.invalidateQueries({ queryKey: issueKeys.solutions(issue.id), exact: true });
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 409) {
-        await refreshIssueAndSolutions();
+      if (caught instanceof ApiError && (caught.status === 404 || caught.status === 409)) {
+        void refreshIssueAndSolutions();
       }
       setActionError(formatIssueError(caught, 'Could not clear the accepted solution. Try again.'));
     } finally {
@@ -148,7 +182,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
   };
 
   const handleConfirmDelete = async () => {
-    if (!solutionToDelete || deletingRef.current) {
+    if (!solutionToDelete || deletingRef.current || mutatingAcceptRef.current) {
       return;
     }
     deletingRef.current = true;
@@ -163,6 +197,9 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
       await refreshIssueAndSolutions();
     } catch (caught) {
       setSolutionToDelete(null);
+      if (caught instanceof ApiError && caught.status === 404) {
+        void refreshIssueAndSolutions();
+      }
       setActionError(formatIssueError(caught, 'The solution was not deleted. Try again.'));
     } finally {
       deletingRef.current = false;
@@ -179,7 +216,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
     const authorName = solution.author.display_name || solution.author.username;
     const authorHref = authorProfilePath(solution.author.username);
     const isSolutionAuthor = Boolean(user && user.id === solution.author.id);
-    const isEditing = editingSolutionId === solution.id;
+    const isEditing = !isClosed && editingSolutionId === solution.id;
     const editTooltip = formatIssueEditedTooltip(solution.edited_at);
 
     return (
@@ -197,8 +234,9 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
               <button
                 type="button"
                 className="btn aic-btn-surface btn-sm"
+                aria-label="Clear accepted solution"
                 onClick={() => void handleClearAccepted()}
-                disabled={clearing || acceptingId !== null}
+                disabled={isMutating || editingSolutionId !== null}
                 aria-busy={clearing || undefined}
               >
                 {clearing ? 'Clearing…' : 'Clear'}
@@ -236,8 +274,9 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
               <button
                 type="button"
                 className="btn aic-btn-surface btn-sm"
+                aria-label={`Accept solution by ${authorName}`}
                 onClick={() => void handleAcceptSolution(solution.id)}
-                disabled={acceptingId !== null || clearing}
+                disabled={isMutating || editingSolutionId !== null}
                 aria-busy={acceptingId === solution.id || undefined}
               >
                 {acceptingId === solution.id ? 'Accepting…' : 'Accept'}
@@ -248,8 +287,11 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
               <button
                 type="button"
                 className="aic-comment-action"
+                aria-label={`Edit solution by ${authorName}`}
+                disabled={isMutating}
                 onClick={() => {
                   setActionError(null);
+                  setPreservedDraft(null);
                   setEditingSolutionId(solution.id);
                 }}
               >
@@ -261,6 +303,8 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
               <button
                 type="button"
                 className="aic-comment-action aic-comment-action-danger"
+                aria-label={`Delete solution by ${authorName}`}
+                disabled={isMutating || isEditing}
                 onClick={() => {
                   setActionError(null);
                   setSolutionToDelete(solution);
@@ -288,10 +332,6 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
               compact
               clearOnSuccess={false}
               onCancel={() => setEditingSolutionId(null)}
-              onConflict={() => {
-                setEditingSolutionId(null);
-                void refreshIssueAndSolutions();
-              }}
               onSubmit={(nextBody) => handleEditSolution(solution.id, nextBody)}
             />
           </div>
@@ -325,7 +365,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
         <ErrorAlert
           className="mb-3"
           title="Could not load solutions"
-          message="Check your connection and try again."
+          message={formatIssueError(solutionsQuery.error, 'Check your connection and try again.')}
           onRetry={() => void solutionsQuery.refetch()}
           isRetrying={solutionsQuery.isRefetching}
         />
@@ -368,6 +408,26 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
         </div>
       ) : null}
 
+      {preservedDraft ? (
+        <div className="aic-issue-preserved-draft mt-3">
+          <ErrorAlert
+            className="mb-2"
+            message={preservedDraft.message}
+            onDismiss={() => setPreservedDraft(null)}
+          />
+          <label className="aic-comment-form-label d-block mb-1" htmlFor="preserved-solution-draft">
+            Preserved unsent solution draft (read-only)
+          </label>
+          <textarea
+            id="preserved-solution-draft"
+            className="form-control aic-comment-textarea"
+            rows={4}
+            value={preservedDraft.text}
+            readOnly
+          />
+        </div>
+      ) : null}
+
       {!isClosed ? (
         <div className="aic-issue-form-block mt-3">
           <IssueTextForm
@@ -378,7 +438,6 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
             rows={4}
             submitLabel="Submit solution"
             submittingLabel="Submitting…"
-            onConflict={() => void refreshIssueAndSolutions()}
             onSubmit={handleProposeSolution}
           />
         </div>
