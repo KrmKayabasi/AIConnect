@@ -1,0 +1,175 @@
+// =============================================================================
+// Issues, solutions, and threaded replies (WBS-7.2, boards 14-15).
+// =============================================================================
+
+.aic-issue-detail-shell {
+  width: 100%;
+  max-width: 72rem;
+}
+
+.aic-issue-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: var(--aic-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+
+  &.is-open {
+    background-color: var(--aic-positive-soft);
+    color: var(--aic-positive-on-soft);
+  }
+
+  &.is-closed {
+    background-color: var(--aic-wash);
+    color: var(--aic-muted);
+  }
+}
+
+.aic-issue-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.aic-issue-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.aic-issue-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding-top: 0.125rem;
+}
+
+.aic-issue-card-author {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: var(--aic-text-small);
+}
+
+.aic-issue-card-counts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.aic-issue-closed-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: 1px solid var(--aic-line);
+  background-color: var(--aic-wash);
+}
+
+// Stack at 375 and 768 px; two balanced columns at 1280 px (Board 15).
+.aic-issue-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+
+  @include media-breakpoint-up(xl) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.aic-issue-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.aic-issue-accepted-card {
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--aic-positive-line);
+  border-left: 4px solid var(--aic-positive);
+  border-radius: var(--aic-radius-lg);
+  background-color: var(--aic-positive-soft);
+}
+
+.aic-issue-accepted-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.aic-issue-accepted-eyebrow {
+  color: var(--aic-positive-on-soft);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.aic-issue-solution-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.aic-issue-solution-item {
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--aic-line);
+
+  &:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+.aic-issue-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.aic-issue-item-author {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.aic-issue-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.aic-issue-form-block {
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--aic-line);
+}
+
+.aic-issue-preserved-draft {
+  padding: 0.75rem;
+  border: 1px solid var(--aic-line);
+  border-radius: var(--aic-radius-lg);
+  background-color: var(--aic-panel);
+}

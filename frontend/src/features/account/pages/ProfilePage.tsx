@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { PostCardSkeleton, ProfileCard, UserList, UserPostList } from '@features/feed';
 import { UserArticleList } from '@features/article';
+import { UserIssueList } from '@features/issue';
 import { ApiError } from '@shared/api/client';
 import type { AuthUser, PublicProfileResponse } from '@/types/account';
 import { useAuth } from '../hooks/useAuth';
@@ -235,16 +236,7 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
           ) : section === 'articles' ? (
             <UserArticleList userId={profile.id} username={profile.username} isOwn={isOwn} />
           ) : section === 'issues' ? (
-            <div className="aic-card">
-              <EmptyState
-                title="No issues yet"
-                description={
-                  isOwn
-                    ? 'Technical issues you open will appear here once issue discussions are available.'
-                    : `u/${profile.username} has not opened any issues yet.`
-                }
-              />
-            </div>
+            <UserIssueList userId={profile.id} username={profile.username} isOwn={isOwn} />
           ) : (
             <UserList
               userId={profile.id}

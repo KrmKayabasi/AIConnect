@@ -37,6 +37,8 @@ describe('app router', () => {
     '/admin/communities',
     '/articles',
     '/articles/new',
+    '/issues',
+    '/issues/new',
     '/admin/taxonomy',
     '/profile/articles',
     '/profile/issues',
