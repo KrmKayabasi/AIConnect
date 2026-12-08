@@ -56,20 +56,12 @@ def sqlite_outbox_session_factory() -> Any:
         engine.dispose()
 
 
-class _FakeRawProducer:
-    def __init__(self) -> None:
-        self.purged = 0
-
-    def purge(self) -> None:
-        self.purged += 1
-
-
 class _FakeRelayProducer:
     def __init__(self, *, fail_on_keys: set[str] | None = None) -> None:
         self.fail_on_keys = set(fail_on_keys or ())
         self.published: list[tuple[str, str, EventEnvelope]] = []
         self.closed = False
-        self._producer = _FakeRawProducer()
+        self.purged = 0
 
     def publish(
         self,
@@ -85,6 +77,9 @@ class _FakeRelayProducer:
             raise KafkaPublishError(f"Simulated broker failure for key={key_str}")
         assert isinstance(value, EventEnvelope)
         self.published.append((topic, key_str, value))
+
+    def purge(self) -> None:
+        self.purged += 1
 
     def close(self) -> None:
         self.closed = True
@@ -251,7 +246,7 @@ def test_relay_stops_on_failure_increments_attempts_backs_off_and_preserves_orde
     assert first.failed is True
     assert first.error is not None and str(id2) in first.error
     assert relay.consecutive_failures == 1
-    assert failing_producer._producer.purged == 1
+    assert failing_producer.purged == 1
     assert sleeps == [0.5]
     assert heartbeat.exists()
 
@@ -352,3 +347,43 @@ def test_backoff_and_run_forever_and_db_error_handling(
     assert main() == 0
     assert signal.SIGINT in registered_signals
     assert signal.SIGTERM in registered_signals
+
+
+def test_relay_discards_malformed_envelope_without_blocking_valid_rows_and_reports_progress(
+    sqlite_outbox_session_factory: Any,
+) -> None:
+    valid_id = uuid.uuid4()
+    with sqlite_outbox_session_factory() as db:
+        db.add(
+            EventOutbox(
+                topic="content.events",
+                key="bad-key",
+                envelope={"corrupt": True},
+                attempts=0,
+            )
+        )
+        record_event(
+            db,
+            event_type="post.created",
+            entity_type="post",
+            entity_id=valid_id,
+        )
+        db.commit()
+
+    progress_ticks: list[int] = []
+    producer = _FakeRelayProducer()
+    result = relay_batch(
+        session_factory=sqlite_outbox_session_factory,
+        producer=producer,  # type: ignore[arg-type]
+        batch_size=10,
+        on_progress=lambda: progress_ticks.append(1),
+    )
+
+    assert result.published == 1
+    assert result.failed is False
+    assert len(progress_ticks) == 2
+    assert [(key, env.type) for _, key, env in producer.published] == [
+        (str(valid_id), "post.created"),
+    ]
+    with sqlite_outbox_session_factory() as db:
+        assert db.scalars(select(EventOutbox)).all() == []

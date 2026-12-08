@@ -247,8 +247,8 @@ def update_issue(
                 changed = True
         if changed:
             issue.edited_at = _now()
+            record_event(db, event_type="issue.updated", entity_type="issue", entity_id=issue.id)
         db.flush()
-        record_event(db, event_type="issue.updated", entity_type="issue", entity_id=issue.id)
         result = _detail(db, user, issue)
         db.commit()
         return result

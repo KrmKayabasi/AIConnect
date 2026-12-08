@@ -256,7 +256,15 @@ def test_article_writes_record_published_events_and_drafts_publish_nothing(
         expected_entity_id=published.id,
     )
 
-    # 2. article.updated
+    # 2. article.updated (no-op resubmit records nothing; real change records 1 event)
+    article_articles.update(
+        session,
+        author_resp,
+        published.id,
+        article_schemas.ArticleUpdate(title=f"Title {CANARY_TEXT}"),
+    )
+    assert _drain_outbox(session) == []
+
     article_articles.update(
         session,
         author_resp,
@@ -327,7 +335,15 @@ def test_issue_writes_record_created_updated_status_changed_and_deleted(
         expected_entity_id=created.id,
     )
 
-    # 2. issue.updated
+    # 2. issue.updated (no-op resubmit records nothing; real change records 1 event)
+    issue_service.update_issue(
+        session,
+        author_resp,
+        created.id,
+        issue_schemas.IssueUpdate(title=f"Issue {CANARY_TEXT}"),
+    )
+    assert _drain_outbox(session) == []
+
     issue_service.update_issue(
         session,
         author_resp,
@@ -494,6 +510,27 @@ def test_community_writes_and_bulk_deletion_record_expected_events(
         expected_entity_id=populated.id,
     )
 
+    # Deleting an archived community also emits community.deleted; pending/rejected emit nothing.
+    community_service.delete_community(session, user=admin_resp, community_id=approved.id)
+    _assert_single_outbox_event(
+        session,
+        expected_type="community.deleted",
+        expected_entity_type="community",
+        expected_entity_id=approved.id,
+    )
+
+    pending_to_delete = make_community(
+        session,
+        name="Pending Delete Group",
+        description="Never approved",
+        status=CommunityStatus.PENDING,
+    )
+    community_service.delete_community(session, user=admin_resp, community_id=pending_to_delete.id)
+    assert _drain_outbox(session) == []
+
+    community_service.delete_community(session, user=admin_resp, community_id=rejected_req.id)
+    assert _drain_outbox(session) == []
+
 
 def test_user_writes_and_bulk_account_deletion_record_expected_events(
     session: Session,
@@ -571,6 +608,46 @@ def test_user_writes_and_bulk_account_deletion_record_expected_events(
         expected_entity_type="user",
         expected_entity_id=registered.id,
     )
+
+    # 4. Lone-admin deletion auto-archives their empty approved community
+    #    (`community.archived` + `user.deleted`)
+    lone_admin = account_service.register(
+        session,
+        account_schemas.RegisterRequest(
+            username="lone_comm_admin",
+            email="lone.admin@example.com",
+            password="Strong_password_123!",
+        ),
+    )
+    _drain_outbox(session)
+    solo_community = make_community(
+        session,
+        name="Solo Admin Group",
+        description="No other members",
+        status=CommunityStatus.APPROVED,
+        reviewed_at=datetime.now(UTC),
+    )
+    session.add(
+        CommunityMembership(
+            community_id=solo_community.id,
+            user_id=lone_admin.id,
+            role=CommunityRole.ADMIN,
+        )
+    )
+    session.flush()
+
+    account_service.delete_account(
+        session,
+        redis_store,
+        lone_admin.id,
+        account_schemas.DeleteAccountRequest(password="Strong_password_123!"),
+        client_ip="127.0.0.1",
+    )
+    rows = _drain_outbox(session)
+    assert [(row.envelope["type"], row.envelope["entity_type"], row.key) for row in rows] == [
+        ("community.archived", "community", str(solo_community.id)),
+        ("user.deleted", "user", str(lone_admin.id)),
+    ]
 
 
 def test_failed_and_rolled_back_service_writes_record_zero_events(

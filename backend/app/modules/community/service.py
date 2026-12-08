@@ -688,13 +688,18 @@ def delete_community(db: Session, *, user: UserResponse, community_id: uuid.UUID
             raise _community_not_found()
         _ensure_platform_admin(user)
         object_keys = post_service.community_media_keys(db, community.id)
+        should_emit_delete = community.status in {
+            CommunityStatus.APPROVED,
+            CommunityStatus.ARCHIVED,
+        }
         deleted_id = community.id
         repository.delete_community(db, deleted_id)
-        record_event(
-            db,
-            event_type="community.deleted",
-            entity_type="community",
-            entity_id=deleted_id,
-        )
+        if should_emit_delete:
+            record_event(
+                db,
+                event_type="community.deleted",
+                entity_type="community",
+                entity_id=deleted_id,
+            )
         db.commit()
     post_service.delete_media_objects(object_keys, context=f"deleting community {community_id}")

@@ -119,13 +119,13 @@ def update(
                 changed = True
         if changed:
             article.edited_at = datetime.now(UTC)
-        if article.status == ArticleStatus.PUBLISHED:
-            record_event(
-                db,
-                event_type="article.updated",
-                entity_type="article",
-                entity_id=article.id,
-            )
+            if article.status == ArticleStatus.PUBLISHED:
+                record_event(
+                    db,
+                    event_type="article.updated",
+                    entity_type="article",
+                    entity_id=article.id,
+                )
         result = _detail(db, article, user)
         db.commit()
         return result

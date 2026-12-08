@@ -193,6 +193,16 @@ class KafkaProducerClient:
                 f"Timed out after {effective_timeout:.2f}s waiting for Kafka ack on '{topic}'."
             )
 
+    def purge(self) -> None:
+        """Discard any queued or in-flight messages on the underlying producer."""
+        purge_fn = getattr(self._producer, "purge", None)
+        if not callable(purge_fn):
+            return
+        try:
+            purge_fn()
+        except Exception:
+            logger.warning("Error while purging Kafka producer.", exc_info=True)
+
     def close(self) -> None:
         """Flush any buffered messages before releasing the producer."""
         try:

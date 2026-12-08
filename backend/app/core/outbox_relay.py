@@ -17,11 +17,12 @@ import logging
 import signal
 import time
 from collections.abc import Callable
-from contextlib import AbstractContextManager, suppress
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -77,6 +78,7 @@ def relay_batch(
     producer: KafkaProducerClient,
     batch_size: int = 100,
     publish_timeout_seconds: float | None = None,
+    on_progress: Callable[[], None] | None = None,
 ) -> RelayBatchResult:
     """Lock, publish in `id` order, and delete up to `batch_size` outbox rows."""
     published = 0
@@ -95,6 +97,20 @@ def relay_batch(
         for row in rows:
             try:
                 envelope = EventEnvelope.model_validate(row.envelope)
+            except (ValidationError, ValueError):
+                logger.error(
+                    "Discarding malformed outbox envelope for id=%s topic=%s key=%s.",
+                    row.id,
+                    row.topic,
+                    row.key,
+                    exc_info=True,
+                )
+                db.delete(row)
+                if on_progress is not None:
+                    on_progress()
+                continue
+
+            try:
                 producer.publish(
                     row.topic,
                     key=row.key,
@@ -117,6 +133,8 @@ def relay_batch(
 
             db.delete(row)
             published += 1
+            if on_progress is not None:
+                on_progress()
 
         db.commit()
     return RelayBatchResult(published=published, failed=False)
@@ -178,11 +196,7 @@ class OutboxRelay:
         producer = self._producer
         self._producer = None
         if purge:
-            raw_producer = getattr(producer, "_producer", None)
-            purge_fn = getattr(raw_producer, "purge", None)
-            if callable(purge_fn):
-                with suppress(Exception):
-                    purge_fn()
+            producer.purge()
             return
         producer.close()
 
@@ -208,6 +222,7 @@ class OutboxRelay:
                 producer=producer,
                 batch_size=self.batch_size,
                 publish_timeout_seconds=self.settings.KAFKA_PUBLISH_TIMEOUT_SECONDS,
+                on_progress=lambda: write_heartbeat(self.heartbeat_path),
             )
         except SQLAlchemyError as exc:
             err_msg = (str(exc) or exc.__class__.__name__)[:_MAX_LAST_ERROR_LENGTH]
