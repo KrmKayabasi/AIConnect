@@ -545,25 +545,34 @@ describe('Issues UI (WBS-7.2)', () => {
     );
   });
 
-  it('keeps unsent edits and shows a 409 alert when editing an issue closed concurrently (FR-36)', async () => {
-    let issueState = makeDetail({ id: 'iss-edit-409', title: 'Initial issue title' });
+  it('keeps unsent edits on 409, scopes preservation per issue across navigation, and keeps own reply deletable after close while editing', async () => {
+    let issueA = makeDetail({ id: 'iss-edit-409', title: 'Initial issue title' });
+    const issueB = makeDetail({
+      id: 'iss-closed-b',
+      title: 'Already closed B',
+      status: 'closed',
+      closed_at: '2026-12-01T15:00:00Z',
+    });
 
     installApi(AUTHOR_USER, (path, init) => {
       if (path.endsWith('/issues/iss-edit-409') && (!init?.method || init.method === 'GET')) {
-        return jsonResponse(issueState);
+        return jsonResponse(issueA);
       }
       if (path.endsWith('/issues/iss-edit-409') && init?.method === 'PATCH') {
-        issueState = {
-          ...issueState,
+        issueA = {
+          ...issueA,
           status: 'closed',
           closed_at: '2026-12-01T16:30:00Z',
         };
         return jsonResponse({ detail: 'Issue is closed. Reopen it first.' }, 409);
       }
+      if (path.endsWith('/issues/iss-closed-b') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(issueB);
+      }
       return undefined;
     });
 
-    renderApp(['/issues/iss-edit-409/edit']);
+    const router = renderApp(['/issues/iss-edit-409/edit']);
 
     const titleInput = await screen.findByLabelText(/Title/i);
     fireEvent.change(titleInput, { target: { value: 'Updated title while closed' } });
@@ -575,6 +584,61 @@ describe('Issues UI (WBS-7.2)', () => {
     });
     expect(screen.getByLabelText(/Title/i)).toHaveValue('Updated title while closed');
     expect(screen.getByLabelText(/Title/i)).toHaveAttribute('readonly');
+
+    await router.navigate('/issues/iss-closed-b/edit');
+    const discardBtn = await screen.findByRole('button', { name: 'Discard changes' });
+    fireEvent.click(discardBtn);
+    expect(await screen.findByText('This issue is closed')).toBeInTheDocument();
+  });
+
+  it('keeps own reply deletable when issue closes while inline edit is open', async () => {
+    const ownReply = makeReply({
+      id: 'rep-own-editing',
+      author: { ...AUTHOR_USER, followed_by_me: false },
+      body: 'Reply currently being edited',
+      reply_count: 0,
+    });
+    let issueState = makeDetail({ id: 'iss-close-edit', reply_count: 1 });
+    let repliesState = [ownReply];
+
+    installApi(AUTHOR_USER, (path, init) => {
+      if (path.endsWith('/issues/iss-close-edit') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(issueState);
+      }
+      if (path.endsWith('/issues/iss-close-edit/solutions')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      if (path.endsWith('/issues/iss-close-edit/replies')) {
+        return jsonResponse({ items: repliesState, next_cursor: null });
+      }
+      if (path.endsWith('/issues/iss-close-edit/status') && init?.method === 'PUT') {
+        issueState = { ...issueState, status: 'closed', closed_at: '2026-12-01T16:40:00Z' };
+        return jsonResponse(issueState);
+      }
+      if (path.endsWith('/issue-replies/rep-own-editing') && init?.method === 'DELETE') {
+        repliesState = [];
+        issueState = { ...issueState, reply_count: 0 };
+        return new Response(null, { status: 204 });
+      }
+      return undefined;
+    });
+
+    renderApp(['/issues/iss-close-edit']);
+
+    expect(await screen.findByText('Reply currently being edited')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit reply by Mira Chen' }));
+    expect(screen.getByRole('button', { name: 'Delete reply by Mira Chen' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close issue' }));
+    expect(await screen.findByText('Discussion is read-only')).toBeInTheDocument();
+
+    const deleteButton = screen.getByRole('button', { name: 'Delete reply by Mira Chen' });
+    expect(deleteButton).toBeEnabled();
+    fireEvent.click(deleteButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete reply' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Reply currently being edited')).not.toBeInTheDocument();
+    });
   });
 
   it('deletes the accepted solution with FR-39 warning, preserves solution 409 draft, and handles leaf/closed replies cleanly', async () => {

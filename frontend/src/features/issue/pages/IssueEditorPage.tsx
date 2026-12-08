@@ -448,7 +448,7 @@ export function IssueEditorPage({ mode }: IssueEditorPageProps) {
   const { user } = useAuth();
   const issueQuery = useIssue(mode === 'edit' ? issueId : undefined);
   const tagsQuery = useIssueTags();
-  const [preserveOnClose, setPreserveOnClose] = useState(false);
+  const [preservedIssueId, setPreservedIssueId] = useState<string | null>(null);
 
   if (mode === 'edit') {
     if (issueQuery.isPending) {
@@ -513,7 +513,7 @@ export function IssueEditorPage({ mode }: IssueEditorPageProps) {
       );
     }
 
-    if (issueQuery.data.status === 'closed' && !preserveOnClose) {
+    if (issueQuery.data.status === 'closed' && preservedIssueId !== issueQuery.data.id) {
       return (
         <div className="aic-page-main aic-reading-width">
           <div className="aic-card">
@@ -543,7 +543,7 @@ export function IssueEditorPage({ mode }: IssueEditorPageProps) {
       taxonomyError={tagsQuery.isError}
       taxonomyRefetching={tagsQuery.isRefetching}
       onRetryTaxonomy={() => void tagsQuery.refetch()}
-      onClosedConflict={() => setPreserveOnClose(true)}
+      onClosedConflict={() => setPreservedIssueId(issueQuery.data?.id ?? null)}
     />
   );
 }

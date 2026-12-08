@@ -187,8 +187,10 @@ export function IssueReplyItem({
     }
   };
 
+  const showEditForm = !isClosed && !deleted && editing;
+
   const handleConfirmDelete = async () => {
-    if (deletingRef.current || editing) {
+    if (deletingRef.current || showEditForm) {
       return;
     }
     deletingRef.current = true;
@@ -211,8 +213,6 @@ export function IssueReplyItem({
       setDeleting(false);
     }
   };
-
-  const showEditForm = !isClosed && !deleted && editing;
   const showReplyForm = !isClosed && !deleted && replying;
 
   return (
@@ -315,7 +315,7 @@ export function IssueReplyItem({
                 type="button"
                 className="aic-comment-action aic-comment-action-danger"
                 aria-label={`Delete reply by ${authorName}`}
-                disabled={editing || deleting}
+                disabled={showEditForm || deleting}
                 onClick={() => {
                   setActionError(null);
                   setConfirmDelete(true);
