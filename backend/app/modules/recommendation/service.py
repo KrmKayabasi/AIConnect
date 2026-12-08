@@ -1,14 +1,170 @@
 """Business rules and transaction boundaries for the recommendation module."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from sqlalchemy.orm import Session
 
-from app.core.errors import validation_error
+from app.core.config import get_settings
+from app.core.errors import AppException, validation_error
+from app.core.pagination import CursorPage, KeysetCursor, decode_cursor, encode_cursor
 from app.modules.account import service as account_service
+from app.modules.article import service as article_service
+from app.modules.issue import service as issue_service
 from app.modules.post import service as post_service
 
-from .schemas import UserRecommendationList
+from .schemas import (
+    ArticleRecommendation,
+    ContentRecommendation,
+    IssueRecommendation,
+    UserRecommendationList,
+)
+
+ContentStrategy = Literal["matched", "fallback"]
+
+
+def member_recommendation_tag_ids(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+) -> set[uuid.UUID]:
+    """Return the union of `user_id`'s interest tags and recent interaction tags (FR-54).
+
+    Interaction tags cover published articles and issues the member authored, as well as
+    issues they replied to or proposed a solution on, within `RECOMMENDATION_INTERACTION_DAYS`.
+    """
+    days = get_settings().RECOMMENDATION_INTERACTION_DAYS
+    since = (now or datetime.now(UTC)) - timedelta(days=days)
+    interest_tags = account_service.get_interest_tag_ids(db, user_id)
+    article_tags = article_service.recent_published_tag_ids(db, user_id, since=since)
+    issue_tags = issue_service.recent_interaction_tag_ids(db, user_id, since=since)
+    return interest_tags | article_tags | issue_tags
+
+
+def _content_scopes(user_id: uuid.UUID) -> tuple[str, str]:
+    return (
+        f"rec_content:{user_id}:matched",
+        f"rec_content:{user_id}:fallback",
+    )
+
+
+def _decode_content_cursor(
+    cursor: str,
+    *,
+    matched_scope: str,
+    fallback_scope: str,
+) -> tuple[ContentStrategy, KeysetCursor]:
+    try:
+        return "matched", decode_cursor(cursor, matched_scope)
+    except AppException:
+        return "fallback", decode_cursor(cursor, fallback_scope)
+
+
+def _fetch_content_candidates(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    tag_ids: set[uuid.UUID] | None,
+    after: KeysetCursor | None,
+    limit: int,
+) -> list[ArticleRecommendation | IssueRecommendation]:
+    if tag_ids is not None and not tag_ids:
+        return []
+    articles = article_service.recommend_candidates(
+        db,
+        viewer_id=user_id,
+        exclude_author_id=user_id,
+        tag_ids=tag_ids,
+        after=after,
+        limit=limit,
+    )
+    issues = issue_service.recommend_candidates(
+        db,
+        viewer_id=user_id,
+        exclude_author_id=user_id,
+        tag_ids=tag_ids,
+        after=after,
+        limit=limit,
+    )
+    merged: list[ArticleRecommendation | IssueRecommendation] = [
+        *(ArticleRecommendation(**dict(item)) for item in articles),
+        *(IssueRecommendation(**dict(item)) for item in issues),
+    ]
+    merged.sort(key=lambda item: (item.created_at, item.id), reverse=True)
+    return merged[:limit]
+
+
+def recommend_content(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    cursor: str | None = None,
+    limit: int = 20,
+) -> CursorPage[ContentRecommendation]:
+    """Return a cursor page of "Suggested for you" articles and issues (FR-54, FR-56).
+
+    The normal vs. fallback strategy is chosen on the first page (`cursor is None`) and bound
+    into the opaque cursor scope so later pages never switch strategies mid-stream.
+    """
+    if not 1 <= limit <= 50:
+        raise validation_error("limit", "Limit must be between 1 and 50.")
+
+    matched_scope, fallback_scope = _content_scopes(user_id)
+    fetch_limit = limit + 1
+
+    if cursor is None:
+        tag_ids = member_recommendation_tag_ids(db, user_id)
+        candidates = _fetch_content_candidates(
+            db,
+            user_id=user_id,
+            tag_ids=tag_ids,
+            after=None,
+            limit=fetch_limit,
+        )
+        if candidates:
+            scope = matched_scope
+        else:
+            scope = fallback_scope
+            candidates = _fetch_content_candidates(
+                db,
+                user_id=user_id,
+                tag_ids=None,
+                after=None,
+                limit=fetch_limit,
+            )
+    else:
+        strategy, after = _decode_content_cursor(
+            cursor,
+            matched_scope=matched_scope,
+            fallback_scope=fallback_scope,
+        )
+        if strategy == "matched":
+            scope = matched_scope
+            tag_ids = member_recommendation_tag_ids(db, user_id)
+            candidates = _fetch_content_candidates(
+                db,
+                user_id=user_id,
+                tag_ids=tag_ids,
+                after=after,
+                limit=fetch_limit,
+            )
+        else:
+            scope = fallback_scope
+            candidates = _fetch_content_candidates(
+                db,
+                user_id=user_id,
+                tag_ids=None,
+                after=after,
+                limit=fetch_limit,
+            )
+
+    page = candidates[:limit]
+    next_cursor = (
+        encode_cursor(scope, page[-1].created_at, page[-1].id) if len(candidates) > limit else None
+    )
+    return CursorPage(items=page, next_cursor=next_cursor)
 
 
 def recommend_users(

@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import Select, delete, func, select, tuple_, update
+from sqlalchemy import Select, delete, func, select, tuple_, union, update
 from sqlalchemy.orm import Session, aliased
 
 from app.core.pagination import KeysetCursor
@@ -118,6 +118,63 @@ def issue_page(
             .exists()
         )
     if after:
+        stmt = stmt.where(tuple_(Issue.created_at, Issue.id) < (after.created_at, after.id))
+    return list(db.scalars(stmt.order_by(Issue.created_at.desc(), Issue.id.desc()).limit(limit)))
+
+
+def recent_interaction_tag_ids(
+    db: Session,
+    user_id: uuid.UUID,
+    *,
+    since: datetime,
+) -> set[uuid.UUID]:
+    """Return distinct tag IDs from issues `user_id` opened, replied to, or solved since `since`."""
+    own_issues = select(Issue.id.label("issue_id")).where(
+        Issue.author_id == user_id,
+        Issue.created_at >= since,
+    )
+    replied_issues = select(IssueReply.issue_id.label("issue_id")).where(
+        IssueReply.author_id == user_id,
+        IssueReply.deleted_at.is_(None),
+        IssueReply.created_at >= since,
+    )
+    solved_issues = select(IssueSolution.issue_id.label("issue_id")).where(
+        IssueSolution.author_id == user_id,
+        IssueSolution.created_at >= since,
+    )
+    interacted = union(own_issues, replied_issues, solved_issues).subquery()
+    stmt = (
+        select(IssueTag.tag_id)
+        .distinct()
+        .where(IssueTag.issue_id.in_(select(interacted.c.issue_id)))
+    )
+    return set(db.scalars(stmt).all())
+
+
+def recommendation_candidates(
+    db: Session,
+    *,
+    exclude_author_id: uuid.UUID,
+    tag_ids: Sequence[uuid.UUID] | None,
+    after: KeysetCursor | None,
+    limit: int,
+) -> list[Issue]:
+    """Return issues not authored by `exclude_author_id`, newest first by (created_at, id).
+
+    When `tag_ids` is provided, only issues carrying at least one of those tags are returned
+    without duplicates. When `tag_ids` is None, all eligible issues are returned for the
+    FR-56 newest-content fallback.
+    """
+    if limit <= 0 or (tag_ids is not None and not tag_ids):
+        return []
+    stmt = select(Issue).where(Issue.author_id != exclude_author_id)
+    if tag_ids is not None:
+        stmt = stmt.where(
+            select(IssueTag.issue_id)
+            .where(IssueTag.issue_id == Issue.id, IssueTag.tag_id.in_(tag_ids))
+            .exists()
+        )
+    if after is not None:
         stmt = stmt.where(tuple_(Issue.created_at, Issue.id) < (after.created_at, after.id))
     return list(db.scalars(stmt.order_by(Issue.created_at.desc(), Issue.id.desc()).limit(limit)))
 
