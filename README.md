@@ -96,6 +96,24 @@ Elasticsearch uses a 512 MB JVM heap and a 1 GiB container memory limit by defau
 Machine learning is disabled. HTTP security is disabled for this local setup;
 the published Elasticsearch port is bound to `127.0.0.1`.
 
+### Search index
+
+The `full` profile also starts `search-indexer`, which consumes `content.events` and
+keeps five indices (`aiconnect-posts`, `-articles`, `-issues`, `-communities`,
+`-users`) in step with the database. It creates missing indices on start-up. Content
+that existed before the indexer ran, or that was added by `make seed`, needs one
+rebuild:
+
+```bash
+make search-reindex
+```
+
+The rebuild keeps search online and also repairs any event the indexer skipped (it
+logs those with their `event_id`). After a mapping change, run
+`docker compose --profile full run --rm search-indexer python -m app.modules.search.reindex --recreate`.
+`backend/scripts/search_latency.py` measures the time from a write to the document
+being searchable (NFR-12).
+
 ### Kafka topic and message round trip
 
 Kafka runs one combined broker/controller in **KRaft** mode; no ZooKeeper is

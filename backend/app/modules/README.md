@@ -196,3 +196,20 @@ only the Design Spec `EventEnvelope` (`event_id`, `type`, `version`,
 Account deletion (`user.deleted`) and community deletion (`community.deleted`) emit
 one bulk event rather than one event per cascaded item; consumers delete related
 index documents by query.
+
+### Search indexing (WBS-9.1)
+
+`python -m app.modules.search.indexer` (Compose service `search-indexer`) consumes
+`content.events`. An event names only the entity; the indexer reads its current state
+through the owning module's public service and indexes or deletes one document, so a
+repeated, late or reordered event leaves the same index. Each owning module therefore
+exposes, in `service.py`:
+
+- `get_search_document(db, entity_id)`: a `<Entity>SearchDocument` from its own
+  `schemas.py`, or `None` when the entity is missing or must not be searchable;
+- `iter_search_documents(db, *, batch_size=500)`: every searchable entity, for
+  `make search-reindex`.
+
+Only the fields of that schema reach Elasticsearch, and the index mappings in
+`app/modules/search/indices.py` are `dynamic: strict`. A new field must be added to
+both, which keeps emails, drafts and media keys out of the index by construction.
