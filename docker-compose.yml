@@ -65,6 +65,12 @@ x-backend-env: &backend-env
   OUTBOX_RELAY_POLL_INTERVAL_SECONDS: ${OUTBOX_RELAY_POLL_INTERVAL_SECONDS:-0.5}
   OUTBOX_RELAY_MAX_BACKOFF_SECONDS: ${OUTBOX_RELAY_MAX_BACKOFF_SECONDS:-10.0}
   OUTBOX_RELAY_HEARTBEAT_PATH: ${OUTBOX_RELAY_HEARTBEAT_PATH:-/tmp/event_relay_heartbeat}
+  # Search index (WBS-9.1). Elasticsearch runs only in the `full` profile.
+  ELASTICSEARCH_URL: http://elasticsearch:9200
+  ELASTICSEARCH_TIMEOUT_SECONDS: ${ELASTICSEARCH_TIMEOUT_SECONDS:-10.0}
+  SEARCH_INDEX_PREFIX: ${SEARCH_INDEX_PREFIX:-aiconnect}
+  SEARCH_INDEXER_MAX_ATTEMPTS: ${SEARCH_INDEXER_MAX_ATTEMPTS:-5}
+  SEARCH_INDEXER_HEARTBEAT_PATH: ${SEARCH_INDEXER_HEARTBEAT_PATH:-/tmp/search_indexer_heartbeat}
 
 services:
   postgres:
@@ -349,6 +355,40 @@ services:
           "python",
           "-c",
           "import os, sys, time; p = os.environ.get('OUTBOX_RELAY_HEARTBEAT_PATH', '/tmp/event_relay_heartbeat'); sys.exit(0 if time.time() - os.stat(p).st_mtime < 30 else 1)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # Keeps the Elasticsearch indices in step with content.events (WBS-9.1).
+  search-indexer:
+    profiles: ["full"]
+    build:
+      context: ./backend
+      args:
+        INSTALL_DEV: "true"
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrator:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+      elasticsearch:
+        condition: service_healthy
+    environment: *backend-env
+    command: ["python", "-m", "app.modules.search.indexer"]
+    volumes:
+      - ./backend:/app
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, sys, time; p = os.environ.get('SEARCH_INDEXER_HEARTBEAT_PATH', '/tmp/search_indexer_heartbeat'); sys.exit(0 if time.time() - os.stat(p).st_mtime < 30 else 1)",
         ]
       interval: 10s
       timeout: 5s

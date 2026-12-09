@@ -13,7 +13,7 @@ NPM = npm --prefix frontend
         up-core up-full up-app up-backend up-frontend \
         logs logs-backend logs-frontend logs-db logs-redis logs-minio \
         shell-backend shell-frontend shell-db shell-redis \
-        config-check migrate migrate-status ai-usage test test-backend test-backend-cov test-frontend \
+        config-check migrate migrate-status search-reindex ai-usage test test-backend test-backend-cov test-frontend \
         lint format format-check typecheck build-frontend audit ci
 
 help: ## Show this help message
@@ -115,6 +115,9 @@ migrate: ## Run Alembic database migrations (one-shot migrator; no running backe
 
 seed: ## Seed required data (administrator, topics, tags); run after migrations
 	$(COMPOSE) run --rm migrator python scripts/seed.py
+
+search-reindex: ## Rebuild the Elasticsearch indices from the database (full profile; after seeding)
+	$(COMPOSE) --profile full run --rm search-indexer python -m app.modules.search.reindex
 
 migrate-status: ## Show current database migration revision
 	$(COMPOSE) run --rm migrator alembic current
