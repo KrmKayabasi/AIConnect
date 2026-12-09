@@ -1,7 +1,8 @@
 """Pydantic request and response schemas for the article module."""
 
 import uuid
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 from pydantic.json_schema import SkipJsonSchema
@@ -106,3 +107,22 @@ class ArticleUpdate(WriteModel):
         if value is None:
             raise ValueError("Omit an unchanged field or supply a value.")
         return value
+
+
+class ArticleSearchDocument(BaseModel):
+    """The public fields of a published article that the search index stores (WBS-9.1).
+
+    Drafts are never turned into documents. `body` is the Markdown body as plain text.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: uuid.UUID
+    type: Literal["article"] = "article"
+    author_id: uuid.UUID
+    topic_id: uuid.UUID
+    tag_ids: list[uuid.UUID]
+    title: str
+    body: str
+    created_at: datetime
+    published_at: datetime

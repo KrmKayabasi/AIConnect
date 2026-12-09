@@ -20,11 +20,18 @@ from app.core.errors import (
     ServiceUnavailableError,
     validation_error,
 )
-from app.core.pagination import KeysetCursor
+from app.core.markdown import markdown_to_text
+from app.core.pagination import KeysetCursor, iterate_by_id
 
 from . import repository
-from .models import Tag, Topic
-from .schemas import TagListResponse, TagResponse, TopicListResponse, TopicResponse
+from .models import Article, ArticleStatus, Tag, Topic
+from .schemas import (
+    ArticleSearchDocument,
+    TagListResponse,
+    TagResponse,
+    TopicListResponse,
+    TopicResponse,
+)
 
 if TYPE_CHECKING:
     from .responses import ArticleSummary
@@ -193,3 +200,41 @@ def recommend_candidates(
         after=after,
         limit=limit,
     )
+
+
+# --- Search documents (WBS-9.1) ----------------------------------------------
+
+
+def _search_document(article: Article) -> ArticleSearchDocument:
+    # A published article always has a topic and a date (published_has_topic_and_date).
+    return ArticleSearchDocument(
+        id=article.id,
+        author_id=article.author_id,
+        topic_id=article.topic_id,
+        tag_ids=[tag.id for tag in article.tags],
+        title=article.title,
+        body=markdown_to_text(article.body_md),
+        created_at=article.created_at,
+        published_at=article.published_at,
+    )
+
+
+def get_search_document(db: Session, article_id: uuid.UUID) -> ArticleSearchDocument | None:
+    """The search document of a published article; None for a draft or a missing article.
+
+    Database errors reach the caller unchanged, so the search indexer can retry them.
+    """
+    article = repository.find_article(db, article_id)
+    if article is None or article.status != ArticleStatus.PUBLISHED:
+        return None
+    return _search_document(article)
+
+
+def iter_search_documents(db: Session, *, batch_size: int = 500) -> Iterator[ArticleSearchDocument]:
+    """Every published article as a search document, read in id-ordered batches (reindex)."""
+    for article in iterate_by_id(
+        lambda after, limit: repository.published_articles_after(db, after, limit),
+        id_of=lambda row: row.id,
+        batch_size=batch_size,
+    ):
+        yield _search_document(article)

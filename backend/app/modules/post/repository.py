@@ -107,6 +107,14 @@ def get_visible_post(
     return db.scalar(stmt)
 
 
+def visible_posts_after(db: Session, after_id: uuid.UUID | None, limit: int) -> list[Post]:
+    """Visible posts in ascending id order after `after_id`, without media (search reindex)."""
+    stmt = select(Post).where(_visible_post_condition()).order_by(Post.id.asc()).limit(limit)
+    if after_id is not None:
+        stmt = stmt.where(Post.id > after_id)
+    return list(db.scalars(stmt).all())
+
+
 def delete_post(db: Session, post: Post) -> None:
     """Delete a post row; database cascades remove media rows, likes, and comments."""
     db.delete(post)

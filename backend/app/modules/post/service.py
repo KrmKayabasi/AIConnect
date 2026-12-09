@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 
 from redis import Redis
@@ -23,7 +23,7 @@ from app.core.errors import (
     validation_error,
 )
 from app.core.outbox import record_event
-from app.core.pagination import CursorPage, decode_cursor, encode_cursor
+from app.core.pagination import CursorPage, decode_cursor, encode_cursor, iterate_by_id
 from app.core.sanitize import clean_plain_text
 from app.modules.account import service as account_service
 from app.modules.account.authorization import ensure_author
@@ -691,6 +691,42 @@ def delete_user_content(db: Session, user_id: uuid.UUID) -> list[str]:
     repository.delete_user_leaf_comments(db, user_id)
     repository.anonymize_user_comments(db, user_id, datetime.now(UTC))
     return object_keys
+
+
+# --- Search documents (WBS-9.1) ----------------------------------------------
+
+
+def _search_document(post: Post) -> schemas.PostSearchDocument:
+    return schemas.PostSearchDocument(
+        id=post.id,
+        author_id=post.author_id,
+        community_id=post.community_id,
+        body=post.body,
+        created_at=post.created_at,
+    )
+
+
+def get_search_document(db: Session, post_id: uuid.UUID) -> schemas.PostSearchDocument | None:
+    """The search document of a visible post; None when it is missing or hidden.
+
+    A post outside communities and a post of an approved community are visible; a post of
+    an archived community is hidden (FR-50). Database errors reach the caller unchanged,
+    so the search indexer can retry them.
+    """
+    post = repository.get_visible_post(db, post_id)
+    return None if post is None else _search_document(post)
+
+
+def iter_search_documents(
+    db: Session, *, batch_size: int = 500
+) -> Iterator[schemas.PostSearchDocument]:
+    """Every visible post as a search document, read in id-ordered batches (reindex)."""
+    for post in iterate_by_id(
+        lambda after, limit: repository.visible_posts_after(db, after, limit),
+        id_of=lambda row: row.id,
+        batch_size=batch_size,
+    ):
+        yield _search_document(post)
 
 
 # --- Likes (FR-17) ------------------------------------------------------------

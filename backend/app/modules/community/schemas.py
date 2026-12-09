@@ -186,3 +186,19 @@ class MemberResponse(UserSummary):
 
     role: CommunityRoleValue
     joined_at: datetime
+
+
+class CommunitySearchDocument(BaseModel):
+    """The public fields of an approved community that the search index stores (WBS-9.1).
+
+    Requester, reviewer and rejection details are left out on purpose.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: uuid.UUID
+    type: Literal["community"] = "community"
+    name: str
+    slug: str
+    description: str | None
+    created_at: datetime

@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -26,6 +26,7 @@ from app.core.errors import (
     validation_error,
 )
 from app.core.outbox import record_event
+from app.core.pagination import iterate_by_id
 from app.core.rate_limit import RateLimit
 from app.modules.article import service as article_service
 from app.modules.article.schemas import TagResponse
@@ -44,6 +45,7 @@ from .schemas import (
     RegisterRequest,
     UserProfileResponse,
     UserResponse,
+    UserSearchDocument,
 )
 
 logger = logging.getLogger("app.modules.account")
@@ -559,6 +561,43 @@ def delete_account(
                 user_id,
                 unique_keys,
             )
+
+
+# --- Search documents (WBS-9.1) ----------------------------------------------
+
+
+def _search_documents(db: Session, users: Sequence[User]) -> list[UserSearchDocument]:
+    links = repository.interest_tag_ids_by_user(db, [user.id for user in users])
+    return [
+        UserSearchDocument(
+            id=user.id,
+            username=user.username,
+            display_name=user.display_name,
+            bio=user.bio,
+            tag_ids=sorted(links[user.id]),
+            created_at=user.created_at,
+        )
+        for user in users
+    ]
+
+
+def get_search_document(db: Session, user_id: uuid.UUID) -> UserSearchDocument | None:
+    """The public search document of an existing user; None once the account is deleted.
+
+    Never carries the email, password hash, role or avatar key. Database errors reach the
+    caller unchanged, so the search indexer can retry them.
+    """
+    users = repository.get_by_ids(db, [user_id])
+    return _search_documents(db, users)[0] if users else None
+
+
+def iter_search_documents(db: Session, *, batch_size: int = 500) -> Iterator[UserSearchDocument]:
+    """Every user as a search document, read in id-ordered batches (reindex)."""
+    yield from iterate_by_id(
+        lambda after, limit: _search_documents(db, repository.users_after(db, after, limit)),
+        id_of=lambda document: document.id,
+        batch_size=batch_size,
+    )
 
 
 def count_tag_usage(db: Session, tag_id: uuid.UUID) -> int:
