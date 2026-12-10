@@ -13,6 +13,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 import pytest
+from elasticsearch import ApiError
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import Settings
@@ -264,6 +265,50 @@ def test_failed_seek_reconnects_so_the_message_is_delivered_again(
     assert harness.committed == [0]
 
 
+def test_attempts_survive_reconnects_so_a_bad_event_is_skipped_when_seeks_keep_failing(
+    harness: _Harness, posts: _Posts
+) -> None:
+    assert harness.indexer.run_once() is None  # creates the first consumer
+    new_consumer = harness._new_consumer
+
+    def failing_seek_consumer() -> FakeConsumer:
+        consumer = new_consumer()
+        consumer.fail_seek = True
+        return consumer
+
+    harness.indexer._consumer_factory = failing_seek_consumer  # type: ignore[assignment]
+    harness.consumer.fail_seek = True
+    bad = posts.add()
+    harness.send("post.created", bad)
+    posts.fail_with.extend(ValueError("broken row") for _ in range(5))
+
+    # Every failed seek reconnects, yet the count goes on from where it was.
+    outcomes = [harness.indexer.run_once() for _ in range(5)]
+    assert outcomes == ["retry"] * 4 + ["skipped"]
+    assert harness.committed == [0]
+    assert len(harness.consumers) == 5
+
+
+def test_a_committed_message_ends_the_outage_backoff_streak(
+    harness: _Harness, posts: _Posts
+) -> None:
+    harness.send("post.created", posts.add())
+    harness.send("post.created", posts.add())
+    harness.es.state.fail_next.extend([connection_error() for _ in range(3)])
+    harness.es.state.fail_next.extend(RuntimeError("boom") for _ in range(5))
+
+    outcomes = [harness.indexer.run_once() for _ in range(8)]
+    assert outcomes == ["retry"] * 7 + ["skipped"]
+    assert harness.committed == [0]
+
+    # The next outage starts again at the base delay, not where the last streak ended.
+    harness.sleeps.clear()
+    harness.es.state.fail_next.append(connection_error())
+    assert harness.indexer.run_once() == "retry"
+    assert harness.sleeps == [0.5]
+    assert harness.indexer.run_once() == "indexed"
+
+
 def test_commit_failure_is_logged_and_the_event_stays_applied(
     harness: _Harness, posts: _Posts, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -338,9 +383,9 @@ def test_run_forever_indexes_until_stopped_and_closes_the_consumer(
     ("error", "outage"),
     [
         (connection_error(), True),
-        (api_error(indexer_module.ApiError, 429, "too_many_requests"), True),
-        (api_error(indexer_module.ApiError, 503, "unavailable"), True),
-        (api_error(indexer_module.ApiError, 400, "strict_dynamic_mapping_exception"), False),
+        (api_error(ApiError, 429, "too_many_requests"), True),
+        (api_error(ApiError, 503, "unavailable"), True),
+        (api_error(ApiError, 400, "strict_dynamic_mapping_exception"), False),
         (OperationalError("SELECT", {}, Exception("down")), True),
         (ValueError("bad row"), False),
     ],

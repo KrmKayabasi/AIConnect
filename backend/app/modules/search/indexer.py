@@ -24,9 +24,6 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Any
 
-from elastic_transport import ConnectionError as ESConnectionError
-from elastic_transport import ConnectionTimeout as ESConnectionTimeout
-from elasticsearch import ApiError
 from pydantic import ValidationError
 from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
 from sqlalchemy.orm import Session
@@ -43,14 +40,12 @@ from app.core.logging import configure_logging
 from app.core.outbox_relay import compute_backoff_seconds, write_heartbeat
 
 from . import service
-from .repository import SearchRepository, build_client, quiet_client_logs
+from .repository import SearchRepository, build_client, is_search_outage, quiet_client_logs
 
 logger = logging.getLogger("app.modules.search.indexer")
 
 SEARCH_INDEXER_GROUP_ID = "search-indexer"
 
-# Elasticsearch answers that mean "try again later", not "this request is wrong".
-_TRANSIENT_STATUSES = frozenset({408, 429, 502, 503, 504})
 _HEARTBEAT_SLEEP_STEP_SECONDS = 1.0
 
 IndexerOutcome = str
@@ -62,10 +57,8 @@ def is_outage(error: BaseException) -> bool:
     Such a failure says nothing about the event, so it never counts towards the attempts
     after which an event is skipped.
     """
-    if isinstance(error, ESConnectionError | ESConnectionTimeout):
+    if is_search_outage(error):
         return True
-    if isinstance(error, ApiError):
-        return error.meta.status in _TRANSIENT_STATUSES
     if isinstance(error, OperationalError | InterfaceError):
         return True
     return isinstance(error, DBAPIError) and error.connection_invalidated
@@ -110,7 +103,10 @@ class SearchIndexer:
         self._repository: SearchRepository | None = None
         self._stop_requested = False
         # Failed attempts of a message that is not an outage, by (topic, partition, offset).
+        # Kept across reconnects: a redelivered message keeps its count, so it is still
+        # skipped after `max_attempts` even when every seek back fails.
         self._attempts: dict[tuple[str, int, int], int] = {}
+        # Consecutive outages; any message that is committed ends the streak.
         self._outage_failures = 0
 
     # --- Lifecycle -----------------------------------------------------------------------
@@ -132,7 +128,6 @@ class SearchIndexer:
 
     def _reset_consumer(self) -> None:
         """Close the consumer; the next one resumes at the last committed offset."""
-        self._attempts.clear()
         if self._consumer is not None:
             consumer = self._consumer
             self._consumer = None
@@ -181,6 +176,9 @@ class SearchIndexer:
     # --- One message ---------------------------------------------------------------------
 
     def _commit(self, consumer: KafkaConsumerClient, message: ConsumedMessage) -> None:
+        # The message was handled (applied, ignored, discarded or skipped), so Kafka,
+        # Elasticsearch and the database answered: the next outage starts a new backoff.
+        self._outage_failures = 0
         try:
             consumer.commit(message, asynchronous=False)
         except Exception:
@@ -302,7 +300,6 @@ class SearchIndexer:
             return self._handle_failure(consumer, message, envelope, error)
 
         self._attempts.pop(_message_position(message), None)
-        self._outage_failures = 0
         self._commit(consumer, message)
         logger.debug(
             "Applied event_id=%s type=%s entity_id=%s: %s.",
