@@ -1,0 +1,339 @@
+# AI Connect — Test Specification
+
+**BLG 411E Software Engineering — Group Pentabytes**
+
+**Version 1.0 (Part 1) · Document WBS-1.5a**
+
+---
+
+This document defines how AI Connect is tested: the test strategy and levels, the
+test environment, the test cases mapped to the requirements, and the end-to-end
+journeys and load profile for the verification sprints. It builds on the
+[Requirements Specification](requirement_spec_v1.0.md), whose every FR and NFR
+carries a verification condition, and on the Design Specification (WBS-1.4,
+PR #108). It links to the Requirements Specification and the test folders instead
+of copying them. Part 1 (this document) writes the strategy, environment, cases and journeys;
+Part 2 (WBS-1.5b, Sprints 7–8) adds the measured results and the
+`test-spec-v1.0` release.
+
+## Change log
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 1.0 (Part 1) | 2026-12 | Strategy, environment, test cases (§3), E2E journeys and load profile (§4); results table left empty (§5). |
+
+## Table of Contents
+
+1. [Test Strategy](#1-test-strategy)
+   - 1.1 [Test levels](#11-test-levels)
+   - 1.2 [Tools](#12-tools)
+   - 1.3 [Coverage gate](#13-coverage-gate)
+   - 1.4 [Who reviews what](#14-who-reviews-what)
+2. [Test Environment](#2-test-environment)
+   - 2.1 [Runtime: the `full` Compose profile](#21-runtime-the-full-compose-profile)
+   - 2.2 [The mock AI provider](#22-the-mock-ai-provider)
+   - 2.3 [Seed data](#23-seed-data)
+   - 2.4 [How CI runs each level](#24-how-ci-runs-each-level)
+3. [Test Cases](#3-test-cases)
+4. [End-to-End Journeys and Load Profile](#4-end-to-end-journeys-and-load-profile)
+   - 4.1 [E2E journeys (WBS-12.2)](#41-e2e-journeys-wbs-122)
+   - 4.2 [Load-test request mix (WBS-12.3)](#42-load-test-request-mix-wbs-123)
+5. [Results](#5-results)
+
+---
+
+## 1. Test Strategy
+
+AI Connect is verified at five levels, from fast isolated checks to full-stack
+journeys and load. The guiding rule is that **every Must functional requirement
+and every measurable non-functional requirement has at least one test case, named
+with its level and file** (§3), and that the automated levels run in CI on every
+change so a regression is caught before merge.
+
+### 1.1 Test levels
+
+| Level | What it covers | Where |
+| --- | --- | --- |
+| **Unit** | Pure logic and single-module service/API behaviour: models, validation, authorisation rules, pagination, the error envelope, Markdown rendering. | `backend/tests/core/`, `backend/tests/modules/<module>/`; frontend `frontend/src/**/*.test.tsx` |
+| **Integration** | Cross-service behaviour: the Docker Compose contract, Kafka produce/consume, object storage, the outbox→relay→index path. | `tests/integration/`, and the `*_integration.py` suites under `backend/tests/` |
+| **End-to-end (E2E)** | Browser journeys through the running stack for the principal use cases (§4.1). | `tests/e2e/` (Playwright) — WBS-12.2 |
+| **Performance** | Concurrent load against the demo setup for the NFR latency targets (§4.2). | `tests/performance/` — WBS-12.3 |
+| **Security** | Authorisation on every write, upload abuse, and XSS/safe-rendering; plus a baseline scan and a dependency audit. | `tests/security/`, `backend/tests/core/test_authorization_matrix.py` — WBS-12.3 |
+
+### 1.2 Tools
+
+- **pytest** — backend unit and integration tests (`backend/tests/`), run in the
+  backend container.
+- **Vitest** — frontend component and routing tests (`frontend/src/`).
+- **Playwright** — E2E browser journeys (WBS-12.2).
+- **Load tool** — HTTP load generator for §4.2; the project already ships a
+  deterministic feed-benchmark harness in `backend/scripts/seed_performance.py`,
+  and the concurrent-user tool is selected in WBS-12.3.
+- **Baseline security scanner** — one automated web scan (e.g. an OWASP ZAP
+  baseline run) against the running stack (WBS-12.3).
+- **Dependency audit** — `pip-audit` for the backend and `npm audit` for the
+  frontend, run in CI to flag known-vulnerable dependencies.
+
+### 1.3 Coverage gate
+
+Backend test coverage must be **at least 70%** (NFR-27), enforced by the CI
+coverage gate introduced in WBS-12.1. A change that drops backend coverage below
+the threshold fails the `backend-test` job and cannot merge.
+
+### 1.4 Who reviews what
+
+- **Unit and per-module tests** are reviewed by the module's author and one other
+  backend member in the module's PR.
+- **Integration and messaging tests** (outbox, Kafka, search) are reviewed by the
+  messaging owners (Kerem, Alperen).
+- **E2E, performance and security suites** (WBS-12.2/12.3) are reviewed by the QA
+  owner for that sprint, with the whole team signing off the results in Part 2.
+
+---
+
+## 2. Test Environment
+
+### 2.1 Runtime: the `full` Compose profile
+
+Functional, integration and E2E tests run against the **`full` Docker Compose
+profile**, which starts every service of the deployment topology (§1.1 of the
+Design Specification): PostgreSQL, Redis, MinIO, Kafka, Elasticsearch, the
+migrator, the backend, the AI worker, the outbox relay and the search indexer.
+The target environment is a **single 16 GB developer laptop**, so the performance
+targets (§4.2) are stated against that setup, not a scaled cluster.
+
+### 2.2 The mock AI provider
+
+AI tests use the **mock provider**, selected through the provider factory when no
+real API key is configured. It returns deterministic suggestions with no external
+network call, so AI request, suggestion, timeout and cancellation behaviour is
+testable offline and in CI; a configurable delay exercises the timeout path
+(NFR-13). The real provider is used only for the manual timing review in Part 2.
+
+### 2.3 Seed data
+
+Two deterministic datasets, both fixed here:
+
+- **Functional / demo seed** (`backend/scripts/seed.py`) creates the administrator
+  and the starter taxonomy (topics and tags); the demo member accounts and content
+  for E2E and the manual demo are seeded by WBS-13.1. The demo dataset is fixed at
+  **20 members, 5 approved communities, ~100 posts, 20 articles, 20 issues**, drawn
+  from the starter taxonomy — enough to exercise every screen and journey of §4.1
+  without being unwieldy on the demo laptop.
+- **Performance seed** (`backend/scripts/seed_performance.py`) is fixed at
+  **200 users, 2,000 follows and 10,000 posts**, generated deterministically
+  (RNG seed 42) so load runs are reproducible. This is the dataset behind the
+  NFR-09/NFR-10 latency targets of §4.2.
+
+### 2.4 How CI runs each level
+
+CI provisions the stateful services (PostgreSQL, Redis, MinIO, Kafka,
+Elasticsearch) and runs the levels as separate jobs:
+
+| CI job | Level | Runner |
+| --- | --- | --- |
+| `backend-test` | Backend unit + integration + the coverage gate (NFR-27) | pytest |
+| `frontend` | Frontend unit | Vitest |
+| `docker` | Compose-contract integration | `unittest` |
+| (WBS-12.2) | E2E journeys | Playwright |
+| (WBS-12.3) | Performance, security scan, dependency audit | load tool / scanner / audit |
+
+The `backend-test` job is the gate every backend change must pass; the E2E,
+performance and security jobs are added as their suites land in Sprints 7–8.
+
+---
+
+## 3. Test Cases
+
+Cases are identified `TS-xx` (the Requirements Spec already uses `TC-xx` for the
+technical constraints). Each lists the requirement(s) it verifies, its level, a
+one-line procedure, the expected result, and the test file. A file in backticks
+already exists under `tests/`; **planned** marks a case whose suite lands in
+WBS-12.2 (E2E) or WBS-12.3 (performance, security). Every **Must** FR and every
+measurable NFR appears at least once. Notification FRs (FR-70–82) are *Could* and
+are out of this Must-level scope.
+
+**Account (D-05)**
+
+| Case | Req. | Level | Steps | Expected | Test file |
+| --- | --- | --- | --- | --- | --- |
+| TS-01 | FR-01 | Unit | Register with unique username/e-mail and a valid password | Account created, role *member*, display name = username; duplicate or invalid rejected with a field error | `account/test_auth.py` |
+| TS-02 | FR-02 | Unit | Sign in with correct, then wrong, credentials | Correct → access + refresh token; wrong → generic error | `account/test_auth.py` |
+| TS-03 | FR-03 | Unit | Refresh with a valid, then a revoked/expired, token | Valid → new access token; revoked/expired → rejected | `account/test_auth.py`, `account/test_sessions.py` |
+| TS-04 | FR-04 | Unit | Sign out one session; use both sessions' tokens | Current session's tokens rejected; the other session still works | `account/test_sessions.py` |
+| TS-05 | FR-05 | Unit | Fetch a seeded user's profile | All fields shown with that user's posts/articles/issues, newest first, paginated | `account/test_profiles.py` |
+| TS-06 | FR-06 | Unit | Edit own display name/bio/tags; try a non-list tag, another user, username/e-mail | Valid edits saved; non-list tag, other-user edit, username/e-mail change refused | `account/test_profiles.py` |
+| TS-07 | FR-07 | Unit | Upload a valid avatar, then a bad type and an oversized file | Valid image stored; disallowed type/oversize rejected with the limits | `account/test_profiles.py`, `core/test_images.py` |
+| TS-08 | FR-08 | Sec | Edit/delete each content type as a non-author | 403 for every module; community admin's post-delete works only in their community | `account/test_authorization.py`, `core/test_authorization_matrix.py` |
+| TS-09 | FR-09 | Sec | Run admin-only review/taxonomy ops as member vs admin | Member → 403, admin → success; admin without the community role refused FR-83–85 | `account/test_authorization.py` |
+| TS-10 | FR-10 | Integ | Confirm account deletion, then probe content and sessions | Sign-in fails, all sessions rejected, content gone; replies keep a `[deleted]` placeholder | `account/test_profiles.py`, `core/test_delete_cascades.py` |
+
+**Post and feed (D-06)**
+
+| Case | Req. | Level | Steps | Expected | Test file |
+| --- | --- | --- | --- | --- | --- |
+| TS-11 | FR-11 | Unit | Create posts: text-only, images-only, video-only, mixed; then invalid combos | Valid posts created; neither, images+video, invalid/too many files, over-length rejected | `post/test_posts.py`, `post/test_media.py` |
+| TS-12 | FR-12 | Unit | View a seeded post | Shows author, time, attachments, like count, AI-assisted label, comment thread | `post/test_posts.py` |
+| TS-13 | FR-13 | Unit | Author edits own post text | New text shown with an "edited" marker | `post/test_posts.py` |
+| TS-14 | FR-14 | Unit | Author deletes a post | Gone from post/feed/profile/search; attachments, likes, comments cascade | `post/test_posts.py`, `core/test_delete_cascades.py` |
+| TS-15 | FR-15 | Unit | Follow/unfollow; try self-follow and duplicate | Relations and counts correct; self-follow and duplicate rejected | `post/test_follows.py` |
+| TS-16 | FR-17 | Unit | Like then unlike a post; like twice | Count changes by one each way; repeated like no effect | `post/test_likes.py` |
+| TS-17 | FR-18 | Unit | Comment on a post and reply to a comment | Threaded (nested) comment formed | `post/test_comments.py` |
+| TS-18 | FR-19 | Unit | Author edits own comment | Edited text shown | `post/test_comments.py` |
+| TS-19 | FR-20 | Unit | Delete a leaf comment, then one with replies | Leaf removed; one with replies becomes a `[deleted]` placeholder | `post/test_comments.py` |
+| TS-20 | FR-21 | Unit | Fetch the home feed | Own + followed users' posts, newest first, paginated, community posts excluded | `post/test_feed.py` |
+
+**Article (D-07)**
+
+| Case | Req. | Level | Steps | Expected | Test file |
+| --- | --- | --- | --- | --- | --- |
+| TS-21 | FR-22 | Unit | Publish an article (title, Markdown body, one topic, ≥1 tag); omit a field | Published when complete; missing field rejected | `article/test_articles.py` |
+| TS-22 | FR-24 | Unit | Author edits title/body/topic/tags | Edits saved | `article/test_articles.py` |
+| TS-23 | FR-25 | Unit | Author deletes an article | No longer returned | `article/test_articles.py` |
+| TS-24 | FR-26 | Unit | View an article | Formatted text with author, publication time, topic, tags | `article/test_articles.py` |
+| TS-25 | FR-27 | Unit | List articles; filter by topic and by tag | Newest first, paginated, filtered correctly | `article/test_articles.py` |
+| TS-26 | FR-28, FR-29 | Unit | Admin creates/renames/deletes topics and tags | Unique names enforced; delete only when unused | `article/test_tags.py` |
+
+**Issue (D-08)**
+
+| Case | Req. | Level | Steps | Expected | Test file |
+| --- | --- | --- | --- | --- | --- |
+| TS-27 | FR-30 | Unit | Open an issue (title, Markdown description, ≥1 tag) | Created with status *open* | `issue/test_issues.py` |
+| TS-28 | FR-31 | Unit | View an issue | Description, status, tags, threaded replies, solutions, accepted solution shown | `issue/test_issues.py` |
+| TS-29 | FR-32 | Unit | Reply to an open issue and to a reply | Threaded reply list formed | `issue/test_replies.py` |
+| TS-30 | FR-33 | Unit | Submit a proposed solution | Shown separately from replies | `issue/test_issues.py` |
+| TS-31 | FR-34 | Unit | Author accepts a solution, then another; try on a closed issue | Acceptance moves; second replaces first; closed → 409 | `issue/test_issues.py` |
+| TS-32 | FR-35 | Unit | Author closes then reopens an issue | Status transitions, with or without an accepted solution | `issue/test_issues.py` |
+| TS-33 | FR-36 | Unit | Author edits own issue/reply/solution while open | Edits saved while the issue is open | `issue/test_issues.py`, `issue/test_replies.py` |
+| TS-34 | FR-37 | Unit | Author deletes an issue | Replies and solutions cascade | `issue/test_issues.py` |
+| TS-35 | FR-38 | Unit | Delete a leaf reply, then one with replies | Leaf removed; one with replies → `[deleted]` placeholder | `issue/test_replies.py` |
+| TS-36 | FR-39 | Unit | Delete a proposed solution that was accepted | Removed; issue left with no accepted solution | `issue/test_issues.py` |
+| TS-37 | FR-40 | Unit | List issues; filter by tag and status | Newest first, paginated, filtered by tag and open/closed | `issue/test_issues.py` |
+
+**Community (D-09)**
+
+| Case | Req. | Level | Steps | Expected | Test file |
+| --- | --- | --- | --- | --- | --- |
+| TS-38 | FR-41 | Unit | Submit a community request | Stored *pending*; name unique among pending/approved | `community/test_communities.py` |
+| TS-39 | FR-42 | Unit | View own requests | Status shown, plus the reason for rejected ones | `community/test_communities.py` |
+| TS-40 | FR-43 | Unit | Admin lists pending (oldest first) and approves one | Approved; requester becomes first member and community admin | `community/test_communities.py` |
+| TS-41 | FR-44 | Unit | Admin rejects a request with a reason | *rejected* with the recorded reason; reason required | `community/test_communities.py` |
+| TS-42 | FR-45 | Unit | Open the community directory | Approved communities with member counts, paginated | `community/test_communities.py` |
+| TS-43 | FR-46 | Unit | Open an approved community page | Details plus its community feed, newest first | `community/test_communities.py`, `community/test_community_posts.py` |
+| TS-44 | FR-47 | Unit | Join then leave an approved community | Join grants the *member* community role; leave works | `community/test_communities.py` |
+| TS-45 | FR-48 | Unit | Post inside a community as member vs non-member | Only members post (FR-11 rules); community posts excluded from the home feed | `community/test_community_posts.py` |
+| TS-46 | FR-49 | Unit | Edit name/description as community admin and as platform admin | Both permitted | `community/test_communities.py` |
+| TS-47 | FR-83 | Unit | Community admin promotes a member in their own community | Promotion works only in that community | `community/test_communities.py` |
+| TS-48 | FR-84 | Unit | List a community's members | Paginated with roles; admin can manage | `community/test_communities.py` |
+| TS-49 | FR-85 | Sec | Community admin deletes a post in their own community | Post deleted with attachments/likes/comments | `community/test_community_posts.py`, `account/test_authorization.py` |
+| TS-50 | FR-86 | Unit | Try to leave/demote/delete the last community admin | Refused (409); every approved community keeps ≥1 admin | `community/test_communities.py` |
+
+**Search (D-10)**
+
+| Case | Req. | Level | Steps | Expected | Test file |
+| --- | --- | --- | --- | --- | --- |
+| TS-51 | FR-51 | E2E | Keyword search across posts, articles, issues, communities, users | Paginated results across all types | planned (WBS-12.2) |
+| TS-52 | FR-52 | E2E | Filter results by type, and by tag for articles/issues | Filters applied correctly | planned (WBS-12.2) |
+| TS-53 | FR-53 | Integ | Create/edit/delete/archive content, then query | Index adds/updates/removes to match | `core/test_outbox_events.py`; indexer planned (WBS-9.1b, PR #148) |
+
+**Recommendation (D-11)**
+
+| Case | Req. | Level | Steps | Expected | Test file |
+| --- | --- | --- | --- | --- | --- |
+| TS-54 | FR-54 | Unit | Request "Suggested for you" | Articles/issues sharing the member's tags, not authored by them | `recommendation/test_content_recommendations.py` |
+| TS-55 | FR-55 | Unit | Request "Who to follow" | Users sharing ≥1 interest tag with the member | `recommendation/test_user_recommendations.py` |
+
+**AI assistant (D-12)**
+
+| Case | Req. | Level | Steps | Expected | Test file |
+| --- | --- | --- | --- | --- | --- |
+| TS-56 | FR-57 | Integ | Submit a prompt with media | Prompt + media sent to the provider, output stored | `ai_assistant/test_requests.py`, `ai_assistant/test_providers.py` |
+| TS-57 | FR-58 | Unit | Request a post draft | Draft stored as an AI suggestion | `ai_assistant/test_suggestions.py` |
+| TS-58 | FR-59 | Unit | Request an edit of composer/post text | Edited version generated as a suggestion | `ai_assistant/test_suggestions.py` |
+| TS-59 | FR-60 | Integ | Submit a request and observe handling | Accepted immediately *pending*, processed in background | `ai_assistant/test_requests.py`, `ai_assistant/test_worker.py` |
+| TS-60 | FR-61 | Unit | Read a request's status | Shows pending/completed/failed/cancelled | `ai_assistant/test_requests.py` |
+| TS-61 | FR-62 | Integ | Force a provider error/timeout | Request → *failed* with an explanatory message | `ai_assistant/test_worker.py`, `ai_assistant/test_providers.py` |
+| TS-62 | FR-63 | Unit | Cancel a pending request; deliver a late result | *cancelled*; the late result is discarded | `ai_assistant/test_requests.py`, `ai_assistant/test_worker.py` |
+| TS-63 | FR-64 | Unit | Accept a suggestion | Suggestion text loaded into the composer | `ai_assistant/test_suggestions.py` |
+| TS-64 | FR-65 | Unit | Choose to edit a suggestion | Opens in the inline editor with the text | `ai_assistant/test_suggestions.py` |
+| TS-65 | FR-66 | Unit | Reject a suggestion | Discarded; composer unchanged | `ai_assistant/test_suggestions.py` |
+| TS-66 | FR-67 | Unit | Leave a completed suggestion undecided | Kept and shown in the suggestion list until accepted/rejected | `ai_assistant/test_suggestions.py` |
+| TS-67 | FR-68 | Unit | Accept a suggestion into a published post | Suggestion labeled AI-generated; post shows "AI-assisted" | `ai_assistant/test_suggestions.py` |
+| TS-68 | FR-69 | Unit | Make a first AI request | The external-provider notice is shown first | `ai_assistant/test_requests.py`, `ai_assistant/test_usage.py` |
+
+**Non-functional requirements**
+
+| Case | Req. | Level | Steps | Expected | Test file |
+| --- | --- | --- | --- | --- | --- |
+| TS-69 | NFR-03 | Sec | Call every write op without authorisation | Rejected; the matrix has a row for each mutating route | `core/test_authorization_matrix.py` |
+| TS-70 | NFR-04 | Sec | Store and render text containing HTML/script | Stored as entered; rendered as text/safe Markdown, raw HTML disabled, only http/https/mailto links | `core/test_markdown.py`, `core/test_sanitize.py`; XSS payload suite (`tests/security/xss_payloads.txt`) planned (WBS-12.3) |
+| TS-71 | NFR-05 | Sec | Upload wrong-type/oversized/renamed files; use an expired media link | Uploads rejected; expired link no longer serves | `post/test_media.py`; link-TTL check planned (WBS-12.3) |
+| TS-72 | NFR-07 | Sec | Exceed the sign-in and AI-request limits | 429 over the limit; succeeds after the window | `core/test_rate_limit.py` |
+| TS-73 | NFR-09 | Perf | 100 concurrent users on feed/read/non-media writes | p95 ≤ 300 ms | planned (WBS-12.3) |
+| TS-74 | NFR-10 | Perf | 100 concurrent users on search | p95 ≤ 500 ms | planned (WBS-12.3) |
+| TS-75 | NFR-11 | Perf | Upload a max-size image and a max-size video | Image p95 ≤ 2 s, video p95 ≤ 10 s | planned (WBS-12.3) |
+| TS-76 | NFR-12 | Integ | Create/edit/approve then delete/archive content, timing the index | Searchable/removed within 5 s | indexing timing + integration, planned (WBS-9.1b / 12.3) |
+| TS-77 | NFR-13 | Integ | Run AI text/image/video requests; delay the mock past 60 s | Text/image ≤ 10 s, video ≤ 30 s; no answer in 60 s → *failed* | `ai_assistant/test_worker.py` (timeout); real-provider timing in Part 2 |
+| TS-78 | NFR-22 | Integ | Take the model API, search and broker down; use core features | Account/post/feed/article/taxonomy/issue/community keep working; outbox backfills on recovery | `core/test_health.py`, `core/test_outbox_events.py`, `tests/integration/test_compose_profiles.py` |
+| TS-79 | NFR-24 | Integ | Deliver a duplicate event and force a processing failure | Same result as once; failed processing retried | `core/test_outbox_events.py`, `core/test_kafka.py`; indexer idempotency planned (PR #148) |
+| TS-80 | NFR-27 | — | Run the backend suite with coverage | Backend coverage ≥ 70%; the CI gate fails below it | CI coverage gate (WBS-12.1) |
+| TS-81 | NFR-28 | E2E | Run an AI request through to a post; inspect the provider payload | Nothing published without a member action; only the needed prompt/text/media sent | `ai_assistant/test_suggestions.py`; end-to-end proof planned (WBS-12.2) |
+
+---
+
+## 4. End-to-End Journeys and Load Profile
+
+### 4.1 E2E journeys (WBS-12.2)
+
+Seven Playwright journeys run against the `full` stack seeded with the functional
+demo data (§2.3). Each exercises one use case end to end through the browser:
+
+1. **Sign-up and sign-in** — register, sign in, land on the home feed, sign out
+   (UC-01, UC-02).
+2. **Post and feed** — compose a post with an image, see it in the author's feed
+   and a follower's home feed, like and comment (UC-06, FR-11–21).
+3. **Article** — publish an article with a topic and tags, read it, filter the
+   article list by that topic (FR-22–27).
+4. **Issue** — open an issue, reply, propose and accept a solution, close it
+   (FR-30–35).
+5. **Community** — request a community, approve it as admin, join it, post inside
+   it, see the post in the community feed and not the home feed (FR-41–48).
+6. **Search** — create content, then find it by keyword and narrow by type/tag
+   (FR-51–53).
+7. **AI suggestion review** — acknowledge the AI notice, request a draft, review
+   the suggestion, accept it into a post carrying the "AI-assisted" label, and
+   confirm nothing was published before the accept (FR-57–69, NFR-28).
+
+### 4.2 Load-test request mix (WBS-12.3)
+
+The load test runs **100 concurrent simulated users** against the `full` stack on
+the 16 GB demo laptop, over the performance seed of §2.3 (200 users, 2,000
+follows, 10,000 posts; page size 20). The request mix is weighted to the real read
+-heavy usage and separates the latency buckets of NFR-09 (≤ 300 ms) and NFR-10
+(≤ 500 ms):
+
+| Operation group | Share | Examples | Target (NFR) |
+| --- | --- | --- | --- |
+| Reads | 60% | Home feed, profile, post/article/issue detail, community feed | p95 ≤ 300 ms (NFR-09) |
+| Non-media writes | 25% | Create post (text), comment, like, follow | p95 ≤ 300 ms (NFR-09) |
+| Search | 15% | Keyword search, filtered search | p95 ≤ 500 ms (NFR-10) |
+
+Media uploads and AI requests are **not** part of the concurrent mix; their
+latency is measured by the dedicated timing tests TS-75 (NFR-11) and TS-77
+(NFR-13), because NFR-09 explicitly excludes media and search from the 300 ms
+bucket. The mix and the seed are fixed here; the setting owners confirm them in
+the PR.
+
+---
+
+## 5. Results
+
+Filled in Part 2 (WBS-1.5b) from the WBS-12.2–12.4 runs.
+
+| Suite | Metric / target | Result | Date |
+| --- | --- | --- | --- |
+| | | | |
+
+---
+
+*End of Test Specification v1.0 (Part 1). The §5 results table is filled in Part 2 (WBS-1.5b) from the WBS-12.2–12.4 runs.*
