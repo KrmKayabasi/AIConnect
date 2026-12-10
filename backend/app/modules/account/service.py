@@ -181,6 +181,26 @@ def deletion_rate_limit_keys(user_id: uuid.UUID, client_ip: str | None) -> list[
     return keys
 
 
+def ensure_registration_allowed(redis: Redis, client_ip: str | None) -> None:
+    """Refuse registration (429) while the client IP is locked out of sign-in (NFR-07).
+
+    Only reads the sign-in counter; registering does not count as a sign-in attempt.
+    Registration does not depend on the session store (NFR-23), so when Redis is down
+    the check is skipped rather than refusing the registration.
+    """
+    if not client_ip:
+        return
+    try:
+        rate_limit.check(
+            redis,
+            _login_rule(),
+            [f"ip:{client_ip}"],
+            detail="Too many sign-in attempts from this address. Try again later.",
+        )
+    except ServiceUnavailableError:
+        logger.warning("Rate-limit store unavailable; registration IP check skipped.")
+
+
 def login(db: Session, redis: Redis, data: LoginRequest, client_ip: str | None) -> AuthResult:
     """Check the rate limit and the password, then register a new session in Redis."""
     rate_limit.enforce(

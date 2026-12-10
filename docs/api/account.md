@@ -34,6 +34,11 @@ Invalid input returns **422 `validation_error`**, with the field in `errors`.
 Duplicates return **409 `conflict`**, naming `username` and/or `email` in `errors`.
 Rejected registrations create no user. Only a salted Argon2id hash is stored.
 
+While the client IP is locked out by the sign-in rate limit (below), registration is
+refused with **429 `rate_limited`** and a `Retry-After` header. Registering only reads
+that counter and does not use up sign-in attempts. Registration does not depend on the
+session store, so when Redis is down this check is skipped and registration still works.
+
 ## Sign in — FR-02
 
 `POST /auth/login` accepts one `identifier`, containing either username or email:

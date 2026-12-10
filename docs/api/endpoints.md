@@ -117,7 +117,7 @@ are implemented by WBS-4.1b. Profile, avatar and account deletion are WBS-4.3 wo
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
-| POST | `/auth/register` | Guest | `RegisterRequest {username, email, password}` | **201** `UserResponse`; no tokens/cookie | `conflict`; `validation_error` | FR-01 |
+| POST | `/auth/register` | Guest | `RegisterRequest {username, email, password}` | **201** `UserResponse`; no tokens/cookie | `conflict`; `validation_error`; `rate_limited` (IP locked out of sign-in) | FR-01 |
 | POST | `/auth/login` | Guest with a registered account | `LoginRequest {identifier, password}`; identifier is username **or** email | **200** `AccessTokenResponse`; sets refresh cookie | `invalid_credentials`; `validation_error`; `rate_limited` | FR-02 |
 | POST | `/auth/refresh` | Valid refresh-cookie holder; no bearer required | `refresh_token` cookie; no body | **200** `AccessTokenResponse` | `token_invalid`; `token_expired` | FR-03 |
 | GET | `/users/me` | Member | None | **200** `UserResponse` | Common only | FR-05 |
