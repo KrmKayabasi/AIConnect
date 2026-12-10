@@ -89,8 +89,15 @@ class ComposeProfiles(unittest.TestCase):
             services['backend']['depends_on']['migrator']['condition'],
             'service_completed_successfully',
         )
+        # Same settings as the backend, plus the seed administrator that `make seed`
+        # reads in this container (and that the backend never needs).
+        seed = {'SEED_ADMIN_USERNAME', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD'}
+        migrator_env = services['migrator']['environment']
+        backend_env = services['backend']['environment']
+        self.assertEqual(set(migrator_env) - set(backend_env), seed)
+        self.assertFalse(seed & set(backend_env))
         self.assertEqual(
-            services['migrator']['environment'], services['backend']['environment']
+            {k: v for k, v in migrator_env.items() if k not in seed}, backend_env
         )
 
     def test_local_full_services_have_memory_headroom_and_persistent_data(self):
