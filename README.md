@@ -109,7 +109,10 @@ make search-reindex
 ```
 
 The rebuild keeps search online and also repairs any event the indexer skipped (it
-logs those with their `event_id`). After a mapping change, run
+logs those with their `event_id`). It retries a brief Elasticsearch outage a few times;
+if the run still stops, run it again. An entity deleted while the rebuild is running can
+stay searchable until the next rebuild; pause `search-indexer` during the run if that
+matters. After a mapping change, run
 `docker compose --profile full run --rm search-indexer python -m app.modules.search.reindex --recreate`.
 `backend/scripts/search_latency.py` measures the time from a write to the document
 being searchable (NFR-12).

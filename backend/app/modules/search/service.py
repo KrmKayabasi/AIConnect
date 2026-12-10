@@ -134,6 +134,11 @@ def reindex(
     Each visible entity is written again, then documents this run did not write are
     deleted. A document the running indexer writes meanwhile is newer than the start of the
     run, so it is kept.
+
+    Accepted trade-off: an entity deleted or changed between this run reading its batch and
+    writing it is written as it was read. A deleted entity's document then stays until the
+    next reindex, and a changed one until its next event. The window is one batch long;
+    pause the indexer during the run if that is not acceptable.
     """
     created = repository.ensure_indices(recreate=recreate)
     started = datetime.now(UTC)
