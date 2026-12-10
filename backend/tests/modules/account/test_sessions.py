@@ -281,13 +281,19 @@ def test_ip_limit_applies_across_different_identifiers(client, redis_store, user
     assert response.status_code == 429
 
 
-def test_attempts_work_again_after_the_window(client, user_id, monkeypatch):
-    monkeypatch.setattr(get_settings(), "LOGIN_RATE_LIMIT_WINDOW_SECONDS", 1)
+def test_attempts_work_again_after_the_window(client, redis_store, user_id):
     for _ in range(5):
         assert sign_in(client, password="WrongPassword123").status_code == 401
-    limited = sign_in(client)
-    assert limited.status_code == 429 and limited.headers["retry-after"] == "1"
-    time.sleep(1.2)
+    assert sign_in(client).status_code == 429
+
+    # End the window in Redis rather than waiting it out: with a short real window the five
+    # password checks above can outlast it on a slow runner, and the sixth attempt passes.
+    keys = redis_store.keys("rate:login:*")
+    assert len(keys) == 2
+    for key in keys:
+        redis_store.pexpire(key, 1)
+    time.sleep(0.05)
+    assert redis_store.exists(*keys) == 0
     assert sign_in(client).status_code == 200
 
 
