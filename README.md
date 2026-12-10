@@ -199,10 +199,10 @@ and Kafka messages stored in this project's volumes.
 Makefile shortcuts remain available:
 
 ```bash
-make up        # core infrastructure
-make up-full   # core + Elasticsearch + Kafka
-make up-app    # core + backend + frontend
-make up-build  # rebuild and start the app profile with core
+make up        # core infrastructure only
+make up-app    # build and start core + backend + frontend
+make up-full   # build and start core + Elasticsearch + Kafka
+make up-all    # build and start every service
 make ps        # check container status
 make down      # stop all profiles; keep volumes
 make help      # list all available targets

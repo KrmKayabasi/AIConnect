@@ -294,7 +294,7 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      # Built with the same build args as docker-compose.yml, so this matches `make up-build`.
+      # Built with the same build args as docker-compose.yml, so this matches `make up-app`.
       - name: Build backend image
         uses: docker/build-push-action@v7
         with:
