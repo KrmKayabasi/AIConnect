@@ -5,6 +5,10 @@ events the indexer skipped. Search stays online: documents are rewritten in plac
 then are the ones this run did not write removed. Pass `--recreate` after a mapping change
 to delete and recreate the indices first (search is empty until the run finishes).
 
+Each bulk write and delete is retried `REINDEX_OUTAGE_RETRIES` times with backoff when
+Elasticsearch is briefly unavailable. A longer outage stops the run with an error; running
+it again is safe and finishes the job.
+
 Run with: `make search-reindex` or `python -m app.modules.search.reindex [--recreate]`
 """
 
@@ -23,6 +27,9 @@ from . import service
 from .repository import SearchRepository, build_client, quiet_client_logs
 
 logger = logging.getLogger("app.modules.search.reindex")
+
+# Retries after an outage, waiting 1, 2, 4, 8 and 16 s (31 s in all).
+REINDEX_OUTAGE_RETRIES = 5
 
 
 def wait_for_elasticsearch(
@@ -62,7 +69,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     settings = get_settings()
     configure_logging(settings.LOG_LEVEL)
     quiet_client_logs()
-    repository = SearchRepository(build_client(settings), prefix=settings.SEARCH_INDEX_PREFIX)
+    repository = SearchRepository(
+        build_client(settings),
+        prefix=settings.SEARCH_INDEX_PREFIX,
+        outage_retries=REINDEX_OUTAGE_RETRIES,
+    )
     if not wait_for_elasticsearch(repository, timeout_seconds=args.wait_seconds):
         logger.error("Elasticsearch did not answer at %s.", settings.ELASTICSEARCH_URL)
         return 1

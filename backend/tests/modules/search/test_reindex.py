@@ -130,16 +130,18 @@ def test_reindex_command_waits_for_elasticsearch_and_prints_counts(
     es = FakeElasticsearch()
     monkeypatch.setattr(reindex_module, "build_client", lambda _settings: es)
     monkeypatch.setattr(reindex_module, "configure_logging", lambda _level: None)
-    monkeypatch.setattr(
-        service,
-        "reindex",
-        lambda **kwargs: service.ReindexResult(
-            written={"post": 3}, removed={"post": 1}, created_indices=[]
-        ),
-    )
+    used: list[SearchRepository] = []
+
+    def fake_reindex(**kwargs: object) -> service.ReindexResult:
+        used.append(kwargs["repository"])  # type: ignore[arg-type]
+        return service.ReindexResult(written={"post": 3}, removed={"post": 1}, created_indices=[])
+
+    monkeypatch.setattr(service, "reindex", fake_reindex)
 
     assert reindex_module.main(["--wait-seconds", "0"]) == 0
     assert "-posts: 3 written, 1 stale removed" in capsys.readouterr().out
+    # A brief Elasticsearch outage is retried instead of stopping the run.
+    assert used[0].outage_retries == reindex_module.REINDEX_OUTAGE_RETRIES > 0
 
     es.state.down = True
     assert reindex_module.main(["--wait-seconds", "0"]) == 1

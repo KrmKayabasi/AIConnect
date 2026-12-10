@@ -6,7 +6,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from elasticsearch import BadRequestError, Elasticsearch
+from elastic_transport import ConnectionError as ESConnectionError
+from elasticsearch import ApiError, BadRequestError, Elasticsearch
 
 from app.core.config import Settings
 from app.core.pagination import iterate_by_id
@@ -17,7 +18,7 @@ from app.modules.issue.schemas import IssueSearchDocument
 from app.modules.post.schemas import PostSearchDocument
 from app.modules.search.indices import ENGLISH_TEXT, INDEX_SPECS, KEYWORD
 from app.modules.search.repository import SearchRepository, SearchWriteError, build_client
-from tests.modules.search.fakes import FakeElasticsearch, api_error
+from tests.modules.search.fakes import FakeElasticsearch, api_error, connection_error
 
 DOCUMENT_SCHEMAS = {
     "post": PostSearchDocument,
@@ -153,6 +154,67 @@ def test_bulk_put_raises_when_an_item_fails() -> None:
     del es.state.indices["unit-posts"].mappings["properties"]["body"]
 
     with pytest.raises(SearchWriteError, match="strict_dynamic_mapping_exception"):
+        repository.bulk_put("post", [_post()])
+
+
+def test_bulk_put_raises_a_write_error_even_when_no_item_names_the_error() -> None:
+    class _ErrorsWithoutDetail:
+        def bulk(self, *, operations: list) -> dict:
+            return {"errors": True, "items": [{"create": {"status": 500}}]}
+
+    repository = SearchRepository(_ErrorsWithoutDetail(), prefix="unit")  # type: ignore[arg-type]
+    with pytest.raises(SearchWriteError, match="no item reported its error"):
+        repository.bulk_put("post", [_post()])
+
+
+def test_outage_retries_repeat_bulk_writes_and_deletes_with_backoff() -> None:
+    es = FakeElasticsearch()
+    sleeps: list[float] = []
+    repository = SearchRepository(
+        es,  # type: ignore[arg-type]
+        prefix="unit",
+        outage_retries=2,
+        sleep_fn=sleeps.append,
+    )
+    repository.ensure_indices()
+
+    es.state.fail_next.extend([connection_error(), api_error(ApiError, 503, "unavailable")])
+    assert repository.bulk_put("post", [_post()]) == 1
+    assert sleeps == [1.0, 2.0]
+
+    sleeps.clear()
+    es.state.fail_next.append(connection_error())
+    assert repository.remove_stale("post", indexed_before=datetime.now(UTC) + timedelta(1)) == 1
+    assert sleeps == [1.0]
+
+    # Out of retries, the outage reaches the caller.
+    es.state.fail_next.extend(connection_error() for _ in range(3))
+    with pytest.raises(ESConnectionError):
+        repository.bulk_put("post", [_post()])
+
+
+def test_outage_retries_never_repeat_a_rejected_request() -> None:
+    es = FakeElasticsearch()
+    sleeps: list[float] = []
+    repository = SearchRepository(
+        es,  # type: ignore[arg-type]
+        prefix="unit",
+        outage_retries=5,
+        sleep_fn=sleeps.append,
+    )
+    repository.ensure_indices()
+    es.state.fail_next.append(api_error(BadRequestError, 400, "parsing_exception"))
+    with pytest.raises(BadRequestError):
+        repository.bulk_put("post", [_post()])
+    assert sleeps == []
+
+
+def test_without_outage_retries_errors_reach_the_caller_at_once() -> None:
+    es = FakeElasticsearch()
+    repository = SearchRepository(es, prefix="unit")  # type: ignore[arg-type]
+    repository.ensure_indices()
+    es.state.fail_next.append(connection_error())
+    with pytest.raises(ESConnectionError):
         repository.bulk_put("post", [_post()])
 
 

@@ -3,28 +3,44 @@
 The search index is this module's own store, as tables are for the other modules. Nothing
 here decides what is searchable: callers pass documents that the owning modules built.
 Errors of the Elasticsearch client reach the caller unchanged, so the indexer can tell an
-outage (retry without limit) from a bad event (retry a few times, then skip).
+outage (retry without limit) from a bad event (retry a few times, then skip). The reindex
+command instead asks the repository to retry its bulk writes and deletes a few times.
 """
 
 from __future__ import annotations
 
 import logging
+import time
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, datetime
 from itertools import batched
 from typing import Any
 
-from elasticsearch import BadRequestError, Elasticsearch
+from elastic_transport import ConnectionError as ESConnectionError
+from elastic_transport import ConnectionTimeout as ESConnectionTimeout
+from elasticsearch import ApiError, BadRequestError, Elasticsearch
 
 from app.core.config import Settings, get_settings
 
 from .indices import INDEX_SPECS, INDEXED_AT_FIELD, IndexSpec
 from .schemas import SearchDocument
 
+logger = logging.getLogger("app.modules.search.repository")
+
+# Elasticsearch answers that mean "try again later", not "this request is wrong".
+TRANSIENT_STATUSES = frozenset({408, 429, 502, 503, 504})
+
 
 class SearchWriteError(Exception):
     """Elasticsearch answered, but reported that some of the write failed."""
+
+
+def is_search_outage(error: BaseException) -> bool:
+    """True when Elasticsearch is unreachable or overloaded, not when a request is wrong."""
+    if isinstance(error, ESConnectionError | ESConnectionTimeout):
+        return True
+    return isinstance(error, ApiError) and error.meta.status in TRANSIENT_STATUSES
 
 
 def quiet_client_logs() -> None:
@@ -55,9 +71,45 @@ def _es_date(value: datetime) -> str:
 class SearchRepository:
     """The five search indices of one prefix, for example `aiconnect-posts`."""
 
-    def __init__(self, client: Elasticsearch, *, prefix: str) -> None:
+    def __init__(
+        self,
+        client: Elasticsearch,
+        *,
+        prefix: str,
+        outage_retries: int = 0,
+        retry_base_seconds: float = 1.0,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> None:
+        """`outage_retries` > 0 retries bulk writes and deletes after an outage, with backoff.
+
+        The indexer keeps the default of 0: it retries whole events itself.
+        """
         self.client = client
         self.prefix = prefix
+        self.outage_retries = outage_retries
+        self.retry_base_seconds = retry_base_seconds
+        self._sleep_fn = sleep_fn
+
+    def _call(self, operation: str, request: Callable[..., Any], **kwargs: Any) -> Any:
+        """Run one idempotent request, retrying an outage up to `outage_retries` times."""
+        retries = 0
+        while True:
+            try:
+                return request(**kwargs)
+            except Exception as error:
+                if retries >= self.outage_retries or not is_search_outage(error):
+                    raise
+                delay = self.retry_base_seconds * 2**retries
+                retries += 1
+                logger.warning(
+                    "Elasticsearch unavailable during %s; retry %s of %s in %.1fs.",
+                    operation,
+                    retries,
+                    self.outage_retries,
+                    delay,
+                    exc_info=error,
+                )
+                self._sleep_fn(delay)
 
     def _spec(self, entity_type: str) -> IndexSpec:
         try:
@@ -126,8 +178,10 @@ class SearchRepository:
     def _delete_by_query(self, names: list[str], query: dict[str, Any]) -> int:
         # delete_by_query only sees refreshed documents. Refresh first, or a document
         # indexed in the last second would survive the delete.
-        self.client.indices.refresh(index=names)
-        response = self.client.delete_by_query(
+        self._call("refresh", self.client.indices.refresh, index=names)
+        response = self._call(
+            "delete by query",
+            self.client.delete_by_query,
             index=names,
             query=query,
             conflicts="proceed",
@@ -168,12 +222,15 @@ class SearchRepository:
             for document in chunk:
                 operations.append({"index": {"_index": name, "_id": str(document.id)}})
                 operations.append(self._source(document, indexed_at=indexed_at))
-            response = self.client.bulk(operations=operations)
+            response = self._call("bulk", self.client.bulk, operations=operations)
             if response.get("errors"):
                 failed = next(
-                    item["index"]["error"]
-                    for item in response["items"]
-                    if item.get("index", {}).get("error")
+                    (
+                        item["index"]["error"]
+                        for item in response.get("items", [])
+                        if item.get("index", {}).get("error")
+                    ),
+                    "no item reported its error",
                 )
                 raise SearchWriteError(f"Bulk indexing into {name} failed: {failed}")
             written += len(chunk)
