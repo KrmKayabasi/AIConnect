@@ -90,6 +90,29 @@ def get_interest_tag_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
     )
 
 
+def interest_tag_ids_by_user(
+    db: Session, user_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    links: dict[uuid.UUID, list[uuid.UUID]] = {user_id: [] for user_id in user_ids}
+    if user_ids:
+        rows = db.execute(
+            select(UserInterest.user_id, UserInterest.tag_id).where(
+                UserInterest.user_id.in_(user_ids)
+            )
+        )
+        for user_id, tag_id in rows:
+            links[user_id].append(tag_id)
+    return links
+
+
+def users_after(db: Session, after_id: uuid.UUID | None, limit: int) -> list[User]:
+    """Users in ascending id order after `after_id` (search reindex)."""
+    stmt = select(User).order_by(User.id.asc()).limit(limit)
+    if after_id is not None:
+        stmt = stmt.where(User.id > after_id)
+    return list(db.scalars(stmt).all())
+
+
 def replace_user_interests(db: Session, user_id: uuid.UUID, tag_ids: Sequence[uuid.UUID]) -> None:
     db.execute(delete(UserInterest).where(UserInterest.user_id == user_id))
     db.flush()

@@ -65,7 +65,7 @@
           "account"
         ],
         "summary": "Register a member account (FR-01)",
-        "description": "Creates a member with display_name = username. No tokens; sign in next.",
+        "description": "Creates a member with display_name = username. No tokens; sign in next. Refused (429 with Retry-After) while the client IP is locked out by the sign-in rate limit.",
         "operationId": "register_api_v1_auth_register_post",
         "requestBody": {
           "content": {
@@ -100,6 +100,16 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
             "content": {
               "application/json": {
                 "schema": {

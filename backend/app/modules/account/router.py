@@ -59,12 +59,20 @@ def _token_response(response: Response, result: service.AuthResult) -> AccessTok
     responses={
         409: {"model": ErrorResponse},
         422: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
         503: {"model": ErrorResponse},
     },
     summary="Register a member account (FR-01)",
-    description="Creates a member with display_name = username. No tokens; sign in next.",
+    description=(
+        "Creates a member with display_name = username. No tokens; sign in next. Refused "
+        "(429 with Retry-After) while the client IP is locked out by the sign-in rate limit."
+    ),
 )
-def register(data: RegisterRequest, db: DbSession) -> UserResponse:
+def register(
+    data: RegisterRequest, request: Request, db: DbSession, redis: RedisClient
+) -> UserResponse:
+    client_ip = request.client.host if request.client else None
+    service.ensure_registration_allowed(redis, client_ip)
     return service.register(db, data)
 
 

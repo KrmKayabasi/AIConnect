@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     AfterValidator,
@@ -165,3 +165,21 @@ class IssueResponse(IssueSummary):
 class AcceptedSolutionResponse(BaseModel):
     issue_id: uuid.UUID
     accepted_solution: SolutionResponse | None
+
+
+class IssueSearchDocument(BaseModel):
+    """The public fields of an issue that the search index stores (WBS-9.1).
+
+    `body` is the Markdown body reduced to plain text, so markup does not reach the index.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: uuid.UUID
+    type: Literal["issue"] = "issue"
+    author_id: uuid.UUID
+    tag_ids: list[uuid.UUID]
+    title: str
+    body: str
+    status: IssueStatus
+    created_at: datetime

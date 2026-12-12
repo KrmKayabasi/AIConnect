@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { sanitizeAvatarUrl } from '@shared/utils/avatarUrl';
+import { getInitials } from '@shared/utils/initials';
 
 export type AvatarSize = 'sm' | 'md' | 'lg';
 /** Fill of the initials fallback: neutral wash, cobalt tint, or solid ink. */
@@ -23,19 +24,7 @@ function computeInitials(name?: string, explicitInitials?: string): string {
     return trimmedInitials.slice(0, 2).toUpperCase();
   }
 
-  const cleanedName = name?.trim().replace(/^@+/, '');
-  if (!cleanedName) {
-    return '?';
-  }
-
-  const parts = cleanedName.split(/[\s._-]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    const first = parts[0]?.[0] ?? '';
-    const last = parts[parts.length - 1]?.[0] ?? '';
-    return `${first}${last}`.toUpperCase();
-  }
-
-  return cleanedName.slice(0, 2).toUpperCase();
+  return getInitials(name);
 }
 
 export function Avatar({

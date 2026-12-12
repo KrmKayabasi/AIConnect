@@ -205,3 +205,20 @@ class AINoticeAcknowledgement(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     acknowledged: bool = Field(..., description="Must be true to record acknowledgement.")
+
+
+class UserSearchDocument(BaseModel):
+    """The public profile fields of a user that the search index stores (WBS-9.1).
+
+    Email, password hash, role and avatar key are left out on purpose.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: uuid.UUID
+    type: Literal["user"] = "user"
+    username: str
+    display_name: str
+    bio: str | None
+    tag_ids: list[uuid.UUID]
+    created_at: datetime

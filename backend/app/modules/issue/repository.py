@@ -64,6 +64,14 @@ def accepted_solutions(
     return {solution.issue_id: solution for solution in db.scalars(stmt)}
 
 
+def issues_after(db: Session, after_id: uuid.UUID | None, limit: int) -> list[Issue]:
+    """Issues in ascending id order after `after_id` (search reindex)."""
+    stmt = select(Issue).order_by(Issue.id.asc()).limit(limit)
+    if after_id is not None:
+        stmt = stmt.where(Issue.id > after_id)
+    return list(db.scalars(stmt).all())
+
+
 def tag_ids(db: Session, issue_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list[uuid.UUID]]:
     links: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
     if issue_ids:

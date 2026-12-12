@@ -3,6 +3,7 @@
 import base64
 import binascii
 import uuid
+from collections.abc import Callable, Iterator, Sequence
 from datetime import datetime
 from typing import Literal
 
@@ -59,3 +60,27 @@ class Page[T](BaseModel):
     total: int = Field(ge=0)
     page: int = Field(ge=1)
     size: int = Field(ge=1)
+
+
+def iterate_by_id[T](
+    fetch: Callable[[uuid.UUID | None, int], Sequence[T]],
+    *,
+    id_of: Callable[[T], uuid.UUID],
+    batch_size: int = 500,
+) -> Iterator[T]:
+    """Yield every row of an id-ordered keyset query, `batch_size` rows per query.
+
+    `fetch(after_id, limit)` returns up to `limit` rows with an id greater than `after_id`
+    (all rows when it is None), in ascending id order. Used for bulk jobs such as the search
+    reindex, never for API pages.
+    """
+    if batch_size < 1:
+        msg = "batch_size must be at least 1."
+        raise ValueError(msg)
+    after: uuid.UUID | None = None
+    while True:
+        rows = fetch(after, batch_size)
+        yield from rows
+        if len(rows) < batch_size:
+            return
+        after = id_of(rows[-1])

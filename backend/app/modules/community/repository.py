@@ -34,6 +34,19 @@ def get_community(
     return db.scalar(statement)
 
 
+def approved_after(db: Session, after_id: uuid.UUID | None, limit: int) -> list[Community]:
+    """Approved communities in ascending id order after `after_id` (search reindex)."""
+    statement = (
+        select(Community)
+        .where(Community.status == CommunityStatus.APPROVED)
+        .order_by(Community.id.asc())
+        .limit(limit)
+    )
+    if after_id is not None:
+        statement = statement.where(Community.id > after_id)
+    return list(db.scalars(statement).all())
+
+
 def name_taken(db: Session, name: str, *, exclude_id: uuid.UUID | None = None) -> bool:
     """Case-insensitive match against pending and approved communities (FR-41)."""
     statement = select(Community.id).where(

@@ -1,6 +1,5 @@
 export {
   deleteAccount,
-  deriveUserInitials,
   getMe,
   getProfile,
   getProfileByUsername,

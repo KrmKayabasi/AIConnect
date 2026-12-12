@@ -9,11 +9,10 @@ BACKEND_EXEC = $(COMPOSE) exec backend
 NPM = npm --prefix frontend
 
 .DEFAULT_GOAL := help
-.PHONY: help env up up-build down down-v stop restart build ps config \
-        up-core up-full up-app up-backend up-frontend \
+.PHONY: help env up up-app up-full up-all down down-v stop restart build ps config \
         logs logs-backend logs-frontend logs-db logs-redis logs-minio \
         shell-backend shell-frontend shell-db shell-redis \
-        config-check migrate migrate-status ai-usage test test-backend test-backend-cov test-frontend \
+        config-check migrate migrate-status search-reindex ai-usage test test-backend test-backend-cov test-frontend \
         lint format format-check typecheck build-frontend audit ci
 
 help: ## Show this help message
@@ -31,13 +30,18 @@ env: ## Copy .env.example to .env if .env does not exist
 		echo ".env already exists"; \
 	fi
 
-up: ## Start core infrastructure (PostgreSQL, Redis, MinIO)
+up: ## Start core infrastructure only (PostgreSQL, Redis, MinIO)
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
 	$(COMPOSE) up -d
 
-up-build: ## Build images and start app profile with core infrastructure
-	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
+up-app: env ## Build and start core + backend and frontend
 	$(COMPOSE) --profile app up -d --build
+
+up-full: env ## Build and start core + Elasticsearch, Kafka and their workers
+	$(COMPOSE) --profile full up -d --build
+
+up-all: env ## Build and start every service (core + app + full)
+	$(COMPOSE) --profile app --profile full up -d --build
 
 down: ## Stop and remove all containers and networks
 	$(COMPOSE) --profile "*" down
@@ -61,24 +65,6 @@ ps: ## List running containers and health status
 config: ## Validate and view Compose configuration
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
 	$(COMPOSE) config
-
-up-core: ## Start only infrastructure services (PostgreSQL, Redis, MinIO)
-	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
-	$(COMPOSE) up -d postgres redis minio minio-init
-
-up-full: env ## Start core plus Elasticsearch and Kafka
-	$(COMPOSE) --profile full up -d
-
-up-app: env ## Start backend and frontend with core infrastructure
-	$(COMPOSE) --profile app up -d
-
-up-backend: ## Start backend service and dependencies
-	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
-	$(COMPOSE) up -d backend
-
-up-frontend: ## Start frontend dev server container
-	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
-	$(COMPOSE) up -d frontend
 
 logs: ## Follow logs of all running services
 	$(COMPOSE) logs -f
@@ -115,6 +101,9 @@ migrate: ## Run Alembic database migrations (one-shot migrator; no running backe
 
 seed: ## Seed required data (administrator, topics, tags); run after migrations
 	$(COMPOSE) run --rm migrator python scripts/seed.py
+
+search-reindex: ## Rebuild the Elasticsearch indices from the database (full profile; after seeding)
+	$(COMPOSE) --profile full run --rm search-indexer python -m app.modules.search.reindex
 
 migrate-status: ## Show current database migration revision
 	$(COMPOSE) run --rm migrator alembic current

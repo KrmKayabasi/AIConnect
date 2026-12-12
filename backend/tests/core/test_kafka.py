@@ -10,6 +10,7 @@ import pytest
 
 from app.core.config import Settings
 from app.core.kafka import (
+    ConsumedMessage,
     EventEnvelope,
     KafkaConsumeError,
     KafkaConsumerClient,
@@ -295,6 +296,46 @@ def test_kafka_consumer_uses_manual_commits_and_decodes_envelope(
 
     consumer.close()
     assert backend_holder[0].closed is True
+
+
+def test_kafka_consumer_seek_rewinds_to_the_message_offset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class _FakeTopicPartition:
+        def __init__(self, topic: str, partition: int, offset: int) -> None:
+            self.position = (topic, partition, offset)
+
+    class _SeekingBackend(_FakeConsumerBackend):
+        def __init__(self, config: dict[str, Any]) -> None:
+            super().__init__(config)
+            self.seeks: list[tuple[str, int, int]] = []
+            self.raise_on_seek: Exception | None = None
+
+        def seek(self, partition: _FakeTopicPartition) -> None:
+            if self.raise_on_seek is not None:
+                raise self.raise_on_seek
+            self.seeks.append(partition.position)
+
+    monkeypatch.setattr("app.core.kafka.TopicPartition", _FakeTopicPartition)
+    backends: list[_SeekingBackend] = []
+
+    def factory(cfg: dict[str, Any]) -> _SeekingBackend:
+        backends.append(_SeekingBackend(cfg))
+        return backends[0]
+
+    consumer = KafkaConsumerClient(
+        bootstrap_servers="kafka:9092", group_id="search-indexer", consumer_factory=factory
+    )
+    message = ConsumedMessage(
+        topic="content.events", partition=2, offset=41, key="k", value=b"{}", raw=None
+    )
+
+    consumer.seek(message)
+    assert backends[0].seeks == [("content.events", 2, 41)]
+
+    backends[0].raise_on_seek = RuntimeError("partition not assigned")
+    with pytest.raises(KafkaConsumeError, match="partition not assigned"):
+        consumer.seek(message)
 
 
 def test_queue_enqueue_and_fake_queue_behavior() -> None:

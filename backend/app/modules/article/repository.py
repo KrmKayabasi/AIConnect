@@ -126,6 +126,20 @@ def published_page(
     )
 
 
+def published_articles_after(db: Session, after_id: uuid.UUID | None, limit: int) -> list[Article]:
+    """Published articles in ascending id order after `after_id`, with tags (search reindex)."""
+    stmt = (
+        select(Article)
+        .where(Article.status == ArticleStatus.PUBLISHED)
+        .options(selectinload(Article.tags))
+        .order_by(Article.id.asc())
+        .limit(limit)
+    )
+    if after_id is not None:
+        stmt = stmt.where(Article.id > after_id)
+    return list(db.scalars(stmt).all())
+
+
 def recent_published_tag_ids(
     db: Session,
     user_id: uuid.UUID,
