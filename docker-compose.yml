@@ -252,7 +252,7 @@ services:
         condition: service_healthy
     environment:
       <<: *backend-env
-      # Read only by `make seed` (scripts/seed.py), which runs in this container.
+      # Read only by the one-shot seed commands in this container.
       # No defaults: the seed refuses to run until they are set in .env.
       SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
