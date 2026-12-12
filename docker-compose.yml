@@ -257,6 +257,7 @@ services:
       SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      DEMO_SEED_PASSWORD: ${DEMO_SEED_PASSWORD:-}
     command: ["alembic", "upgrade", "head"]
     # The image HEALTHCHECK probes port 8000, which this one-shot job never opens.
     healthcheck:
