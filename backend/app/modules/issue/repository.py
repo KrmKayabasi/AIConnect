@@ -72,6 +72,14 @@ def issues_after(db: Session, after_id: uuid.UUID | None, limit: int) -> list[Is
     return list(db.scalars(stmt).all())
 
 
+def find_issues(db: Session, issue_ids: Sequence[uuid.UUID]) -> list[Issue]:
+    """The existing issues among `issue_ids` (search results); order unspecified."""
+    if not issue_ids:
+        return []
+    stmt = select(Issue).where(Issue.id.in_(issue_ids)).execution_options(populate_existing=True)
+    return list(db.scalars(stmt).all())
+
+
 def tag_ids(db: Session, issue_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list[uuid.UUID]]:
     links: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
     if issue_ids:

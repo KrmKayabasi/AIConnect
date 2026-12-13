@@ -717,6 +717,17 @@ def get_search_document(db: Session, post_id: uuid.UUID) -> schemas.PostSearchDo
     return None if post is None else _search_document(post)
 
 
+def get_search_documents(
+    db: Session, post_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, schemas.PostSearchDocument]:
+    """Search documents of the visible posts among `post_ids` in one query (search results).
+
+    A missing or hidden post is left out of the map. Database errors reach the caller.
+    """
+    posts = repository.visible_posts_by_ids(db, list(dict.fromkeys(post_ids)))
+    return {post.id: _search_document(post) for post in posts}
+
+
 def iter_search_documents(
     db: Session, *, batch_size: int = 500
 ) -> Iterator[schemas.PostSearchDocument]:

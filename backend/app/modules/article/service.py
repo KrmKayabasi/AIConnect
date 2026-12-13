@@ -230,6 +230,17 @@ def get_search_document(db: Session, article_id: uuid.UUID) -> ArticleSearchDocu
     return _search_document(article)
 
 
+def get_search_documents(
+    db: Session, article_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, ArticleSearchDocument]:
+    """Search documents of the published articles among `article_ids` (search results).
+
+    A draft or missing article is left out of the map. Database errors reach the caller.
+    """
+    articles = repository.published_articles_by_ids(db, list(dict.fromkeys(article_ids)))
+    return {article.id: _search_document(article) for article in articles}
+
+
 def iter_search_documents(db: Session, *, batch_size: int = 500) -> Iterator[ArticleSearchDocument]:
     """Every published article as a search document, read in id-ordered batches (reindex)."""
     for article in iterate_by_id(
