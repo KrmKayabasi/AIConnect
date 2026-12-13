@@ -11,7 +11,7 @@
           "health"
         ],
         "summary": "Health Check",
-        "description": "Check PostgreSQL (required); report Redis, object storage and the AI provider.",
+        "description": "Check PostgreSQL (required); report Redis, storage, Elasticsearch and the AI provider.",
         "operationId": "health_check_health_get",
         "responses": {
           "200": {
@@ -7123,6 +7123,143 @@
         }
       }
     },
+    "/api/v1/search": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Search posts, articles, issues, communities and users (FR-51, FR-52)",
+        "description": "Hits by relevance, then newest first, with highlights as plain-text segments.\n\n`page x size` may not exceed SEARCH_MAX_RESULT_WINDOW (1000 by default). Returns 503\n`service_unavailable` while Elasticsearch is down; the rest of the API keeps working.",
+        "operationId": "search_api_v1_search_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Keyword(s); nonblank, at most SEARCH_QUERY_MAX_LENGTH characters (200 by default).",
+              "title": "Q"
+            },
+            "description": "Keyword(s); nonblank, at most SEARCH_QUERY_MAX_LENGTH characters (200 by default)."
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "post",
+                    "article",
+                    "issue",
+                    "community",
+                    "user"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search one type only. Omit to search all five.",
+              "title": "Type"
+            },
+            "description": "Search one type only. Omit to search all five."
+          },
+          {
+            "name": "tag_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only articles and issues with this tag. Without `type` it limits the results to articles and issues; with any other type it is a 422.",
+              "title": "Tag Id"
+            },
+            "description": "Only articles and issues with this tag. Without `type` it limits the results to articles and issues; with any other type it is a 422."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_SearchHit_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/recommendations/content": {
       "get": {
         "tags": [
@@ -9967,7 +10104,49 @@
           "dependencies"
         ],
         "title": "HealthResponse",
-        "description": "Dependency status payload returned by GET /health.\n\n`database` is required: when it is down the status is \"unhealthy\" with HTTP 503.\n`ai_provider` (\"mock\", \"configured\" or \"unconfigured\") is informational only (NFR-22).\n`redis` (\"ok\" or \"down\") is reported but not required: while it is down the API keeps\nserving, and only sign-in, refresh and authenticated requests return 503 (NFR-23).\n`storage` (\"ok\" or \"down\") is informational only: operations without attachments keep\nworking while object storage is down (NFR-23)."
+        "description": "Dependency status payload returned by GET /health.\n\n`database` is required: when it is down the status is \"unhealthy\" with HTTP 503.\n`ai_provider` (\"mock\", \"configured\" or \"unconfigured\") is informational only (NFR-22).\n`redis` (\"ok\" or \"down\") is reported but not required: while it is down the API keeps\nserving, and only sign-in, refresh and authenticated requests return 503 (NFR-23).\n`storage` (\"ok\" or \"down\") is informational only: operations without attachments keep\nworking while object storage is down (NFR-23).\n`elasticsearch` (\"ok\" or \"down\") is informational only: while it is down only\n`GET /api/v1/search` returns 503, and the rest of the platform keeps working (NFR-22)."
+      },
+      "Highlight": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/HighlightSegment"
+            },
+            "type": "array",
+            "title": "Segments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "segments"
+        ],
+        "title": "Highlight",
+        "description": "One matched fragment of one field of the hit, as plain-text segments."
+      },
+      "HighlightSegment": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text"
+          },
+          "match": {
+            "type": "boolean",
+            "title": "Match"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "match"
+        ],
+        "title": "HighlightSegment",
+        "description": "A run of plain text; `match` is true where it matched the keyword.\n\nThe text is never markup: render it as text and mark the matching runs (NFR-04)."
       },
       "IssueCreate": {
         "properties": {
@@ -10779,6 +10958,40 @@
         ],
         "title": "Page[CommunityRequestResponse]"
       },
+      "Page_SearchHit_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Page"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "size"
+        ],
+        "title": "Page[SearchHit]"
+      },
       "PostCreate": {
         "properties": {
           "body": {
@@ -11000,6 +11213,42 @@
         "title": "ProfileUpdate",
         "description": "Self-service profile edit payload (FR-06). Rejects username, email, role, etc."
       },
+      "PublicUser": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "username",
+          "display_name"
+        ],
+        "title": "PublicUser",
+        "description": "Minimal public user identity returned to other modules (never includes email)."
+      },
       "RegisterRequest": {
         "properties": {
           "username": {
@@ -11039,6 +11288,73 @@
             "username": "Alperen_KARA"
           }
         ]
+      },
+      "SearchHit": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "post",
+              "article",
+              "issue",
+              "community",
+              "user"
+            ],
+            "title": "Type"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title_or_excerpt": {
+            "type": "string",
+            "title": "Title Or Excerpt"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicUser"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "highlights": {
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
+            },
+            "type": "array",
+            "title": "Highlights"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "title_or_excerpt",
+          "created_at",
+          "highlights"
+        ],
+        "title": "SearchHit",
+        "description": "One search result: enough to show it and open it (FR-51).\n\n`title_or_excerpt` is the title of an article or issue, the name of a community, the\ndisplay name of a user, or the start of a post. `author` is set for posts, articles and\nissues. `username` is set for user hits only, to open `/u/:username`."
       },
       "SolutionCreate": {
         "properties": {
