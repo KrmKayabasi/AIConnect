@@ -2,11 +2,14 @@
 
 `FakeElasticsearch` implements the part of the client API the search repository uses and
 enforces `dynamic: strict` mappings, so a document with an unmapped (for example private)
-field fails here exactly as it would on a real cluster.
+field fails here exactly as it would on a real cluster. Its `search` is a small stand-in for
+the keyword search: whole-word, case-insensitive matching with the requested field boosts,
+term filters, the requested sort, and highlights escaped as the `html` encoder escapes them.
 """
 
 from __future__ import annotations
 
+import re
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -50,6 +53,45 @@ class FakeState:
     fail_next: deque[Exception] = field(default_factory=deque)
     writes: list[tuple[str, str]] = field(default_factory=list)
     refreshes: int = 0
+    # Errors raised by the next searches, one per search.
+    fail_search: deque[Exception] = field(default_factory=deque)
+    # The keyword arguments of every search call, and the timeout of its client view.
+    searches: list[dict[str, Any]] = field(default_factory=list)
+    request_timeouts: list[float | None] = field(default_factory=list)
+
+
+_WORD = re.compile(r"\w+")
+# What Lucene's SimpleHTMLEncoder (`encoder: "html"`) escapes.
+_HTML_ESCAPES = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#x27;",
+    "/": "&#x2F;",
+}
+
+
+def html_encode(text: str) -> str:
+    return "".join(_HTML_ESCAPES.get(char, char) for char in text)
+
+
+def _words(text: str) -> list[str]:
+    return [word.lower() for word in _WORD.findall(text)]
+
+
+def _highlighted(value: str, terms: set[str], pre: str, post: str) -> str:
+    out: list[str] = []
+    position = 0
+    for found in _WORD.finditer(value):
+        out.append(html_encode(value[position : found.start()]))
+        word = found.group()
+        out.append(
+            f"{pre}{html_encode(word)}{post}" if word.lower() in terms else html_encode(word)
+        )
+        position = found.end()
+    out.append(html_encode(value[position:]))
+    return "".join(out)
 
 
 def _matches(source: dict[str, Any], query: dict[str, Any]) -> bool:
@@ -102,16 +144,28 @@ class FakeIndices:
 class FakeElasticsearch:
     """Shares one `FakeState` between the client and its `options(...)` views."""
 
-    def __init__(self, state: FakeState | None = None, *, ignore: tuple[int, ...] = ()) -> None:
+    def __init__(
+        self,
+        state: FakeState | None = None,
+        *,
+        ignore: tuple[int, ...] = (),
+        request_timeout: float | None = None,
+    ) -> None:
         self.state = state or FakeState()
         self._ignore = ignore
+        self._request_timeout = request_timeout
         self.indices = FakeIndices(self)
 
     # --- Helpers ---------------------------------------------------------------------
 
-    def options(self, *, ignore_status: int | tuple[int, ...] = ()) -> FakeElasticsearch:
+    def options(
+        self,
+        *,
+        ignore_status: int | tuple[int, ...] = (),
+        request_timeout: float | None = None,
+    ) -> FakeElasticsearch:
         ignore = (ignore_status,) if isinstance(ignore_status, int) else tuple(ignore_status)
-        return FakeElasticsearch(self.state, ignore=ignore)
+        return FakeElasticsearch(self.state, ignore=ignore, request_timeout=request_timeout)
 
     def check_up(self) -> None:
         if self.state.down:
@@ -187,6 +241,82 @@ class FakeElasticsearch:
             target.docs[meta["_id"]] = dict(source)
             items.append({"index": {"_id": meta["_id"], "status": 201}})
         return {"errors": errors, "items": items}
+
+    def search(
+        self,
+        *,
+        index: list[str],
+        query: dict[str, Any],
+        sort: list[dict[str, Any]],
+        from_: int,
+        size: int,
+        track_total_hits: bool,
+        source: bool,
+        highlight: dict[str, Any],
+    ) -> dict:
+        self.check_up()
+        self.state.searches.append(
+            {
+                "index": list(index),
+                "query": query,
+                "sort": sort,
+                "from_": from_,
+                "size": size,
+                "track_total_hits": track_total_hits,
+                "source": source,
+                "highlight": highlight,
+            }
+        )
+        self.state.request_timeouts.append(self._request_timeout)
+        if self.state.fail_search:
+            raise self.state.fail_search.popleft()
+
+        (multi_match,) = [clause["multi_match"] for clause in query["bool"]["must"]]
+        filters = query["bool"]["filter"]
+        terms = set(_words(multi_match["query"]))
+        boosts: dict[str, float] = {}
+        for spec in multi_match["fields"]:
+            name, _, boost = spec.partition("^")
+            boosts[name] = float(boost or 1)
+        pre, post = highlight["pre_tags"][0], highlight["post_tags"][0]
+
+        matches: list[dict[str, Any]] = []
+        for name in index:
+            target = self._index(name)
+            mapped = target.mappings["properties"]
+            for doc_id, source_doc in target.docs.items():
+                if not all(_matches(source_doc, clause) for clause in filters):
+                    continue
+                score = 0.0
+                fragments: dict[str, list[str]] = {}
+                for field_name, boost in boosts.items():
+                    value = source_doc.get(field_name)
+                    if field_name not in mapped or not isinstance(value, str):
+                        continue
+                    hits = sum(1 for word in _words(value) if word in terms)
+                    if hits:
+                        score += boost * hits
+                        if field_name in highlight["fields"]:
+                            fragments[field_name] = [_highlighted(value, terms, pre, post)]
+                if score:
+                    matches.append(
+                        {
+                            "_index": name,
+                            "_id": doc_id,
+                            "_score": score,
+                            "highlight": fragments,
+                            "created_at": datetime.fromisoformat(source_doc["created_at"]),
+                        }
+                    )
+
+        assert [list(item) for item in sort] == [["_score"], ["created_at"], ["id"]]
+        matches.sort(key=lambda hit: hit["_id"])
+        matches.sort(key=lambda hit: (hit["_score"], hit["created_at"]), reverse=True)
+        page = [
+            {key: value for key, value in hit.items() if key != "created_at"}
+            for hit in matches[from_ : from_ + size]
+        ]
+        return {"hits": {"total": {"value": len(matches), "relation": "eq"}, "hits": page}}
 
     # --- Test helpers ----------------------------------------------------------------
 

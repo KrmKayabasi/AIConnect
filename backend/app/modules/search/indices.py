@@ -118,3 +118,36 @@ INDEX_SPECS: MappingProxyType[str, IndexSpec] = MappingProxyType(
         ),
     }
 )
+
+# --- Keyword search (FR-51, WBS-9.2a) -------------------------------------------------
+
+# Relevance weight of a match per text field. A title, name or username match counts three
+# times a body match, so "a title match ranks above a body-only match".
+FIELD_BOOSTS: MappingProxyType[str, float] = MappingProxyType(
+    {
+        "title": 3.0,
+        "name": 3.0,
+        "username": 3.0,
+        "display_name": 2.0,
+        "body": 1.0,
+        "description": 1.0,
+        "bio": 1.0,
+    }
+)
+
+# The text fields searched in each index, in the order their highlights are returned.
+SEARCH_FIELDS: MappingProxyType[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "post": ("body",),
+        "article": ("title", "body"),
+        "issue": ("title", "body"),
+        "community": ("name", "description"),
+        "user": ("username", "display_name", "bio"),
+    }
+)
+
+# Short fields are highlighted whole; long ones in fragments of the configured size.
+WHOLE_VALUE_FIELDS = frozenset({"title", "name", "username", "display_name"})
+
+# The only types `tag_id` applies to (catalogue, FR-52).
+TAGGED_TYPES: tuple[str, ...] = ("article", "issue")
