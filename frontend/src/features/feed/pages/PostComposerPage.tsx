@@ -258,6 +258,9 @@ export function PostComposerPage({
       setSubmitError(publishErrorMessage(error));
       if (error instanceof ApiError) {
         setFieldErrors(error.fieldErrors);
+        if (error.status === 422 && error.fieldErrors.ai_suggestion_id) {
+          ai.clearAppliedSuggestion();
+        }
       }
     }
   };

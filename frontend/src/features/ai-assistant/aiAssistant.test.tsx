@@ -17,6 +17,7 @@ import type { PublicProfileResponse, UserResponse } from '@/types/account';
 import type { AINoticeResponse, AIRequestResponse, AISuggestionResponse } from '@/types/ai';
 import type { MediaResponse, PostResponse } from '@/types/feed';
 import {
+  hasUnsavedEditsSinceSource,
   listAiRequests,
   listAiSuggestions,
   useAiRequest,
@@ -538,8 +539,8 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
 
   it('maps 429 Retry-After, 422 field errors, 409 decision refetch, 503 and network errors without losing drafts', async () => {
     let suggestionGets = 0;
-    let requestMode: '429' | '429-one' | '422-prompt' | '422-media' | '422-model' | '503' | 'net' =
-      '429';
+    let requestMode:
+      'ok' | '429' | '429-one' | '422-prompt' | '422-media' | '422-model' | '503' | 'net' = 'ok';
     let latestAi!: ComposerAiController;
 
     installApi((url, init) => {
@@ -552,7 +553,8 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       if (url.includes('/ai/suggestions') && (!init?.method || init.method === 'GET')) {
         suggestionGets += 1;
         return jsonResponse({
-          items: suggestionGets === 1 ? [makeSuggestion({ id: 'sug-race' })] : [],
+          items:
+            suggestionGets === 1 ? [makeSuggestion({ id: 'sug-race', request_id: 'req-1' })] : [],
           next_cursor: null,
         });
       }
@@ -563,6 +565,12 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
         );
       }
       if (url.endsWith('/ai/requests') && init?.method === 'POST') {
+        if (requestMode === 'ok') {
+          return jsonResponse(
+            makeRequest({ id: 'req-1', status: 'completed', suggestion_ids: ['sug-race'] }),
+            201,
+          );
+        }
         if (requestMode === '429') {
           return jsonResponse({ code: 'rate_limited', detail: 'Too many requests.' }, 429, {
             'Retry-After': '42',
@@ -640,6 +648,11 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     const textarea = await screen.findByLabelText('Post text');
     fireEvent.change(textarea, { target: { value: 'Preserved draft text' } });
 
+    // Create a session request so `sug-race` (`request_id: 'req-1'`) belongs to this composer.
+    await act(async () => {
+      await latestAi.requestDraft({ prompt: 'Create seed request' });
+    });
+
     // 429 plural + singular Retry-After
     requestMode = '429';
     await act(async () => {
@@ -710,7 +723,6 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     let postedEditRequest: Record<string, unknown> | null = null;
     const postBodies: Array<Record<string, unknown>> = [];
     const createdPostsById = new Map<string, PostResponse>();
-    let failNextPostWith409 = false;
     let latestAi!: ComposerAiController;
 
     installApi((url, init) => {
@@ -731,6 +743,16 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
             id: 'sug-accept',
             status: 'accepted',
             content: 'Accepted AI post copy',
+          }),
+        );
+      }
+      if (url.includes('/ai/suggestions/sug-used') && init?.method === 'PATCH') {
+        expect(JSON.parse(String(init.body))).toEqual({ status: 'accepted' });
+        return jsonResponse(
+          makeSuggestion({
+            id: 'sug-used',
+            status: 'accepted',
+            content: 'Accepted suggestion already spent elsewhere',
           }),
         );
       }
@@ -757,7 +779,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       if (url.endsWith('/posts') && init?.method === 'POST') {
         const parsed = JSON.parse(String(init.body)) as Record<string, unknown>;
         postBodies.push(parsed);
-        if (failNextPostWith409) {
+        if (parsed.ai_suggestion_id === 'sug-used') {
           return jsonResponse(
             {
               code: 'conflict',
@@ -783,7 +805,6 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       return undefined;
     });
 
-    // 1) Accept fills composer without publishing; 409 shows message and is NOT re-sent; succeeding sends ai_suggestion_id
     const composerRoutes: RouteObject[] = [
       {
         path: '/posts/new',
@@ -803,6 +824,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       { path: '/posts/:postId', element: <PostDetailPage /> },
     ];
 
+    // 1a) Clean Accept fills composer without auto-publishing and Publish sends ai_suggestion_id -> PostDetail shows badge
     renderRoutes(composerRoutes, ['/posts/new']);
     const textarea = await screen.findByLabelText('Post text');
 
@@ -813,29 +835,51 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     expect(screen.getByTestId('ai-applied-id')).toHaveTextContent('sug-accept');
     expect(postBodies).toHaveLength(0);
 
-    // 409 on publish must NOT retry without ai_suggestion_id and must keep text intact
-    failNextPostWith409 = true;
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
-    expect(
-      await screen.findByText('This AI suggestion has already been used to publish.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('AI-assisted')).toBeInTheDocument();
     expect(postBodies).toHaveLength(1);
     expect(postBodies[0]).toEqual({
       body: 'Accepted AI post copy',
       media_ids: [],
       ai_suggestion_id: 'sug-accept',
     });
-    expect(textarea).toHaveValue('Accepted AI post copy');
 
-    // Retry while suggestion becomes valid succeeds cleanly with ai_suggestion_id -> PostDetail shows badge
-    failNextPostWith409 = false;
+    cleanup();
+
+    // 1b) 409 on an already-used suggestion shows message, preserves text, and retries STILL send ai_suggestion_id (never auto-stripped)
+    postBodies.length = 0;
+    createdPostsById.clear();
+    renderRoutes(composerRoutes, ['/posts/new']);
+    const conflictBox = await screen.findByLabelText('Post text');
+
+    await act(async () => {
+      await latestAi.acceptSuggestion('sug-used');
+    });
+    expect(conflictBox).toHaveValue('Accepted suggestion already spent elsewhere');
+    expect(screen.getByTestId('ai-applied-id')).toHaveTextContent('sug-used');
+
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
-    expect(await screen.findByText('AI-assisted')).toBeInTheDocument();
+    expect(
+      await screen.findByText('This AI suggestion has already been used to publish.'),
+    ).toBeInTheDocument();
+    expect(postBodies).toHaveLength(1);
+    expect(postBodies[0]).toEqual({
+      body: 'Accepted suggestion already spent elsewhere',
+      media_ids: [],
+      ai_suggestion_id: 'sug-used',
+    });
+    expect(conflictBox).toHaveValue('Accepted suggestion already spent elsewhere');
+    expect(screen.getByTestId('ai-applied-id')).toHaveTextContent('sug-used');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    expect(
+      await screen.findByText('This AI suggestion has already been used to publish.'),
+    ).toBeInTheDocument();
     expect(postBodies).toHaveLength(2);
     expect(postBodies[1]).toEqual({
-      body: 'Accepted AI post copy',
+      body: 'Accepted suggestion already spent elsewhere',
       media_ids: [],
-      ai_suggestion_id: 'sug-accept',
+      ai_suggestion_id: 'sug-used',
     });
 
     cleanup();
@@ -1038,7 +1082,6 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
   it('sends source_text and source_post_id on PostEditPage, attaches ai_suggestion_id on Save, and guards 409 without resending', async () => {
     const requestBodies: Array<Record<string, unknown>> = [];
     const patchBodies: Array<Record<string, unknown>> = [];
-    let failPatchWith409 = true;
     let latestAi!: ComposerAiController;
 
     installApi((url, init) => {
@@ -1050,26 +1093,34 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
         requestBodies.push(body);
         return jsonResponse(makeRequest({ id: 'req-edit', kind: 'post_edit' }), 201);
       }
-      if (url.includes('/ai/requests') || url.includes('/ai/suggestions/sug-edit-1')) {
-        if (init?.method === 'PATCH') {
-          return jsonResponse(
-            makeSuggestion({
-              id: 'sug-edit-1',
-              request_id: 'req-edit',
-              status: 'accepted',
-              source_text: 'Original post body',
-              content: 'Tightened post body',
-              diff: [
-                { op: 'delete', text: 'Original' },
-                { op: 'insert', text: 'Tightened' },
-                { op: 'equal', text: ' post body' },
-              ],
-            }),
-          );
-        }
-        return jsonResponse({ items: [], next_cursor: null });
+      if (url.includes('/ai/suggestions/sug-edit-1') && init?.method === 'PATCH') {
+        return jsonResponse(
+          makeSuggestion({
+            id: 'sug-edit-1',
+            request_id: 'req-edit',
+            status: 'accepted',
+            source_text: 'Original post body',
+            content: 'Tightened post body',
+            diff: [
+              { op: 'delete', text: 'Original' },
+              { op: 'insert', text: 'Tightened' },
+              { op: 'equal', text: ' post body' },
+            ],
+          }),
+        );
       }
-      if (url.includes('/ai/suggestions')) {
+      if (url.includes('/ai/suggestions/sug-edit-used') && init?.method === 'PATCH') {
+        return jsonResponse(
+          makeSuggestion({
+            id: 'sug-edit-used',
+            request_id: 'req-edit',
+            status: 'accepted',
+            source_text: 'Original post body',
+            content: 'Already spent tightened body',
+          }),
+        );
+      }
+      if (url.includes('/ai/requests') || url.includes('/ai/suggestions')) {
         return jsonResponse({ items: [], next_cursor: null });
       }
       if (url.endsWith('/posts/post-42') && (!init?.method || init.method === 'GET')) {
@@ -1078,7 +1129,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       if (url.endsWith('/posts/post-42') && init?.method === 'PATCH') {
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;
         patchBodies.push(body);
-        if (failPatchWith409) {
+        if (body.ai_suggestion_id === 'sug-edit-used') {
           return jsonResponse(
             {
               code: 'conflict',
@@ -1091,7 +1142,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
           makePost({
             id: 'post-42',
             body: String(body.body),
-            ai_assisted: true,
+            ai_assisted: Boolean(body.ai_suggestion_id),
             edited_at: '2026-12-13T11:00:00Z',
           }),
         );
@@ -1099,27 +1150,27 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       return undefined;
     });
 
-    const router = renderRoutes(
-      [
-        {
-          path: '/posts/:postId/edit',
-          element: (
-            <PostEditPage
-              renderAiAssistant={(ai) => (
-                <AiProbe
-                  ai={ai}
-                  onController={(ctrl) => {
-                    latestAi = ctrl;
-                  }}
-                />
-              )}
-            />
-          ),
-        },
-        { path: '/posts/:postId', element: <PostDetailPage /> },
-      ],
-      ['/posts/post-42/edit'],
-    );
+    const editRoutes: RouteObject[] = [
+      {
+        path: '/posts/:postId/edit',
+        element: (
+          <PostEditPage
+            renderAiAssistant={(ai) => (
+              <AiProbe
+                ai={ai}
+                onController={(ctrl) => {
+                  latestAi = ctrl;
+                }}
+              />
+            )}
+          />
+        ),
+      },
+      { path: '/posts/:postId', element: <PostDetailPage /> },
+    ];
+
+    // Part A: Clean edit request + Save attaches ai_suggestion_id and navigates to detail with AI-assisted badge
+    const router = renderRoutes(editRoutes, ['/posts/post-42/edit']);
 
     const textarea = await screen.findByLabelText('Post text');
     expect(textarea).toHaveValue('Original post body');
@@ -1140,28 +1191,48 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     expect(textarea).toHaveValue('Tightened post body');
     expect(patchBodies).toHaveLength(0);
 
-    // First Save hits 409 -> shows message, preserves edited text, never resends without ai_suggestion_id
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => {
+      expect(router.router.state.location.pathname).toBe('/posts/post-42');
+      expect(screen.getByText('AI-assisted')).toBeInTheDocument();
+    });
+    expect(patchBodies).toHaveLength(1);
+    expect(patchBodies[0]).toEqual({
+      body: 'Tightened post body',
+      ai_suggestion_id: 'sug-edit-1',
+    });
+
+    cleanup();
+
+    // Part B: 409 on Save with an already-used suggestion preserves edits and keeps sending ai_suggestion_id on retry
+    patchBodies.length = 0;
+    renderRoutes(editRoutes, ['/posts/post-42/edit']);
+    const editBox = await screen.findByLabelText('Post text');
+
+    await act(async () => {
+      await latestAi.acceptSuggestion('sug-edit-used');
+    });
+    expect(editBox).toHaveValue('Already spent tightened body');
+
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(
       await screen.findByText('This AI suggestion has already been used to publish.'),
     ).toBeInTheDocument();
     expect(patchBodies).toHaveLength(1);
     expect(patchBodies[0]).toEqual({
-      body: 'Tightened post body',
-      ai_suggestion_id: 'sug-edit-1',
+      body: 'Already spent tightened body',
+      ai_suggestion_id: 'sug-edit-used',
     });
-    expect(textarea).toHaveValue('Tightened post body');
+    expect(editBox).toHaveValue('Already spent tightened body');
 
-    // Succeeding Save sends ai_suggestion_id and navigates to detail with AI-assisted badge
-    failPatchWith409 = false;
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => {
-      expect(router.router.state.location.pathname).toBe('/posts/post-42');
-      expect(screen.getByText('AI-assisted')).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByText('This AI suggestion has already been used to publish.'),
+    ).toBeInTheDocument();
+    expect(patchBodies).toHaveLength(2);
     expect(patchBodies[1]).toEqual({
-      body: 'Tightened post body',
-      ai_suggestion_id: 'sug-edit-1',
+      body: 'Already spent tightened body',
+      ai_suggestion_id: 'sug-edit-used',
     });
   });
 
@@ -1331,5 +1402,517 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       expect(screen.getByTestId('ai-request-statuses')).toHaveTextContent('req-single:cancelled');
       expect(screen.getByTestId('ai-polling')).toHaveTextContent('false');
     });
+  });
+
+  it('clears appliedSuggestionId on 422 ai_suggestion_id errors in PostComposerPage and PostEditPage so retry succeeds', async () => {
+    const postBodies: Array<Record<string, unknown>> = [];
+    const patchBodies: Array<Record<string, unknown>> = [];
+    const createdPostsById = new Map<string, PostResponse>();
+    let latestAi!: ComposerAiController;
+
+    installApi((url, init) => {
+      if (url.endsWith('/users/me/ai-notice')) {
+        return jsonResponse(makeNotice());
+      }
+      if (url.includes('/ai/requests')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      if (url.includes('/ai/suggestions/sug-wrong-post') && init?.method === 'PATCH') {
+        return jsonResponse(
+          makeSuggestion({
+            id: 'sug-wrong-post',
+            status: 'accepted',
+            content: 'Text from mismatched suggestion',
+          }),
+        );
+      }
+      if (url.includes('/ai/suggestions/sug-wrong-edit') && init?.method === 'PATCH') {
+        return jsonResponse(
+          makeSuggestion({
+            id: 'sug-wrong-edit',
+            status: 'accepted',
+            source_text: 'Original post body',
+            content: 'Edited from mismatched suggestion',
+          }),
+        );
+      }
+      if (url.includes('/ai/suggestions')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      if (url.endsWith('/posts') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        postBodies.push(body);
+        if (body.ai_suggestion_id === 'sug-wrong-post') {
+          return jsonResponse(
+            {
+              code: 'validation_error',
+              detail: 'Invalid suggestion.',
+              errors: [
+                {
+                  field: 'ai_suggestion_id',
+                  message: 'This suggestion belongs to a different post.',
+                },
+              ],
+            },
+            422,
+          );
+        }
+        const created = makePost({
+          id: 'post-recovered',
+          body: String(body.body ?? ''),
+          ai_assisted: false,
+        });
+        createdPostsById.set(created.id, created);
+        return jsonResponse(created, 201);
+      }
+      if (url.endsWith('/posts/post-42') && (!init?.method || init.method === 'GET')) {
+        return jsonResponse(makePost({ id: 'post-42', body: 'Original post body' }));
+      }
+      if (url.endsWith('/posts/post-42') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        patchBodies.push(body);
+        if (body.ai_suggestion_id === 'sug-wrong-edit') {
+          return jsonResponse(
+            {
+              code: 'validation_error',
+              detail: 'Invalid suggestion.',
+              errors: [
+                {
+                  field: 'ai_suggestion_id',
+                  message: 'This edit suggestion is not bound to this post.',
+                },
+              ],
+            },
+            422,
+          );
+        }
+        return jsonResponse(
+          makePost({
+            id: 'post-42',
+            body: String(body.body),
+            ai_assisted: false,
+            edited_at: '2026-12-13T11:30:00Z',
+          }),
+        );
+      }
+      const postMatch = url.match(/\/posts\/(post-recovered|post-42)$/);
+      if (postMatch && createdPostsById.has(postMatch[1])) {
+        return jsonResponse(createdPostsById.get(postMatch[1]));
+      }
+      return undefined;
+    });
+
+    // 1. PostComposerPage 422 on ai_suggestion_id clears provenance and unblocks Publish
+    const composerRouter = renderRoutes(
+      [
+        {
+          path: '/posts/new',
+          element: (
+            <PostComposerPage
+              renderAiAssistant={(ai) => (
+                <AiProbe
+                  ai={ai}
+                  onController={(ctrl) => {
+                    latestAi = ctrl;
+                  }}
+                />
+              )}
+            />
+          ),
+        },
+        { path: '/posts/:postId', element: <PostDetailPage /> },
+      ],
+      ['/posts/new'],
+    );
+
+    const composerBox = await screen.findByLabelText('Post text');
+    await act(async () => {
+      await latestAi.acceptSuggestion('sug-wrong-post');
+    });
+    expect(screen.getByTestId('ai-applied-id')).toHaveTextContent('sug-wrong-post');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    expect(
+      await screen.findByText('This suggestion belongs to a different post.'),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('ai-applied-id')).toHaveTextContent('none');
+    expect(composerBox).toHaveValue('Text from mismatched suggestion');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await waitFor(() => {
+      expect(composerRouter.router.state.location.pathname).toBe('/posts/post-recovered');
+    });
+    expect(postBodies).toEqual([
+      {
+        body: 'Text from mismatched suggestion',
+        media_ids: [],
+        ai_suggestion_id: 'sug-wrong-post',
+      },
+      {
+        body: 'Text from mismatched suggestion',
+        media_ids: [],
+      },
+    ]);
+
+    cleanup();
+
+    // 2. PostEditPage 422 on ai_suggestion_id clears provenance and unblocks Save
+    const editRouter = renderRoutes(
+      [
+        {
+          path: '/posts/:postId/edit',
+          element: (
+            <PostEditPage
+              renderAiAssistant={(ai) => (
+                <AiProbe
+                  ai={ai}
+                  onController={(ctrl) => {
+                    latestAi = ctrl;
+                  }}
+                />
+              )}
+            />
+          ),
+        },
+        { path: '/posts/:postId', element: <PostDetailPage /> },
+      ],
+      ['/posts/post-42/edit'],
+    );
+
+    const editBox = await screen.findByLabelText('Post text');
+    await act(async () => {
+      await latestAi.acceptSuggestion('sug-wrong-edit');
+    });
+    expect(screen.getByTestId('ai-applied-id')).toHaveTextContent('sug-wrong-edit');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(
+      await screen.findByText('This edit suggestion is not bound to this post.'),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('ai-applied-id')).toHaveTextContent('none');
+    expect(editBox).toHaveValue('Edited from mismatched suggestion');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => {
+      expect(editRouter.router.state.location.pathname).toBe('/posts/post-42');
+    });
+    expect(patchBodies).toEqual([
+      {
+        body: 'Edited from mismatched suggestion',
+        ai_suggestion_id: 'sug-wrong-edit',
+      },
+      {
+        body: 'Edited from mismatched suggestion',
+      },
+    ]);
+  });
+
+  it('scopes pendingSuggestions to requests created in the current composer session', async () => {
+    let latestAi!: ComposerAiController;
+
+    installApi((url, init) => {
+      if (url.endsWith('/users/me/ai-notice')) {
+        return jsonResponse(makeNotice());
+      }
+      if (url.endsWith('/ai/requests') && init?.method === 'POST') {
+        return jsonResponse(
+          makeRequest({
+            id: 'req-session-1',
+            status: 'completed',
+            suggestion_ids: ['sug-mine'],
+          }),
+          201,
+        );
+      }
+      if (url.includes('/ai/requests')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      if (url.includes('/ai/suggestions')) {
+        return jsonResponse({
+          items: [
+            makeSuggestion({ id: 'sug-foreign', request_id: 'req-other-composer' }),
+            makeSuggestion({ id: 'sug-mine', request_id: 'req-session-1' }),
+          ],
+          next_cursor: null,
+        });
+      }
+      return undefined;
+    });
+
+    renderRoutes(
+      [
+        {
+          path: '/posts/new',
+          element: (
+            <PostComposerPage
+              renderAiAssistant={(ai) => (
+                <AiProbe
+                  ai={ai}
+                  onController={(ctrl) => {
+                    latestAi = ctrl;
+                  }}
+                />
+              )}
+            />
+          ),
+        },
+      ],
+      ['/posts/new'],
+    );
+
+    await waitFor(() => {
+      expect(latestAi.suggestionsQuery.items.map((s) => s.id)).toEqual(['sug-foreign', 'sug-mine']);
+    });
+    expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('empty');
+    expect(latestAi.sessionRequestIds).toEqual([]);
+
+    await act(async () => {
+      await latestAi.requestDraft({ prompt: 'Draft for this composer' });
+    });
+
+    await waitFor(() => {
+      expect(latestAi.sessionRequestIds).toEqual(['req-session-1']);
+      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-mine:pending');
+      expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-foreign');
+    });
+  });
+
+  it('warns before overwriting newer manual composer edits and applies only after confirmation', async () => {
+    const patchCalls: Array<Record<string, unknown>> = [];
+    let latestAi!: ComposerAiController;
+
+    const editSuggestionItem = makeSuggestion({
+      id: 'sug-edit-warn',
+      request_id: 'req-edit-warn',
+      source_text: 'Original post body',
+      content: 'AI tightened body',
+    });
+
+    installApi((url, init) => {
+      if (url.endsWith('/users/me/ai-notice')) {
+        return jsonResponse(makeNotice());
+      }
+      if (url.endsWith('/ai/requests') && init?.method === 'POST') {
+        return jsonResponse(
+          makeRequest({
+            id: 'req-edit-warn',
+            kind: 'post_edit',
+            status: 'completed',
+            suggestion_ids: ['sug-edit-warn'],
+          }),
+          201,
+        );
+      }
+      if (url.includes('/ai/suggestions/sug-edit-warn') && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        patchCalls.push(body);
+        return jsonResponse(
+          makeSuggestion({
+            ...editSuggestionItem,
+            status: body.status as 'accepted' | 'edited',
+            content: typeof body.content === 'string' ? body.content : editSuggestionItem.content,
+          }),
+        );
+      }
+      if (url.includes('/ai/requests')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      if (url.includes('/ai/suggestions')) {
+        return jsonResponse({ items: [editSuggestionItem], next_cursor: null });
+      }
+      if (url.endsWith('/posts/post-42')) {
+        return jsonResponse(makePost({ id: 'post-42', body: 'Original post body' }));
+      }
+      return undefined;
+    });
+
+    renderRoutes(
+      [
+        {
+          path: '/posts/:postId/edit',
+          element: (
+            <PostEditPage
+              renderAiAssistant={(ai) => (
+                <AiProbe
+                  ai={ai}
+                  onController={(ctrl) => {
+                    latestAi = ctrl;
+                  }}
+                />
+              )}
+            />
+          ),
+        },
+      ],
+      ['/posts/post-42/edit'],
+    );
+
+    const textarea = await screen.findByLabelText('Post text');
+    expect(hasUnsavedEditsSinceSource('Original post body', editSuggestionItem)).toBe(false);
+
+    await act(async () => {
+      await latestAi.requestEdit({ prompt: 'Tighten wording' });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent(
+        'sug-edit-warn:pending',
+      );
+    });
+
+    // User continues typing after submitting the edit request.
+    fireEvent.change(textarea, { target: { value: 'Original post body + manual addition' } });
+    expect(
+      hasUnsavedEditsSinceSource('Original post body + manual addition', editSuggestionItem),
+    ).toBe(true);
+
+    // Accepting without forceReplace warns and does NOT mutate server state or overwrite manual text.
+    let acceptResult: AISuggestionResponse | null = null;
+    await act(async () => {
+      acceptResult = await latestAi.acceptSuggestion('sug-edit-warn');
+    });
+    expect(acceptResult).toBeNull();
+    expect(patchCalls).toHaveLength(0);
+    expect(textarea).toHaveValue('Original post body + manual addition');
+    expect(latestAi.appliedSuggestionId).toBeNull();
+    expect(latestAi.pendingOverwrite).toEqual({
+      suggestionId: 'sug-edit-warn',
+      mode: 'accepted',
+      sourceText: 'Original post body',
+      message: expect.stringMatching(/overwrite/i),
+    });
+
+    // Dismissing clears the warning and preserves the manual draft.
+    act(() => {
+      latestAi.dismissOverwrite();
+    });
+    expect(latestAi.pendingOverwrite).toBeNull();
+    expect(textarea).toHaveValue('Original post body + manual addition');
+
+    // Editing without forceReplace also warns before PATCHing.
+    let editResult: AISuggestionResponse | null = null;
+    await act(async () => {
+      editResult = await latestAi.editSuggestion('sug-edit-warn', 'Amended AI text');
+    });
+    expect(editResult).toBeNull();
+    expect(patchCalls).toHaveLength(0);
+    expect(textarea).toHaveValue('Original post body + manual addition');
+    expect(latestAi.pendingOverwrite).toEqual({
+      suggestionId: 'sug-edit-warn',
+      mode: 'edited',
+      editedContent: 'Amended AI text',
+      sourceText: 'Original post body',
+      message: expect.stringMatching(/overwrite/i),
+    });
+
+    // Explicit confirmation applies the pending edited decision and clears the warning.
+    await act(async () => {
+      await latestAi.confirmOverwrite();
+    });
+    expect(patchCalls).toEqual([{ status: 'edited', content: 'Amended AI text' }]);
+    expect(textarea).toHaveValue('Amended AI text');
+    expect(latestAi.appliedSuggestionId).toBe('sug-edit-warn');
+    expect(latestAi.pendingOverwrite).toBeNull();
+  });
+
+  it('validates prompts client-side via validateAiPrompt before submitting requestDraft, requestEdit, and requestInference', async () => {
+    const postRequestCalls: Array<Record<string, unknown>> = [];
+    let latestAi!: ComposerAiController;
+
+    installApi((url, init) => {
+      if (url.endsWith('/users/me/ai-notice')) {
+        return jsonResponse(makeNotice());
+      }
+      if (url.endsWith('/ai/requests') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        postRequestCalls.push(body);
+        return jsonResponse(
+          makeRequest({
+            id: `req-${postRequestCalls.length}`,
+            kind: (body.kind as AIRequestResponse['kind']) ?? 'media_inference',
+          }),
+          201,
+        );
+      }
+      if (url.includes('/ai/requests') || url.includes('/ai/suggestions')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      return undefined;
+    });
+
+    renderRoutes(
+      [
+        {
+          path: '/posts/new',
+          element: (
+            <PostComposerPage
+              renderAiAssistant={(ai) => (
+                <AiProbe
+                  ai={ai}
+                  onController={(ctrl) => {
+                    latestAi = ctrl;
+                  }}
+                />
+              )}
+            />
+          ),
+        },
+      ],
+      ['/posts/new'],
+    );
+
+    await screen.findByLabelText('Post text');
+    const tooLongPrompt = 'a'.repeat(AI_PROMPT_MAX_LENGTH + 1);
+
+    // Blank prompts blocked client-side for draft and edit
+    await act(async () => {
+      expect(await latestAi.requestDraft({ prompt: '   ' })).toBeNull();
+    });
+    expect(latestAi.error?.status).toBe(422);
+    expect(latestAi.error?.fieldErrors.prompt).toMatch(/required/i);
+
+    await act(async () => {
+      expect(await latestAi.requestEdit({ prompt: '' })).toBeNull();
+    });
+    expect(latestAi.error?.status).toBe(422);
+    expect(latestAi.error?.fieldErrors.prompt).toMatch(/required/i);
+
+    // Oversized prompts blocked client-side for draft and edit
+    await act(async () => {
+      expect(await latestAi.requestDraft({ prompt: tooLongPrompt })).toBeNull();
+    });
+    expect(latestAi.error?.fieldErrors.prompt).toContain(String(AI_PROMPT_MAX_LENGTH));
+
+    await act(async () => {
+      expect(await latestAi.requestEdit({ prompt: tooLongPrompt })).toBeNull();
+    });
+    expect(latestAi.error?.fieldErrors.prompt).toContain(String(AI_PROMPT_MAX_LENGTH));
+    expect(postRequestCalls).toHaveLength(0);
+
+    // Upload a valid image and verify oversized prompt is blocked on inference too
+    fireEvent.click(screen.getByRole('tab', { name: /images/i }));
+    fireEvent.change(screen.getByLabelText('Add image'), {
+      target: { files: [makeFile('diagram.png', 'image/png')] },
+    });
+    await waitFor(() => {
+      expect(latestAi.completedMedia.map((m) => m.id)).toEqual(['m-diagram.png']);
+    });
+
+    await act(async () => {
+      expect(await latestAi.requestInference({ prompt: tooLongPrompt })).toBeNull();
+    });
+    expect(postRequestCalls).toHaveLength(0);
+    expect(latestAi.error?.fieldErrors.prompt).toContain(String(AI_PROMPT_MAX_LENGTH));
+
+    // Blank optional prompt on inference is allowed and omits `prompt` in the submitted payload
+    await act(async () => {
+      const created = await latestAi.requestInference({ prompt: '   ' });
+      expect(created?.id).toBe('req-1');
+    });
+    expect(postRequestCalls).toEqual([
+      {
+        kind: 'media_inference',
+        media_ids: ['m-diagram.png'],
+      },
+    ]);
   });
 });

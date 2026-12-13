@@ -107,6 +107,7 @@ function EditPostForm({
           return;
         }
         if (caught.status === 422 && caught.fieldErrors.ai_suggestion_id) {
+          ai.clearAppliedSuggestion();
           setError(caught.fieldErrors.ai_suggestion_id);
           return;
         }
