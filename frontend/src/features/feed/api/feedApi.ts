@@ -55,11 +55,14 @@ export function getPost(postId: string, signal?: AbortSignal): Promise<PostRespo
   return apiFetch<PostResponse>(`/posts/${id(postId)}`, { signal });
 }
 
-/** `PATCH /posts/{post_id}` — sends the text only; media cannot change (FR-13). */
+/** `PATCH /posts/{post_id}` — sends the text (and optional AI provenance); media cannot change (FR-13, FR-68). */
 export function updatePost(postId: string, payload: PostUpdateRequest): Promise<PostResponse> {
   return apiFetch<PostResponse>(`/posts/${id(postId)}`, {
     method: 'PATCH',
-    body: { body: payload.body },
+    body: {
+      body: payload.body,
+      ...(payload.ai_suggestion_id ? { ai_suggestion_id: payload.ai_suggestion_id } : {}),
+    },
   });
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Avatar, ConfirmModal, ErrorAlert, LoadingSpinner } from '@/components/ui';
@@ -9,6 +9,7 @@ import {
   POST_LIMITS,
 } from '@/config/posts';
 import { useAuth } from '@features/account';
+import { aiKeys, useComposerAi, type ComposerAiController } from '@features/ai-assistant';
 import { ApiError } from '@shared/api/client';
 import { createPost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
@@ -110,14 +111,36 @@ function LockIcon() {
 }
 
 function publishErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.status === 0) {
-    return 'We could not reach AI Connect. Your text and media are kept; try again.';
+  if (error instanceof ApiError) {
+    if (error.status === 0) {
+      return 'We could not reach AI Connect. Your text and media are kept; try again.';
+    }
+    if (error.status === 409) {
+      return (
+        error.detail ||
+        error.fieldErrors.ai_suggestion_id ||
+        'This AI suggestion has already been used to publish.'
+      );
+    }
+    if (error.status === 422 && error.fieldErrors.ai_suggestion_id) {
+      return error.fieldErrors.ai_suggestion_id;
+    }
   }
   return 'Your post was not published. Your text and media are kept; try again.';
 }
 
+export interface PostComposerPageProps {
+  community?: { id: string; name: string };
+  renderAiAssistant?: (ai: ComposerAiController) => ReactNode;
+  aiPollIntervalMs?: number;
+}
+
 /** Create post (wireframe 07, FR-11) — Reddit-style editor card with Text / Images / Video tabs. */
-export function PostComposerPage({ community }: { community?: { id: string; name: string } } = {}) {
+export function PostComposerPage({
+  community,
+  renderAiAssistant,
+  aiPollIntervalMs,
+}: PostComposerPageProps = {}) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -140,7 +163,21 @@ export function PostComposerPage({ community }: { community?: { id: string; name
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const submittingRef = useRef(false);
 
-  const hasContent = body.trim().length > 0 || uploads.items.length > 0;
+  const completedMedia = useMemo(
+    () =>
+      uploads.items.flatMap((item) => (item.status === 'done' && item.media ? [item.media] : [])),
+    [uploads.items],
+  );
+  const ai = useComposerAi({
+    body,
+    setBody,
+    completedMedia,
+    enabled: Boolean(renderAiAssistant),
+    pollIntervalMs: aiPollIntervalMs,
+  });
+
+  const hasContent =
+    body.trim().length > 0 || uploads.items.length > 0 || ai.appliedSuggestionId !== null;
   const guard = useLeaveGuard(hasContent && !submitting);
 
   // Follow the media kind so the tab matches what the draft carries.
@@ -187,12 +224,18 @@ export function PostComposerPage({ community }: { community?: { id: string; name
     setFieldErrors({});
 
     try {
+      const appliedSuggestionId = ai.appliedSuggestionId;
       const trimmed = body.trim();
       const post = await createPost({
         ...(trimmed ? { body } : {}),
         media_ids: uploads.mediaIds,
         ...(community ? { community_id: community.id } : {}),
+        ...(appliedSuggestionId ? { ai_suggestion_id: appliedSuggestionId } : {}),
       });
+      if (appliedSuggestionId) {
+        ai.clearAppliedSuggestion();
+        void queryClient.invalidateQueries({ queryKey: aiKeys.suggestions() });
+      }
       uploads.releaseAll();
       queryClient.setQueryData(feedKeys.post(post.id), post);
       if (community) {
@@ -414,7 +457,7 @@ export function PostComposerPage({ community }: { community?: { id: string; name
 
       <aside className="aic-page-rail" aria-label="Posting help">
         <PostingRulesCard />
-        <AiSuggestionsCard />
+        {renderAiAssistant ? renderAiAssistant(ai) : <AiSuggestionsCard />}
       </aside>
 
       <ConfirmModal

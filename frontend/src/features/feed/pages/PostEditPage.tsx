@@ -1,8 +1,9 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Avatar, ConfirmModal, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@features/account';
+import { aiKeys, useComposerAi, type ComposerAiController } from '@features/ai-assistant';
 import { ApiError } from '@shared/api/client';
 import type { PostResponse } from '@/types/feed';
 import { deletePost, updatePost } from '../api/feedApi';
@@ -24,7 +25,20 @@ function postedLabel(createdAt: string): string {
   return /^\d+[mhd]$/.test(age) ? `posted ${age} ago` : `posted ${age}`;
 }
 
-function EditPostForm({ post }: { post: PostResponse }) {
+export interface PostEditPageProps {
+  renderAiAssistant?: (ai: ComposerAiController) => ReactNode;
+  aiPollIntervalMs?: number;
+}
+
+function EditPostForm({
+  post,
+  renderAiAssistant,
+  aiPollIntervalMs,
+}: {
+  post: PostResponse;
+  renderAiAssistant?: (ai: ComposerAiController) => ReactNode;
+  aiPollIntervalMs?: number;
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const bodyId = useId();
@@ -38,7 +52,16 @@ function EditPostForm({ post }: { post: PostResponse }) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const savingRef = useRef(false);
 
-  const isDirty = body !== original;
+  const ai = useComposerAi({
+    body,
+    setBody,
+    completedMedia: post.media,
+    sourcePostId: post.id,
+    enabled: Boolean(renderAiAssistant),
+    pollIntervalMs: aiPollIntervalMs,
+  });
+
+  const isDirty = body !== original || ai.appliedSuggestionId !== null;
   const guard = useLeaveGuard(isDirty && !saving && !deleting);
   const isEmpty = body.trim().length === 0 && post.media.length === 0;
   const bodyTooLong = isPostBodyTooLong(body);
@@ -56,8 +79,16 @@ function EditPostForm({ post }: { post: PostResponse }) {
     setError(null);
     setFieldError(null);
     try {
-      // Only the text changes; media is fixed after publishing (FR-13).
-      const updated = await updatePost(post.id, { body });
+      const appliedSuggestionId = ai.appliedSuggestionId;
+      // Only the text (and optional AI provenance) changes; media is fixed after publishing (FR-13).
+      const updated = await updatePost(post.id, {
+        body,
+        ...(appliedSuggestionId ? { ai_suggestion_id: appliedSuggestionId } : {}),
+      });
+      if (appliedSuggestionId) {
+        ai.clearAppliedSuggestion();
+        void queryClient.invalidateQueries({ queryKey: aiKeys.suggestions() });
+      }
       patchPostInCaches(queryClient, post.id, () => updated);
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       guard.allowNextNavigation();
@@ -65,10 +96,26 @@ function EditPostForm({ post }: { post: PostResponse }) {
     } catch (caught) {
       savingRef.current = false;
       setSaving(false);
-      setError('Your changes were not saved. Your edits are kept; try again.');
       if (caught instanceof ApiError) {
         setFieldError(caught.fieldErrors.body ?? null);
+        if (caught.status === 409) {
+          setError(
+            caught.detail ||
+              caught.fieldErrors.ai_suggestion_id ||
+              'This AI suggestion has already been used to publish.',
+          );
+          return;
+        }
+        if (caught.status === 422 && caught.fieldErrors.ai_suggestion_id) {
+          setError(caught.fieldErrors.ai_suggestion_id);
+          return;
+        }
+        if (caught.status === 0) {
+          setError('We could not reach AI Connect. Your edits are kept; try again.');
+          return;
+        }
       }
+      setError('Your changes were not saved. Your edits are kept; try again.');
     }
   };
 
@@ -217,6 +264,8 @@ function EditPostForm({ post }: { post: PostResponse }) {
           </dl>
         </section>
 
+        {renderAiAssistant ? renderAiAssistant(ai) : null}
+
         {post.media.length > 0 ? (
           <section className="aic-card" aria-labelledby="swap-media-title">
             <h2 id="swap-media-title" className="aic-card-title mb-1">
@@ -259,7 +308,7 @@ function EditPostForm({ post }: { post: PostResponse }) {
 }
 
 /** Edit an owned post (FR-13): reuses the composer card, text only. Route `/posts/:postId/edit`. */
-export function PostEditPage() {
+export function PostEditPage({ renderAiAssistant, aiPollIntervalMs }: PostEditPageProps = {}) {
   const { postId } = useParams<{ postId: string }>();
   const { user } = useAuth();
   const query = usePost(postId);
@@ -317,5 +366,12 @@ export function PostEditPage() {
     );
   }
 
-  return <EditPostForm key={query.data.id} post={query.data} />;
+  return (
+    <EditPostForm
+      key={query.data.id}
+      post={query.data}
+      renderAiAssistant={renderAiAssistant}
+      aiPollIntervalMs={aiPollIntervalMs}
+    />
+  );
 }
