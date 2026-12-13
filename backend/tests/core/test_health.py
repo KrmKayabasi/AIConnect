@@ -24,6 +24,8 @@ from app.core.logging import REQUEST_ID_HEADER
 from app.core.redis import get_redis
 from app.main import create_app
 from app.modules import MODULES, ModuleInfo
+from app.modules.search import get_search_repository
+from app.modules.search.repository import SearchRepository
 from scripts.export_openapi import export_openapi
 
 
@@ -54,6 +56,7 @@ def test_health_returns_200_when_database_is_up(
         "database": "ok",
         "redis": "ok",
         "storage": "ok",
+        "elasticsearch": "ok",
         "ai_provider": "mock",
     }
     parsed_ts = datetime.fromisoformat(body["timestamp"])
@@ -79,14 +82,35 @@ def test_health_names_redis_when_it_is_down_without_failing_the_probe(
         "database": "ok",
         "redis": "down",
         "storage": "ok",
+        "elasticsearch": "ok",
         "ai_provider": "mock",
     }
     assert client.get("/ping").text == "pong"
 
 
+def test_health_names_elasticsearch_when_it_is_down_without_failing_the_probe(
+    client: TestClient, redis_store: Redis, es, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Search is not a required dependency (NFR-22): /health stays 200 and reports it down."""
+    monkeypatch.setattr("app.core.storage.storage_ok", lambda: True)
+    client.app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None, AI_PROVIDER="mock"
+    )
+    es.state.down = True
+
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "ok"
+    assert body["dependencies"]["elasticsearch"] == "down"
+    assert body["dependencies"]["database"] == "ok"
+
+
 def test_health_returns_503_when_database_dies_mid_session_while_ping_stays_up(
     caplog: pytest.LogCaptureFixture,
     unreachable_redis: Redis,
+    search_repository: SearchRepository,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """When DB socket dies mid-session (including rollback/close), /health cleanly returns 503."""
@@ -142,6 +166,7 @@ def test_health_returns_503_when_database_dies_mid_session_while_ping_stays_up(
     application = create_app()
     application.dependency_overrides[get_db] = _dying_get_db
     application.dependency_overrides[get_redis] = lambda: unreachable_redis
+    application.dependency_overrides[get_search_repository] = lambda: search_repository
     application.dependency_overrides[get_settings] = lambda: Settings(
         _env_file=None, AI_PROVIDER="mock"
     )
@@ -163,6 +188,7 @@ def test_health_returns_503_when_database_dies_mid_session_while_ping_stays_up(
         "database": "down",
         "redis": "down",
         "storage": "ok",
+        "elasticsearch": "ok",
         "ai_provider": "mock",
     }
     assert "timestamp" in body
