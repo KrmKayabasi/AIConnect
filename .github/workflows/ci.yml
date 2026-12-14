@@ -316,3 +316,52 @@ jobs:
 
       - name: Run integration tests
         run: python -m unittest discover -s tests/integration -p "test_*.py" -v
+
+  e2e:
+    name: e2e
+    # On pushes to `main` and on manual dispatch only — not on pull requests.
+    # Becomes a required check in Sprint 8, once J1–J7 pass (issue WBS-12.2b).
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+
+      - name: Install E2E dependencies
+        working-directory: tests/e2e
+        run: npm ci
+
+      - name: Install Playwright Chromium with system dependencies
+        working-directory: tests/e2e
+        run: npx playwright install --with-deps chromium
+
+      # Brings up the full demo stack with the mock AI provider, seeds it, rebuilds
+      # the search indices, and runs the Playwright journeys (see tests/e2e/README.md).
+      - name: Run the E2E suite against the full demo stack
+        run: make e2e
+        env:
+          CI: "true"
+
+      - name: Upload Playwright HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: tests/e2e/playwright-report/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload Playwright traces and screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: tests/e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 14

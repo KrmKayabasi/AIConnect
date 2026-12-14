@@ -8,12 +8,21 @@ COMPOSE ?= docker compose
 BACKEND_EXEC = $(COMPOSE) exec backend
 NPM = npm --prefix frontend
 
+# Disposable test credentials for the E2E demo stack (override to taste). They are
+# only ever used against the throwaway `make e2e` database, never production data.
+E2E_ADMIN_PASSWORD ?= e2e-admin-pass
+E2E_DEMO_PASSWORD ?= e2e-demo-pass
+# Passed to the migrator so scripts/seed.py and scripts/seed_demo.py accept non-placeholder values.
+E2E_SEED_ENV = SEED_ADMIN_USERNAME=e2e_admin SEED_ADMIN_EMAIL=e2e_admin@example.com \
+               SEED_ADMIN_PASSWORD=$(E2E_ADMIN_PASSWORD) DEMO_SEED_PASSWORD=$(E2E_DEMO_PASSWORD)
+
 .DEFAULT_GOAL := help
 .PHONY: help env up up-app up-full up-all down down-v stop restart build ps config \
         logs logs-backend logs-frontend logs-db logs-redis logs-minio \
         shell-backend shell-frontend shell-db shell-redis \
         config-check migrate migrate-status search-reindex ai-usage test test-backend test-backend-cov test-frontend \
-        lint format format-check typecheck build-frontend audit ci
+        lint format format-check typecheck build-frontend audit ci \
+        e2e e2e-install
 
 help: ## Show this help message
 	@echo "AI Connect — Docker Compose Automation"
@@ -156,3 +165,17 @@ ci: config-check lint format-check typecheck migrate test-backend-cov test-front
 config-check:
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
 	$(COMPOSE) config --quiet
+
+e2e-install: ## Install the E2E dependencies and the Chromium browser for Playwright (WBS-12.2b)
+	cd tests/e2e && npm install && npx playwright install chromium
+
+e2e: e2e-install ## Run the Playwright E2E suite against a full demo stack with the mock AI provider (WBS-12.2b)
+	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
+	# Mock AI provider, and a very high sign-in rate limit so the suite's repeated
+	# registrations and logins from one host IP are never throttled (NFR-07 default is 5/15min).
+	AI_PROVIDER=mock LOGIN_RATE_LIMIT_ATTEMPTS=100000 $(COMPOSE) --profile app --profile full up -d --build --wait
+	$(COMPOSE) run --rm migrator
+	$(E2E_SEED_ENV) $(COMPOSE) run --rm migrator python scripts/seed.py
+	$(E2E_SEED_ENV) $(COMPOSE) run --rm migrator python scripts/seed_demo.py
+	$(COMPOSE) --profile full run --rm search-indexer python -m app.modules.search.reindex
+	cd tests/e2e && E2E_DEMO_PASSWORD=$(E2E_DEMO_PASSWORD) npm test
