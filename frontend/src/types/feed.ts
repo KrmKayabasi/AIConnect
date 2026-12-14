@@ -39,11 +39,13 @@ export interface PostCreateRequest {
   community_id?: string;
   body?: string | null;
   media_ids?: string[];
+  ai_suggestion_id?: string;
 }
 
 /** Edits change the text only; media is fixed once a post is published. */
 export interface PostUpdateRequest {
   body: string;
+  ai_suggestion_id?: string;
 }
 
 /** Resulting relation and counts, returned by both follow (PUT) and unfollow (DELETE). */

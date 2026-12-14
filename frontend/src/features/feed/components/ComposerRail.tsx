@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { formatBytes, POST_LIMITS } from '@/config/posts';
 import { SparkleIcon } from '@/components/ui';
 
@@ -23,8 +24,15 @@ export function PostingRulesCard() {
   );
 }
 
-/** AI suggestions entry. Stays a disabled placeholder until WBS-10.4. */
-export function AiSuggestionsCard() {
+/** AI suggestions entry. Stays a disabled placeholder until WBS-10.4b mounts its panel. */
+export function AiSuggestionsCard({ children }: { children?: ReactNode } = {}) {
+  if (children) {
+    return (
+      <section className="aic-card" aria-labelledby="ai-suggestions-title">
+        {children}
+      </section>
+    );
+  }
   return (
     <section className="aic-card" aria-labelledby="ai-suggestions-title">
       <h2 id="ai-suggestions-title" className="aic-card-title mb-1">
