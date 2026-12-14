@@ -89,9 +89,8 @@ class ComposeProfiles(unittest.TestCase):
             services['backend']['depends_on']['migrator']['condition'],
             'service_completed_successfully',
         )
-        # Same settings as the backend, plus the seed administrator that `make seed`
-        # reads in this container (and that the backend never needs).
-        seed = {'SEED_ADMIN_USERNAME', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD'}
+        # Only the one-shot seed commands need these credentials.
+        seed = {'SEED_ADMIN_USERNAME', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD', 'DEMO_SEED_PASSWORD'}
         migrator_env = services['migrator']['environment']
         backend_env = services['backend']['environment']
         self.assertEqual(set(migrator_env) - set(backend_env), seed)
