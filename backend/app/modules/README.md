@@ -209,6 +209,10 @@ exposes, in `service.py`:
   `schemas.py`, or `None` when the entity is missing or must not be searchable;
 - `iter_search_documents(db, *, batch_size=500)`: every searchable entity, for
   `make search-reindex`.
+- `get_search_documents(db, ids)`: the searchable entities among `ids` as a
+  `{id: document}` map, in a fixed number of queries. `GET /search` loads each page of
+  hits through it (WBS-9.2a), so a hit deleted or hidden since it was indexed is
+  dropped, and the search module never reads another module's tables.
 
 Only the fields of that schema reach Elasticsearch, and the index mappings in
 `app/modules/search/indices.py` are `dynamic: strict`. A new field must be added to

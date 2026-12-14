@@ -205,6 +205,18 @@ def get_search_document(
     return _search_document(community)
 
 
+def get_search_documents(
+    db: Session, community_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, schemas.CommunitySearchDocument]:
+    """Search documents of the approved communities among `community_ids` (search results).
+
+    Pending, rejected, archived and missing communities are left out of the map.
+    Database errors reach the caller.
+    """
+    communities = repository.approved_by_ids(db, list(dict.fromkeys(community_ids)))
+    return {community.id: _search_document(community) for community in communities}
+
+
 def iter_search_documents(
     db: Session, *, batch_size: int = 500
 ) -> Iterator[schemas.CommunitySearchDocument]:

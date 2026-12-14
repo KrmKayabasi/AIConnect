@@ -13,6 +13,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import batched
 from typing import Any
@@ -34,6 +35,23 @@ TRANSIENT_STATUSES = frozenset({408, 429, 502, 503, 504})
 
 class SearchWriteError(Exception):
     """Elasticsearch answered, but reported that some of the write failed."""
+
+
+@dataclass(frozen=True)
+class SearchHitRef:
+    """One raw hit: which entity matched and its escaped highlight fragments per field."""
+
+    entity_type: str
+    entity_id: uuid.UUID
+    highlight: dict[str, list[str]]
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    """The hits of one page and the exact number of matching documents."""
+
+    total: int
+    hits: list[SearchHitRef]
 
 
 def is_search_outage(error: BaseException) -> bool:
@@ -126,12 +144,46 @@ class SearchRepository:
         """All index names of this prefix, in a fixed order."""
         return [spec.name(self.prefix) for spec in INDEX_SPECS.values()]
 
-    def ping(self) -> bool:
-        """True when the cluster answers; never raises."""
+    def ping(self, *, timeout_seconds: float | None = None) -> bool:
+        """True when the cluster answers (within `timeout_seconds`, if given); never raises."""
+        client = self.client
+        if timeout_seconds is not None:
+            client = client.options(request_timeout=timeout_seconds)
         try:
-            return bool(self.client.ping())
+            return bool(client.ping())
         except Exception:
             return False
+
+    def search(
+        self,
+        entity_types: Sequence[str],
+        body: dict[str, Any],
+        *,
+        timeout_seconds: float,
+    ) -> SearchResult:
+        """Run one search over the indices of `entity_types`; client errors reach the caller.
+
+        A hit from an index this call did not name, or with an id that is not a UUID, is
+        skipped: neither can be loaded from its owning module.
+        """
+        names = {self.index_name(entity_type): entity_type for entity_type in entity_types}
+        response = self.client.options(request_timeout=timeout_seconds).search(
+            index=list(names), **body
+        )
+        hits: list[SearchHitRef] = []
+        for raw in response["hits"]["hits"]:
+            entity_type = names.get(raw.get("_index", ""))
+            try:
+                entity_id = uuid.UUID(raw.get("_id", ""))
+            except ValueError:
+                entity_id = None
+            if entity_type is None or entity_id is None:
+                logger.warning(
+                    "Skipping unexpected search hit %s/%s.", raw.get("_index"), raw.get("_id")
+                )
+                continue
+            hits.append(SearchHitRef(entity_type, entity_id, raw.get("highlight") or {}))
+        return SearchResult(total=int(response["hits"]["total"]["value"]), hits=hits)
 
     def ensure_indices(self, *, recreate: bool = False) -> list[str]:
         """Create each missing index with its explicit mapping; return the created names.

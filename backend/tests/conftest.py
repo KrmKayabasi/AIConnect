@@ -31,7 +31,10 @@ from app.modules.account.security import (
     hash_password,
     refresh_lifetime_seconds,
 )
+from app.modules.search import get_search_repository
+from app.modules.search.repository import SearchRepository
 from tests.factories import seed_roles
+from tests.modules.search.fakes import FakeElasticsearch
 from tests.postgres import resolve_test_database_url
 
 
@@ -214,8 +217,25 @@ def unreachable_redis() -> Generator[Redis, None, None]:
 
 
 @pytest.fixture
-def client(db_session: Session, test_redis: Redis) -> Generator[TestClient, None, None]:
-    """Yield a FastAPI TestClient wired to the rolled-back db_session and the test Redis.
+def es() -> FakeElasticsearch:
+    """An in-memory Elasticsearch (tests/modules/search/fakes.py)."""
+    return FakeElasticsearch()
+
+
+@pytest.fixture
+def search_repository(es: FakeElasticsearch) -> SearchRepository:
+    """The five search indices of the `test` prefix, created on the fake cluster."""
+    repository = SearchRepository(es, prefix="test")  # type: ignore[arg-type]
+    repository.ensure_indices()
+    return repository
+
+
+@pytest.fixture
+def client(
+    db_session: Session, test_redis: Redis, search_repository: SearchRepository
+) -> Generator[TestClient, None, None]:
+    """Yield a FastAPI TestClient wired to the rolled-back db_session, the test Redis and
+    the fake search cluster of `es`.
 
     Tests that touch Redis also request `redis_store`, which empties it around the test.
     """
@@ -226,6 +246,7 @@ def client(db_session: Session, test_redis: Redis) -> Generator[TestClient, None
 
     application.dependency_overrides[get_db] = _override_get_db
     application.dependency_overrides[get_redis] = lambda: test_redis
+    application.dependency_overrides[get_search_repository] = lambda: search_repository
     with TestClient(application) as test_client:
         yield test_client
     application.dependency_overrides.clear()

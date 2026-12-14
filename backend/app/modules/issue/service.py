@@ -579,6 +579,17 @@ def get_search_document(db: Session, issue_id: uuid.UUID) -> IssueSearchDocument
     return None if issue is None else _search_documents(db, [issue])[0]
 
 
+def get_search_documents(
+    db: Session, issue_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, IssueSearchDocument]:
+    """Search documents of the existing issues among `issue_ids` in two queries.
+
+    A missing issue is left out of the map. Database errors reach the caller.
+    """
+    issues = repository.find_issues(db, list(dict.fromkeys(issue_ids)))
+    return {document.id: document for document in _search_documents(db, issues)}
+
+
 def iter_search_documents(db: Session, *, batch_size: int = 500) -> Iterator[IssueSearchDocument]:
     """Every issue as a search document, read in id-ordered batches (reindex)."""
     yield from iterate_by_id(

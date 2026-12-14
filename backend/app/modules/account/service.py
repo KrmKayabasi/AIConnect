@@ -611,6 +611,17 @@ def get_search_document(db: Session, user_id: uuid.UUID) -> UserSearchDocument |
     return _search_documents(db, users)[0] if users else None
 
 
+def get_search_documents(
+    db: Session, user_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, UserSearchDocument]:
+    """Public search documents of the existing users among `user_ids` in two queries.
+
+    A deleted account is left out of the map. Database errors reach the caller.
+    """
+    users = repository.get_by_ids(db, list(dict.fromkeys(user_ids)))
+    return {document.id: document for document in _search_documents(db, users)}
+
+
 def iter_search_documents(db: Session, *, batch_size: int = 500) -> Iterator[UserSearchDocument]:
     """Every user as a search document, read in id-ordered batches (reindex)."""
     yield from iterate_by_id(

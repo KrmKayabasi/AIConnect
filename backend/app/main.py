@@ -13,14 +13,16 @@ from app.core.logging import REQUEST_ID_HEADER, configure_logging
 from app.core.middleware import RequestContextMiddleware
 from app.core.redis import close_redis
 from app.modules import MODULES, ModuleInfo, get_openapi_tags, load_all_models
+from app.modules.search import close_search_client
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
-    """Manage application startup and close database and Redis pools on shutdown."""
+    """Manage application startup and close database, Redis and search clients on shutdown."""
     yield
     engine.dispose()
     close_redis()
+    close_search_client()
 
 
 def create_app(

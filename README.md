@@ -117,6 +117,12 @@ matters. After a mapping change, run
 `backend/scripts/search_latency.py` measures the time from a write to the document
 being searchable (NFR-12).
 
+`GET /api/v1/search?q=...` (members only) searches the five indices. While
+Elasticsearch is down, for example with only the core and app profiles running, it
+returns `503 service_unavailable` and everything else keeps working; `/health` shows
+`"elasticsearch": "down"`. The `SEARCH_*` limits in `.env.example` (keyword length,
+result window, timeout, highlight size) are described in
+[the endpoint catalogue](docs/api/endpoints.md#search).
 ### Demo dataset (WBS-13.1a)
 
 Set `DEMO_SEED_PASSWORD` (8–128 characters) and the three `SEED_ADMIN_*`

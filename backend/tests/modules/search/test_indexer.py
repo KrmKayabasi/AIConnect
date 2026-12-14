@@ -65,7 +65,9 @@ def posts(monkeypatch: pytest.MonkeyPatch) -> _Posts:
     monkeypatch.setattr(
         service,
         "SOURCES",
-        MappingProxyType({"post": service.SearchSource(table.load, lambda _db: iter(()))}),
+        MappingProxyType(
+            {"post": service.SearchSource(table.load, lambda _db: iter(()), lambda _db, _ids: {})}
+        ),
     )
     return table
 

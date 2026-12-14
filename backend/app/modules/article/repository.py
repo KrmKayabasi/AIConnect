@@ -140,6 +140,19 @@ def published_articles_after(db: Session, after_id: uuid.UUID | None, limit: int
     return list(db.scalars(stmt).all())
 
 
+def published_articles_by_ids(db: Session, article_ids: Sequence[uuid.UUID]) -> list[Article]:
+    """The published articles among `article_ids`, with tags (search results)."""
+    if not article_ids:
+        return []
+    stmt = (
+        select(Article)
+        .where(Article.id.in_(article_ids), Article.status == ArticleStatus.PUBLISHED)
+        .options(selectinload(Article.tags))
+        .execution_options(populate_existing=True)
+    )
+    return list(db.scalars(stmt).all())
+
+
 def recent_published_tag_ids(
     db: Session,
     user_id: uuid.UUID,
