@@ -257,11 +257,12 @@ services:
         condition: service_healthy
     environment:
       <<: *backend-env
-      # Read only by `make seed` (scripts/seed.py), which runs in this container.
+      # Read only by the one-shot seed commands in this container.
       # No defaults: the seed refuses to run until they are set in .env.
       SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      DEMO_SEED_PASSWORD: ${DEMO_SEED_PASSWORD:-}
     command: ["alembic", "upgrade", "head"]
     # The image HEALTHCHECK probes port 8000, which this one-shot job never opens.
     healthcheck:

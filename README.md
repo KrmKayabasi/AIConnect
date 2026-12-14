@@ -123,6 +123,32 @@ returns `503 service_unavailable` and everything else keeps working; `/health` s
 `"elasticsearch": "down"`. The `SEARCH_*` limits in `.env.example` (keyword length,
 result window, timeout, highlight size) are described in
 [the endpoint catalogue](docs/api/endpoints.md#search).
+### Demo dataset (WBS-13.1a)
+
+Set `DEMO_SEED_PASSWORD` (8–128 characters) and the three `SEED_ADMIN_*`
+variables in your local `.env`. For a fictional administrator use an
+`example.com` address. Run `make seed-demo` from the repository root. It applies
+the migrations, prepares local storage, creates the administrator and starter
+taxonomy, and finishes by rebuilding the Elasticsearch indices. It also works
+on a fresh database. Rerun the same command after an interrupted seed or reindex.
+
+The dataset has 20 members, five approved communities, one pending request,
+100 posts (34 community posts, 10 generated images), 100 likes, 50 comments,
+20 published articles and two private drafts. Each of the 20 issues has a
+reply and a proposed solution. Seven are closed with an accepted solution.
+
+| Sign in as | Recommendation walkthrough |
+| --- | --- |
+| `demo_prism` | Interest tags only. Look for image segmentation articles, issues and people with that interest. |
+| `demo_orbit` | Follows only. “Who to follow” includes people followed by this member’s contacts. |
+| `demo_drift` | No interests or follows. Browse recent content and popular members as a new user. |
+
+The other accounts are `demo_lichen`, `demo_ember`, `demo_comet`, `demo_loam`,
+`demo_quartz`, `demo_fern`, `demo_lumen`, `demo_dune`, `demo_moss`, `demo_cinder`,
+`demo_glint`, `demo_tide`, `demo_flint`, `demo_reed`, `demo_cirrus`, `demo_shale`
+and `demo_wisp`. Each has 1–3 interest tags and follows 3–6 members. All demo
+member emails use `<username>@example.com`. Search for **Pixel Orchard** to find
+the community and its posts, or **thin leaf boundaries** to find related articles and issues.
 
 ### Kafka topic and message round trip
 

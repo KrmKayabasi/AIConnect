@@ -102,6 +102,12 @@ migrate: ## Run Alembic database migrations (one-shot migrator; no running backe
 seed: ## Seed required data (administrator, topics, tags); run after migrations
 	$(COMPOSE) run --rm migrator python scripts/seed.py
 
+.PHONY: seed-demo
+seed-demo: migrate ## Populate the demo dataset and rebuild the search indices
+	$(COMPOSE) --profile full up -d --wait redis minio elasticsearch
+	$(COMPOSE) run --rm minio-init
+	$(COMPOSE) run --rm migrator python scripts/seed_demo.py
+
 search-reindex: ## Rebuild the Elasticsearch indices from the database (full profile; after seeding)
 	$(COMPOSE) --profile full run --rm search-indexer python -m app.modules.search.reindex
 
