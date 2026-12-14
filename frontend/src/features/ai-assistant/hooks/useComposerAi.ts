@@ -29,6 +29,13 @@ import {
   type AiFieldErrors,
   type MappedAiError,
 } from '../api';
+import {
+  buildComposerScopeKey,
+  getRequestInput,
+  readEditRequestScopes,
+  saveEditRequestScope,
+  saveRequestInput,
+} from './composerSessionStore';
 
 export interface MediaInferenceValidation {
   valid: boolean;
@@ -191,6 +198,8 @@ export interface ComposerAiController {
   requestDraft: (input: AiTextRequestInput) => Promise<AIRequestResponse | null>;
   requestEdit: (input: AiTextRequestInput) => Promise<AIRequestResponse | null>;
   requestInference: (input?: AiInferenceRequestInput) => Promise<AIRequestResponse | null>;
+  retryRequest: (requestId: string) => Promise<AIRequestResponse | null>;
+  hasRetryInputs: (requestId: string) => boolean;
   cancelRequest: (requestId: string) => Promise<AIRequestResponse | null>;
   acceptSuggestion: (
     suggestionId: string,
@@ -228,10 +237,12 @@ export function useComposerAi({
   const [panelActive, setPanelActive] = useState(enabled);
   const [appliedSuggestionId, setAppliedSuggestionId] = useState<string | null>(null);
   const [sessionRequestIds, setSessionRequestIds] = useState<string[]>([]);
+  const [sessionStoreVersion, setSessionStoreVersion] = useState(0);
   const [pendingOverwrite, setPendingOverwrite] = useState<PendingOverwriteWarning | null>(null);
   const [noticeRequiredFromError, setNoticeRequiredFromError] = useState(false);
   const [error, setError] = useState<MappedAiError | null>(null);
 
+  const currentScope = buildComposerScopeKey(sourcePostId);
   const queriesEnabled = enabled || panelActive;
 
   const noticeQuery = useAiNotice({ enabled: queriesEnabled });
@@ -242,11 +253,18 @@ export function useComposerAi({
   const suggestionsQuery = useAiSuggestions({ status: 'pending', enabled: queriesEnabled });
   const decideMutation = useDecideAiSuggestion();
 
-  const sessionRequestIdSet = useMemo(() => new Set(sessionRequestIds), [sessionRequestIds]);
-  const pendingSuggestions = useMemo(
-    () => suggestionsQuery.items.filter((item) => sessionRequestIdSet.has(item.request_id)),
-    [suggestionsQuery.items, sessionRequestIdSet],
-  );
+  const pendingSuggestions = useMemo(() => {
+    // Re-evaluate whenever a new request input or edit scope is saved in this composer.
+    void sessionStoreVersion;
+    const editScopes = readEditRequestScopes();
+    return suggestionsQuery.items.filter((item) => {
+      if (item.status !== 'pending') {
+        return false;
+      }
+      const recordedScope = editScopes[item.request_id];
+      return !recordedScope || recordedScope === currentScope;
+    });
+  }, [suggestionsQuery.items, currentScope, sessionStoreVersion]);
 
   const needsNotice = useMemo(() => {
     if (noticeRequiredFromError) {
@@ -280,7 +298,12 @@ export function useComposerAi({
       setError(null);
       try {
         const created = await createRequestMutation.mutateAsync(payload);
+        saveRequestInput(created.id, payload);
+        if (payload.kind === 'post_edit') {
+          saveEditRequestScope(created.id, currentScope);
+        }
         setSessionRequestIds((prev) => (prev.includes(created.id) ? prev : [...prev, created.id]));
+        setSessionStoreVersion((prev) => prev + 1);
         setNoticeRequiredFromError(false);
         return created;
       } catch (caught) {
@@ -291,7 +314,26 @@ export function useComposerAi({
         return null;
       }
     },
-    [createRequestMutation],
+    [createRequestMutation, currentScope],
+  );
+
+  const hasRetryInputs = useCallback(
+    (requestId: string): boolean => {
+      void sessionStoreVersion;
+      return getRequestInput(requestId) !== null;
+    },
+    [sessionStoreVersion],
+  );
+
+  const retryRequest = useCallback(
+    async (requestId: string): Promise<AIRequestResponse | null> => {
+      const saved = getRequestInput(requestId);
+      if (!saved) {
+        return null;
+      }
+      return submitRequest(saved);
+    },
+    [submitRequest],
   );
 
   const requestDraft = useCallback(
@@ -508,6 +550,8 @@ export function useComposerAi({
     requestDraft,
     requestEdit,
     requestInference,
+    retryRequest,
+    hasRetryInputs,
     cancelRequest,
     acceptSuggestion,
     editSuggestion,

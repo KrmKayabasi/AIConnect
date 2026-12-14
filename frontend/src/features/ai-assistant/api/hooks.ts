@@ -330,6 +330,9 @@ export function useCreateAiRequest() {
       }
 
       void queryClient.invalidateQueries({ queryKey: aiKeys.requests(), exact: false });
+      if (created.status === 'completed') {
+        void queryClient.invalidateQueries({ queryKey: aiKeys.suggestions() });
+      }
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 403) {

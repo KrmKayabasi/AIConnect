@@ -17,6 +17,7 @@ import type { PublicProfileResponse, UserResponse } from '@/types/account';
 import type { AINoticeResponse, AIRequestResponse, AISuggestionResponse } from '@/types/ai';
 import type { MediaResponse, PostResponse } from '@/types/feed';
 import {
+  clearComposerSessionStore,
   hasUnsavedEditsSinceSource,
   listAiRequests,
   listAiSuggestions,
@@ -244,6 +245,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    clearComposerSessionStore();
     mockUploadHandler = (file) => ({
       id: `m-${file.name}`,
       kind: file.type.startsWith('video/') ? 'video' : 'image',
@@ -255,6 +257,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
 
   afterEach(() => {
     cleanup();
+    clearComposerSessionStore();
     if (originalVisibilityDescriptor) {
       Object.defineProperty(document, 'visibilityState', originalVisibilityDescriptor);
     } else {
@@ -539,8 +542,8 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
 
   it('maps 429 Retry-After, 422 field errors, 409 decision refetch, 503 and network errors without losing drafts', async () => {
     let suggestionGets = 0;
-    let requestMode:
-      'ok' | '429' | '429-one' | '422-prompt' | '422-media' | '422-model' | '503' | 'net' = 'ok';
+    let requestMode: '429' | '429-one' | '422-prompt' | '422-media' | '422-model' | '503' | 'net' =
+      '429';
     let latestAi!: ComposerAiController;
 
     installApi((url, init) => {
@@ -565,12 +568,6 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
         );
       }
       if (url.endsWith('/ai/requests') && init?.method === 'POST') {
-        if (requestMode === 'ok') {
-          return jsonResponse(
-            makeRequest({ id: 'req-1', status: 'completed', suggestion_ids: ['sug-race'] }),
-            201,
-          );
-        }
         if (requestMode === '429') {
           return jsonResponse({ code: 'rate_limited', detail: 'Too many requests.' }, 429, {
             'Retry-After': '42',
@@ -647,11 +644,6 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
 
     const textarea = await screen.findByLabelText('Post text');
     fireEvent.change(textarea, { target: { value: 'Preserved draft text' } });
-
-    // Create a session request so `sug-race` (`request_id: 'req-1'`) belongs to this composer.
-    await act(async () => {
-      await latestAi.requestDraft({ prompt: 'Create seed request' });
-    });
 
     // 429 plural + singular Retry-After
     requestMode = '429';
@@ -1607,7 +1599,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     ]);
   });
 
-  it('scopes pendingSuggestions to requests created in the current composer session', async () => {
+  it('shows persisted pending suggestions on return (FR-67) while isolating cross-post edit suggestions', async () => {
     let latestAi!: ComposerAiController;
 
     installApi((url, init) => {
@@ -1615,11 +1607,13 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
         return jsonResponse(makeNotice());
       }
       if (url.endsWith('/ai/requests') && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
         return jsonResponse(
           makeRequest({
-            id: 'req-session-1',
+            id: body.source_post_id === 'post-A' ? 'req-edit-a' : 'req-draft-1',
+            kind: (body.kind as AIRequestResponse['kind']) ?? 'post_draft',
             status: 'completed',
-            suggestion_ids: ['sug-mine'],
+            suggestion_ids: [body.source_post_id === 'post-A' ? 'sug-edit-a' : 'sug-server'],
           }),
           201,
         );
@@ -1630,15 +1624,27 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       if (url.includes('/ai/suggestions')) {
         return jsonResponse({
           items: [
-            makeSuggestion({ id: 'sug-foreign', request_id: 'req-other-composer' }),
-            makeSuggestion({ id: 'sug-mine', request_id: 'req-session-1' }),
+            makeSuggestion({ id: 'sug-server', request_id: 'req-prior-draft' }),
+            makeSuggestion({
+              id: 'sug-edit-a',
+              request_id: 'req-edit-a',
+              source_text: 'Post A text',
+              content: 'Post A improved text',
+            }),
           ],
           next_cursor: null,
         });
       }
+      if (url.endsWith('/posts/post-A')) {
+        return jsonResponse(makePost({ id: 'post-A', body: 'Post A text' }));
+      }
+      if (url.endsWith('/posts/post-B')) {
+        return jsonResponse(makePost({ id: 'post-B', body: 'Post B text' }));
+      }
       return undefined;
     });
 
+    // 1. Pre-existing server draft suggestions appear immediately when opening `/posts/new` (FR-67)
     renderRoutes(
       [
         {
@@ -1661,19 +1667,74 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     );
 
     await waitFor(() => {
-      expect(latestAi.suggestionsQuery.items.map((s) => s.id)).toEqual(['sug-foreign', 'sug-mine']);
+      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-server:pending');
     });
-    expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('empty');
-    expect(latestAi.sessionRequestIds).toEqual([]);
+    cleanup();
 
+    // 2. Creating a post_edit request on `/posts/post-A/edit` binds `req-edit-a` to post-A
+    const editRoutes: RouteObject[] = [
+      {
+        path: '/posts/:postId/edit',
+        element: (
+          <PostEditPage
+            renderAiAssistant={(ai) => (
+              <AiProbe
+                ai={ai}
+                onController={(ctrl) => {
+                  latestAi = ctrl;
+                }}
+              />
+            )}
+          />
+        ),
+      },
+      {
+        path: '/posts/new',
+        element: (
+          <PostComposerPage
+            renderAiAssistant={(ai) => (
+              <AiProbe
+                ai={ai}
+                onController={(ctrl) => {
+                  latestAi = ctrl;
+                }}
+              />
+            )}
+          />
+        ),
+      },
+    ];
+
+    renderRoutes(editRoutes, ['/posts/post-A/edit']);
+    await screen.findByLabelText('Post text');
     await act(async () => {
-      await latestAi.requestDraft({ prompt: 'Draft for this composer' });
+      await latestAi.requestEdit({ prompt: 'Improve Post A' });
     });
-
     await waitFor(() => {
-      expect(latestAi.sessionRequestIds).toEqual(['req-session-1']);
-      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-mine:pending');
-      expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-foreign');
+      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-edit-a:pending');
+    });
+    cleanup();
+
+    // 3. `/posts/post-B/edit` excludes post-A's edit suggestion
+    renderRoutes(editRoutes, ['/posts/post-B/edit']);
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-server:pending');
+      expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-a');
+    });
+    cleanup();
+
+    // 4. `/posts/new` also excludes post-A's edit suggestion
+    renderRoutes(editRoutes, ['/posts/new']);
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-server:pending');
+      expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-a');
+    });
+    cleanup();
+
+    // 5. Returning to `/posts/post-A/edit` restores `sug-edit-a` in pendingSuggestions
+    renderRoutes(editRoutes, ['/posts/post-A/edit']);
+    await waitFor(() => {
+      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-edit-a:pending');
     });
   });
 

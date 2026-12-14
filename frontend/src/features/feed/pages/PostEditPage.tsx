@@ -3,7 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Avatar, ConfirmModal, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@features/account';
-import { aiKeys, useComposerAi, type ComposerAiController } from '@features/ai-assistant';
+import {
+  AiAssistantPanel,
+  aiKeys,
+  useComposerAi,
+  type ComposerAiController,
+} from '@features/ai-assistant';
 import { ApiError } from '@shared/api/client';
 import type { PostResponse } from '@/types/feed';
 import { deletePost, updatePost } from '../api/feedApi';
@@ -57,7 +62,7 @@ function EditPostForm({
     setBody,
     completedMedia: post.media,
     sourcePostId: post.id,
-    enabled: Boolean(renderAiAssistant),
+    enabled: true,
     pollIntervalMs: aiPollIntervalMs,
   });
 
@@ -265,7 +270,7 @@ function EditPostForm({
           </dl>
         </section>
 
-        {renderAiAssistant ? renderAiAssistant(ai) : null}
+        {renderAiAssistant ? renderAiAssistant(ai) : <AiAssistantPanel ai={ai} />}
 
         {post.media.length > 0 ? (
           <section className="aic-card" aria-labelledby="swap-media-title">
