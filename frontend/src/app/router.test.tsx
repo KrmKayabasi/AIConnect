@@ -30,6 +30,8 @@ describe('app router', () => {
   });
 
   it.each([
+    '/search',
+    '/search?q=retrieval&type=article',
     '/communities',
     '/communities/atlas',
     '/communities/atlas/members',
