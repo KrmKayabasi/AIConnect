@@ -1,6 +1,7 @@
 import { apiFetch } from '@shared/api/client';
 import { uploadFile, type UploadProgress } from '@shared/api/upload';
 import { sanitizeAvatarUrl } from '@shared/utils/avatarUrl';
+import { getInitials } from '@shared/utils/initials';
 import type {
   AccessTokenResponse,
   AuthUser,
@@ -36,18 +37,6 @@ function sanitizeProfileAvatar(profile: PublicProfileResponse): PublicProfileRes
   return profile;
 }
 
-/** Derive up to two uppercase avatar initials from a user's display name or username. */
-export function deriveUserInitials(displayName: string): string {
-  const parts = displayName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) {
-    return 'U';
-  }
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
 /** Map a backend snake_case `UserResponse` DTO into the frontend `AuthUser` view model. */
 export function mapUserResponseToAuthUser(dto: UserResponse): AuthUser {
   const displayName = dto.display_name?.trim() || dto.username;
@@ -56,7 +45,7 @@ export function mapUserResponseToAuthUser(dto: UserResponse): AuthUser {
     username: dto.username,
     displayName,
     email: dto.email,
-    initials: deriveUserInitials(displayName),
+    initials: getInitials(displayName),
     avatarUrl: sanitizeAvatarUrl(dto.avatar_url),
     role: dto.role,
   };

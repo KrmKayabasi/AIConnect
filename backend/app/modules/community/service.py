@@ -29,7 +29,7 @@ from app.core.errors import (
     validation_error,
 )
 from app.core.outbox import record_event
-from app.core.pagination import CursorPage, Page, decode_cursor, encode_cursor
+from app.core.pagination import CursorPage, Page, decode_cursor, encode_cursor, iterate_by_id
 from app.modules.account.schemas import UserResponse
 from app.modules.post import service as post_service
 
@@ -176,6 +176,57 @@ def is_available(db: Session, community_id: uuid.UUID) -> bool:
     with _reading():
         community = repository.get_community(db, community_id)
     return community is not None and community.status == CommunityStatus.APPROVED
+
+
+# --- Search documents (WBS-9.1) ----------------------------------------------------------
+
+
+def _search_document(community: Community) -> schemas.CommunitySearchDocument:
+    return schemas.CommunitySearchDocument(
+        id=community.id,
+        name=community.name,
+        slug=community.slug,
+        description=community.description,
+        created_at=community.created_at,
+    )
+
+
+def get_search_document(
+    db: Session, community_id: uuid.UUID
+) -> schemas.CommunitySearchDocument | None:
+    """The search document of an approved community; None for any other status or none.
+
+    Pending, rejected and archived communities are never searchable. Database errors reach
+    the caller unchanged, so the search indexer can retry them.
+    """
+    community = repository.get_community(db, community_id)
+    if community is None or community.status != CommunityStatus.APPROVED:
+        return None
+    return _search_document(community)
+
+
+def get_search_documents(
+    db: Session, community_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, schemas.CommunitySearchDocument]:
+    """Search documents of the approved communities among `community_ids` (search results).
+
+    Pending, rejected, archived and missing communities are left out of the map.
+    Database errors reach the caller.
+    """
+    communities = repository.approved_by_ids(db, list(dict.fromkeys(community_ids)))
+    return {community.id: _search_document(community) for community in communities}
+
+
+def iter_search_documents(
+    db: Session, *, batch_size: int = 500
+) -> Iterator[schemas.CommunitySearchDocument]:
+    """Every approved community as a search document, in id-ordered batches (reindex)."""
+    for community in iterate_by_id(
+        lambda after, limit: repository.approved_after(db, after, limit),
+        id_of=lambda row: row.id,
+        batch_size=batch_size,
+    ):
+        yield _search_document(community)
 
 
 # --- Helpers ------------------------------------------------------------------------------

@@ -17,9 +17,9 @@ import {
   setAuthFailureHandler,
   setTokenRefreshHandler,
 } from '@shared/api/client';
+import { getInitials } from '@shared/utils/initials';
 import type { AuthUser, LoginRequest, RegisterRequest, UserResponse } from '@/types/account';
 import {
-  deriveUserInitials,
   getMe,
   login as loginApi,
   logout as logoutApi,
@@ -326,7 +326,7 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
         ...patch,
         avatarUrl: nextAvatarUrl,
         displayName: nextDisplayName,
-        initials: patch.initials ?? deriveUserInitials(nextDisplayName),
+        initials: patch.initials ?? getInitials(nextDisplayName),
       };
     });
   }, []);

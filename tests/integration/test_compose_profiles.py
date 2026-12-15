@@ -15,7 +15,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = {'postgres', 'redis', 'minio', 'minio-init'}
-FULL = CORE | {'elasticsearch', 'kafka', 'kafka-init', 'migrator', 'ai-worker', 'event-relay'}
+FULL = CORE | {'elasticsearch', 'kafka', 'kafka-init', 'migrator', 'ai-worker', 'event-relay',
+               'search-indexer'}
 
 
 def config(*profiles, overrides=None, env_file=None):
@@ -44,7 +45,7 @@ class ComposeProfiles(unittest.TestCase):
     def test_full_adds_expected_services_including_kafka_init_and_ai_worker(self):
         services = config('full')['services']
         self.assertEqual(set(services), FULL)
-        for name in ('elasticsearch', 'kafka', 'ai-worker', 'event-relay'):
+        for name in ('elasticsearch', 'kafka', 'ai-worker', 'event-relay', 'search-indexer'):
             self.assertEqual(services[name]['profiles'], ['full'])
             self.assertEqual(services[name]['restart'], 'unless-stopped')
             self.assertGreater(services[name]['healthcheck']['retries'], 0)
@@ -54,7 +55,12 @@ class ComposeProfiles(unittest.TestCase):
         self.assertIn('content.events', services['kafka-init']['entrypoint'][-1])
         self.assertEqual(services['ai-worker']['command'], ['python', '-m', 'app.modules.ai_assistant.worker'])
         self.assertEqual(services['event-relay']['command'], ['python', '-m', 'app.core.outbox_relay'])
-        for worker in ('ai-worker', 'event-relay'):
+        self.assertEqual(services['search-indexer']['command'],
+                         ['python', '-m', 'app.modules.search.indexer'])
+        self.assertEqual(services['search-indexer']['depends_on']['elasticsearch']['condition'],
+                         'service_healthy')
+        self.assertIn('SEARCH_INDEXER_HEARTBEAT_PATH', services['search-indexer']['healthcheck']['test'][-1])
+        for worker in ('ai-worker', 'event-relay', 'search-indexer'):
             self.assertEqual(
                 services[worker]['depends_on']['kafka-init']['condition'],
                 'service_completed_successfully',
@@ -67,7 +73,7 @@ class ComposeProfiles(unittest.TestCase):
                 services[worker]['depends_on']['postgres']['condition'],
                 'service_healthy',
             )
-        self.assertEqual(len([s for s in services.values() if s.get('healthcheck') and not s['healthcheck'].get('disable')]), 7)
+        self.assertEqual(len([s for s in services.values() if s.get('healthcheck') and not s['healthcheck'].get('disable')]), 8)
 
     def test_app_is_independently_opt_in(self):
         app = CORE | {'migrator', 'backend', 'frontend'}
@@ -83,8 +89,14 @@ class ComposeProfiles(unittest.TestCase):
             services['backend']['depends_on']['migrator']['condition'],
             'service_completed_successfully',
         )
+        # Only the one-shot seed commands need these credentials.
+        seed = {'SEED_ADMIN_USERNAME', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD', 'DEMO_SEED_PASSWORD'}
+        migrator_env = services['migrator']['environment']
+        backend_env = services['backend']['environment']
+        self.assertEqual(set(migrator_env) - set(backend_env), seed)
+        self.assertFalse(seed & set(backend_env))
         self.assertEqual(
-            services['migrator']['environment'], services['backend']['environment']
+            {k: v for k, v in migrator_env.items() if k not in seed}, backend_env
         )
 
     def test_local_full_services_have_memory_headroom_and_persistent_data(self):

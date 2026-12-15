@@ -1,6 +1,7 @@
 """SQLAlchemy 2.x database queries for the community module."""
 
 import uuid
+from collections.abc import Sequence
 
 from sqlalchemy import delete, func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
@@ -32,6 +33,31 @@ def get_community(
             populate_existing=True
         )
     return db.scalar(statement)
+
+
+def approved_after(db: Session, after_id: uuid.UUID | None, limit: int) -> list[Community]:
+    """Approved communities in ascending id order after `after_id` (search reindex)."""
+    statement = (
+        select(Community)
+        .where(Community.status == CommunityStatus.APPROVED)
+        .order_by(Community.id.asc())
+        .limit(limit)
+    )
+    if after_id is not None:
+        statement = statement.where(Community.id > after_id)
+    return list(db.scalars(statement).all())
+
+
+def approved_by_ids(db: Session, community_ids: Sequence[uuid.UUID]) -> list[Community]:
+    """The approved communities among `community_ids` (search results)."""
+    if not community_ids:
+        return []
+    statement = (
+        select(Community)
+        .where(Community.id.in_(community_ids), Community.status == CommunityStatus.APPROVED)
+        .execution_options(populate_existing=True)
+    )
+    return list(db.scalars(statement).all())
 
 
 def name_taken(db: Session, name: str, *, exclude_id: uuid.UUID | None = None) -> bool:

@@ -21,13 +21,14 @@ from pydantic import BaseModel, Field
 from app.core.config import Settings, get_settings
 
 try:
-    from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
+    from confluent_kafka import Consumer, KafkaError, KafkaException, Producer, TopicPartition
     from confluent_kafka.admin import AdminClient, NewTopic
 except ImportError:  # pragma: no cover - allows non-Kafka modules/tests before image rebuild
     Consumer = None  # type: ignore[assignment,misc]
     KafkaError = None  # type: ignore[assignment,misc]
     KafkaException = Exception  # type: ignore[assignment,misc]
     Producer = None  # type: ignore[assignment,misc]
+    TopicPartition = None  # type: ignore[assignment,misc]
     AdminClient = None  # type: ignore[assignment,misc]
     NewTopic = None  # type: ignore[assignment,misc]
 
@@ -287,6 +288,20 @@ class KafkaConsumerClient:
                 self._consumer.commit(asynchronous=asynchronous)
         except Exception as exc:
             raise KafkaConsumeError(f"Kafka offset commit failed: {exc}") from exc
+
+    def seek(self, message: ConsumedMessage) -> None:
+        """Rewind the message's partition so the next poll returns the same message again.
+
+        A consumer that leaves a message uncommitted and polls on would skip it; seeking back
+        retries it while the poll loop keeps the consumer in its group.
+        """
+        partition_cls = _require_confluent_symbol(TopicPartition, "TopicPartition")
+        try:
+            self._consumer.seek(partition_cls(message.topic, message.partition, message.offset))
+        except Exception as exc:
+            raise KafkaConsumeError(
+                f"Kafka seek to {message.topic}[{message.partition}]@{message.offset} failed: {exc}"
+            ) from exc
 
     def close(self) -> None:
         """Leave the consumer group cleanly and close sockets."""

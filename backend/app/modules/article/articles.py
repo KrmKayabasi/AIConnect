@@ -65,6 +65,17 @@ def _topic(db: Session, topic_id: uuid.UUID) -> Topic:
 
 
 def publish(db: Session, user: UserResponse, data: ArticleCreate) -> ArticleResponse:
+    return _create(db, user, data, ArticleStatus.PUBLISHED)
+
+
+def save_draft(db: Session, user: UserResponse, data: ArticleCreate) -> ArticleResponse:
+    """Create an unpublished, author-only article for the demo dataset."""
+    return _create(db, user, data, ArticleStatus.DRAFT)
+
+
+def _create(
+    db: Session, user: UserResponse, data: ArticleCreate, status: ArticleStatus
+) -> ArticleResponse:
     with database_operation(db):
         topic = _topic(db, data.topic_id)
         validate_tag_ids(db, data.tag_ids)
@@ -73,8 +84,8 @@ def publish(db: Session, user: UserResponse, data: ArticleCreate) -> ArticleResp
             title=data.title,
             body_md=data.body_md,
             topic=topic,
-            status=ArticleStatus.PUBLISHED,
-            published_at=datetime.now(UTC),
+            status=status,
+            published_at=datetime.now(UTC) if status == ArticleStatus.PUBLISHED else None,
         )
         db.add(article)
         db.flush()

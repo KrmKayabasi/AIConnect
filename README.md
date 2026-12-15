@@ -96,6 +96,60 @@ Elasticsearch uses a 512 MB JVM heap and a 1 GiB container memory limit by defau
 Machine learning is disabled. HTTP security is disabled for this local setup;
 the published Elasticsearch port is bound to `127.0.0.1`.
 
+### Search index
+
+The `full` profile also starts `search-indexer`, which consumes `content.events` and
+keeps five indices (`aiconnect-posts`, `-articles`, `-issues`, `-communities`,
+`-users`) in step with the database. It creates missing indices on start-up. Content
+that existed before the indexer ran, or that was added by `make seed`, needs one
+rebuild:
+
+```bash
+make search-reindex
+```
+
+The rebuild keeps search online and also repairs any event the indexer skipped (it
+logs those with their `event_id`). It retries a brief Elasticsearch outage a few times;
+if the run still stops, run it again. An entity deleted while the rebuild is running can
+stay searchable until the next rebuild; pause `search-indexer` during the run if that
+matters. After a mapping change, run
+`docker compose --profile full run --rm search-indexer python -m app.modules.search.reindex --recreate`.
+`backend/scripts/search_latency.py` measures the time from a write to the document
+being searchable (NFR-12).
+
+`GET /api/v1/search?q=...` (members only) searches the five indices. While
+Elasticsearch is down, for example with only the core and app profiles running, it
+returns `503 service_unavailable` and everything else keeps working; `/health` shows
+`"elasticsearch": "down"`. The `SEARCH_*` limits in `.env.example` (keyword length,
+result window, timeout, highlight size) are described in
+[the endpoint catalogue](docs/api/endpoints.md#search).
+### Demo dataset (WBS-13.1a)
+
+Set `DEMO_SEED_PASSWORD` (8–128 characters) and the three `SEED_ADMIN_*`
+variables in your local `.env`. For a fictional administrator use an
+`example.com` address. Run `make seed-demo` from the repository root. It applies
+the migrations, prepares local storage, creates the administrator and starter
+taxonomy, and finishes by rebuilding the Elasticsearch indices. It also works
+on a fresh database. Rerun the same command after an interrupted seed or reindex.
+
+The dataset has 20 members, five approved communities, one pending request,
+100 posts (34 community posts, 10 generated images), 100 likes, 50 comments,
+20 published articles and two private drafts. Each of the 20 issues has a
+reply and a proposed solution. Seven are closed with an accepted solution.
+
+| Sign in as | Recommendation walkthrough |
+| --- | --- |
+| `demo_prism` | Interest tags only. Look for image segmentation articles, issues and people with that interest. |
+| `demo_orbit` | Follows only. “Who to follow” includes people followed by this member’s contacts. |
+| `demo_drift` | No interests or follows. Browse recent content and popular members as a new user. |
+
+The other accounts are `demo_lichen`, `demo_ember`, `demo_comet`, `demo_loam`,
+`demo_quartz`, `demo_fern`, `demo_lumen`, `demo_dune`, `demo_moss`, `demo_cinder`,
+`demo_glint`, `demo_tide`, `demo_flint`, `demo_reed`, `demo_cirrus`, `demo_shale`
+and `demo_wisp`. Each has 1–3 interest tags and follows 3–6 members. All demo
+member emails use `<username>@example.com`. Search for **Pixel Orchard** to find
+the community and its posts, or **thin leaf boundaries** to find related articles and issues.
+
 ### Kafka topic and message round trip
 
 Kafka runs one combined broker/controller in **KRaft** mode; no ZooKeeper is
@@ -178,10 +232,10 @@ and Kafka messages stored in this project's volumes.
 Makefile shortcuts remain available:
 
 ```bash
-make up        # core infrastructure
-make up-full   # core + Elasticsearch + Kafka
-make up-app    # core + backend + frontend
-make up-build  # rebuild and start the app profile with core
+make up        # core infrastructure only
+make up-app    # build and start core + backend + frontend
+make up-full   # build and start core + Elasticsearch + Kafka
+make up-all    # build and start every service
 make ps        # check container status
 make down      # stop all profiles; keep volumes
 make help      # list all available targets

@@ -132,7 +132,7 @@ Every pull request to `main`, and every push to `main`, runs the workflow in [`.
 
 `make ci` runs all of them in the same order as the pipeline. Run it before you push.
 
-- Backend checks run inside the backend container. Start it with `make up-build` (rebuild after `requirements*.txt` changes).
+- Backend checks run inside the backend container. Start it with `make up-app`, which also rebuilds the image after `requirements*.txt` changes.
 - Frontend checks run on your machine, in `frontend/`. Install Node from [`frontend/.nvmrc`](frontend/.nvmrc) (for example `nvm use`) and run `npm ci` once.
 
 ### When a check fails

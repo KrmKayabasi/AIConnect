@@ -15,6 +15,8 @@ from app.core import storage
 from app.core.deps import AppSettings, DbSession
 from app.core.redis import RedisClient, is_redis_up
 from app.modules.ai_assistant import service as ai_service
+from app.modules.search import SearchIndex
+from app.modules.search import service as search_service
 
 logger = logging.getLogger("app.modules.health")
 
@@ -30,6 +32,8 @@ class HealthResponse(BaseModel):
     serving, and only sign-in, refresh and authenticated requests return 503 (NFR-23).
     `storage` ("ok" or "down") is informational only: operations without attachments keep
     working while object storage is down (NFR-23).
+    `elasticsearch` ("ok" or "down") is informational only: while it is down only
+    `GET /api/v1/search` returns 503, and the rest of the platform keeps working (NFR-22).
     """
 
     status: Literal["ok", "unhealthy"]
@@ -48,9 +52,13 @@ class HealthResponse(BaseModel):
     },
 )
 def health_check(
-    response: Response, db: DbSession, settings: AppSettings, redis: RedisClient
+    response: Response,
+    db: DbSession,
+    settings: AppSettings,
+    redis: RedisClient,
+    search_index: SearchIndex,
 ) -> HealthResponse:
-    """Check PostgreSQL (required); report Redis, object storage and the AI provider."""
+    """Check PostgreSQL (required); report Redis, storage, Elasticsearch and the AI provider."""
     try:
         db.execute(text("SELECT 1"))
         db_status = "ok"
@@ -71,6 +79,10 @@ def health_check(
     if storage_status == "down":
         logger.warning("Object storage readiness check failed; media uploads are unavailable")
 
+    search_status = search_service.search_status(search_index, settings)
+    if search_status == "down":
+        logger.warning("Elasticsearch readiness check failed; search is unavailable")
+
     return HealthResponse(
         status=overall_status,
         timestamp=datetime.now(UTC),
@@ -78,6 +90,7 @@ def health_check(
             "database": db_status,
             "redis": redis_status,
             "storage": storage_status,
+            "elasticsearch": search_status,
             "ai_provider": ai_service.get_provider_status(settings),
         },
     )

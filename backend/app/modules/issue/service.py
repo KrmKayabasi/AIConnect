@@ -15,8 +15,15 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError, ServiceUnavailableError, validation_error
+from app.core.markdown import markdown_to_text
 from app.core.outbox import record_event
-from app.core.pagination import CursorPage, KeysetCursor, decode_cursor, encode_cursor
+from app.core.pagination import (
+    CursorPage,
+    KeysetCursor,
+    decode_cursor,
+    encode_cursor,
+    iterate_by_id,
+)
 from app.modules.account import ensure_author
 from app.modules.account.schemas import UserResponse
 from app.modules.account.service import get_public_users
@@ -33,6 +40,7 @@ from .schemas import (
     IssueReplyResponse,
     IssueReplyUpdate,
     IssueResponse,
+    IssueSearchDocument,
     IssueSummary,
     IssueUpdate,
     SolutionCreate,
@@ -541,3 +549,51 @@ def recommend_candidates(
         return _issues(db, viewer_id, rows, detail=False)
     except SQLAlchemyError:
         raise ServiceUnavailableError("Issue service is unavailable. Try again later.") from None
+
+
+# --- Search documents (WBS-9.1) ----------------------------------------------
+
+
+def _search_documents(db: Session, issues: Sequence[Issue]) -> list[IssueSearchDocument]:
+    links = repository.tag_ids(db, [issue.id for issue in issues])
+    return [
+        IssueSearchDocument(
+            id=issue.id,
+            author_id=issue.author_id,
+            tag_ids=sorted(links.get(issue.id, [])),
+            title=issue.title,
+            body=markdown_to_text(issue.body_md),
+            status=issue.status,
+            created_at=issue.created_at,
+        )
+        for issue in issues
+    ]
+
+
+def get_search_document(db: Session, issue_id: uuid.UUID) -> IssueSearchDocument | None:
+    """The search document of an issue, open or closed; None when it is missing.
+
+    Database errors reach the caller unchanged, so the search indexer can retry them.
+    """
+    issue = repository.find_issue(db, issue_id)
+    return None if issue is None else _search_documents(db, [issue])[0]
+
+
+def get_search_documents(
+    db: Session, issue_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, IssueSearchDocument]:
+    """Search documents of the existing issues among `issue_ids` in two queries.
+
+    A missing issue is left out of the map. Database errors reach the caller.
+    """
+    issues = repository.find_issues(db, list(dict.fromkeys(issue_ids)))
+    return {document.id: document for document in _search_documents(db, issues)}
+
+
+def iter_search_documents(db: Session, *, batch_size: int = 500) -> Iterator[IssueSearchDocument]:
+    """Every issue as a search document, read in id-ordered batches (reindex)."""
+    yield from iterate_by_id(
+        lambda after, limit: _search_documents(db, repository.issues_after(db, after, limit)),
+        id_of=lambda document: document.id,
+        batch_size=batch_size,
+    )

@@ -200,6 +200,24 @@ class Settings(BaseSettings):
     OUTBOX_RELAY_MAX_BACKOFF_SECONDS: float = Field(default=10.0, gt=0.0)
     OUTBOX_RELAY_HEARTBEAT_PATH: str = "/tmp/event_relay_heartbeat"
 
+    # Elasticsearch search index and its Kafka indexer (TC-07, WBS-9.1)
+    ELASTICSEARCH_URL: str = "http://localhost:9200"
+    ELASTICSEARCH_TIMEOUT_SECONDS: float = Field(default=10.0, gt=0.0)
+    # Index names are "<prefix>-posts", "<prefix>-articles", ...; tests use their own prefix.
+    SEARCH_INDEX_PREFIX: str = Field(default="aiconnect", pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    SEARCH_INDEXER_MAX_ATTEMPTS: int = Field(default=5, ge=1)
+    SEARCH_INDEXER_RETRY_BASE_SECONDS: float = Field(default=0.5, gt=0.0)
+    SEARCH_INDEXER_MAX_BACKOFF_SECONDS: float = Field(default=10.0, gt=0.0)
+    SEARCH_INDEXER_HEARTBEAT_PATH: str = "/tmp/search_indexer_heartbeat"
+    # Keyword search API (FR-51, FR-52, NFR-10, WBS-9.2a).
+    SEARCH_QUERY_MAX_LENGTH: int = Field(default=200, ge=1, le=1000)
+    # Deepest result a page may reach (page x size). Elasticsearch's own limit is 10 000.
+    SEARCH_MAX_RESULT_WINDOW: int = Field(default=1000, ge=50, le=10000)
+    # A search call that takes longer is reported as unavailable (503), not left hanging.
+    SEARCH_REQUEST_TIMEOUT_SECONDS: float = Field(default=2.0, gt=0.0)
+    SEARCH_HIGHLIGHT_FRAGMENT_SIZE: int = Field(default=150, ge=20, le=1000)
+    SEARCH_HIGHLIGHT_FRAGMENTS: int = Field(default=3, ge=1, le=10)
+
     @field_validator(
         "AI_API_KEY",
         "AI_OPENAI_API_KEY",

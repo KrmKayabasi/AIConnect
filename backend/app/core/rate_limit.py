@@ -78,6 +78,38 @@ def enforce(
         raise RateLimitedError(detail, retry_after=max(retry_after, 1))
 
 
+_PEEK_SCRIPT = """
+local result = {}
+for i, key in ipairs(KEYS) do
+  result[#result + 1] = tonumber(redis.call('GET', key) or '0')
+  result[#result + 1] = redis.call('TTL', key)
+end
+return result
+"""
+
+
+def check(
+    redis: Redis,
+    rule: RateLimit,
+    keys: Sequence[str],
+    *,
+    detail: str = "Too many requests. Try again later.",
+) -> None:
+    """Raise 429 with `Retry-After` when any key has used up its limit, without counting a hit.
+
+    For actions that must be refused while a key is locked out by another action's limit
+    (for example registration while the client IP is locked out of sign-in).
+    """
+    if not keys:
+        return
+    with redis_required():
+        raw = redis.eval(_PEEK_SCRIPT, len(keys), *(_redis_key(rule, key) for key in keys))
+    pairs = [(int(raw[i]), int(raw[i + 1])) for i in range(0, len(raw), 2)]
+    retry_after = max((ttl for count, ttl in pairs if count >= rule.limit), default=None)
+    if retry_after is not None:
+        raise RateLimitedError(detail, retry_after=max(retry_after, 1))
+
+
 _REFUND_SCRIPT = """
 for i, key in ipairs(KEYS) do
   local v = redis.call('GET', key)

@@ -124,3 +124,19 @@ class CommentResponse(BaseModel):
     edited_at: datetime | None
     deleted_at: datetime | None
     reply_count: int = Field(ge=0)
+
+
+class PostSearchDocument(BaseModel):
+    """The public fields of a visible post that the search index stores (WBS-9.1).
+
+    Media object keys, likes and comments are left out on purpose.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: uuid.UUID
+    type: Literal["post"] = "post"
+    author_id: uuid.UUID
+    community_id: uuid.UUID | None
+    body: str | None
+    created_at: datetime

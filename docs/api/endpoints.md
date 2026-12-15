@@ -15,6 +15,7 @@ WBS-8.1 implements the Community table, community posts, the community feed and
 post deletion by a community admin (FR-85).
 WBS-7.1 implements issues, threaded replies, proposed solutions, status and
 acceptance.
+WBS-9.2a implements keyword search (`GET /search`).
 The AI model-selection helpers require bearer authentication as of WBS-4.2;
 their remaining error-contract discrepancy is recorded in [Review items](#review-items).
 All other operations below are planned. Proposed schema names describe payloads;
@@ -103,9 +104,12 @@ See also [FRs without their own endpoint](#frs-without-an-endpoint-of-their-own)
   with `react/no-danger`. If the shared renderer instead produces an HTML string,
   sanitize it with DOMPurify using the same scheme allow-list. Only that component
   may have a scoped lint exception.
-- Search highlights never contain raw HTML from user text: the highlighter escapes
-  the text (`encoder: "html"`), or the API returns highlight ranges and the
-  frontend adds the marks.
+- Search highlights never contain markup. The highlighter escapes the text
+  (`encoder: "html"`) and marks matches with `<mark>` tags; the backend splits each
+  fragment on those tags, unescapes the pieces and returns plain-text segments
+  (`{text, match}`), the "highlight ranges" option. The page renders the segments as
+  React text and marks the `match: true` runs itself. Because the encoder escapes
+  user text, a `<mark>` typed by a user is returned as text, never taken for a tag.
 - Test payloads: `tests/security/xss_payloads.txt`.
 
 ## Account
@@ -117,7 +121,7 @@ are implemented by WBS-4.1b. Profile, avatar and account deletion are WBS-4.3 wo
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
-| POST | `/auth/register` | Guest | `RegisterRequest {username, email, password}` | **201** `UserResponse`; no tokens/cookie | `conflict`; `validation_error` | FR-01 |
+| POST | `/auth/register` | Guest | `RegisterRequest {username, email, password}` | **201** `UserResponse`; no tokens/cookie | `conflict`; `validation_error`; `rate_limited` (IP locked out of sign-in) | FR-01 |
 | POST | `/auth/login` | Guest with a registered account | `LoginRequest {identifier, password}`; identifier is username **or** email | **200** `AccessTokenResponse`; sets refresh cookie | `invalid_credentials`; `validation_error`; `rate_limited` | FR-02 |
 | POST | `/auth/refresh` | Valid refresh-cookie holder; no bearer required | `refresh_token` cookie; no body | **200** `AccessTokenResponse` | `token_invalid`; `token_expired` | FR-03 |
 | GET | `/users/me` | Member | None | **200** `UserResponse` | Common only | FR-05 |
@@ -475,16 +479,32 @@ content may leak through snippets or highlights.
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
-| GET | `/search` | Member | `P`, nonblank `q`, `type?` (`post`, `article`, `issue`, `community`, `user`), `tag_id?` | **200** `Page[SearchHit]` | `validation_error` for incompatible filters | FR-51, FR-52 |
+| GET | `/search` | Member | `P`, nonblank `q` (at most `SEARCH_QUERY_MAX_LENGTH`, 200), `type?` (`post`, `article`, `issue`, `community`, `user`), `tag_id?` | **200** `Page[SearchHit]` | `validation_error` on `q` (blank or too long), `tag_id` (with `post`, `community` or `user`) or `page` (`page × size` above `SEARCH_MAX_RESULT_WINDOW`, 1000); `503 service_unavailable` while Elasticsearch is down | FR-51, FR-52 |
 
-`SearchHit` contains `{type, id, title_or_excerpt, author?, created_at, highlights}`
-and enough identity to open the corresponding resource. Results sort by relevance,
-then creation time descending, with ID as a deterministic tie-breaker. Highlights
-follow [Rendering user text](#rendering-user-text-nfr-04). Tag filtering applies to articles/issues only:
-without `type`, `tag_id` restricts results to those two types; combining a tag
-with another explicit type is a field-specific validation error. An empty match
-set is a successful empty page. Index updates are driven by writes/events (FR-53),
-not a publicly callable reindex endpoint; the NFR-12 visibility target is 5 seconds.
+`SearchHit` is `{type, id, title_or_excerpt, author?, username?, created_at,
+highlights}`. `title_or_excerpt` is the title of an article or issue, the name of a
+community, the display name of a user, or the first 200 characters of a post.
+`author` is the public summary `{id, username, display_name, avatar_url}` of a
+post's, article's or issue's author, and null for communities and users. `username`
+is set for user hits only, so the page can open `/u/:username`; the other types open
+by `id`. `highlights` is `[{field, segments: [{text, match}]}]`, one entry per
+matched fragment, following [Rendering user text](#rendering-user-text-nfr-04).
+
+Results sort by relevance, then creation time descending, with ID as a
+deterministic tie-breaker. One `multi_match` runs over the text fields of the
+searched indices; a title, name or username match weighs three times a body,
+description or bio match, and a display name twice. Tag filtering applies to
+articles/issues only: without `type`, `tag_id` restricts results to those two types;
+combining a tag with another explicit type is a field-specific validation error. An
+empty match set is a successful empty page. `total` is the exact number of matching
+index documents. A hit whose entity was deleted or hidden after it was indexed is
+left out of `items` (the index can lag by up to 5 s, NFR-12) but still counted in
+`total` until the indexer removes it. While Elasticsearch is down or slower than
+`SEARCH_REQUEST_TIMEOUT_SECONDS` (2 s), search returns `503 service_unavailable`
+("Search is unavailable right now") and every other operation keeps working
+(NFR-22); `/health` reports `elasticsearch: "down"` and stays 200. Index updates are
+driven by writes/events (FR-53), not a publicly callable reindex endpoint; the
+NFR-12 visibility target is 5 seconds.
 
 ## Recommendation
 

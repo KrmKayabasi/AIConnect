@@ -281,14 +281,51 @@ def test_ip_limit_applies_across_different_identifiers(client, redis_store, user
     assert response.status_code == 429
 
 
-def test_attempts_work_again_after_the_window(client, user_id, monkeypatch):
-    monkeypatch.setattr(get_settings(), "LOGIN_RATE_LIMIT_WINDOW_SECONDS", 1)
+def test_attempts_work_again_after_the_window(client, redis_store, user_id):
     for _ in range(5):
         assert sign_in(client, password="WrongPassword123").status_code == 401
-    limited = sign_in(client)
-    assert limited.status_code == 429 and limited.headers["retry-after"] == "1"
-    time.sleep(1.2)
+    assert sign_in(client).status_code == 429
+
+    # End the window in Redis rather than waiting it out: with a short real window the five
+    # password checks above can outlast it on a slow runner, and the sixth attempt passes.
+    keys = redis_store.keys("rate:login:*")
+    assert len(keys) == 2
+    for key in keys:
+        redis_store.pexpire(key, 1)
+    time.sleep(0.05)
+    assert redis_store.exists(*keys) == 0
     assert sign_in(client).status_code == 200
+
+
+def register(client: TestClient, username: str):
+    body = {"username": username, "email": f"{username}@example.com", "password": PASSWORD}
+    return client.post(f"{BASE}/auth/register", json=body)
+
+
+def test_registration_is_refused_while_the_ip_is_locked_out_of_sign_in(client, user_id):
+    for i in range(5):
+        sign_in(client, identifier=f"nobody_{i}", password="WrongPassword123")
+    refused = register(client, "late_member")
+    assert refused.status_code == 429
+    assert refused.json()["code"] == "rate_limited"
+    assert 0 < int(refused.headers["retry-after"]) <= get_settings().LOGIN_RATE_LIMIT_WINDOW_SECONDS
+
+
+def test_registering_does_not_use_up_sign_in_attempts(client, user_id):
+    for i in range(6):
+        assert register(client, f"member_{i}").status_code == 201
+    for _ in range(4):
+        assert sign_in(client, password="WrongPassword123").status_code == 401
+    assert sign_in(client).status_code == 200  # fifth attempt in the window
+
+
+def test_registration_works_again_after_the_window(client, user_id, monkeypatch):
+    monkeypatch.setattr(get_settings(), "LOGIN_RATE_LIMIT_WINDOW_SECONDS", 1)
+    for _ in range(5):
+        sign_in(client, password="WrongPassword123")
+    assert register(client, "late_member").status_code == 429
+    time.sleep(1.2)
+    assert register(client, "late_member").status_code == 201
 
 
 def test_rate_limit_keys_do_not_store_identifiers_in_plain_text(client, redis_store, user_id):
