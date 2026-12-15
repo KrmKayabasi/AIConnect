@@ -318,3 +318,43 @@ jobs:
 
       - name: Run integration tests
         run: python -m unittest discover -s tests/integration -p "test_*.py" -v
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Scan full git history for secrets (NFR-06)
+        run: >-
+          docker run --rm -v "${{ github.workspace }}:/repo:ro"
+          ghcr.io/gitleaks/gitleaks:latest git /repo
+          --config /repo/.gitleaks.toml --redact --no-banner -v
+
+  security-scan:
+    name: security-scan
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run OWASP ZAP baseline scan (NFR-08)
+        run: make security-scan
+
+      - name: Upload ZAP HTML reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: zap-baseline-report
+          path: tests/security/reports/*.html
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Stop Compose stack
+        if: ${{ always() }}
+        run: make down
+
