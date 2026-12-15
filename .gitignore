@@ -50,3 +50,7 @@ coverage.xml
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Local OWASP ZAP HTML reports (uploaded as CI artifact on manual dispatch)
+tests/security/reports/
+
