@@ -142,11 +142,24 @@ class AISuggestionResponse(BaseModel):
 
     id: uuid.UUID
     request_id: uuid.UUID
+    kind: AIRequestKind = Field(
+        ...,
+        description=(
+            "Kind of the originating AI request (media_inference, post_draft, or post_edit)."
+        ),
+    )
     content: str
     status: AISuggestionStatus
     created_at: datetime
     decided_at: datetime | None = None
     resulting_post_id: uuid.UUID | None = None
+    source_post_id: uuid.UUID | None = Field(
+        default=None,
+        description=(
+            "Post id this edit suggestion is bound to (post_edit on an existing post only; "
+            "null for drafts, media inference, and new-post edits)."
+        ),
+    )
     ai_generated: Literal[True] = Field(
         default=True, description="Always true: suggestions are produced by an AI model."
     )

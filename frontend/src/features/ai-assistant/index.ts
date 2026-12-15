@@ -8,6 +8,7 @@ export { AiSuggestionCard, type AiSuggestionCardProps } from './components/AiSug
 export { clearComposerSessionStore } from './hooks/composerSessionStore';
 export {
   hasUnsavedEditsSinceSource,
+  isSuggestionApplicableToComposer,
   useComposerAi,
   validateAiPrompt,
   validateInferenceMedia,

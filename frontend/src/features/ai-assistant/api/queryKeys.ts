@@ -8,6 +8,8 @@ export interface AIRequestListFilters {
 export interface AISuggestionListFilters {
   status?: AISuggestionStatus;
   requestId?: string | null;
+  forPostId?: string | null;
+  forNewPost?: boolean;
 }
 
 /** React Query keys for AI notice, async requests, and suggestion review. */
@@ -26,6 +28,8 @@ export const aiKeys = {
       'list',
       filters?.status ?? 'pending',
       filters?.requestId ?? null,
+      filters?.forPostId ?? null,
+      Boolean(filters?.forNewPost),
     ] as const,
   suggestion: (suggestionId: string) => ['ai', 'suggestions', 'detail', suggestionId] as const,
 };

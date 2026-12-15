@@ -106,16 +106,18 @@ export function AiAssistantPanel({ ai }: AiAssistantPanelProps) {
             </p>
           ) : null}
 
-          {ai.pendingSuggestions.length > 0 ? (
+          {ai.pendingSuggestions.length > 0 || ai.suggestionsQuery.hasNextPage ? (
             <section className="aic-ai-section" aria-labelledby="ai-pending-heading">
               <h3 id="ai-pending-heading" className="aic-ai-subhead">
                 Suggestions
               </h3>
-              <div className="aic-ai-suggestion-list">
-                {ai.pendingSuggestions.map((suggestion) => (
-                  <AiSuggestionCard key={suggestion.id} suggestion={suggestion} ai={ai} />
-                ))}
-              </div>
+              {ai.pendingSuggestions.length > 0 ? (
+                <div className="aic-ai-suggestion-list">
+                  {ai.pendingSuggestions.map((suggestion) => (
+                    <AiSuggestionCard key={suggestion.id} suggestion={suggestion} ai={ai} />
+                  ))}
+                </div>
+              ) : null}
               {ai.suggestionsQuery.hasNextPage ? (
                 <button
                   type="button"
@@ -133,7 +135,9 @@ export function AiAssistantPanel({ ai }: AiAssistantPanelProps) {
 
           <AiRequestList ai={ai} onRetry={(request) => void handleRetryRequest(request)} />
 
-          {ai.pendingSuggestions.length === 0 && ai.requests.length === 0 ? (
+          {ai.pendingSuggestions.length === 0 &&
+          !ai.suggestionsQuery.hasNextPage &&
+          ai.requests.length === 0 ? (
             <p className="aic-ai-hint mb-0">
               Your draft only changes if you accept or edit a suggestion.
             </p>

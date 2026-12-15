@@ -76,11 +76,13 @@ function makeSuggestion(overrides: Partial<AISuggestionResponse> = {}): AISugges
   return {
     id: 'sug-1',
     request_id: 'req-1',
+    kind: 'post_draft',
     content: 'Structured AI draft body',
     status: 'pending',
     created_at: '2026-12-14T10:00:02Z',
     decided_at: null,
     resulting_post_id: null,
+    source_post_id: null,
     ai_generated: true,
     source_text: null,
     diff: null,
@@ -486,6 +488,8 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
       makeSuggestion({
         id: 'sug-edit-1',
         request_id: 'req-edit-1',
+        kind: 'post_edit',
+        source_post_id: 'post-42',
         source_text: 'The model did better.',
         content: 'Recall improved on longer queries.',
         diff: [
@@ -665,6 +669,65 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     expect(
       await screen.findByText('Suggestion ready after returning to the composer.'),
     ).toBeInTheDocument();
+  });
+
+  it('keeps Load more suggestions visible when a page filters empty and restores post-bound edits in a fresh session (FR-67, FR-68)', async () => {
+    let pageCalls = 0;
+
+    installApi((url) => {
+      if (url.endsWith('/users/me/ai-notice')) {
+        return jsonResponse(makeNotice());
+      }
+      if (url.includes('/ai/requests')) {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      if (url.includes('/ai/suggestions')) {
+        pageCalls += 1;
+        if (pageCalls === 1) {
+          return jsonResponse({
+            items: [
+              makeSuggestion({
+                id: 'sug-wrong-post-leak',
+                kind: 'post_edit',
+                source_post_id: 'post-99',
+                source_text: 'Post 99 text',
+                content: 'Other post edit text',
+              }),
+            ],
+            next_cursor: 'page-2',
+          });
+        }
+        return jsonResponse({
+          items: [
+            makeSuggestion({
+              id: 'sug-own-edit',
+              kind: 'post_edit',
+              source_post_id: 'post-42',
+              source_text: 'Original post 42',
+              content: 'Improved post 42',
+            }),
+          ],
+          next_cursor: null,
+        });
+      }
+      if (url.endsWith('/posts/post-42')) {
+        return jsonResponse(makePost({ id: 'post-42', body: 'Original post 42' }));
+      }
+      return undefined;
+    });
+
+    clearComposerSessionStore();
+    renderRoutes(
+      [{ path: '/posts/:postId/edit', element: <PostEditPage /> }],
+      ['/posts/post-42/edit'],
+    );
+
+    expect(await screen.findByLabelText('Post text')).toHaveValue('Original post 42');
+    const loadMoreBtn = await screen.findByRole('button', { name: 'Load more suggestions' });
+    expect(screen.queryByTestId('ai-suggestion-sug-wrong-post-leak')).not.toBeInTheDocument();
+
+    fireEvent.click(loadMoreBtn);
+    expect(await screen.findByText('Improved post 42')).toBeInTheDocument();
   });
 
   it('renders all 26 payloads from tests/security/xss_payloads.txt safely as text in suggestion cards and diff segments', () => {

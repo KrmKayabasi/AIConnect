@@ -102,11 +102,13 @@ function makeSuggestion(overrides: Partial<AISuggestionResponse> = {}): AISugges
   return {
     id: 'sug-1',
     request_id: 'req-1',
+    kind: 'post_draft',
     content: 'Structured AI draft body',
     status: 'pending',
     created_at: '2026-12-13T10:00:02Z',
     decided_at: null,
     resulting_post_id: null,
+    source_post_id: null,
     ai_generated: true,
     source_text: null,
     diff: null,
@@ -284,6 +286,9 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     await listAiSuggestions();
     await listAiSuggestions({ request_id: 'req-9', cursor: 'cur-2', limit: 10 });
     await listAiRequests({ status: 'completed', kind: 'post_edit', cursor: 'r-cur', limit: 15 });
+    await listAiSuggestions({ for_new_post: true });
+    await listAiSuggestions({ for_post_id: 'post-42' });
+    await listAiSuggestions({ for_post_id: 'post-42', for_new_post: true });
 
     expect(calls[0]).toMatch(/\/api\/v1\/ai\/suggestions\?status=pending$/);
     expect(calls[1]).toContain('status=pending');
@@ -295,6 +300,12 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     expect(calls[2]).toContain('kind=post_edit');
     expect(calls[2]).toContain('cursor=r-cur');
     expect(calls[2]).toContain('limit=15');
+    expect(calls[3]).toContain('for_new_post=true');
+    expect(calls[3]).not.toContain('for_post_id=');
+    expect(calls[4]).toContain('for_post_id=post-42');
+    expect(calls[4]).not.toContain('for_new_post=');
+    expect(calls[5]).toContain('for_post_id=post-42');
+    expect(calls[5]).not.toContain('for_new_post=');
   });
 
   it('polls while pending/running, refetches pending suggestions on completion, and stops once terminal', async () => {
@@ -756,7 +767,10 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
         return jsonResponse(
           makeSuggestion({
             id: 'sug-edit',
+            kind: 'post_edit',
             status: 'edited',
+            source_post_id: null,
+            source_text: 'Draft notes to tighten',
             content: 'Edited AI post copy',
           }),
         );
@@ -1090,7 +1104,9 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
           makeSuggestion({
             id: 'sug-edit-1',
             request_id: 'req-edit',
+            kind: 'post_edit',
             status: 'accepted',
+            source_post_id: 'post-42',
             source_text: 'Original post body',
             content: 'Tightened post body',
             diff: [
@@ -1106,7 +1122,9 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
           makeSuggestion({
             id: 'sug-edit-used',
             request_id: 'req-edit',
+            kind: 'post_edit',
             status: 'accepted',
+            source_post_id: 'post-42',
             source_text: 'Original post body',
             content: 'Already spent tightened body',
           }),
@@ -1324,6 +1342,8 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
           makeSuggestion({
             id: 'sug-diff',
             request_id: 'req-single',
+            kind: 'post_edit',
+            source_post_id: null,
             source_text: 'Old text',
             content: 'New text',
             diff: [
@@ -1422,6 +1442,8 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
         return jsonResponse(
           makeSuggestion({
             id: 'sug-wrong-edit',
+            kind: 'post_edit',
+            source_post_id: 'post-99',
             status: 'accepted',
             source_text: 'Original post body',
             content: 'Edited from mismatched suggestion',
@@ -1599,8 +1621,51 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     ]);
   });
 
-  it('shows persisted pending suggestions on return (FR-67) while isolating cross-post edit suggestions', async () => {
+  it('scopes pending edit suggestions via server attributes across fresh tabs/restarts (FR-67, FR-68) without relying on sessionStorage', async () => {
+    const suggestionUrls: string[] = [];
+    const decisionPatchUrls: string[] = [];
+    let simulateUnfilteredBackend = false;
     let latestAi!: ComposerAiController;
+
+    const allSuggestions: AISuggestionResponse[] = [
+      makeSuggestion({
+        id: 'sug-server',
+        request_id: 'req-prior-draft',
+        kind: 'post_draft',
+        source_post_id: null,
+      }),
+      makeSuggestion({
+        id: 'sug-inference',
+        request_id: 'req-prior-inference',
+        kind: 'media_inference',
+        source_post_id: null,
+        content: 'Media caption suggestion',
+      }),
+      makeSuggestion({
+        id: 'sug-edit-new',
+        request_id: 'req-edit-new',
+        kind: 'post_edit',
+        source_post_id: null,
+        source_text: 'New draft',
+        content: 'Improved new draft',
+      }),
+      makeSuggestion({
+        id: 'sug-edit-a',
+        request_id: 'req-edit-a',
+        kind: 'post_edit',
+        source_post_id: 'post-A',
+        source_text: 'Post A text',
+        content: 'Post A improved text',
+      }),
+      makeSuggestion({
+        id: 'sug-edit-b',
+        request_id: 'req-edit-b',
+        kind: 'post_edit',
+        source_post_id: 'post-B',
+        source_text: 'Post B text',
+        content: 'Post B improved text',
+      }),
+    ];
 
     installApi((url, init) => {
       if (url.endsWith('/users/me/ai-notice')) {
@@ -1621,19 +1686,31 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       if (url.includes('/ai/requests')) {
         return jsonResponse({ items: [], next_cursor: null });
       }
+      if (url.includes('/ai/suggestions/') && init?.method === 'PATCH') {
+        decisionPatchUrls.push(url);
+        return jsonResponse(makeSuggestion());
+      }
       if (url.includes('/ai/suggestions')) {
-        return jsonResponse({
-          items: [
-            makeSuggestion({ id: 'sug-server', request_id: 'req-prior-draft' }),
-            makeSuggestion({
-              id: 'sug-edit-a',
-              request_id: 'req-edit-a',
-              source_text: 'Post A text',
-              content: 'Post A improved text',
-            }),
-          ],
-          next_cursor: null,
+        suggestionUrls.push(url);
+        if (simulateUnfilteredBackend) {
+          return jsonResponse({ items: allSuggestions, next_cursor: null });
+        }
+        const parsedUrl = new URL(url, 'https://aiconnect.test');
+        const forPostId = parsedUrl.searchParams.get('for_post_id');
+        const forNewPost = parsedUrl.searchParams.get('for_new_post') === 'true';
+        const filtered = allSuggestions.filter((item) => {
+          if (item.kind !== 'post_edit') {
+            return true;
+          }
+          if (forPostId) {
+            return item.source_post_id === forPostId;
+          }
+          if (forNewPost) {
+            return item.source_post_id === null;
+          }
+          return true;
         });
+        return jsonResponse({ items: filtered, next_cursor: null });
       }
       if (url.endsWith('/posts/post-A')) {
         return jsonResponse(makePost({ id: 'post-A', body: 'Post A text' }));
@@ -1644,34 +1721,6 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       return undefined;
     });
 
-    // 1. Pre-existing server draft suggestions appear immediately when opening `/posts/new` (FR-67)
-    renderRoutes(
-      [
-        {
-          path: '/posts/new',
-          element: (
-            <PostComposerPage
-              renderAiAssistant={(ai) => (
-                <AiProbe
-                  ai={ai}
-                  onController={(ctrl) => {
-                    latestAi = ctrl;
-                  }}
-                />
-              )}
-            />
-          ),
-        },
-      ],
-      ['/posts/new'],
-    );
-
-    await waitFor(() => {
-      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-server:pending');
-    });
-    cleanup();
-
-    // 2. Creating a post_edit request on `/posts/post-A/edit` binds `req-edit-a` to post-A
     const editRoutes: RouteObject[] = [
       {
         path: '/posts/:postId/edit',
@@ -1705,37 +1754,82 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       },
     ];
 
+    // 1. `/posts/new` requests `for_new_post=true`, shows drafts, inference, and unbound edits; hides bound edits.
+    renderRoutes(editRoutes, ['/posts/new']);
+    await waitFor(() => {
+      const text = screen.getByTestId('ai-pending-suggestions').textContent ?? '';
+      expect(text).toContain('sug-server:pending');
+      expect(text).toContain('sug-inference:pending');
+      expect(text).toContain('sug-edit-new:pending');
+    });
+    expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-a');
+    expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-b');
+    expect(suggestionUrls.at(-1)).toContain('for_new_post=true');
+    expect(suggestionUrls.at(-1)).not.toContain('for_post_id=');
+    cleanup();
+
+    // 2. Creating an edit request on `/posts/post-A/edit` must NOT depend on or populate edit-scope sessionStorage.
     renderRoutes(editRoutes, ['/posts/post-A/edit']);
     await screen.findByLabelText('Post text');
     await act(async () => {
       await latestAi.requestEdit({ prompt: 'Improve Post A' });
     });
+    expect(window.sessionStorage.getItem('aic.ai.edit_request_scopes.v1')).toBeNull();
     await waitFor(() => {
-      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-edit-a:pending');
+      const text = screen.getByTestId('ai-pending-suggestions').textContent ?? '';
+      expect(text).toContain('sug-server:pending');
+      expect(text).toContain('sug-inference:pending');
+      expect(text).toContain('sug-edit-a:pending');
     });
+    expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-new');
+    expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-b');
+    expect(suggestionUrls.at(-1)).toContain('for_post_id=post-A');
+    expect(suggestionUrls.at(-1)).not.toContain('for_new_post=');
     cleanup();
 
-    // 3. `/posts/post-B/edit` excludes post-A's edit suggestion
+    // 3. Simulating a brand-new tab / browser restart / other device (cleared sessionStorage) on `/posts/post-B/edit`:
+    //    even if the API returns unfiltered items, client defense-in-depth still hides `sug-edit-a` and `sug-edit-new`.
+    clearComposerSessionStore();
+    simulateUnfilteredBackend = true;
     renderRoutes(editRoutes, ['/posts/post-B/edit']);
     await waitFor(() => {
-      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-server:pending');
-      expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-a');
+      const text = screen.getByTestId('ai-pending-suggestions').textContent ?? '';
+      expect(text).toContain('sug-server:pending');
+      expect(text).toContain('sug-inference:pending');
+      expect(text).toContain('sug-edit-b:pending');
     });
+    expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-a');
+    expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-new');
+
+    // Direct calls to acceptSuggestion/editSuggestion on cached mismatched edit suggestions refuse client-side without PATCHing.
+    await act(async () => {
+      const res = await latestAi.acceptSuggestion('sug-edit-a');
+      expect(res).toBeNull();
+    });
+    expect(decisionPatchUrls).toHaveLength(0);
+    expect(latestAi.appliedSuggestionId).toBeNull();
+    expect(latestAi.error?.status).toBe(422);
+    expect(latestAi.error?.fieldErrors.ai_suggestion_id).toMatch(/another post/i);
+    expect(screen.getByLabelText('Post text')).toHaveValue('Post B text');
+
+    await act(async () => {
+      const res = await latestAi.editSuggestion('sug-edit-new', 'Override');
+      expect(res).toBeNull();
+    });
+    expect(decisionPatchUrls).toHaveLength(0);
+    expect(latestAi.appliedSuggestionId).toBeNull();
+    expect(latestAi.error?.fieldErrors.ai_suggestion_id).toMatch(/creating a new post/i);
     cleanup();
 
-    // 4. `/posts/new` also excludes post-A's edit suggestion
-    renderRoutes(editRoutes, ['/posts/new']);
-    await waitFor(() => {
-      expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-server:pending');
-      expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-a');
-    });
-    cleanup();
-
-    // 5. Returning to `/posts/post-A/edit` restores `sug-edit-a` in pendingSuggestions
+    // 4. Returning to `/posts/post-A/edit` with cleared sessionStorage still shows `sug-edit-a` (FR-67 across tabs/devices).
+    clearComposerSessionStore();
+    simulateUnfilteredBackend = false;
     renderRoutes(editRoutes, ['/posts/post-A/edit']);
     await waitFor(() => {
       expect(screen.getByTestId('ai-pending-suggestions')).toHaveTextContent('sug-edit-a:pending');
     });
+    expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-b');
+    expect(screen.getByTestId('ai-pending-suggestions')).not.toHaveTextContent('sug-edit-new');
   });
 
   it('warns before overwriting newer manual composer edits and applies only after confirmation', async () => {
@@ -1745,6 +1839,8 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     const editSuggestionItem = makeSuggestion({
       id: 'sug-edit-warn',
       request_id: 'req-edit-warn',
+      kind: 'post_edit',
+      source_post_id: 'post-42',
       source_text: 'Original post body',
       content: 'AI tightened body',
     });

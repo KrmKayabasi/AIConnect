@@ -29,13 +29,7 @@ import {
   type AiFieldErrors,
   type MappedAiError,
 } from '../api';
-import {
-  buildComposerScopeKey,
-  getRequestInput,
-  readEditRequestScopes,
-  saveEditRequestScope,
-  saveRequestInput,
-} from './composerSessionStore';
+import { getRequestInput, saveRequestInput } from './composerSessionStore';
 
 export interface MediaInferenceValidation {
   valid: boolean;
@@ -143,6 +137,24 @@ export function hasUnsavedEditsSinceSource(
   return suggestion.source_text !== null && body !== suggestion.source_text;
 }
 
+/**
+ * Return true when a suggestion can safely be shown and applied in the active composer
+ * (`/posts/new` when `sourcePostId` is omitted, or `/posts/:id/edit` when provided).
+ *
+ * `post_draft` and `media_inference` suggestions are unbound and usable everywhere; `post_edit`
+ * suggestions must match the target `source_post_id` (`null` for new posts).
+ */
+export function isSuggestionApplicableToComposer(
+  suggestion: Pick<AISuggestionResponse, 'kind' | 'source_post_id' | 'source_text'>,
+  sourcePostId?: string,
+): boolean {
+  const isEdit = suggestion.kind === 'post_edit' || suggestion.source_text !== null;
+  if (!isEdit) {
+    return true;
+  }
+  return (suggestion.source_post_id ?? null) === (sourcePostId ?? null);
+}
+
 function makeValidationError(fieldErrors: AiFieldErrors): MappedAiError {
   const message =
     fieldErrors.prompt ??
@@ -242,7 +254,6 @@ export function useComposerAi({
   const [noticeRequiredFromError, setNoticeRequiredFromError] = useState(false);
   const [error, setError] = useState<MappedAiError | null>(null);
 
-  const currentScope = buildComposerScopeKey(sourcePostId);
   const queriesEnabled = enabled || panelActive;
 
   const noticeQuery = useAiNotice({ enabled: queriesEnabled });
@@ -250,21 +261,21 @@ export function useComposerAi({
   const requestsQuery = useAiRequests({ enabled: queriesEnabled, pollIntervalMs });
   const createRequestMutation = useCreateAiRequest();
   const cancelRequestMutation = useCancelAiRequest();
-  const suggestionsQuery = useAiSuggestions({ status: 'pending', enabled: queriesEnabled });
+  const suggestionsQuery = useAiSuggestions({
+    status: 'pending',
+    forPostId: sourcePostId ?? null,
+    forNewPost: !sourcePostId,
+    enabled: queriesEnabled,
+  });
   const decideMutation = useDecideAiSuggestion();
 
-  const pendingSuggestions = useMemo(() => {
-    // Re-evaluate whenever a new request input or edit scope is saved in this composer.
-    void sessionStoreVersion;
-    const editScopes = readEditRequestScopes();
-    return suggestionsQuery.items.filter((item) => {
-      if (item.status !== 'pending') {
-        return false;
-      }
-      const recordedScope = editScopes[item.request_id];
-      return !recordedScope || recordedScope === currentScope;
-    });
-  }, [suggestionsQuery.items, currentScope, sessionStoreVersion]);
+  const pendingSuggestions = useMemo(
+    () =>
+      suggestionsQuery.items.filter(
+        (item) => item.status === 'pending' && isSuggestionApplicableToComposer(item, sourcePostId),
+      ),
+    [suggestionsQuery.items, sourcePostId],
+  );
 
   const needsNotice = useMemo(() => {
     if (noticeRequiredFromError) {
@@ -299,9 +310,6 @@ export function useComposerAi({
       try {
         const created = await createRequestMutation.mutateAsync(payload);
         saveRequestInput(created.id, payload);
-        if (payload.kind === 'post_edit') {
-          saveEditRequestScope(created.id, currentScope);
-        }
         setSessionRequestIds((prev) => (prev.includes(created.id) ? prev : [...prev, created.id]));
         setSessionStoreVersion((prev) => prev + 1);
         setNoticeRequiredFromError(false);
@@ -314,7 +322,7 @@ export function useComposerAi({
         return null;
       }
     },
-    [createRequestMutation, currentScope],
+    [createRequestMutation],
   );
 
   const hasRetryInputs = useCallback(
@@ -439,6 +447,17 @@ export function useComposerAi({
     ): Promise<AISuggestionResponse | null> => {
       setError(null);
       const cached = findCachedSuggestion(suggestionId);
+      if (cached && !isSuggestionApplicableToComposer(cached, sourcePostId)) {
+        setPendingOverwrite(null);
+        setError(
+          makeValidationError({
+            ai_suggestion_id: cached.source_post_id
+              ? 'This edit suggestion belongs to another post and cannot be applied here.'
+              : 'This edit suggestion is only valid when creating a new post.',
+          }),
+        );
+        return null;
+      }
       if (
         !options.forceReplace &&
         cached &&
@@ -471,7 +490,7 @@ export function useComposerAi({
         return null;
       }
     },
-    [body, decideMutation, findCachedSuggestion, setBody],
+    [body, decideMutation, findCachedSuggestion, setBody, sourcePostId],
   );
 
   const acceptSuggestion = useCallback(

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import Date, Row, and_, cast, func, or_, select, tuple_, update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, contains_eager
 
 from app.core.pagination import KeysetCursor
 from app.modules.ai_assistant.models import (
@@ -246,22 +246,42 @@ def suggestion_page(
     user_id: uuid.UUID,
     status: AISuggestionStatus | None,
     request_id: uuid.UUID | None,
+    for_post_id: uuid.UUID | None = None,
+    for_new_post: bool = False,
     after: KeysetCursor | None,
     limit: int,
 ) -> list[AISuggestion]:
     """Keyset page of the caller's suggestions, newest first, optionally filtered.
 
-    Ownership is enforced by joining through the parent ai_requests row.
+    Ownership is enforced by joining through the parent ai_requests row. When composer
+    scoping (`for_post_id` or `for_new_post`) is requested, `post_edit` suggestions
+    whose `source_post_id` does not match the target composer are excluded on the server
+    so client-side filtering never suffers from pagination starvation.
     """
     stmt = (
         select(AISuggestion)
-        .join(AIRequest, AISuggestion.request_id == AIRequest.id)
+        .join(AISuggestion.request)
+        .options(contains_eager(AISuggestion.request))
         .where(AIRequest.user_id == user_id)
     )
     if status is not None:
         stmt = stmt.where(AISuggestion.status == status)
     if request_id is not None:
         stmt = stmt.where(AISuggestion.request_id == request_id)
+    if for_post_id is not None:
+        stmt = stmt.where(
+            or_(
+                AIRequest.kind != AIRequestKind.POST_EDIT,
+                AIRequest.source_post_id == for_post_id,
+            )
+        )
+    elif for_new_post:
+        stmt = stmt.where(
+            or_(
+                AIRequest.kind != AIRequestKind.POST_EDIT,
+                AIRequest.source_post_id.is_(None),
+            )
+        )
     if after:
         stmt = stmt.where(
             tuple_(AISuggestion.created_at, AISuggestion.id) < (after.created_at, after.id)
