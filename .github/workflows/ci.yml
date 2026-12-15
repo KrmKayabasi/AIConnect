@@ -169,13 +169,15 @@ jobs:
 
       # docs/api/openapi.json is the API contract (docs/api/README.md, section 6).
       # It must match the routes and schemas in this commit.
-      - name: Check OpenAPI file is up to date
+      - name: Check OpenAPI and Markdown reference are up to date
         run: |
-          python scripts/export_openapi.py --output "$RUNNER_TEMP/openapi.json"
-          if ! diff -u ../docs/api/openapi.json "$RUNNER_TEMP/openapi.json"; then
-            echo "::error file=docs/api/openapi.json::docs/api/openapi.json is out of date. Run 'python backend/scripts/export_openapi.py' and commit the result."
-            exit 1
-          fi
+          python scripts/export_openapi.py --output "$RUNNER_TEMP/openapi.json" --markdown
+          for file in openapi.json reference.md; do
+            if ! diff -u "../docs/api/$file" "$RUNNER_TEMP/$file"; then
+              echo "::error file=docs/api/$file::Run 'python backend/scripts/export_openapi.py --markdown' and commit the result."
+              exit 1
+            fi
+          done
 
       - name: Apply migrations
         run: alembic upgrade head
