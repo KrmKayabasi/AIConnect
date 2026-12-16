@@ -23,6 +23,7 @@ E2E_SEED_ENV = SEED_ADMIN_USERNAME=e2e_admin SEED_ADMIN_EMAIL=e2e_admin@example.
         config-check migrate migrate-status search-reindex ai-usage test test-backend test-backend-cov test-frontend \
         lint format format-check typecheck build-frontend audit ci \
         e2e e2e-install
+        lint format format-check typecheck build-frontend audit security-scan ci
 
 help: ## Show this help message
 	@echo "AI Connect — Docker Compose Automation"
@@ -158,6 +159,18 @@ build-frontend: ## Build the frontend production bundle on the host
 audit: ## Audit backend (pip-audit) and frontend (npm audit) dependencies
 	$(BACKEND_EXEC) pip-audit -r requirements.txt -r requirements-dev.txt
 	$(NPM) audit --audit-level=high
+
+security-scan: env ## Run OWASP ZAP baseline scan against frontend and /api/v1 of the full stack
+	$(COMPOSE) --profile full --profile app up -d --build
+	$(COMPOSE) --profile full --profile app up -d --no-recreate --wait --wait-timeout 180 postgres redis minio elasticsearch kafka backend frontend ai-worker event-relay
+	@mkdir -p tests/security/reports && chmod a+rwx tests/security/reports
+	@NET="$$(docker inspect --format '{{range $$k, $$v := .NetworkSettings.Networks}}{{$$k}}{{end}}' "$$($(COMPOSE) ps -q backend)")"; \
+	status=0; \
+	docker run --rm --network "$$NET" -v "$$(pwd)/tests/security:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+		zap-baseline.py -t http://frontend:3000 -j -m 1 -c zap-baseline.conf -r reports/zap-frontend-report.html -I || status=$$?; \
+	docker run --rm --network "$$NET" -v "$$(pwd)/tests/security:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+		zap-baseline.py -t http://backend:8000/api/v1 -z "-openapiurl http://backend:8000/openapi.json -openapitargeturl http://backend:8000" -c zap-baseline.conf -r reports/zap-api-report.html -I || status=$$?; \
+	exit $$status
 
 ci: config-check lint format-check typecheck migrate test-backend-cov test-frontend build-frontend audit build ## Run the same checks as the CI pipeline
 	@echo "All CI checks passed."

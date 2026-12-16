@@ -301,12 +301,14 @@ Response (`Page[T]`):
 - **Endpoints not built yet:** the [endpoint catalogue](endpoints.md) (WBS-3.3b)
   records the plan, subject to backend/frontend PR approval.
 
-`openapi.json` is committed. Re-export it in every PR that adds or changes a route or a schema:
+The [API reference](reference.md) lists implemented operations by module. The exporter
+matches each method and path with the catalogue for role and ownership details.
+Regenerate both files after changing routes, schemas or caller rules:
 
 ```bash
-python backend/scripts/export_openapi.py
+python backend/scripts/export_openapi.py --markdown
 ```
 
-The `backend-test` CI job exports the file again and fails when the result differs from the committed copy, so a stale `openapi.json` cannot be merged.
+The `backend-test` CI job regenerates both files and fails if either differs from its committed copy.
 
 The frontend types in `frontend/src/types/api.ts` and the API client still use an older shape (`message`, `error_code`, `nextCursor`, `hasMore`). They are changed to this document in WBS-4.4b.

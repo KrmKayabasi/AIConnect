@@ -23,6 +23,8 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 3000,
     strictPort: true,
+    // Allow cross-container access via Compose DNS (E2E/ZAP) without disabling host checks.
+    allowedHosts: ['frontend'],
     watch: {
       usePolling: process.env.CHOKIDAR_USEPOLLING === 'true',
       interval: 300,
