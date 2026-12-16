@@ -13,7 +13,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Generator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -165,6 +165,8 @@ def test_edit_suggestion_exposes_diff_and_leaves_source_post_unchanged(
     session.commit()
 
     detail = client.get(f"{API}/ai/suggestions/{suggestion.id}", headers=headers).json()
+    assert detail["kind"] == "post_edit"
+    assert detail["source_post_id"] == post_id
     assert detail["ai_generated"] is True
     assert detail["source_text"] == source_text
     assert detail["diff"] is not None
@@ -445,3 +447,208 @@ def test_post_text_input_builder_sends_only_prompt_and_source_text(session, make
     assert str(member.id) not in rendered
     assert str(request.id) not in rendered
     assert str(request.source_post_id) not in rendered
+
+
+# --------------------------------------------------------------------------- composer scoping
+
+
+def test_suggestion_response_exposes_kind_and_source_post_id_across_kinds_and_deleted_post(
+    client, session, make_member, auth_headers
+) -> None:
+    member = make_member()
+    headers = auth_headers(member)
+    post_a = client.post(f"{API}/posts", json={"body": "Post A"}, headers=headers).json()["id"]
+
+    draft = _suggestion(
+        session,
+        _completed_request(
+            session,
+            member,
+            kind=AIRequestKind.POST_DRAFT,
+            source_post_id=uuid.UUID(post_a),
+        ),
+        content="Draft suggestion.",
+    )
+    inference = _suggestion(
+        session,
+        _completed_request(session, member, kind=AIRequestKind.MEDIA_INFERENCE),
+        content="Caption suggestion.",
+    )
+    unbound_edit = _suggestion(
+        session,
+        _completed_request(
+            session,
+            member,
+            kind=AIRequestKind.POST_EDIT,
+            source_text="Composer draft.",
+            source_post_id=None,
+        ),
+        content="Improved composer draft.",
+    )
+    bound_edit = _suggestion(
+        session,
+        _completed_request(
+            session,
+            member,
+            kind=AIRequestKind.POST_EDIT,
+            source_text="Post A",
+            source_post_id=uuid.UUID(post_a),
+        ),
+        content="Improved Post A.",
+    )
+    session.commit()
+
+    by_id = {
+        item["id"]: item
+        for item in client.get(f"{API}/ai/suggestions?status=pending", headers=headers).json()[
+            "items"
+        ]
+    }
+    assert by_id[str(draft.id)]["kind"] == "post_draft"
+    assert by_id[str(draft.id)]["source_post_id"] is None
+    assert by_id[str(inference.id)]["kind"] == "media_inference"
+    assert by_id[str(inference.id)]["source_post_id"] is None
+    assert by_id[str(unbound_edit.id)]["kind"] == "post_edit"
+    assert by_id[str(unbound_edit.id)]["source_post_id"] is None
+    assert by_id[str(bound_edit.id)]["kind"] == "post_edit"
+    assert by_id[str(bound_edit.id)]["source_post_id"] == post_a
+
+    # Deleting the source post must not clear or break the persisted binding (no FK).
+    assert client.delete(f"{API}/posts/{post_a}", headers=headers).status_code == 204
+    bound_after_delete = client.get(f"{API}/ai/suggestions/{bound_edit.id}", headers=headers)
+    assert bound_after_delete.status_code == 200
+    assert bound_after_delete.json()["kind"] == "post_edit"
+    assert bound_after_delete.json()["source_post_id"] == post_a
+
+
+def test_list_suggestions_composer_scoping_and_pagination_starvation(
+    client, session, make_member, auth_headers
+) -> None:
+    member = make_member()
+    headers = auth_headers(member)
+    post_a = client.post(f"{API}/posts", json={"body": "Post A"}, headers=headers).json()["id"]
+    post_b = client.post(f"{API}/posts", json={"body": "Post B"}, headers=headers).json()["id"]
+
+    base_time = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+
+    def _add(
+        *,
+        offset_seconds: int,
+        kind: AIRequestKind,
+        content: str,
+        source_text: str | None = None,
+        source_post_id: uuid.UUID | None = None,
+    ) -> AISuggestion:
+        req = _completed_request(
+            session,
+            member,
+            kind=kind,
+            source_text=source_text,
+            source_post_id=source_post_id,
+        )
+        sug = _suggestion(session, req, content=content)
+        ts = base_time + timedelta(seconds=offset_seconds)
+        sug.created_at = ts
+        sug.updated_at = ts
+        return sug
+
+    draft = _add(
+        offset_seconds=1,
+        kind=AIRequestKind.POST_DRAFT,
+        content="Draft",
+        source_post_id=uuid.UUID(post_b),
+    )
+    edit_a = _add(
+        offset_seconds=2,
+        kind=AIRequestKind.POST_EDIT,
+        content="Edit for A",
+        source_text="Post A",
+        source_post_id=uuid.UUID(post_a),
+    )
+    unbound_edit = _add(
+        offset_seconds=3,
+        kind=AIRequestKind.POST_EDIT,
+        content="Edit for new post",
+        source_text="New post text",
+        source_post_id=None,
+    )
+    # Create 3 newer edits bound to post_b so an unscoped limit=2 page would starve post_a & new.
+    edits_b = [
+        _add(
+            offset_seconds=10 + idx,
+            kind=AIRequestKind.POST_EDIT,
+            content=f"Edit for B #{idx}",
+            source_text="Post B",
+            source_post_id=uuid.UUID(post_b),
+        )
+        for idx in range(3)
+    ]
+    inference = _add(
+        offset_seconds=20,
+        kind=AIRequestKind.MEDIA_INFERENCE,
+        content="Image caption",
+    )
+    session.commit()
+
+    def _collect_ids(query: str) -> list[str]:
+        collected: list[str] = []
+        cursor: str | None = None
+        while True:
+            suffix = f"&cursor={cursor}" if cursor else ""
+            res = client.get(f"{API}/ai/suggestions?{query}{suffix}", headers=headers)
+            assert res.status_code == 200, res.text
+            payload = res.json()
+            collected.extend(item["id"] for item in payload["items"])
+            cursor = payload["next_cursor"]
+            if cursor is None:
+                break
+        return collected
+
+    # Unscoped retains all 7 suggestions for backwards compatibility.
+    all_ids = _collect_ids("status=pending&limit=5")
+    assert len(all_ids) == 7
+
+    # New-post scope keeps inference, draft, and unbound edit; excludes all post-bound edits.
+    assert _collect_ids("status=pending&for_new_post=true&limit=2") == [
+        str(inference.id),
+        str(unbound_edit.id),
+        str(draft.id),
+    ]
+
+    # Editing post_a with limit=2 skips newer post_b edits on the server (no pagination starvation).
+    page1_a = client.get(
+        f"{API}/ai/suggestions?status=pending&for_post_id={post_a}&limit=2", headers=headers
+    )
+    assert page1_a.status_code == 200
+    assert [item["id"] for item in page1_a.json()["items"]] == [str(inference.id), str(edit_a.id)]
+    assert page1_a.json()["next_cursor"] is not None
+
+    assert _collect_ids(f"status=pending&for_post_id={post_a}&limit=2") == [
+        str(inference.id),
+        str(edit_a.id),
+        str(draft.id),
+    ]
+
+    # Editing post_b excludes edit_a and unbound_edit, keeping its own edits + draft + inference.
+    assert _collect_ids(f"status=pending&for_post_id={post_b}&limit=3") == [
+        str(inference.id),
+        str(edits_b[2].id),
+        str(edits_b[1].id),
+        str(edits_b[0].id),
+        str(draft.id),
+    ]
+
+    # Cursor from one scope cannot be replayed against another scope.
+    wrong_scope_cursor = client.get(
+        f"{API}/ai/suggestions?status=pending&for_post_id={post_b}&cursor={page1_a.json()['next_cursor']}",
+        headers=headers,
+    )
+    assert wrong_scope_cursor.status_code == 422
+
+    # Combining both mutually exclusive composer scope parameters returns 422.
+    combined = client.get(
+        f"{API}/ai/suggestions?status=pending&for_post_id={post_a}&for_new_post=true",
+        headers=headers,
+    )
+    assert combined.status_code == 422
+    assert combined.json()["errors"][0]["field"] == "for_post_id"

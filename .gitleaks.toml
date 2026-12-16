@@ -1,0 +1,54 @@
+# Gitleaks configuration for AI Connect (NFR-06, WBS-12.3a).
+# Scans the full git history and allow-lists only documented placeholders, throwaway
+# CI/test credentials, and synthetic secret-masking canaries — each with a written reason.
+
+title = "AI Connect Secret Scan (NFR-06)"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Documented placeholder values in .env.example (not real credentials)."
+condition = "AND"
+paths = [
+  '''^\.env\.example$''',
+]
+regexes = [
+  '''postgres_password''',
+  '''minio_password''',
+  '''CHANGE_ME_use_a_random_secret_of_at_least_32_bytes''',
+  '''your_api_key_here''',
+  '''your_openai_api_key_here''',
+  '''your_anthropic_api_key_here''',
+  '''your_google_api_key_here''',
+  '''change-me''',
+]
+
+[[allowlists]]
+description = "Ephemeral throwaway credentials used only by CI service containers and test/seed fixtures."
+condition = "AND"
+paths = [
+  '''^\.github/workflows/ci\.yml$''',
+  '''^backend/(tests|scripts)/''',
+]
+regexes = [
+  '''ci_password''',
+  '''ci_minio_password''',
+  '''Test_password_123''',
+  '''Perf_test_password_123''',
+  '''SafePassword123!''',
+  '''An-example-password-123!''',
+  '''9fK!3xPq#7vLm2\$zR8wN''',
+  '''test-only-strong-jwt-key-not-for-production-12345''',
+]
+
+[[allowlists]]
+description = "Synthetic canary key in test_key_management.py used to assert NFR-06 secret masking (not an external API key)."
+condition = "AND"
+paths = [
+  '''^backend/tests/modules/ai_assistant/test_key_management\.py$''',
+  '''^\.gitleaks\.toml$''',
+]
+regexes = [
+  '''sk-sentinel-key-must-never-leak-0123456789''',
+]

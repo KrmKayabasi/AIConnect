@@ -9,12 +9,17 @@ import {
   POST_LIMITS,
 } from '@/config/posts';
 import { useAuth } from '@features/account';
-import { aiKeys, useComposerAi, type ComposerAiController } from '@features/ai-assistant';
+import {
+  AiAssistantPanel,
+  aiKeys,
+  useComposerAi,
+  type ComposerAiController,
+} from '@features/ai-assistant';
 import { ApiError } from '@shared/api/client';
 import { createPost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { BodyCounter } from '../components/BodyCounter';
-import { AiSuggestionsCard, PostingRulesCard } from '../components/ComposerRail';
+import { PostingRulesCard } from '../components/ComposerRail';
 import { MediaStrip } from '../components/MediaStrip';
 import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { useMediaUploads } from '../hooks/useMediaUploads';
@@ -172,7 +177,7 @@ export function PostComposerPage({
     body,
     setBody,
     completedMedia,
-    enabled: Boolean(renderAiAssistant),
+    enabled: true,
     pollIntervalMs: aiPollIntervalMs,
   });
 
@@ -459,8 +464,8 @@ export function PostComposerPage({
       </section>
 
       <aside className="aic-page-rail" aria-label="Posting help">
+        {renderAiAssistant ? renderAiAssistant(ai) : <AiAssistantPanel ai={ai} />}
         <PostingRulesCard />
-        {renderAiAssistant ? renderAiAssistant(ai) : <AiSuggestionsCard />}
       </aside>
 
       <ConfirmModal

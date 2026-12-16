@@ -330,6 +330,9 @@ export function useCreateAiRequest() {
       }
 
       void queryClient.invalidateQueries({ queryKey: aiKeys.requests(), exact: false });
+      if (created.status === 'completed') {
+        void queryClient.invalidateQueries({ queryKey: aiKeys.suggestions() });
+      }
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 403) {
@@ -364,6 +367,8 @@ export function useCancelAiRequest() {
 export interface UseAiSuggestionsOptions {
   status?: AISuggestionStatus;
   requestId?: string | null;
+  forPostId?: string | null;
+  forNewPost?: boolean;
   limit?: number;
   enabled?: boolean;
 }
@@ -372,15 +377,24 @@ export interface UseAiSuggestionsOptions {
  * List AI suggestions with an explicit `status` filter (defaulting to `'pending'`).
  */
 export function useAiSuggestions(options: UseAiSuggestionsOptions = {}) {
-  const { status = 'pending', requestId = null, limit = AI_PAGE_SIZE, enabled = true } = options;
+  const {
+    status = 'pending',
+    requestId = null,
+    forPostId = null,
+    forNewPost = false,
+    limit = AI_PAGE_SIZE,
+    enabled = true,
+  } = options;
 
   const query = useInfiniteQuery({
-    queryKey: aiKeys.suggestionList({ status, requestId }),
+    queryKey: aiKeys.suggestionList({ status, requestId, forPostId, forNewPost }),
     queryFn: ({ pageParam, signal }) =>
       listAiSuggestions(
         {
           status,
           request_id: requestId,
+          for_post_id: forPostId,
+          for_new_post: forNewPost,
           cursor: pageParam,
           limit,
         },

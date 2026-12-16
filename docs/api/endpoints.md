@@ -545,7 +545,7 @@ private prompts, media references or suggestions.
 | GET | `/ai/requests` | Member, own requests only | `C`, `status?`, `kind?` | **200** `CursorPage[AIRequestResponse]` | Common only | FR-61, FR-62, FR-67 |
 | GET | `/ai/requests/{request_id}` | Request owner | Path request UUID | **200** `AIRequestResponse` | `not_found` when missing or not owned | FR-61, FR-62 |
 | PUT | `/ai/requests/{request_id}/status` | Request owner | `AIRequestCancel {status: cancelled}` | **200** `AIRequestResponse` | `not_found`; `conflict` if completed/failed | FR-63 |
-| GET | `/ai/suggestions` | Member, own suggestions only | `C`, `status?` (`pending`, `accepted`, `edited`, `rejected`), `request_id?`; omitted status means all | **200** `CursorPage[AISuggestionResponse]` | Common only | FR-59, FR-67, FR-68 |
+| GET | `/ai/suggestions` | Member, own suggestions only | `C`, `status?` (`pending`, `accepted`, `edited`, `rejected`), `request_id?`, `for_post_id?`, `for_new_post?` (`bool`); omitted status means all; `for_post_id` and `for_new_post=true` are mutually exclusive | **200** `CursorPage[AISuggestionResponse]` | `validation_error` if `for_post_id` and `for_new_post=true` are combined; Common errors | FR-59, FR-67, FR-68 |
 | GET | `/ai/suggestions/{suggestion_id}` | Suggestion owner | Path suggestion UUID | **200** `AISuggestionResponse` | `not_found` when missing or not owned | FR-59, FR-67, FR-68 |
 | PATCH | `/ai/suggestions/{suggestion_id}` | Suggestion owner | `AISuggestionDecision {status: accepted, edited or rejected; content?}` | **200** `AISuggestionResponse` | `not_found`; `conflict` if already decided; `validation_error` | FR-64, FR-65, FR-66, FR-68 |
 
@@ -588,10 +588,12 @@ private prompts, media references or suggestions.
   about the model execution. Retrying submits a **new** `POST /ai/requests` with
   a new ID; it does not reset the failed record or require an action endpoint.
 - Suggestion statuses are exactly `pending`, `accepted`, `edited`, `rejected`.
-  `AISuggestionResponse` contains `{id, request_id, content, status, created_at,
-  decided_at, resulting_post_id, ai_generated: true, source_text?, diff?}`.
-  `source_text` and `diff` are present only for `post_edit` suggestions; they are
-  null/absent for drafts. The diff is derived against the stored source snapshot
+  `AISuggestionResponse` contains `{id, request_id, kind, content, status, created_at,
+  decided_at, resulting_post_id, source_post_id?, ai_generated: true, source_text?, diff?}`.
+  `source_post_id` is non-null only for `post_edit` suggestions bound to an existing post
+  (null for drafts, media inference, and new-post edits), letting composers filter
+  edit suggestions per target post without client-only state. `source_text` and `diff`
+  are present only for `post_edit` suggestions; they are null/absent for drafts and inference. The diff is derived against the stored source snapshot
   (`source_text`) and is a list of word-level segments `{op, text}`, in order,
   where `op` is `equal` (unchanged), `insert` (only in `content`) or `delete`
   (only in `source_text`). `text` preserves original whitespace; concatenating the

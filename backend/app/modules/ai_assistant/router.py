@@ -144,6 +144,7 @@ def update_ai_request_status(
 @router.get(
     "/suggestions",
     response_model=CursorPage[AISuggestionResponse],
+    responses={422: {"model": ErrorResponse}},
     summary="List the caller's AI suggestions, newest first (FR-59, FR-67)",
 )
 def list_ai_suggestions(
@@ -151,6 +152,20 @@ def list_ai_suggestions(
     db: DbSession,
     status: AISuggestionStatus | None = Query(default=None, description="Filter by status"),
     request_id: uuid.UUID | None = Query(default=None, description="Filter by request id"),
+    for_post_id: uuid.UUID | None = Query(
+        default=None,
+        description=(
+            "Scope to suggestions usable when editing this post "
+            "(keeps drafts/inference and edits bound to this post)."
+        ),
+    ),
+    for_new_post: bool = Query(
+        default=False,
+        description=(
+            "Scope to suggestions usable when creating a new post "
+            "(keeps drafts/inference and unbound edits)."
+        ),
+    ),
     cursor: str | None = None,
     limit: Limit = 20,
 ) -> CursorPage[AISuggestionResponse]:
@@ -159,6 +174,8 @@ def list_ai_suggestions(
         user_id=user.id,
         status=status,
         request_id=request_id,
+        for_post_id=for_post_id,
+        for_new_post=for_new_post,
         cursor=cursor,
         limit=limit,
     )

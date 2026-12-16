@@ -55,11 +55,13 @@ export interface AIRequestStatusUpdate {
 export interface AISuggestionResponse {
   id: string;
   request_id: string;
+  kind: AIRequestKind;
   content: string;
   status: AISuggestionStatus;
   created_at: string;
   decided_at: string | null;
   resulting_post_id: string | null;
+  source_post_id: string | null;
   ai_generated: true;
   source_text: string | null;
   diff: DiffSegment[] | null;
@@ -80,6 +82,8 @@ export interface ListAIRequestsParams {
 export interface ListAISuggestionsParams {
   status?: AISuggestionStatus;
   request_id?: string | null;
+  for_post_id?: string | null;
+  for_new_post?: boolean;
   cursor?: string | null;
   limit?: number;
 }

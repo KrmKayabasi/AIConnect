@@ -15,7 +15,7 @@ WBS-12.2 and WBS-12.3.
 | `tests/integration/` | Cross-service checks that need no running stack (e.g. the Docker Compose contract) | `unittest` | `docker` |
 | `tests/e2e/` | End-to-end browser journeys (Playwright) — WBS-12.2 | Playwright | (added in WBS-12.2) |
 | `tests/performance/` | Load tests for the feed and search — WBS-12.3 | (TBD) | (added in WBS-12.3) |
-| `tests/security/` | Authorization and upload-abuse tests — WBS-12.3 | (TBD) | (added in WBS-12.3) |
+| `tests/security/` | XSS fixtures, ZAP baseline rules, NFR-05/06/08 index (`test_authorization_matrix.py`, `test_upload_abuse.py`) | pytest / ZAP / gitleaks | `backend-test`, `gitleaks`, `security-scan` |
 
 **On the course guideline.** The course guide says to keep tests under `tests/`.
 This project follows each ecosystem's convention so the tooling works out of the

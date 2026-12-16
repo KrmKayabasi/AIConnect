@@ -46,6 +46,7 @@ describe('app router', () => {
     '/profile/issues',
     '/u/mira/articles',
     '/u/mira/issues',
+    '/ai-assistant',
   ])('redirects guest visits on %s to sign in instead of 404', async (path) => {
     renderAt(path);
 

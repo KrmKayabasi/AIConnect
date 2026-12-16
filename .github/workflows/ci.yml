@@ -169,13 +169,15 @@ jobs:
 
       # docs/api/openapi.json is the API contract (docs/api/README.md, section 6).
       # It must match the routes and schemas in this commit.
-      - name: Check OpenAPI file is up to date
+      - name: Check OpenAPI and Markdown reference are up to date
         run: |
-          python scripts/export_openapi.py --output "$RUNNER_TEMP/openapi.json"
-          if ! diff -u ../docs/api/openapi.json "$RUNNER_TEMP/openapi.json"; then
-            echo "::error file=docs/api/openapi.json::docs/api/openapi.json is out of date. Run 'python backend/scripts/export_openapi.py' and commit the result."
-            exit 1
-          fi
+          python scripts/export_openapi.py --output "$RUNNER_TEMP/openapi.json" --markdown
+          for file in openapi.json reference.md; do
+            if ! diff -u "../docs/api/$file" "$RUNNER_TEMP/$file"; then
+              echo "::error file=docs/api/$file::Run 'python backend/scripts/export_openapi.py --markdown' and commit the result."
+              exit 1
+            fi
+          done
 
       - name: Apply migrations
         run: alembic upgrade head
@@ -316,3 +318,43 @@ jobs:
 
       - name: Run integration tests
         run: python -m unittest discover -s tests/integration -p "test_*.py" -v
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Scan full git history for secrets (NFR-06)
+        run: >-
+          docker run --rm -v "${{ github.workspace }}:/repo:ro"
+          ghcr.io/gitleaks/gitleaks:latest git /repo
+          --config /repo/.gitleaks.toml --redact --no-banner -v
+
+  security-scan:
+    name: security-scan
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run OWASP ZAP baseline scan (NFR-08)
+        run: make security-scan
+
+      - name: Upload ZAP HTML reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: zap-baseline-report
+          path: tests/security/reports/*.html
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Stop Compose stack
+        if: ${{ always() }}
+        run: make down
+
