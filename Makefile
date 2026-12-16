@@ -10,10 +10,11 @@ NPM = npm --prefix frontend
 
 # Disposable test credentials for the E2E demo stack (override to taste). They are
 # only ever used against the throwaway `make e2e` database, never production data.
+E2E_ADMIN_USERNAME ?= e2e_admin
 E2E_ADMIN_PASSWORD ?= e2e-admin-pass
 E2E_DEMO_PASSWORD ?= e2e-demo-pass
 # Passed to the migrator so scripts/seed.py and scripts/seed_demo.py accept non-placeholder values.
-E2E_SEED_ENV = SEED_ADMIN_USERNAME=e2e_admin SEED_ADMIN_EMAIL=e2e_admin@example.com \
+E2E_SEED_ENV = SEED_ADMIN_USERNAME=$(E2E_ADMIN_USERNAME) SEED_ADMIN_EMAIL=$(E2E_ADMIN_USERNAME)@example.com \
                SEED_ADMIN_PASSWORD=$(E2E_ADMIN_PASSWORD) DEMO_SEED_PASSWORD=$(E2E_DEMO_PASSWORD)
 
 .DEFAULT_GOAL := help
@@ -178,4 +179,5 @@ e2e: e2e-install ## Run the Playwright E2E suite against a full demo stack with 
 	$(E2E_SEED_ENV) $(COMPOSE) run --rm migrator python scripts/seed.py
 	$(E2E_SEED_ENV) $(COMPOSE) run --rm migrator python scripts/seed_demo.py
 	$(COMPOSE) --profile full run --rm search-indexer python -m app.modules.search.reindex
-	cd tests/e2e && E2E_DEMO_PASSWORD=$(E2E_DEMO_PASSWORD) npm test
+	cd tests/e2e && E2E_DEMO_PASSWORD=$(E2E_DEMO_PASSWORD) \
+		E2E_ADMIN_USERNAME=$(E2E_ADMIN_USERNAME) E2E_ADMIN_PASSWORD=$(E2E_ADMIN_PASSWORD) npm test
