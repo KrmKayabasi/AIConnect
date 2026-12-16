@@ -1,4 +1,4 @@
-import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { env } from '@/config/env';
 import { AuthLayout } from '@/layouts/AuthLayout';
 import { MainLayout } from '@/layouts/MainLayout';
@@ -13,7 +13,6 @@ import {
   RegisterPage,
   SettingsPage,
 } from '@features/account';
-import { AiAssistantPage } from '@features/ai-assistant';
 import {
   ArticleDetailPage,
   ArticleEditorPage,
@@ -94,7 +93,7 @@ export const appRoutes: RouteObject[] = [
               </AdminRoute>
             ),
           },
-          { path: '/ai-assistant', element: <AiAssistantPage /> },
+          { path: '/ai-assistant', element: <Navigate to="/posts/new" replace /> },
           { path: '/notifications', element: <NotificationsPage /> },
         ],
       },

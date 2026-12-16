@@ -659,10 +659,11 @@ def compute_word_diff(source: str, target: str) -> list[DiffSegment]:
 
 
 def _suggestion_response(suggestion: AISuggestion) -> AISuggestionResponse:
-    """Serialize a suggestion, adding the source text and diff for edits (FR-59)."""
+    """Serialize a suggestion, adding kind, post binding, source text, and diff (FR-59/67-68)."""
     request = suggestion.request
     is_edit = request.kind == AIRequestKind.POST_EDIT
     source_text = request.source_text if is_edit else None
+    source_post_id = request.source_post_id if is_edit else None
     diff = (
         compute_word_diff(source_text, suggestion.content)
         if is_edit and source_text is not None
@@ -671,11 +672,13 @@ def _suggestion_response(suggestion: AISuggestion) -> AISuggestionResponse:
     return AISuggestionResponse(
         id=suggestion.id,
         request_id=suggestion.request_id,
+        kind=request.kind,
         content=suggestion.content,
         status=suggestion.status,
         created_at=suggestion.created_at,
         decided_at=suggestion.decided_at,
         resulting_post_id=suggestion.resulting_post_id,
+        source_post_id=source_post_id,
         ai_generated=True,
         source_text=source_text,
         diff=diff,
@@ -690,12 +693,26 @@ def list_suggestions(
     limit: int,
     status: AISuggestionStatus | None = None,
     request_id: uuid.UUID | None = None,
+    for_post_id: uuid.UUID | None = None,
+    for_new_post: bool = False,
 ) -> CursorPage[AISuggestionResponse]:
-    """Return the caller's own suggestions, newest first, filtered by status/request (FR-67)."""
-    scope = f"ai_suggestions:{user_id}:{status or ''}:{request_id or ''}"
+    """Return the caller's suggestions, newest first, filtered by status/request/composer."""
+    if for_post_id is not None and for_new_post:
+        raise validation_error("for_post_id", "Cannot combine for_post_id with for_new_post=true.")
+    scope = (
+        f"ai_suggestions:{user_id}:{status or ''}:{request_id or ''}:"
+        f"{for_post_id or ''}:{int(for_new_post)}"
+    )
     after = decode_cursor(cursor, scope)
     rows = repository.suggestion_page(
-        db, user_id=user_id, status=status, request_id=request_id, after=after, limit=limit + 1
+        db,
+        user_id=user_id,
+        status=status,
+        request_id=request_id,
+        for_post_id=for_post_id,
+        for_new_post=for_new_post,
+        after=after,
+        limit=limit + 1,
     )
     page = rows[:limit]
     next_cursor = (

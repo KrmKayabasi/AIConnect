@@ -8028,6 +8028,37 @@
             "description": "Filter by request id"
           },
           {
+            "name": "for_post_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Scope to suggestions usable when editing this post (keeps drafts/inference and edits bound to this post).",
+              "title": "For Post Id"
+            },
+            "description": "Scope to suggestions usable when editing this post (keeps drafts/inference and edits bound to this post)."
+          },
+          {
+            "name": "for_new_post",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Scope to suggestions usable when creating a new post (keeps drafts/inference and unbound edits).",
+              "default": false,
+              "title": "For New Post"
+            },
+            "description": "Scope to suggestions usable when creating a new post (keeps drafts/inference and unbound edits)."
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -8088,14 +8119,14 @@
             "description": "Service Unavailable"
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
-            }
+            },
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -8578,6 +8609,10 @@
             "format": "uuid",
             "title": "Request Id"
           },
+          "kind": {
+            "$ref": "#/components/schemas/AIRequestKind",
+            "description": "Kind of the originating AI request (media_inference, post_draft, or post_edit)."
+          },
           "content": {
             "type": "string",
             "title": "Content"
@@ -8613,6 +8648,19 @@
               }
             ],
             "title": "Resulting Post Id"
+          },
+          "source_post_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Post Id",
+            "description": "Post id this edit suggestion is bound to (post_edit on an existing post only; null for drafts, media inference, and new-post edits)."
           },
           "ai_generated": {
             "type": "boolean",
@@ -8653,6 +8701,7 @@
         "required": [
           "id",
           "request_id",
+          "kind",
           "content",
           "status",
           "created_at"

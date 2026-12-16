@@ -42,6 +42,11 @@ function buildSuggestionsQuery(params?: ListAISuggestionsParams): string {
   if (params?.request_id) {
     search.set('request_id', params.request_id);
   }
+  if (params?.for_post_id) {
+    search.set('for_post_id', params.for_post_id);
+  } else if (params?.for_new_post) {
+    search.set('for_new_post', 'true');
+  }
   if (params?.cursor) {
     search.set('cursor', params.cursor);
   }
