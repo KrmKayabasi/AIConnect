@@ -1789,10 +1789,27 @@
   min-width: 6.5rem;
 }
 
+// X-style: an ink pill to follow; Following is white with a hairline (Paper "FollowButton").
+.aic-follow-btn.btn-primary {
+  --bs-btn-color: var(--aic-bg);
+  --bs-btn-bg: var(--aic-text);
+  --bs-btn-border-color: var(--aic-text);
+  --bs-btn-hover-color: var(--aic-bg);
+  --bs-btn-hover-bg: var(--aic-ink-hover);
+  --bs-btn-hover-border-color: var(--aic-ink-hover);
+  --bs-btn-active-color: var(--aic-bg);
+  --bs-btn-active-bg: var(--aic-ink-hover);
+  --bs-btn-active-border-color: var(--aic-ink-hover);
+  --bs-btn-disabled-bg: var(--aic-text);
+  --bs-btn-disabled-border-color: var(--aic-text);
+  font-weight: 700;
+}
+
 .aic-follow-btn-following {
   --bs-btn-color: var(--aic-text);
-  --bs-btn-bg: var(--aic-wash);
-  --bs-btn-border-color: transparent;
+  --bs-btn-bg: var(--aic-bg);
+  --bs-btn-border-color: var(--aic-control-line);
+  font-weight: 700;
   --bs-btn-hover-color: var(--aic-critical-on-soft);
   --bs-btn-hover-bg: var(--aic-critical-soft);
   --bs-btn-hover-border-color: var(--aic-critical-line);

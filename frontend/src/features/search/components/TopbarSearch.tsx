@@ -7,13 +7,11 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Avatar, ClockIcon, CommunityIcon, SearchIcon } from '@/components/ui';
 import { SEARCH_QUERY_MAX_LENGTH } from '@/config/search';
 import type { SearchHit } from '@/types/search';
 import { searchContent } from '../api/searchApi';
-import { searchKeys } from '../api/queryKeys';
 import { buildSearchUrl, searchHitPath, validateQuery } from '../utils/searchState';
 import { HighlightedText } from './HighlightedText';
 import { clearRecentSearches, readRecentSearches, rememberSearch } from '../utils/recentSearches';
@@ -35,6 +33,59 @@ function useDebounced(value: string, delay: number): string {
     return () => window.clearTimeout(timer);
   }, [value, delay]);
   return debounced;
+}
+
+interface Suggestions {
+  people: SearchHit[];
+  communities: SearchHit[];
+  loading: boolean;
+}
+
+const NO_SUGGESTIONS: Suggestions = { people: [], communities: [], loading: false };
+
+/**
+ * People and communities for `keyword` ('' asks for nothing). A newer keyword aborts the older
+ * request; answers are kept for the session so going back a letter is instant. A failure shows
+ * no suggestions: the "Search for" row still works.
+ */
+function useSuggestions(keyword: string): Suggestions {
+  const cache = useRef(new Map<string, Suggestions>());
+  const [result, setResult] = useState<{ keyword: string; value: Suggestions }>({
+    keyword: '',
+    value: NO_SUGGESTIONS,
+  });
+
+  useEffect(() => {
+    if (!keyword || cache.current.has(keyword)) {
+      return;
+    }
+    const controller = new AbortController();
+    const ask = (type: 'user' | 'community', size: number) =>
+      searchContent({ q: keyword, type, tagId: null, page: 1, size }, controller.signal).then(
+        (page) => page.items,
+      );
+    Promise.all([ask('user', PEOPLE_LIMIT), ask('community', COMMUNITY_LIMIT)])
+      .then(([people, communities]) => {
+        const value = { people, communities, loading: false };
+        cache.current.set(keyword, value);
+        setResult({ keyword, value });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setResult({ keyword, value: NO_SUGGESTIONS });
+        }
+      });
+    return () => controller.abort();
+  }, [keyword]);
+
+  if (!keyword) {
+    return NO_SUGGESTIONS;
+  }
+  const cached = cache.current.get(keyword);
+  if (cached) {
+    return cached;
+  }
+  return result.keyword === keyword ? result.value : { ...NO_SUGGESTIONS, loading: true };
 }
 
 /** One row of the list: where it goes and how it reads. */
@@ -103,25 +154,7 @@ function TopbarSearchForm({
   const keyword = useDebounced(draft.trim(), TYPEAHEAD_DELAY_MS);
   const suggest = open && keyword.length > 0 && !validateQuery(keyword);
 
-  const people = useQuery({
-    queryKey: [...searchKeys.all, 'typeahead', 'user', keyword],
-    queryFn: ({ signal }) =>
-      searchContent({ q: keyword, type: 'user', tagId: null, page: 1, size: PEOPLE_LIMIT }, signal),
-    enabled: suggest,
-    staleTime: 30_000,
-    retry: false,
-  });
-  const communities = useQuery({
-    queryKey: [...searchKeys.all, 'typeahead', 'community', keyword],
-    queryFn: ({ signal }) =>
-      searchContent(
-        { q: keyword, type: 'community', tagId: null, page: 1, size: COMMUNITY_LIMIT },
-        signal,
-      ),
-    enabled: suggest,
-    staleTime: 30_000,
-    retry: false,
-  });
+  const suggestions = useSuggestions(suggest ? keyword : '');
 
   // Close on a click outside the search.
   useEffect(() => {
@@ -140,9 +173,9 @@ function TopbarSearchForm({
   const trimmed = draft.trim();
   const searchAll = (q: string) => `/search?${buildSearchUrl({ q, type: null, tagId: null })}`;
 
-  const peopleHits = suggest ? (people.data?.items ?? []) : [];
-  const communityHits = suggest ? (communities.data?.items ?? []) : [];
-  const loading = suggest && (people.isPending || communities.isPending);
+  const peopleHits = suggest ? suggestions.people : [];
+  const communityHits = suggest ? suggestions.communities : [];
+  const loading = suggest && suggestions.loading;
 
   const groups: { label: string; options: Option[]; action?: ReactNode }[] = [];
   if (trimmed.length === 0) {

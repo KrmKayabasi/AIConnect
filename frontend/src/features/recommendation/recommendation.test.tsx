@@ -179,7 +179,7 @@ describe('WBS-9.4 Recommendation widgets and T-11 removal', () => {
     expect(within(suggestedSection).getByText('#llm')).toBeInTheDocument();
     expect(within(suggestedSection).getByRole('link', { name: 'See all' })).toHaveAttribute(
       'href',
-      '/recommendations',
+      '/explore',
     );
 
     const whoSection = await screen.findByRole('region', { name: 'Who to follow' });
