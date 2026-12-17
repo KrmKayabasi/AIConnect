@@ -11,8 +11,10 @@ import {
 } from '@/components/ui';
 import { env } from '@/config/env';
 import { useAuth } from '@features/account';
+import { SuggestedForYouWidget, WhoToFollowWidget } from '@features/recommendation';
 import { ApiError, API_BASE_URL } from '@shared/api/client';
 import { useHealth } from '@shared/hooks/useHealth';
+import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { normalizeProfilePath } from '@shared/utils/validators';
 import type { PostResponse } from '@/types/feed';
 import { deletePost } from '../api/feedApi';
@@ -83,6 +85,7 @@ export function HomePage() {
   const location = useLocation();
   const queryClient = useQueryClient();
   const locationState = location.state as HomeLocationState | null;
+  const isDesktop = useMediaQuery('(min-width: 1200px)');
 
   const feedQuery = useHomeFeed(isAuthenticated);
   const {
@@ -140,6 +143,13 @@ export function HomePage() {
   };
 
   const posts = flattenPages(feedQuery.data);
+  const inlineWidgets =
+    isAuthenticated && !isDesktop ? (
+      <div className="aic-home-inline-widgets" aria-label="Recommendations">
+        <SuggestedForYouWidget enabled={isAuthenticated} />
+        <WhoToFollowWidget enabled={isAuthenticated} />
+      </div>
+    ) : null;
 
   return (
     <div className="aic-page-grid">
@@ -213,18 +223,14 @@ export function HomePage() {
             <PostCardSkeleton />
             <PostCardSkeleton />
           </div>
-        ) : null}
-
-        {isAuthenticated && feedQuery.isError && !feedQuery.data ? (
+        ) : isAuthenticated && feedQuery.isError && !feedQuery.data ? (
           <ErrorAlert
             title="Could not load your home feed"
             message="Check your connection and try again."
             onRetry={() => void feedQuery.refetch()}
             isRetrying={feedQuery.isRefetching}
           />
-        ) : null}
-
-        {isAuthenticated && feedQuery.data && posts.length === 0 && !hasNextPage ? (
+        ) : isAuthenticated && feedQuery.data && posts.length === 0 && !hasNextPage ? (
           <div className="aic-card">
             <EmptyState
               title="Welcome to AI Connect"
@@ -236,11 +242,24 @@ export function HomePage() {
               }
             />
           </div>
+        ) : isAuthenticated && posts.length > 0 ? (
+          <div className="d-flex flex-column gap-3" aria-label="Home feed first post">
+            <FeedPostCard
+              post={posts[0]}
+              headerActions={
+                user && user.id === posts[0].author.id ? (
+                  <PostOwnerMenu postId={posts[0].id} onDelete={() => setPostToDelete(posts[0])} />
+                ) : undefined
+              }
+            />
+          </div>
         ) : null}
 
-        {isAuthenticated && (posts.length > 0 || (feedQuery.data && hasNextPage)) ? (
+        {inlineWidgets}
+
+        {isAuthenticated && (posts.length > 1 || (feedQuery.data && hasNextPage)) ? (
           <div className="d-flex flex-column gap-3" aria-label="Home feed posts">
-            {posts.map((post) => (
+            {posts.slice(1).map((post) => (
               <FeedPostCard
                 key={post.id}
                 post={post}
@@ -283,7 +302,17 @@ export function HomePage() {
         {env.isDev ? <ConnectivityCheck /> : null}
       </section>
 
-      <aside className="aic-page-rail" aria-label="Shortcuts">
+      <aside
+        className="aic-page-rail"
+        aria-label={isAuthenticated && isDesktop ? 'Recommendations and shortcuts' : 'Shortcuts'}
+      >
+        {isAuthenticated && isDesktop ? (
+          <>
+            <SuggestedForYouWidget enabled={isAuthenticated} />
+            <WhoToFollowWidget enabled={isAuthenticated} />
+          </>
+        ) : null}
+
         <section className="aic-card">
           <form onSubmit={handleOpenProfile} noValidate>
             <h2 className="aic-card-title mb-1">Have a profile link?</h2>

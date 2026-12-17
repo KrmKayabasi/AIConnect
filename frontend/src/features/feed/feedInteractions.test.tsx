@@ -114,6 +114,12 @@ function stubApi(handler: FetchHandler, { signedIn = true }: { signedIn?: boolea
     if (url.endsWith('/health')) {
       return Promise.resolve(jsonResponse({ status: 'ok' }));
     }
+    if (url.includes('/recommendations/content')) {
+      return Promise.resolve(jsonResponse({ items: [], next_cursor: null }));
+    }
+    if (url.includes('/recommendations/users')) {
+      return Promise.resolve(jsonResponse({ items: [] }));
+    }
     if (url.includes('/users/by-username/') || /\/users\/[^/]+\/posts/.test(url)) {
       return Promise.resolve(jsonResponse({ detail: 'Not found' }, 404));
     }

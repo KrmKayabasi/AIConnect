@@ -36,4 +36,10 @@ export {
   uploadMedia,
 } from './api/feedApi';
 export { validateMediaSelection } from './utils/mediaRules';
-export { dedupeById, removePostFromCaches, invalidateCommunityPosts } from './utils/cacheHelpers';
+export {
+  dedupeById,
+  flattenPages,
+  removePostFromCaches,
+  invalidateCommunityPosts,
+} from './utils/cacheHelpers';
+export { formatPostAge, profilePath } from './utils/postFormat';
