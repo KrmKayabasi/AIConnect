@@ -42,6 +42,8 @@ export { sameSortedTagIds } from './tagUtils';
 export type { TagOption } from './tagUtils';
 export { safeMarkdownUrl } from './markdownUrl';
 
+export { OwnerMenu } from './OwnerMenu';
+export type { OwnerMenuProps } from './OwnerMenu';
 export { AiAssistedBadge, PostCard } from './PostCard';
 export type { PostAuthor, PostCardLayout, PostCardProps } from './PostCard';
 

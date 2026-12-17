@@ -78,3 +78,24 @@ export function formatArticleEditedTooltip(
   }
   return `Edited ${formatArticleTimestamp(editedAt)}`;
 }
+
+/** Minutes to read `markdown` at 220 words a minute, at least 1. */
+export function readingMinutes(markdown: string): number {
+  const words = markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .split(/\s+/)
+    .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+  return Math.max(1, Math.round(words / 220));
+}
+
+/** A URL-safe id for a heading, e.g. "Where the detail goes" → "where-the-detail-goes". */
+export function headingSlug(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-+|-+$/g, '') || 'section'
+  );
+}

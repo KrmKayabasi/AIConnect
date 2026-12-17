@@ -4,10 +4,12 @@ import { CheckIcon, CloseIcon, CopyIcon, Dialog, LinkIcon, MailIcon } from '@/co
 export interface ShareDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  /** App path of the post, e.g. `/posts/123`. */
+  /** App path of the item, e.g. `/posts/123`. */
   path: string;
   /** Short text that goes with the link on X, LinkedIn, Reddit and WhatsApp. */
   text?: string;
+  /** What is shared, as the title and the link field say it. */
+  noun?: 'post' | 'article' | 'issue';
 }
 
 interface Target {
@@ -54,7 +56,7 @@ const TARGETS: Target[] = [
 ];
 
 /** Share sheet like YouTube's: one row of destinations and the link with a Copy button. */
-export function ShareDialog({ isOpen, onClose, path, text = '' }: ShareDialogProps) {
+export function ShareDialog({ isOpen, onClose, path, text = '', noun = 'post' }: ShareDialogProps) {
   const titleId = useId();
   const copyRef = useRef<HTMLButtonElement>(null);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -82,7 +84,7 @@ export function ShareDialog({ isOpen, onClose, path, text = '' }: ShareDialogPro
     >
       <div className="aic-share-head">
         <h2 id={titleId} className="aic-share-title">
-          Share post
+          Share {noun}
         </h2>
         <button type="button" className="aic-icon-button" aria-label="Close" onClick={onClose}>
           <CloseIcon size={18} />
@@ -111,7 +113,7 @@ export function ShareDialog({ isOpen, onClose, path, text = '' }: ShareDialogPro
           type="text"
           readOnly
           value={url}
-          aria-label="Post link"
+          aria-label={`${noun[0]!.toUpperCase()}${noun.slice(1)} link`}
           onFocus={(event) => event.currentTarget.select()}
         />
         <button

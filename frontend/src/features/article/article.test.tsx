@@ -451,8 +451,12 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       expect(detailEl?.innerHTML).toBe(previewHtml);
 
       // Metadata: author link, published time, and · edited marker
-      expect(screen.getByRole('link', { name: 'Mira Chen' })).toHaveAttribute('href', '/u/mira');
+      expect(screen.getAllByRole('link', { name: 'Mira Chen' })[0]).toHaveAttribute(
+        'href',
+        '/u/mira',
+      );
       expect(screen.getByText(/· edited/i)).toBeInTheDocument();
+      expect(screen.getByText(/min read/)).toBeInTheDocument();
 
       // Clicking tag chip filters /articles?tag=...
       fireEvent.click(screen.getByRole('link', { name: 'RAG' }));
@@ -488,11 +492,16 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       });
 
       const router = renderApp([`/articles/${article.id}`]);
-      expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute(
+      const openMenu = async () =>
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'More actions for this article' }),
+        );
+      await openMenu();
+      expect(screen.getByRole('menuitem', { name: 'Edit article' })).toHaveAttribute(
         'href',
         `/articles/${article.id}/edit`,
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete article' }));
 
       // Cancel keeps article intact
       const dialog1 = await screen.findByRole('dialog');
@@ -501,7 +510,8 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       expect(screen.getByRole('heading', { name: article.title })).toBeInTheDocument();
 
       // Confirm with error keeps article and shows alert
-      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      await openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete article' }));
       const dialog2 = await screen.findByRole('dialog');
       fireEvent.click(within(dialog2).getByRole('button', { name: 'Delete article' }));
       expect(
@@ -511,7 +521,8 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
 
       // Retry confirm succeeds and navigates to /articles
       failDelete = false;
-      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      await openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete article' }));
       const dialog3 = await screen.findByRole('dialog');
       fireEvent.click(within(dialog3).getByRole('button', { name: 'Delete article' }));
       await waitFor(() => {
@@ -526,9 +537,10 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
         return undefined;
       });
       renderApp([`/articles/${article.id}`]);
-      expect(await screen.findByText('Mira Chen')).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+      expect((await screen.findAllByText('Mira Chen')).length).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.queryByRole('button', { name: 'More actions for this article' }),
+      ).not.toBeInTheDocument();
 
       // Another member sees NO Edit or Delete buttons
       installApi(OTHER_MEMBER, (path) => {
@@ -541,8 +553,10 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       await waitFor(() => {
         expect(screen.getAllByText('Mira Chen').length).toBeGreaterThanOrEqual(1);
       });
-      expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'More actions for this article' }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
     });
 
     it('renders unavailable empty state on 404 article lookup', async () => {

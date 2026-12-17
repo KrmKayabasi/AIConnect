@@ -8,6 +8,8 @@ export { FeedPostCard } from './components/FeedPostCard';
 export { FollowButton } from './components/FollowButton';
 export type { FollowButtonProps } from './components/FollowButton';
 export { ProfileCard } from './components/ProfileCard';
+export { ShareDialog } from './components/ShareDialog';
+export type { ShareDialogProps } from './components/ShareDialog';
 export type { ProfileCardProps } from './components/ProfileCard';
 export { UserList } from './components/UserList';
 export { PostCardSkeleton, UserPostList } from './components/UserPostList';
