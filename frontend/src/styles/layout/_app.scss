@@ -121,18 +121,38 @@ $aic-rail-width: 19.75rem; // 316px
   text-decoration: none;
   @include aic-focus-ring;
 
-  span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  svg {
+    flex: none;
   }
 
   &:hover {
     color: var(--aic-text-2);
   }
 
+  &:focus-within {
+    box-shadow: var(--aic-focus-ring);
+  }
+
   @include media-breakpoint-up(md) {
     display: flex;
+  }
+}
+
+.aic-topbar-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--aic-text);
+  font-size: inherit;
+
+  &::placeholder {
+    overflow: hidden;
+    color: var(--aic-muted);
+    text-overflow: ellipsis;
   }
 }
 
