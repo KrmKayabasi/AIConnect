@@ -105,6 +105,10 @@ shell-db: ## Open interactive psql shell connected to PostgreSQL database
 shell-redis: ## Open interactive redis-cli shell
 	$(COMPOSE) exec redis redis-cli
 
+.PHONY: reset-login-limit
+reset-login-limit: ## Clear sign-in lockouts (Redis keeps them across down/up; they last 15 min)
+	$(COMPOSE) exec redis sh -c "redis-cli --scan --pattern 'rate:login:*' | xargs -r redis-cli del"
+
 migrate: ## Run Alembic database migrations (one-shot migrator; no running backend needed)
 	$(COMPOSE) run --rm migrator
 

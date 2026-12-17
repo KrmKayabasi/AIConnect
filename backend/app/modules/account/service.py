@@ -202,11 +202,17 @@ def ensure_registration_allowed(redis: Redis, client_ip: str | None) -> None:
 
 
 def login(db: Session, redis: Redis, data: LoginRequest, client_ip: str | None) -> AuthResult:
-    """Check the rate limit and the password, then register a new session in Redis."""
+    """Check the rate limit and the password, then register a new session in Redis.
+
+    Only failed attempts use up the limit: a successful sign-in gives its hit back, so
+    signing in and out repeatedly (or several people behind one address) never locks
+    anyone out (NFR-07).
+    """
+    keys = login_rate_limit_keys(data.identifier, client_ip)
     rate_limit.enforce(
         redis,
         _login_rule(),
-        login_rate_limit_keys(data.identifier, client_ip),
+        keys,
         detail="Too many sign-in attempts. Try again later.",
     )
     try:
@@ -222,6 +228,7 @@ def login(db: Session, redis: Redis, data: LoginRequest, client_ip: str | None) 
     session_id = uuid.uuid4()
     refresh_jti = str(uuid.uuid4())
     sessions.create(redis, session_id, user.id, refresh_jti, security.refresh_lifetime_seconds())
+    rate_limit.refund(redis, _login_rule(), keys)
     return AuthResult(
         response=_access_response(user, session_id),
         refresh_token=security.create_refresh_token(user.id, session_id, refresh_jti),

@@ -263,6 +263,14 @@ def test_sixth_attempt_in_window_is_rate_limited(client, user_id):
     assert 0 < retry_after <= get_settings().LOGIN_RATE_LIMIT_WINDOW_SECONDS
 
 
+def test_successful_sign_ins_do_not_use_up_attempts(client, user_id):
+    for _ in range(8):
+        assert sign_in(client).status_code == 200
+    for _ in range(4):
+        assert sign_in(client, password="WrongPassword123").status_code == 401
+    assert sign_in(client).status_code == 200  # fifth attempt, only four failures counted
+
+
 def test_identifier_limit_ignores_case_and_ip_limit_spans_identifiers(client, user_id):
     for identifier in ("alperen_kara", "ALPEREN_KARA", "Alperen_KARA", "alperen_kara", USERNAME):
         sign_in(client, identifier=identifier, password="WrongPassword123")
