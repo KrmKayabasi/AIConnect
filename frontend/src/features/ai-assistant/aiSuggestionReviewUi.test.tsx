@@ -349,8 +349,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     expect(editBtn).toBeDisabled();
 
     // Attach an image -> Describe my media becomes enabled and produces an inference suggestion
-    fireEvent.click(screen.getByRole('tab', { name: /images/i }));
-    fireEvent.change(screen.getByLabelText('Add image'), {
+    fireEvent.change(screen.getByLabelText('Attach media'), {
       target: { files: [makeFile('chart.png', 'image/png')] },
     });
     await waitFor(() => {
@@ -786,7 +785,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     }
   });
 
-  it('redirects /ai-assistant to /posts/new with the AI panel and points the MainLayout nav item to /posts/new', async () => {
+  it('redirects /ai-assistant to /posts/new with the AI panel and offers Post in the side nav', async () => {
     installApi((url) => {
       if (url.endsWith('/users/me/ai-notice')) {
         return jsonResponse(makeNotice());
@@ -805,7 +804,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
       expect(screen.getByRole('heading', { name: 'AI suggestions' })).toBeInTheDocument();
     });
 
-    expect(screen.getByRole('link', { name: 'AI Assistant' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Create a post' })).toHaveAttribute(
       'href',
       '/posts/new',
     );

@@ -1,36 +1,23 @@
 import { Link } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import { Avatar, ErrorAlert } from '@/components/ui';
 import { RECOMMENDATION_WIDGET_SIZE } from '@/config/recommendations';
 import { FollowButton, profilePath, useFollowToggle } from '@features/feed';
 import type { UserSummary } from '@/types/feed';
-import {
-  removeRecommendedUserFromCaches,
-  useUserRecommendations,
-} from '../hooks/recommendationQueries';
+import { useUserRecommendations } from '../hooks/recommendationQueries';
 
 export interface WhoToFollowWidgetProps {
   enabled?: boolean;
   limit?: number;
 }
 
-function RecommendedUserRow({
-  user,
-  onFollowed,
-}: {
-  user: UserSummary;
-  onFollowed: (userId: string) => void;
-}) {
+function RecommendedUserRow({ user }: { user: UserSummary }) {
   const displayName = user.display_name || user.username;
+  // The row stays after a follow and shows "Following", as on X, so a mis-click is easy to undo.
+  // The next refetch of the suggestions leaves the member out.
   const follow = useFollowToggle({
     userId: user.id,
     displayName,
     followed: user.followed_by_me,
-    onSuccess: (isFollowed) => {
-      if (isFollowed) {
-        onFollowed(user.id);
-      }
-    },
   });
 
   return (
@@ -58,13 +45,12 @@ function RecommendedUserRow({
 
 /**
  * Home rail / recommendations rail widget for "Who to follow" (board 21, FR-55, FR-56).
- * Following removes the member after success; a failed follow keeps them with an inline error.
+ * A followed member stays in the list as "Following" until the suggestions are fetched again.
  */
 export function WhoToFollowWidget({
   enabled = true,
   limit = RECOMMENDATION_WIDGET_SIZE,
 }: WhoToFollowWidgetProps) {
-  const queryClient = useQueryClient();
   const { data, isPending, isError, isRefetching, refetch } = useUserRecommendations(
     enabled,
     limit,
@@ -127,10 +113,6 @@ export function WhoToFollowWidget({
     return null;
   }
 
-  const handleFollowed = (userId: string) => {
-    removeRecommendedUserFromCaches(queryClient, userId);
-  };
-
   return (
     <section className="aic-card" aria-labelledby="who-to-follow-heading">
       <div className="aic-rec-widget-header mb-3">
@@ -141,9 +123,12 @@ export function WhoToFollowWidget({
 
       <ul className="aic-user-list">
         {users.map((member) => (
-          <RecommendedUserRow key={member.id} user={member} onFollowed={handleFollowed} />
+          <RecommendedUserRow key={member.id} user={member} />
         ))}
       </ul>
+      <Link to="/explore" className="aic-rec-widget-more">
+        Show more
+      </Link>
     </section>
   );
 }

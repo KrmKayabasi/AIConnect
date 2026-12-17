@@ -107,10 +107,10 @@ export function RecommendationsPage() {
       <section className="aic-page-main" aria-labelledby="recommendations-title">
         <header className="aic-page-header">
           <h1 id="recommendations-title" className="aic-page-title">
-            Suggested for you
+            Explore
           </h1>
           <p className="aic-page-subtitle">
-            Articles and technical issues matched to your interests and recent activity.
+            Articles and issues picked from your tags and activity, and people worth following.
           </p>
         </header>
 

@@ -529,7 +529,8 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
 
     render(<TestAppShell initialEntries={['/']} />);
 
-    const logoutButton = await screen.findByRole('button', { name: 'Log out' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }));
+    const logoutButton = screen.getByRole('menuitem', { name: 'Log out' });
     fireEvent.click(logoutButton);
 
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
@@ -598,7 +599,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     expect(router.state.location.pathname).toBe('/');
 
     // Subsequent navigation to a protected route shows the normal prompt, not stale "Session expired".
-    fireEvent.click(screen.getByRole('link', { name: 'My profile' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Profile' }));
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     expect(screen.getByText('/profile')).toBeInTheDocument();
     expect(screen.queryByText('Session expired')).not.toBeInTheDocument();
@@ -652,7 +653,8 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     setAccessToken(null);
     vi.stubGlobal('fetch', setupActiveSessionFetch());
     const router2 = renderRealLayoutRouter(['/settings']);
-    const navLogout = await screen.findByRole('button', { name: 'Log out' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }));
+    const navLogout = screen.getByRole('menuitem', { name: 'Log out' });
     fireEvent.click(navLogout);
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     expect(router2.state.location.pathname).toBe('/login');
@@ -799,7 +801,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       expect(resolveBootMe).toBeDefined();
     });
     // Navbar must not display Log out before /users/me completes.
-    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Force logout' }));
@@ -812,7 +814,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       expect(screen.getByTestId('boot-status')).toHaveTextContent('guest');
     });
     expect(getAccessToken()).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument();
   });
 
   it('deduplicates rapid Log out clicks and ignores startup getMe 401 without firing onSessionExpired', async () => {
@@ -869,7 +871,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       </AuthProvider>,
     );
 
-    await screen.findByRole('button', { name: 'Log out' });
+    await screen.findByRole('button', { name: 'Account menu' });
     const rapidBtn = screen.getByRole('button', { name: 'Rapid programmatic logout' });
     fireEvent.click(rapidBtn);
     fireEvent.click(rapidBtn);
@@ -1836,7 +1838,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
     });
 
-    const navProfileLink = screen.getByRole('link', { name: 'Your profile' });
+    const navProfileLink = screen.getByRole('button', { name: 'Account menu' });
     expect(navProfileLink).toHaveAttribute('title', 'Alperen K. Updated (@alperen)');
     expect(navProfileLink.querySelector('img')).toHaveAttribute(
       'src',
@@ -1928,7 +1930,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
 
     const router = renderRealLayoutRouter(['/profile/edit']);
     const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
-    const navProfileLink = screen.getByRole('link', { name: 'Your profile' });
+    const navProfileLink = screen.getByRole('button', { name: 'Account menu' });
     expect(navProfileLink.querySelector('img')).toHaveAttribute(
       'src',
       'https://cdn.example.com/initial.webp',
@@ -2045,7 +2047,8 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     const displayNameField = await screen.findByLabelText(/display name/i);
     fireEvent.change(displayNameField, { target: { value: 'Dirty Name' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
 
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');

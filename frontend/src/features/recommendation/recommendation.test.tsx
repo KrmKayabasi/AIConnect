@@ -126,7 +126,7 @@ function renderWithApp(ui: React.ReactElement, initialPath = '/') {
   const router = createMemoryRouter(
     [
       { path: '/', element: ui },
-      { path: '/recommendations', element: <RecommendationsPage /> },
+      { path: '/explore', element: <RecommendationsPage /> },
       { path: '/articles/:articleId', element: <div>Article Detail</div> },
       { path: '/issues/:issueId', element: <div>Issue Detail</div> },
       { path: '/u/:username', element: <div>Profile Detail</div> },
@@ -212,7 +212,7 @@ describe('WBS-9.4 Recommendation widgets and T-11 removal', () => {
     expect(screen.queryByRole('heading', { name: 'Who to follow' })).not.toBeInTheDocument();
   });
 
-  it('removes a user from Who to follow after Follow succeeds, and keeps them on failure', async () => {
+  it('keeps a followed member in Who to follow as Following, and shows an error on failure', async () => {
     let failFollow = true;
     stubApi((url, init) => {
       if (url.includes('/feed')) {
@@ -250,10 +250,16 @@ describe('WBS-9.4 Recommendation widgets and T-11 removal', () => {
     failFollow = false;
     fireEvent.click(within(whoSection).getByRole('button', { name: 'Follow Deniz Aksoy' }));
 
-    await waitFor(() => {
-      expect(within(whoSection).queryByText('Deniz Aksoy')).not.toBeInTheDocument();
-    });
+    // As on X, the row stays and turns into Following so a mis-click is easy to undo.
+    expect(
+      await within(whoSection).findByRole('button', { name: 'Following Deniz Aksoy' }),
+    ).toBeInTheDocument();
+    expect(within(whoSection).getByText('Deniz Aksoy')).toBeInTheDocument();
     expect(within(whoSection).getByText('Ece Kaya')).toBeInTheDocument();
+    expect(within(whoSection).getByRole('link', { name: 'Show more' })).toHaveAttribute(
+      'href',
+      '/explore',
+    );
   });
 
   it('retries only the failed recommendation widget without refetching feed or the other widget', async () => {
@@ -299,7 +305,7 @@ describe('WBS-9.4 Recommendation widgets and T-11 removal', () => {
     expect(feedCalls).toBe(feedBefore);
   });
 
-  it('loads cursor pages and Who to follow (limit=20) on /recommendations', async () => {
+  it('loads cursor pages and Who to follow (limit=20) on /explore', async () => {
     const requestedUrls: string[] = [];
     stubApi((url) => {
       requestedUrls.push(url);
@@ -315,7 +321,7 @@ describe('WBS-9.4 Recommendation widgets and T-11 removal', () => {
       return undefined;
     });
 
-    renderWithApp(<RecommendationsPage />, '/recommendations');
+    renderWithApp(<RecommendationsPage />, '/explore');
 
     expect(await screen.findByText('Evaluating retrieval quality')).toBeInTheDocument();
     expect(screen.getByText('Deniz Aksoy')).toBeInTheDocument();

@@ -2,20 +2,6 @@
 
 // App shell helpers used by layouts and pages (not by base components).
 
-.aic-brand-mark {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: var(--aic-radius-md);
-  background-color: var(--aic-accent);
-  color: #ffffff;
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-
 // Active top-nav link: ink text with an ink underline (no colored bar).
 .aic-nav-link.active {
   font-weight: 600;
@@ -145,54 +131,31 @@
 
 .aic-auth-proof {
   display: none;
-  align-items: center;
-  gap: 0.75rem;
-  font-size: var(--aic-text-small);
-  color: var(--aic-text-2);
+  gap: 2rem;
+  margin: 0;
+
+  > div {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 0.125rem;
+  }
+
+  dt {
+    color: var(--aic-muted);
+    font-size: var(--aic-text-meta);
+    font-weight: 500;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--aic-text);
+    font-size: 1.125rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
 
   @include media-breakpoint-up(lg) {
     display: flex;
-  }
-}
-
-.aic-auth-faces {
-  display: flex;
-}
-
-.aic-auth-face {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px #ffffff;
-  font-size: var(--aic-text-micro);
-  font-weight: 600;
-
-  & + & {
-    margin-left: -0.5rem;
-  }
-
-  &--accent {
-    background-color: map.get($aic-light, accent-soft);
-    color: map.get($aic-light, accent-on-soft);
-  }
-
-  &--paper {
-    background-color: #ffffff;
-    color: map.get($aic-light, text);
-  }
-
-  &--ink {
-    background-color: map.get($aic-light, text);
-    color: #ffffff;
-  }
-
-  &--wash {
-    background-color: map.get($aic-light, wash);
-    color: map.get($aic-light, text);
   }
 }
 
@@ -247,4 +210,51 @@
   margin: 1.25rem 0 0;
   font-size: var(--aic-text-meta);
   color: var(--aic-muted);
+}
+
+// Signed-out landing (WelcomePage).
+.aic-welcome {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+
+  .aic-auth-title {
+    text-wrap: balance;
+  }
+
+  .aic-auth-submit {
+    width: 100%;
+    margin-top: 0;
+  }
+}
+
+.aic-welcome-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+
+  strong {
+    font-size: var(--aic-text-small);
+    font-weight: 700;
+  }
+
+  span {
+    color: var(--aic-muted);
+    font-size: var(--aic-text-small);
+  }
+}
+
+.aic-welcome-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }

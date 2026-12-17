@@ -8,6 +8,8 @@ export { Avatar } from './Avatar';
 export type { AvatarProps, AvatarSize, AvatarTone } from './Avatar';
 
 export { ConfirmModal } from './ConfirmModal';
+export { Dialog } from './Dialog';
+export type { DialogProps } from './Dialog';
 export type { ConfirmModalProps, ConfirmModalVariant } from './ConfirmModal';
 
 export { EmptyState } from './EmptyState';
@@ -23,6 +25,9 @@ export type {
   SelectFormFieldProps,
   TextareaFormFieldProps,
 } from './FormField';
+
+export { Logo } from './Logo';
+export type { LogoProps } from './Logo';
 
 export { LoadingSpinner } from './LoadingSpinner';
 export type { LoadingSpinnerProps, SpinnerSize, SpinnerVariant } from './LoadingSpinner';
@@ -45,6 +50,23 @@ export type { ResultDeltaProps, ResultMetric, ResultTrend } from './ResultDelta'
 
 export {
   AlertIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  CopyIcon,
+  ExploreIcon,
+  FullscreenIcon,
+  ImagePlusIcon,
+  LinkIcon,
+  MailIcon,
+  PanelIcon,
+  PauseIcon,
+  PlayIcon,
+  RetryIcon,
+  SendIcon,
+  SortIcon,
+  TrendingIcon,
+  VolumeIcon,
+  VolumeOffIcon,
   ArticleIcon,
   BackIcon,
   BookmarkIcon,

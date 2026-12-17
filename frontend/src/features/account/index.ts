@@ -9,6 +9,7 @@ export {
   getMe,
   getProfile,
   getProfileByUsername,
+  getPlatformStats,
   getTags,
   login as loginRequest,
   logout as logoutRequest,
@@ -23,6 +24,7 @@ export {
 export type { SanitizeAvatarUrlOptions, UploadAvatarOptions } from './api/accountApi';
 export { parseAccountApiError } from './api/accountErrors';
 export type { ParsedAccountError } from './api/accountErrors';
+export { WelcomePage } from './pages/WelcomePage';
 export { LoginPage } from './pages/LoginPage';
 export type { LoginPageProps, LoginFormValues } from './pages/LoginPage';
 export { RegisterPage } from './pages/RegisterPage';

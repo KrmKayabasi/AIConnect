@@ -183,3 +183,18 @@
   padding-top: 0.375rem;
   border-top: 1px solid var(--aic-line);
 }
+
+.aic-rec-widget-more {
+  display: inline-block;
+  margin-top: 0.75rem;
+  color: var(--aic-accent-text);
+  font-size: var(--aic-text-small);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--aic-radius-md);
+  @include aic-focus-ring;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

@@ -1,37 +1,53 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet } from 'react-router-dom';
+import { Logo } from '@/components/ui';
+import { getPlatformStats } from '@features/account';
 
-const COMMUNITY_FACES = [
-  { initials: 'MC', tone: 'accent' },
-  { initials: 'OG', tone: 'paper' },
-  { initials: 'KK', tone: 'ink' },
-  { initials: 'AM', tone: 'wash' },
-] as const;
+const numberFormat = new Intl.NumberFormat('en-US');
 
-// Split auth shell: gradient brand panel (top band below lg) + centered form column.
+function plural(count: number, one: string, many: string) {
+  return `${numberFormat.format(count)} ${count === 1 ? one : many}`;
+}
+
+/** Live member and community counts; nothing is shown until they arrive (no made-up figures). */
+function PlatformProof() {
+  const { data } = useQuery({
+    queryKey: ['platform-stats'],
+    queryFn: ({ signal }) => getPlatformStats(signal),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+  if (!data || data.members === 0) {
+    return null;
+  }
+  return (
+    <dl className="aic-auth-proof">
+      <div>
+        <dt>Members</dt>
+        <dd>{plural(data.members, 'builder', 'builders')}</dd>
+      </div>
+      {data.communities > 0 ? (
+        <div>
+          <dt>Communities</dt>
+          <dd>{plural(data.communities, 'community', 'communities')}</dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
+// Split auth shell: brand panel (top band below lg) + centered form column.
 export function AuthLayout() {
   return (
     <div className="aic-auth">
       <aside className="aic-auth-panel">
         <Link to="/" className="aic-auth-brand" aria-label="AI Connect home">
-          <span className="aic-brand-mark" aria-hidden="true">
-            A
-          </span>
-          <span>AI Connect</span>
+          <Logo size={32} />
         </Link>
 
         <div className="aic-auth-pitch">
           <p className="aic-auth-headline">Where AI builders share what actually worked.</p>
-
-          <div className="aic-auth-proof">
-            <div className="aic-auth-faces" aria-hidden="true">
-              {COMMUNITY_FACES.map((face) => (
-                <span key={face.initials} className={`aic-auth-face aic-auth-face--${face.tone}`}>
-                  {face.initials}
-                </span>
-              ))}
-            </div>
-            <span>Join 2,400+ builders in 38 communities</span>
-          </div>
+          <PlatformProof />
         </div>
       </aside>
 

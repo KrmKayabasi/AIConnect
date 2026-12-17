@@ -1,26 +1,26 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArticleIcon,
-  Avatar,
   CommunityIcon,
+  ExploreIcon,
   HomeIcon,
   IssueIcon,
-  LogOutIcon,
+  Logo,
   MenuIcon,
+  PanelIcon,
   PlusIcon,
   ProfileIcon,
-  RecommendationIcon,
   ReviewIcon,
   SearchIcon,
-  SettingsIcon,
-  SparkleIcon,
   TagIcon,
 } from '@/components/ui';
 import { env } from '@/config/env';
 import { useAuth } from '@features/account';
 import { TopbarSearch } from '@features/search';
+import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { buildLoginRedirectUrl, isAuthRoutePath } from '@shared/utils/navigation';
+import { AccountMenu } from './AccountMenu';
 
 interface NavItem {
   label: string;
@@ -29,44 +29,49 @@ interface NavItem {
   icon: ReactNode;
 }
 
+// One short list of destinations, like X's left column. Creating, settings and sign-out live
+// in the "Post" button and the account menu, not as navigation items.
 const NAV_ITEMS: NavItem[] = [
-  {
-    label: 'Home',
-    to: '/',
-    end: true,
-    icon: <HomeIcon />,
-  },
-  { label: 'Articles', to: '/articles', icon: <ArticleIcon /> },
-  {
-    label: 'Issues',
-    to: '/issues',
-    icon: <IssueIcon />,
-  },
-  {
-    label: 'Communities',
-    to: '/communities',
-    icon: <CommunityIcon />,
-  },
-  {
-    label: 'Recommendations',
-    to: '/recommendations',
-    icon: <RecommendationIcon />,
-  },
-  {
-    label: 'AI Assistant',
-    to: '/posts/new',
-    icon: <SparkleIcon size={20} />,
-  },
-  {
-    label: 'My profile',
-    to: '/profile',
-    icon: <ProfileIcon />,
-  },
+  { label: 'Home', to: '/', end: true, icon: <HomeIcon size={22} /> },
+  { label: 'Explore', to: '/explore', icon: <ExploreIcon size={22} /> },
+  { label: 'Articles', to: '/articles', icon: <ArticleIcon size={22} /> },
+  { label: 'Issues', to: '/issues', icon: <IssueIcon size={22} /> },
+  { label: 'Communities', to: '/communities', icon: <CommunityIcon size={22} /> },
+  { label: 'Profile', to: '/profile', icon: <ProfileIcon size={22} /> },
 ];
 
+const ADMIN_ITEMS: NavItem[] = [
+  { label: 'Review queue', to: '/admin/communities', icon: <ReviewIcon size={22} /> },
+  { label: 'Taxonomy', to: '/admin/taxonomy', icon: <TagIcon size={22} /> },
+];
+
+// Phones get X's bottom tab bar for the main destinations.
+const TAB_ITEMS: NavItem[] = [
+  { label: 'Home', to: '/', end: true, icon: <HomeIcon size={24} /> },
+  { label: 'Explore', to: '/explore', icon: <ExploreIcon size={24} /> },
+  { label: 'Communities', to: '/communities', icon: <CommunityIcon size={24} /> },
+  { label: 'Profile', to: '/profile', icon: <ProfileIcon size={24} /> },
+];
+
+const COLLAPSE_KEY = 'aic.nav.collapsed';
+const DESKTOP_QUERY = '(min-width: 992px)';
+
+function readCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(COLLAPSE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function navClass({ isActive }: { isActive: boolean }) {
+  return `aic-sidenav-link ${isActive ? 'is-active' : ''}`.trim();
+}
+
 /**
- * App shell (v4, Reddit-style): full-width top bar with search and Create, a left navigation
- * column (a drawer below 992px) and a light-gray canvas where pages place white cards.
+ * App shell (v5): top bar with the logo, search and the account menu; a left navigation
+ * column that collapses to an icon rail on desktop (a drawer on smaller screens); and a
+ * bottom tab bar on phones.
  */
 export function MainLayout() {
   const {
@@ -79,10 +84,12 @@ export function MainLayout() {
   } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const closeMenu = () => setMenuOpen(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
 
   // Close the drawer on navigation.
   useEffect(() => {
@@ -104,6 +111,22 @@ export function MainLayout() {
     }
   }, [sessionExpired, location, navigate, consumeSessionExpiredRedirect, clearSessionExpired]);
 
+  const toggleNavigation = () => {
+    if (!isDesktop) {
+      setMenuOpen((open) => !open);
+      return;
+    }
+    setCollapsed((value) => {
+      const next = !value;
+      try {
+        window.localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
+      } catch {
+        // Private mode: the choice just isn't remembered.
+      }
+      return next;
+    });
+  };
+
   const handleLogout = async () => {
     if (isLoggingOut) {
       return;
@@ -121,8 +144,26 @@ export function MainLayout() {
     }
   };
 
+  const isRail = isDesktop && collapsed;
+  const isAdmin = isAuthenticated && user?.role === 'admin';
+
+  const renderLink = (item: NavItem) => (
+    <li key={item.to}>
+      <NavLink
+        to={item.to}
+        end={item.end}
+        onClick={closeMenu}
+        className={navClass}
+        title={isRail ? item.label : undefined}
+      >
+        {item.icon}
+        <span className="aic-sidenav-label">{item.label}</span>
+      </NavLink>
+    </li>
+  );
+
   return (
-    <div className="aic-app">
+    <div className={`aic-app ${isRail ? 'is-nav-collapsed' : ''}`.trim()}>
       <a href="#aic-main" className="aic-skip-link">
         Skip to content
       </a>
@@ -131,19 +172,19 @@ export function MainLayout() {
         <div className="aic-topbar-start">
           <button
             type="button"
-            className="aic-topbar-icon aic-menu-toggle"
+            className="aic-topbar-icon"
             aria-controls="aic-sidenav"
-            aria-expanded={menuOpen}
-            aria-label="Toggle navigation"
-            onClick={() => setMenuOpen((open) => !open)}
+            aria-expanded={isDesktop ? !collapsed : menuOpen}
+            aria-label={isDesktop ? 'Collapse navigation' : 'Toggle navigation'}
+            title={
+              isDesktop ? (collapsed ? 'Expand navigation' : 'Collapse navigation') : undefined
+            }
+            onClick={toggleNavigation}
           >
-            <MenuIcon />
+            {isDesktop ? <PanelIcon /> : <MenuIcon />}
           </button>
-          <Link to="/" className="aic-brand" aria-label="aiconnect" onClick={closeMenu}>
-            <span className="aic-brand-mark aic-brand-mark-round" aria-hidden="true">
-              A
-            </span>
-            <span className="aic-brand-wordmark">aiconnect</span>
+          <Link to="/" className="aic-brand" aria-label="AI Connect home" onClick={closeMenu}>
+            <Logo size={30} />
           </Link>
         </div>
 
@@ -151,30 +192,16 @@ export function MainLayout() {
 
         <div className="aic-topbar-end">
           <Link to="/search" className="aic-topbar-icon aic-topbar-search-icon" aria-label="Search">
-            <SearchIcon />
+            <SearchIcon size={20} />
           </Link>
           {isAuthenticated && user ? (
-            <>
-              <Link to="/posts/new" className="aic-topbar-create" aria-label="Create">
-                <PlusIcon size={18} />
-                <span className="aic-topbar-create-label">Create</span>
-              </Link>
-              <Link
-                to="/profile"
-                className="d-inline-flex"
-                title={`${user.displayName} (@${user.username})`}
-                aria-label="Your profile"
-              >
-                <Avatar
-                  name={user.displayName}
-                  initials={user.initials}
-                  src={user.avatarUrl}
-                  size="sm"
-                  tone="accent"
-                  decorative
-                />
-              </Link>
-            </>
+            <AccountMenu
+              user={user}
+              isLoggingOut={isLoggingOut}
+              onLogout={() => {
+                void handleLogout();
+              }}
+            />
           ) : (
             <>
               <NavLink
@@ -197,87 +224,37 @@ export function MainLayout() {
           className={`aic-sidenav ${menuOpen ? 'is-open' : ''}`.trim()}
           aria-label="Main"
         >
-          <ul className="aic-sidenav-list">
-            {NAV_ITEMS.map((item) => (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  end={item.end}
-                  onClick={closeMenu}
-                  className={({ isActive }) =>
-                    `aic-sidenav-link ${isActive ? 'is-active' : ''}`.trim()
-                  }
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </NavLink>
-              </li>
-            ))}
-            {isAuthenticated && user?.role === 'admin' && (
-              <li>
-                <NavLink
-                  className={({ isActive }) =>
-                    `aic-sidenav-link ${isActive ? 'is-active' : ''}`.trim()
-                  }
-                  onClick={closeMenu}
-                  to="/admin/communities"
-                >
-                  <ReviewIcon />
-                  <span>Community review queue</span>
-                </NavLink>
-              </li>
-            )}
-            {isAuthenticated && user?.role === 'admin' ? (
-              <li>
-                <NavLink
-                  to="/admin/taxonomy"
-                  onClick={closeMenu}
-                  className={({ isActive }) =>
-                    `aic-sidenav-link ${isActive ? 'is-active' : ''}`.trim()
-                  }
-                >
-                  <TagIcon />
-                  <span>Taxonomy</span>
-                </NavLink>
-              </li>
-            ) : null}
-          </ul>
+          <div className="aic-sidenav-top">
+            <ul className="aic-sidenav-list">{NAV_ITEMS.map(renderLink)}</ul>
 
-          <div className="aic-sidenav-footer">
-            {isAuthenticated && user ? (
-              <>
-                <NavLink
-                  to="/settings"
-                  onClick={closeMenu}
-                  className={({ isActive }) =>
-                    `aic-sidenav-link ${isActive ? 'is-active' : ''}`.trim()
-                  }
-                >
-                  <SettingsIcon />
-                  <span>Settings</span>
-                </NavLink>
-                <button
-                  type="button"
-                  className="aic-sidenav-link"
-                  disabled={isLoggingOut}
-                  aria-busy={isLoggingOut}
-                  onClick={() => {
-                    void handleLogout();
-                  }}
-                >
-                  <LogOutIcon />
-                  <span>Log out</span>
-                </button>
-              </>
+            {isAuthenticated ? (
+              <Link
+                to="/posts/new"
+                className="aic-sidenav-create"
+                onClick={closeMenu}
+                aria-label="Create a post"
+                title={isRail ? 'Create a post' : undefined}
+              >
+                <PlusIcon size={20} strokeWidth={2.5} />
+                <span className="aic-sidenav-label">Post</span>
+              </Link>
             ) : null}
-            <div className="aic-sidenav-meta">
-              <span>AI Connect · BLG 411E</span>
-              {env.isDev ? (
-                <Link to="/style-guide" className="aic-sidenav-dev">
-                  Dev: Style guide
-                </Link>
-              ) : null}
-            </div>
+
+            {isAdmin ? (
+              <div className="aic-sidenav-group">
+                <p className="aic-sidenav-heading">Admin</p>
+                <ul className="aic-sidenav-list">{ADMIN_ITEMS.map(renderLink)}</ul>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="aic-sidenav-meta">
+            <span>AI Connect · BLG 411E</span>
+            {env.isDev ? (
+              <Link to="/style-guide" className="aic-sidenav-dev">
+                Dev: Style guide
+              </Link>
+            ) : null}
           </div>
         </nav>
 
@@ -294,6 +271,29 @@ export function MainLayout() {
           <Outlet />
         </main>
       </div>
+
+      {isAuthenticated && !isDesktop ? (
+        <>
+          <nav className="aic-tabbar" aria-label="Quick">
+            {TAB_ITEMS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                aria-label={item.label}
+                className={({ isActive }) => `aic-tab ${isActive ? 'is-active' : ''}`.trim()}
+              >
+                {item.icon}
+              </NavLink>
+            ))}
+          </nav>
+          {location.pathname !== '/posts/new' ? (
+            <Link to="/posts/new" className="aic-fab" aria-label="Create">
+              <PlusIcon size={24} strokeWidth={2.5} />
+            </Link>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 }
