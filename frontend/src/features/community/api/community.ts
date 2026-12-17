@@ -68,3 +68,8 @@ export function useCommunityAction() {
 }
 export const write = (path: string, method: string, body?: unknown) =>
   apiFetch(path, { method, body });
+
+/** "1 member", "1,204 members". */
+export function memberLabel(count: number) {
+  return `${count.toLocaleString('en')} ${count === 1 ? 'member' : 'members'}`;
+}

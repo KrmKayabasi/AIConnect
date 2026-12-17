@@ -1,0 +1,428 @@
+// =============================================================================
+// Communities: directory (Paper R9) and community page (Paper R10).
+// =============================================================================
+
+// Two-letter tile, tinted by the community's name.
+.aic-monogram {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--aic-radius-lg);
+  font-size: var(--aic-text-small);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+
+  &.is-lg {
+    width: 5.5rem;
+    height: 5.5rem;
+    border: 4px solid var(--aic-bg);
+    border-radius: 1.25rem;
+    font-size: 1.75rem;
+  }
+
+  &.is-accent {
+    background-color: var(--aic-accent-soft);
+    color: var(--aic-accent-on-soft);
+  }
+
+  &.is-positive {
+    background-color: var(--aic-positive-soft);
+    color: var(--aic-positive-on-soft);
+  }
+
+  &.is-caution {
+    background-color: var(--aic-caution-soft);
+    color: var(--aic-caution-on-soft);
+  }
+
+  &.is-info {
+    background-color: var(--aic-info-soft);
+    color: var(--aic-info-on-soft);
+  }
+
+  &.is-critical {
+    background-color: var(--aic-critical-soft);
+    color: var(--aic-critical-on-soft);
+  }
+}
+
+// One white surface; rows split by hairlines.
+.aic-community-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--aic-radius-xl);
+  background-color: var(--aic-bg);
+
+  > .aic-community-empty,
+  > .py-3 {
+    padding: 1.25rem 1.5rem;
+  }
+}
+
+.aic-community-row {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--aic-line);
+
+  &:last-of-type {
+    border-bottom: 0;
+  }
+
+  @include media-breakpoint-up(md) {
+    padding: 0.875rem 1.25rem;
+  }
+}
+
+.aic-community-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.aic-community-row-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+  font-size: var(--aic-text-post);
+  font-weight: 700;
+
+  a {
+    border-radius: var(--aic-radius-sm);
+    color: var(--aic-text);
+    text-decoration: none;
+    @include aic-focus-ring;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.aic-community-row-count {
+  color: var(--aic-muted);
+  font-size: var(--aic-text-meta);
+  font-weight: 400;
+}
+
+.aic-community-row-description {
+  margin: 0.125rem 0 0;
+  overflow: hidden;
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aic-community-row-action {
+  flex: none;
+
+  .aic-action-group .alert {
+    margin-top: 0.5rem;
+  }
+}
+
+.aic-community-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+
+  > form,
+  > .alert {
+    align-self: stretch;
+  }
+}
+
+.aic-community-panel-title {
+  margin: 0;
+  font-size: var(--aic-text-body);
+  font-weight: 700;
+}
+
+.aic-community-panel-text {
+  margin: 0;
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-meta);
+  line-height: 1.5;
+}
+
+.aic-community-panel-link {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--aic-line);
+  align-self: stretch;
+  color: var(--aic-accent-text);
+  font-size: var(--aic-text-meta);
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.aic-community-empty {
+  margin: 0;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-small);
+}
+
+.aic-community-saved {
+  color: var(--aic-positive);
+  font-size: var(--aic-text-meta);
+  font-weight: 600;
+}
+
+.aic-community-request {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  align-self: stretch;
+}
+
+.aic-community-request-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: var(--aic-text-small);
+}
+
+.aic-community-request-reason {
+  margin: 0;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-meta);
+}
+
+.aic-status-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 1.375rem;
+  padding: 0 0.5rem;
+  border-radius: var(--aic-radius-pill);
+  background-color: var(--aic-wash);
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-xs);
+  font-weight: 600;
+
+  &.is-pending {
+    background-color: var(--aic-caution-soft);
+    color: var(--aic-caution-on-soft);
+  }
+
+  &.is-approved {
+    background-color: var(--aic-positive-soft);
+    color: var(--aic-positive-on-soft);
+  }
+
+  &.is-rejected {
+    background-color: var(--aic-critical-soft);
+    color: var(--aic-critical-on-soft);
+  }
+}
+
+// ---------------------------------------------------------------- community page
+
+.aic-community-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.aic-community-hero {
+  overflow: hidden;
+  border-radius: var(--aic-radius-xl);
+  background-color: var(--aic-bg);
+}
+
+.aic-community-cover {
+  height: 5.5rem;
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--aic-accent-soft-strong), transparent 60%),
+    var(--aic-accent-soft);
+
+  @include media-breakpoint-up(md) {
+    height: 7.5rem;
+  }
+}
+
+.aic-community-hero-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem 1rem;
+  padding: 0 1rem;
+
+  @include media-breakpoint-up(md) {
+    padding: 0 1.5rem;
+  }
+
+  // Only the tile overlaps the cover.
+  > .aic-monogram {
+    margin-top: -2.75rem;
+  }
+}
+
+.aic-community-hero-text {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 0.75rem;
+}
+
+.aic-community-hero-back {
+  align-self: flex-start;
+  border-radius: var(--aic-radius-sm);
+  color: var(--aic-muted);
+  font-size: var(--aic-text-meta);
+  text-decoration: none;
+  @include aic-focus-ring;
+
+  &:hover {
+    color: var(--aic-text);
+  }
+}
+
+.aic-community-hero-name {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+
+  @include media-breakpoint-up(md) {
+    font-size: 1.75rem;
+  }
+}
+
+.aic-community-hero-meta {
+  margin: 0.125rem 0 0;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-meta);
+
+  a {
+    color: var(--aic-text);
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.aic-community-hero-actions {
+  align-self: center;
+  padding-top: 0.75rem;
+
+  .aic-action-group .alert {
+    margin-top: 0.5rem;
+  }
+}
+
+// Joined reads Leave on hover and focus, like Following → Unfollow.
+.aic-joined-hover {
+  display: none;
+}
+
+.btn:hover,
+.btn:focus-visible {
+  > .aic-joined-idle {
+    display: none;
+  }
+
+  > .aic-joined-hover {
+    display: inline;
+  }
+}
+
+.aic-community-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+  padding: 0 0.75rem;
+  border-top: 1px solid var(--aic-line);
+
+  @include media-breakpoint-up(md) {
+    padding: 0 1.25rem;
+  }
+
+  a {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 2.75rem;
+    padding: 0 0.75rem;
+    border-radius: var(--aic-radius-md);
+    color: var(--aic-muted);
+    font-size: var(--aic-text-small);
+    font-weight: 600;
+    text-decoration: none;
+    @include aic-focus-ring;
+
+    &:hover {
+      color: var(--aic-text);
+    }
+
+    &.active {
+      color: var(--aic-text);
+
+      &::after {
+        content: '';
+        position: absolute;
+        right: 0.75rem;
+        bottom: 0;
+        left: 0.75rem;
+        height: 2px;
+        border-radius: 2px;
+        background-color: var(--aic-text);
+      }
+    }
+  }
+}
+
+// Composer entry: reads like the home composer, opens the full composer for this community.
+.aic-community-composer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--aic-muted);
+  text-decoration: none;
+  @include aic-focus-ring;
+
+  &:hover {
+    color: var(--aic-text-2);
+  }
+}
+
+.aic-community-composer-prompt {
+  flex: 1 1 auto;
+  font-size: var(--aic-text-body);
+}
+
+.aic-community-composer-media {
+  display: inline-flex;
+  color: var(--aic-accent-text);
+}
+
+.aic-community-join-hint {
+  margin: 0;
+  padding: 0.25rem;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-small);
+}
+
+.aic-community-feed > .aic-community-empty {
+  padding: 1.25rem 1.5rem;
+  border-radius: var(--aic-radius-xl);
+  background-color: var(--aic-bg);
+}

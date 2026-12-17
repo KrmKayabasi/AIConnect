@@ -58,9 +58,9 @@ it('shows the feed before joining and unlocks the composer until leave is confir
   });
   openPage();
   expect(await screen.findByText('No posts yet.')).toBeVisible();
-  expect(screen.queryByText('Create post')).toBeNull();
+  expect(screen.queryByRole('link', { name: /Post to Atlas/ })).toBeNull();
   fireEvent.click(await button('Join'));
-  expect(await screen.findByRole('link', { name: 'Create post' })).toHaveAttribute(
+  expect(await screen.findByRole('link', { name: /Post to Atlas/ })).toHaveAttribute(
     'href',
     '/communities/atlas/new',
   );
@@ -69,7 +69,7 @@ it('shows the feed before joining and unlocks the composer until leave is confir
   expect(joined).toBe(true);
   await confirmAction('Leave');
   expect(await button('Join')).toBeVisible();
-  expect(screen.queryByText('Create post')).toBeNull();
+  expect(screen.queryByRole('link', { name: /Post to Atlas/ })).toBeNull();
 });
 it('guards a direct composer URL for a non-member', async () => {
   vi.mocked(apiFetch).mockResolvedValue(detail);
@@ -173,6 +173,7 @@ it('shows joined communities and rejection reasons and refreshes request history
   expect(await screen.findByRole('link', { name: 'Atlas' })).toBeVisible();
   expect(screen.getByText('Joined')).toBeVisible();
   expect(await screen.findByText('Reason: Already exists')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Request a community' }));
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Reading group' } });
   fireEvent.click(await button('Submit request'));
   expect(await screen.findByText('Reading group')).toBeVisible();
