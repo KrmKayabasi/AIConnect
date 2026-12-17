@@ -1,30 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
-import { AlertIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/ui';
+import { useRef, useState } from 'react';
+import { AlertIcon, PlayIcon } from '@/components/ui';
 import type { MediaResponse } from '@/types/feed';
+import { MediaViewer } from './MediaViewer';
+import { VideoPlayer } from './VideoPlayer';
 
 export interface PostMediaProps {
   media: MediaResponse[];
-  /** Used to build each image's text alternative, e.g. "Mira Chen's post". */
+  /** Used to build each file's text alternative, e.g. "Mira Chen's post". */
   ownerLabel: string;
   /**
-   * Presigned URLs expire. Called once when an image fails to load so the parent can fetch the
+   * Presigned URLs expire. Called once when a file fails to load so the parent can fetch the
    * post again and pass fresh URLs; a second failure shows a Reload tile instead.
    */
   onExpired?: () => Promise<unknown> | void;
   size?: 'detail' | 'card';
 }
 
-/** Images as a swipeable gallery with a counter, or one video with native player controls. */
+/**
+ * A post's files, laid out the way X does so charts are never cut off:
+ * one image keeps its own shape (a tall one is shown whole over a blurred copy, like Reddit);
+ * two to four files share a 16:9 grid; a video on its own gets the player. Any tile opens the
+ * full-screen viewer. A post can mix images with one video.
+ */
 export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostMediaProps) {
-  const [index, setIndex] = useState(0);
   const [status, setStatus] = useState<'ok' | 'refreshing' | 'failed'>('ok');
+  const [viewerAt, setViewerAt] = useState<number | null>(null);
   const refreshedOnce = useRef(false);
-
-  useEffect(() => {
-    if (index > media.length - 1) {
-      setIndex(0);
-    }
-  }, [index, media.length]);
 
   if (media.length === 0) {
     return null;
@@ -90,82 +91,100 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
     );
   }
 
-  const video = media.find((item) => item.kind === 'video');
-  if (video) {
+  const count = media.length;
+  const viewer = (
+    <MediaViewer
+      media={media}
+      openAt={viewerAt}
+      onClose={() => setViewerAt(null)}
+      ownerLabel={ownerLabel}
+    />
+  );
+
+  if (count === 1 && media[0].kind === 'video') {
     return (
       <div className={`${classes} aic-media-video`}>
-        <video
-          src={video.url}
-          controls
-          preload="metadata"
-          playsInline
-          aria-label={`Video in ${ownerLabel}`}
-          onLoadedData={handleLoad}
+        <VideoPlayer
+          src={media[0].url}
+          label={`Video in ${ownerLabel}`}
+          onLoaded={handleLoad}
           onError={handleError}
         />
       </div>
     );
   }
 
-  const images = media.filter((item) => item.kind === 'image');
-  const current = images[Math.min(index, images.length - 1)];
-  const count = images.length;
+  if (count === 1) {
+    const image = media[0];
+    return (
+      <>
+        <button
+          type="button"
+          className={`${classes} aic-media-single`}
+          aria-label={`Open image in ${ownerLabel}`}
+          onClick={() => setViewerAt(0)}
+          data-no-open
+        >
+          <img className="aic-media-backdrop" src={image.url} alt="" aria-hidden="true" />
+          <img
+            className="aic-media-image"
+            src={image.url}
+            alt={`Image 1 of 1 in ${ownerLabel}`}
+            loading="lazy"
+            onLoad={handleLoad}
+            onError={handleError}
+          />
+        </button>
+        {viewer}
+      </>
+    );
+  }
 
   return (
-    <div
-      className={`${classes} aic-media-gallery`}
-      role="group"
-      aria-roledescription="carousel"
-      aria-label={`${count === 1 ? 'Image' : `${count} images`} in ${ownerLabel}`}
-    >
-      <img
-        key={current.id}
-        src={current.url}
-        alt={`Image ${index + 1} of ${count} in ${ownerLabel}`}
-        loading="lazy"
-        onLoad={handleLoad}
-        onError={handleError}
-      />
-
-      {count > 1 ? (
-        <>
-          <span className="aic-media-counter" aria-live="polite">
-            {index + 1} / {count}
-          </span>
-          {index > 0 ? (
-            <button
-              type="button"
-              className="aic-media-nav aic-media-nav-prev"
-              aria-label="Previous image"
-              onClick={() => setIndex(index - 1)}
-            >
-              <ChevronLeftIcon strokeWidth={2.25} />
-            </button>
-          ) : null}
-          {index < count - 1 ? (
-            <button
-              type="button"
-              className="aic-media-nav aic-media-nav-next"
-              aria-label="Next image"
-              onClick={() => setIndex(index + 1)}
-            >
-              <ChevronRightIcon strokeWidth={2.25} />
-            </button>
-          ) : null}
-          <div className="aic-media-dots">
-            {images.map((image, dotIndex) => (
-              <button
-                key={image.id}
-                type="button"
-                className={`aic-media-dot ${dotIndex === index ? 'is-active' : ''}`.trim()}
-                aria-label={`Show image ${dotIndex + 1}`}
-                aria-current={dotIndex === index || undefined}
-                onClick={() => setIndex(dotIndex)}
+    <>
+      <div
+        className={`${classes} aic-media-grid is-${count}`}
+        role="group"
+        aria-label={`${count} files in ${ownerLabel}`}
+      >
+        {media.map((item, index) => (
+          <button
+            key={item.id}
+            type="button"
+            className="aic-media-tile"
+            aria-label={`Open ${item.kind} ${index + 1} of ${count}`}
+            onClick={() => setViewerAt(index)}
+            data-no-open
+          >
+            {item.kind === 'video' ? (
+              <>
+                <video
+                  src={`${item.url}#t=0.1`}
+                  preload="metadata"
+                  muted
+                  playsInline
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  onLoadedData={handleLoad}
+                  onError={handleError}
+                />
+                <span className="aic-media-play" aria-hidden="true">
+                  <PlayIcon size={16} filled />
+                </span>
+              </>
+            ) : (
+              <img
+                src={item.url}
+                alt={`Image ${index + 1} of ${count} in ${ownerLabel}`}
+                loading="lazy"
+                onLoad={handleLoad}
+                onError={handleError}
               />
-            ))}
-          </div>
-        </>
-      ) : null}
-    </div>
+            )}
+          </button>
+        ))}
+      </div>
+      {viewer}
+    </>
   );
 }

@@ -59,7 +59,7 @@ export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSumm
           <Link to={authorHref} className="aic-post-link fw-semibold">
             {authorName}
           </Link>
-          <span className="aic-article-handle">u/{article.author.username}</span>
+          <span className="aic-article-handle">@{article.author.username}</span>
         </div>
         <div className="aic-article-card-date">
           <time dateTime={displayDate}>{formatArticlePublishedDate(displayDate)}</time>

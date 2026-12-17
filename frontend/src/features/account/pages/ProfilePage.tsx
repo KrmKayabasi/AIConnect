@@ -72,7 +72,7 @@ function OwnFallbackCard({ user, actions }: { user: AuthUser; actions: ReactNode
         />
         <div>
           <div className="aic-profile-card-name">{user.displayName}</div>
-          <div className="aic-profile-card-handle">u/{user.username} · you</div>
+          <div className="aic-profile-card-handle">@{user.username} · you</div>
         </div>
         {actions}
       </div>
@@ -126,7 +126,7 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
             title="Profile unavailable"
             description={
               <>
-                No member matches <code>u/{username}</code>. They may have deleted their account.
+                No member matches <code>@{username}</code>. They may have deleted their account.
               </>
             }
             action={
@@ -176,7 +176,7 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
               <div className="min-w-0">
                 <h1 className="aic-profile-head-name">{displayName}</h1>
                 <div className="aic-profile-head-handle">
-                  u/{profile?.username ?? username}
+                  @{profile?.username ?? username}
                   <span className="visually-hidden">
                     {isOwn ? ' · Your profile' : ' · Member profile'}
                   </span>

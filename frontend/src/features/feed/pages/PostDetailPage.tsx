@@ -35,7 +35,7 @@ function MoreFromAuthor({ post }: { post: PostResponse }) {
     <section className="aic-card" aria-labelledby="more-from-title">
       <div className="d-flex justify-content-between align-items-baseline mb-1">
         <h2 id="more-from-title" className="aic-eyebrow-title">
-          More from u/{post.author.username}
+          More from @{post.author.username}
         </h2>
         <Link to={profilePath(post.author.username)} className="small fw-medium">
           See all

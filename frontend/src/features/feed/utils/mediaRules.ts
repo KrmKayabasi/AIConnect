@@ -25,7 +25,8 @@ export function mediaKindOf(file: File): MediaKind | null {
 
 /**
  * Apply the post media rules to newly picked files before anything is uploaded:
- * JPEG/PNG/WebP up to 10 MB or MP4 up to 100 MB, up to four images or one video, never mixed.
+ * JPEG/PNG/WebP up to 10 MB and MP4 up to 100 MB; up to four files in all, at most one of them a
+ * video. Images and a video can be mixed (FR-11).
  * `existingKinds` are the kinds already attached to the draft (including failed uploads).
  */
 export function validateMediaSelection(
@@ -55,24 +56,17 @@ export function validateMediaSelection(
       continue;
     }
 
-    const otherKind: MediaKind = kind === 'image' ? 'video' : 'image';
-    if (kinds.includes(otherKind)) {
+    if (kinds.length >= POST_LIMITS.maxAttachments) {
       rejected.push({
         fileName: file.name,
-        reason: 'A post can have images or a video, not both.',
+        reason: `A post can have up to ${POST_LIMITS.maxAttachments} files.`,
       });
       continue;
     }
-
-    const sameKindCount = kinds.filter((existing) => existing === kind).length;
-    if (kind === 'image' && sameKindCount >= POST_LIMITS.maxImages) {
-      rejected.push({
-        fileName: file.name,
-        reason: `A post can have up to ${POST_LIMITS.maxImages} images.`,
-      });
-      continue;
-    }
-    if (kind === 'video' && sameKindCount >= POST_LIMITS.maxVideos) {
+    if (
+      kind === 'video' &&
+      kinds.filter((existing) => existing === 'video').length >= POST_LIMITS.maxVideos
+    ) {
       rejected.push({ fileName: file.name, reason: 'A post can have one video.' });
       continue;
     }

@@ -479,7 +479,7 @@ export function CommentItem({
                   >
                     {authorName}
                   </Link>
-                  <span className="aic-post-handle">u/{author.username}</span>
+                  <span className="aic-post-handle">@{author.username}</span>
                 </>
               ) : null}
               <span className="aic-post-time" aria-hidden="true">

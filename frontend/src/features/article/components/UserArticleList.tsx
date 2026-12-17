@@ -50,7 +50,7 @@ export function UserArticleList({ userId, username, isOwn }: UserArticleListProp
           description={
             isOwn
               ? 'Your published technical articles will appear here.'
-              : `u/${username} has not published any articles yet.`
+              : `@${username} has not published any articles yet.`
           }
           action={
             isOwn ? (

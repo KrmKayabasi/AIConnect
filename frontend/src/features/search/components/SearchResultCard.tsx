@@ -77,7 +77,7 @@ export function SearchResultCard({ hit }: SearchResultCardProps) {
 
       {hit.type === 'user' && hit.username ? (
         <p className="aic-search-hit-handle">
-          u/
+          @
           {usernameHighlight ? (
             <HighlightedText segments={usernameHighlight.segments} />
           ) : (
@@ -102,7 +102,7 @@ export function SearchResultCard({ hit }: SearchResultCardProps) {
             decorative
           />
           <span className="fw-semibold">{authorName}</span>
-          <span className="aic-search-hit-handle-inline">u/{hit.author.username}</span>
+          <span className="aic-search-hit-handle-inline">@{hit.author.username}</span>
         </div>
       ) : null}
     </article>

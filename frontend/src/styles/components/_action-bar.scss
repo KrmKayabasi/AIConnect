@@ -1,12 +1,10 @@
-// ActionBar — reply · share to community · like · views · save, evenly spread.
-// Hover/active colors by action: like → like red, share → repost green,
-// everything else → accent.
+// ActionBar — the one action row of a post: Comments · Like · Share (icon + count, like X).
+// Hover/active colours by action: like → like red, everything else → accent.
 
 .aic-action-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  max-width: 34rem;
+  gap: 1.5rem;
   margin-left: -0.5rem; // icons align with the post text, hover pills overhang
 }
 
@@ -24,8 +22,10 @@
   background: transparent;
   color: var(--aic-muted);
   font-size: var(--aic-text-meta);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  text-decoration: none;
   transition:
     color 0.15s ease,
     background-color 0.15s ease;
@@ -35,29 +35,28 @@
     flex-shrink: 0;
   }
 
+  &:hover {
+    background-color: var(--aic-action-hover-bg);
+    color: var(--aic-action-hover);
+  }
+
   &.is-active {
     color: var(--aic-action-hover);
     font-weight: 600;
   }
+
+  &:disabled {
+    cursor: progress;
+  }
 }
 
-// Each action only swaps the two variables above — no specificity contests.
 .aic-action-like {
   --aic-action-hover: var(--aic-like);
   --aic-action-hover-bg: var(--aic-critical-soft);
 }
 
-.aic-action-repost {
-  --aic-action-hover: var(--aic-repost);
-  --aic-action-hover-bg: var(--aic-positive-soft);
-}
-
-button.aic-action:hover {
-  background-color: var(--aic-action-hover-bg);
-  color: var(--aic-action-hover);
-}
-
-// Non-interactive count (views).
-.aic-action-static {
-  cursor: default;
+@media (prefers-reduced-motion: reduce) {
+  .aic-action {
+    transition: none;
+  }
 }

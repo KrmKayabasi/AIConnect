@@ -48,15 +48,9 @@ export function validateInferenceMedia(media: readonly MediaResponse[]): MediaIn
   }
 
   const images = media.filter((item) => item.kind === 'image');
-  const videos = media.filter((item) => item.kind === 'video');
-
-  if (images.length > 0 && videos.length > 0) {
-    return {
-      valid: false,
-      mediaIds: [],
-      error: 'Cannot mix images and videos in the same media inference request.',
-    };
-  }
+  // A post can mix images and a video, but the models take one kind per request: with both
+  // attached, the images are described and the video is left out.
+  const videos = images.length > 0 ? [] : media.filter((item) => item.kind === 'video');
 
   if (videos.length > AI_MAX_VIDEOS_PER_REQUEST) {
     return {
@@ -85,7 +79,7 @@ export function validateInferenceMedia(media: readonly MediaResponse[]): MediaIn
 
   return {
     valid: true,
-    mediaIds: media.map((item) => item.id),
+    mediaIds: (images.length > 0 ? images : videos).map((item) => item.id),
     error: null,
   };
 }

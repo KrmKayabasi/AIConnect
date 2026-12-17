@@ -143,12 +143,11 @@ describe('Post composer (07)', () => {
     deleteMedia.mockReset().mockResolvedValue(undefined);
   });
 
-  it('refuses mixed image + video, a fifth image and an oversized file before anything uploads', async () => {
+  it('accepts images mixed with one video and refuses a fifth file and an oversized file before anything uploads', async () => {
     uploadMedia.mockImplementation(() => new Promise<MediaResponse>(() => undefined));
 
     renderRoutes(composerRoutes, ['/posts/new']);
-    fireEvent.click(await screen.findByRole('tab', { name: /images/i }));
-    const input = screen.getByLabelText('Add image');
+    const input = await screen.findByLabelText('Attach media');
 
     fireEvent.change(input, {
       target: {
@@ -166,19 +165,18 @@ describe('Post composer (07)', () => {
 
     const alert = screen.getByRole('alert');
     expect(within(alert).getByText('3 files were not added')).toBeInTheDocument();
-    expect(within(alert).getByText(/not both/)).toBeInTheDocument();
     expect(within(alert).getByText(/14\.2 MB\. Images can be up to 10 MB\./)).toBeInTheDocument();
-    expect(within(alert).getByText(/up to 4 images/)).toBeInTheDocument();
+    expect(within(alert).getAllByText(/up to 4 files/)).toHaveLength(2);
 
-    // Only the four valid images were sent; the video and the oversized file never left the browser.
+    // Three images and the video were sent; the oversized file and the extras never left the browser.
     expect(uploadMedia).toHaveBeenCalledTimes(4);
     expect(uploadMedia.mock.calls.map(([file]) => file.name)).toEqual([
       'a.png',
+      'demo.mp4',
       'b.png',
       'c.png',
-      'd.png',
     ]);
-    expect(screen.getByRole('tab', { name: /video/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Media/ })).toBeDisabled();
   });
 
   it('keeps Post disabled while an upload runs and publishes once on a double click', async () => {
@@ -198,9 +196,7 @@ describe('Post composer (07)', () => {
       target: { value: 'Quantized VLM notes' },
     });
     expect(postButton).toBeEnabled();
-
-    fireEvent.click(screen.getByRole('tab', { name: /images/i }));
-    fireEvent.change(screen.getByLabelText('Add image'), {
+    fireEvent.change(screen.getByLabelText('Attach media'), {
       target: { files: [makeFile('latency.png', 'image/png')] },
     });
 
@@ -235,8 +231,7 @@ describe('Post composer (07)', () => {
 
     renderRoutes(composerRoutes, ['/posts/new']);
     fireEvent.change(await screen.findByLabelText('Post text'), { target: { value: 'Text' } });
-    fireEvent.click(screen.getByRole('tab', { name: /images/i }));
-    fireEvent.change(screen.getByLabelText('Add image'), {
+    fireEvent.change(screen.getByLabelText('Attach media'), {
       target: { files: [makeFile('shelf-03.jpg', 'image/jpeg')] },
     });
 
@@ -491,22 +486,22 @@ describe('Post detail (08)', () => {
     );
   });
 
-  it('shows Edit and Delete only to the owner', async () => {
+  it('shows Edit and Delete only to the owner, inside the ··· menu', async () => {
     stubPosts([makePost(), makePost({ id: 'p2', author: { ...MIRA, followed_by_me: false } })]);
     const router = renderRoutes(detailRoutes, ['/posts/p1']);
 
-    expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute(
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for this post' }));
+    expect(screen.getByRole('menuitem', { name: 'Edit post' })).toHaveAttribute(
       'href',
       '/posts/p1/edit',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'More actions for this post' }));
+    expect(screen.getByRole('menuitem', { name: 'Copy link' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Delete post' })).toBeInTheDocument();
 
     await act(async () => {
       await router.navigate('/posts/p2');
     });
     expect(await screen.findByText('Original text')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'More actions for this post' }),
     ).not.toBeInTheDocument();
@@ -542,27 +537,19 @@ describe('Post detail (08)', () => {
     expect(deleteCalls()).toBe(1);
   });
 
-  it('starts the gallery at the first image when moving to another post', async () => {
-    stubPosts([
-      makePost({ media: images('a', 3) }),
-      makePost({ id: 'p2', body: 'Second post', media: images('b', 3) }),
-    ]);
-    const router = renderRoutes(detailRoutes, ['/posts/p1']);
-    expect(await screen.findByText('1 / 3')).toBeInTheDocument();
+  it('opens the viewer at the tile that was clicked and moves with Next', async () => {
+    stubPosts([makePost({ media: images('a', 3) })]);
+    renderRoutes(detailRoutes, ['/posts/p1']);
 
-    await act(async () => {
-      await router.navigate('/posts/p2');
-    });
-    expect(await screen.findByText('Second post')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
-    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open image 2 of 3' }));
+    const viewer = screen.getByRole('dialog');
+    expect(within(viewer).getByText('2 / 3')).toBeInTheDocument();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Next' }));
+    expect(within(viewer).getByText('3 / 3')).toBeInTheDocument();
+    expect(within(viewer).queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
 
-    // p1 is cached, so the page renders it without a loading state in between.
-    await act(async () => {
-      await router.navigate('/posts/p1');
-    });
-    expect(await screen.findByText('Original text')).toBeInTheDocument();
-    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 
@@ -647,7 +634,7 @@ describe('Followers / following list (04)', () => {
     });
     renderList('followers');
 
-    const list = await screen.findByRole('list', { name: 'Followers of u/mira' });
+    const list = await screen.findByRole('list', { name: 'Followers of @mira' });
     expect(within(list).getByRole('link', { name: 'Arda Y.' })).toBeInTheDocument();
     expect(within(list).getByText('You')).toBeInTheDocument();
     expect(within(list).queryByRole('link', { name: 'Selin K.' })).not.toBeInTheDocument();
@@ -668,7 +655,7 @@ describe('Followers / following list (04)', () => {
     renderList('following');
 
     expect(await screen.findByText('Not following anyone yet')).toBeInTheDocument();
-    expect(screen.getByText('u/mira does not follow anyone yet.')).toBeInTheDocument();
+    expect(screen.getByText('@mira does not follow anyone yet.')).toBeInTheDocument();
   });
 
   it('refreshes the open list after following someone in it', async () => {

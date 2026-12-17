@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Avatar, type AvatarTone } from './Avatar';
 import { MoreIcon, SparkleIcon } from './icons';
@@ -49,7 +49,17 @@ export interface PostCardProps {
   as?: 'article' | 'div';
   /** Card layout only: control before the avatar (post detail puts a Back button here). */
   leading?: ReactNode;
+  /**
+   * Card layout: called for a click anywhere on the card that is not on a link, button, field or
+   * video, as on X and Reddit (the feed opens the post). Keyboard users reach the post through
+   * the timestamp link. A modifier click receives `newTab: true`.
+   */
+  onOpen?: (newTab: boolean) => void;
 }
+
+// Clicks on these keep their own behaviour instead of opening the post.
+const OWN_CLICK =
+  'a, button, input, textarea, select, label, video, [role="menu"], [role="dialog"], [data-no-open]';
 
 function AuthorName({ author, href }: { author: PostAuthor; href?: string }) {
   if (!href) {
@@ -117,6 +127,7 @@ export function PostCard({
   headerActions,
   as = 'article',
   leading,
+  onOpen,
 }: PostCardProps) {
   const handle = author.handle.replace(/^@+/, '');
   const Root = as;
@@ -139,16 +150,32 @@ export function PostCard({
       initials={author.initials}
       src={author.avatarSrc}
       tone={author.avatarTone}
-      size={layout === 'card' ? 'sm' : 'md'}
+      size="md"
       decorative
     />
   );
 
   if (layout === 'card') {
+    const opensOnClick = Boolean(onOpen);
+    const handleCardClick = (event: MouseEvent<HTMLElement>) => {
+      const target = event.target;
+      if (
+        !onOpen ||
+        (target instanceof Element && target.closest(OWN_CLICK)) ||
+        window.getSelection()?.toString()
+      ) {
+        return;
+      }
+      onOpen(event.metaKey || event.ctrlKey);
+    };
+
     return (
       <Root
-        className={`aic-post aic-post-card ${className ?? ''}`.trim()}
+        className={`aic-post aic-post-card ${opensOnClick ? 'is-clickable' : ''} ${className ?? ''}`
+          .replace(/\s+/g, ' ')
+          .trim()}
         aria-label={`Post by ${author.name}`}
+        onClick={opensOnClick ? handleCardClick : undefined}
       >
         <header className="aic-post-card-head">
           {leading}
@@ -161,13 +188,8 @@ export function PostCard({
           )}
           <div className="aic-post-card-meta">
             <div className="aic-post-meta">
-              {authorHref ? (
-                <Link to={authorHref} className="aic-post-name aic-post-link">
-                  u/{handle}
-                </Link>
-              ) : (
-                <span className="aic-post-name">u/{handle}</span>
-              )}
+              <AuthorName author={author} href={authorHref} />
+              <span className="aic-post-handle">@{handle}</span>
               <span className="aic-post-time" aria-hidden="true">
                 ·
               </span>
@@ -177,8 +199,8 @@ export function PostCard({
                   · edited
                 </span>
               ) : null}
+              {community ? <span className="aic-post-community">in {community}</span> : null}
             </div>
-            <span className="aic-post-display-name">{author.name}</span>
           </div>
           {headerActions || moreButton ? (
             <div className="aic-post-card-actions">

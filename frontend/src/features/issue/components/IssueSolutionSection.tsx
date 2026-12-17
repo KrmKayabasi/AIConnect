@@ -257,7 +257,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
             <Link to={authorHref} className="aic-post-link fw-semibold small">
               {authorName}
             </Link>
-            <span className="aic-article-handle">u/{solution.author.username}</span>
+            <span className="aic-article-handle">@{solution.author.username}</span>
             <span className="aic-article-card-date">
               · <time dateTime={solution.created_at}>{formatIssueDate(solution.created_at)}</time>
               {solution.edited_at ? (

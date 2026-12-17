@@ -204,7 +204,7 @@ export function IssueDetailPage() {
                   <Link to={authorHref} className="aic-post-link fw-semibold">
                     {authorName}
                   </Link>
-                  <span className="aic-article-handle">u/{issue.author.username}</span>
+                  <span className="aic-article-handle">@{issue.author.username}</span>
                 </div>
                 <p className="aic-article-detail-meta">
                   <span>

@@ -82,7 +82,7 @@ export function IssueSummaryCard({ issue, headingLevel = 'h2' }: IssueSummaryCar
           <Link to={authorHref} className="aic-post-link fw-semibold">
             {authorName}
           </Link>
-          <span className="aic-article-handle">u/{issue.author.username}</span>
+          <span className="aic-article-handle">@{issue.author.username}</span>
           <span className="aic-article-card-date">
             · <time dateTime={issue.created_at}>{formatIssueDate(issue.created_at)}</time>
             {issue.edited_at ? (

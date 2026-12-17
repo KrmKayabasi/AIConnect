@@ -50,7 +50,7 @@ export function ProfileCard({ profile, isOwn, ownActions, compact = false }: Pro
             {name}
           </Link>
           <div className="aic-profile-card-handle">
-            u/{profile.username}
+            @{profile.username}
             {isOwn ? ' · you' : ''}
           </div>
         </div>

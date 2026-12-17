@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PostCard } from '@/components/ui';
 import type { PostResponse } from '@/types/feed';
 import { getPost } from '../api/feedApi';
@@ -28,12 +29,14 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
     setPost(initialPost);
   }
 
+  const navigate = useNavigate();
   const author = toPostAuthor(post.author);
   const href = postPath(post.id);
 
   return (
     <PostCard
       layout="card"
+      onOpen={(newTab) => (newTab ? window.open(href, '_blank', 'noopener') : navigate(href))}
       className={className}
       author={author}
       authorHref={profilePath(post.author.username)}
@@ -59,6 +62,7 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
           likedByMe={post.liked_by_me}
           likeCount={post.like_count}
           commentCount={post.comment_count}
+          shareText={post.body ?? ''}
         />
       }
     >

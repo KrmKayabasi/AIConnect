@@ -35,7 +35,7 @@ function UserRow({ user, isViewer }: { user: UserSummary; isViewer: boolean }) {
         <Link to={profilePath(user.username)} className="aic-user-row-name">
           {user.display_name || user.username}
         </Link>
-        <span className="aic-user-row-handle">u/{user.username}</span>
+        <span className="aic-user-row-handle">@{user.username}</span>
       </div>
       <div className="aic-user-row-action">
         {isViewer ? (
@@ -89,7 +89,7 @@ export function UserList({ userId, username, kind, viewerId }: UserListProps) {
           description={
             kind === 'followers'
               ? `Nobody follows u/${username} yet.`
-              : `u/${username} does not follow anyone yet.`
+              : `@${username} does not follow anyone yet.`
           }
         />
       </div>
@@ -98,7 +98,7 @@ export function UserList({ userId, username, kind, viewerId }: UserListProps) {
 
   return (
     <div className="aic-card aic-card-list">
-      <ul className="aic-user-list" aria-label={`${label} of u/${username}`}>
+      <ul className="aic-user-list" aria-label={`${label} of @${username}`}>
         {users.map((user) => (
           <UserRow key={user.id} user={user} isViewer={user.id === viewerId} />
         ))}

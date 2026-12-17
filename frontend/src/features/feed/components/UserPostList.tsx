@@ -65,7 +65,7 @@ export function UserPostList({ userId, username, isOwn }: UserPostListProps) {
           description={
             isOwn
               ? 'Share what you are building or learning. Your posts will show up here.'
-              : `u/${username} has not posted anything yet.`
+              : `@${username} has not posted anything yet.`
           }
           action={
             isOwn ? (

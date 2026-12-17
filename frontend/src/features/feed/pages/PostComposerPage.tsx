@@ -1,16 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Avatar,
-  ConfirmModal,
-  ErrorAlert,
-  ImageIcon,
-  LoadingSpinner,
-  LockIcon,
-  TextIcon,
-  VideoIcon,
-} from '@/components/ui';
+import { Avatar, ConfirmModal, ErrorAlert, ImagePlusIcon, LoadingSpinner } from '@/components/ui';
 import {
   ACCEPTED_IMAGE_INPUT,
   ACCEPTED_VIDEO_INPUT,
@@ -37,13 +28,11 @@ import { isPostBodyTooLong, postBodyLimitMessage } from '../utils/bodyLimit';
 import { prependPostToFeedCache } from '../utils/cacheHelpers';
 import { postPath } from '../utils/postFormat';
 
-type ComposerTab = 'text' | 'images' | 'video';
+const ACCEPTED_MEDIA_INPUT = `${ACCEPTED_IMAGE_INPUT},${ACCEPTED_VIDEO_INPUT}`;
 
-const TAB_ICONS = { text: TextIcon, images: ImageIcon, video: VideoIcon } as const;
-
-function TabIcon({ tab }: { tab: ComposerTab }) {
-  const Icon = TAB_ICONS[tab];
-  return <Icon />;
+interface ComposerLocationState {
+  /** Text carried over from the home feed's inline composer. */
+  body?: string;
 }
 
 function publishErrorMessage(error: unknown): string {
@@ -71,7 +60,11 @@ export interface PostComposerPageProps {
   aiPollIntervalMs?: number;
 }
 
-/** Create post (wireframe 07, FR-11) — Reddit-style editor card with Text / Images / Video tabs. */
+/**
+ * Create post (wireframe 07, FR-11). One editor card: the text, then every attachment in one
+ * strip (up to four files, images and at most one video mixed), then Media and Post. The AI
+ * assistant sits in the rail.
+ */
 export function PostComposerPage({
   community,
   renderAiAssistant,
@@ -91,8 +84,10 @@ export function PostComposerPage({
   const bodyId = useId();
   const uploads = useMediaUploads();
 
-  const [tab, setTab] = useState<ComposerTab>('text');
-  const [body, setBody] = useState('');
+  const mediaInputRef = useRef<HTMLInputElement>(null);
+  const [body, setBody] = useState(
+    () => (location.state as ComposerLocationState | null)?.body ?? '',
+  );
   const [rejections, setRejections] = useState<MediaRejection[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -115,15 +110,6 @@ export function PostComposerPage({
   const hasContent =
     body.trim().length > 0 || uploads.items.length > 0 || ai.appliedSuggestionId !== null;
   const guard = useLeaveGuard(hasContent && !submitting);
-
-  // Follow the media kind so the tab matches what the draft carries.
-  useEffect(() => {
-    if (uploads.hasVideo) {
-      setTab('video');
-    } else if (uploads.imageCount > 0) {
-      setTab((current) => (current === 'video' ? 'images' : current));
-    }
-  }, [uploads.hasVideo, uploads.imageCount]);
 
   const bodyTooLong = isPostBodyTooLong(body);
   const canPublish =
@@ -201,32 +187,16 @@ export function PostComposerPage({
     }
   };
 
-  const imagesLocked = uploads.hasVideo;
-  const videoLocked = uploads.imageCount > 0;
-  const imageSlotsLeft = POST_LIMITS.maxImages - uploads.imageCount;
-
-  const tabs: Array<{ id: ComposerTab; label: string; locked: boolean; count?: string }> = [
-    { id: 'text', label: 'Text only', locked: false },
-    {
-      id: 'images',
-      label: 'Images',
-      locked: imagesLocked,
-      count: `${uploads.imageCount}/${POST_LIMITS.maxImages}`,
-    },
-    { id: 'video', label: 'Video', locked: videoLocked },
-  ];
-
-  const addTile =
-    tab === 'images' && !imagesLocked && imageSlotsLeft > 0
-      ? { label: 'Add image', accept: ACCEPTED_IMAGE_INPUT, multiple: true, onFiles: handleFiles }
-      : tab === 'video' && !videoLocked && !uploads.hasVideo
-        ? {
-            label: 'Add video',
-            accept: ACCEPTED_VIDEO_INPUT,
-            multiple: false,
-            onFiles: handleFiles,
-          }
-        : null;
+  const slotsLeft = POST_LIMITS.maxAttachments - uploads.items.length;
+  const canAddMedia = slotsLeft > 0 && !submitting;
+  const addTile = canAddMedia
+    ? {
+        label: uploads.items.length === 0 ? 'Add images or a video' : 'Add media',
+        accept: uploads.hasVideo ? ACCEPTED_IMAGE_INPUT : ACCEPTED_MEDIA_INPUT,
+        multiple: true,
+        onFiles: handleFiles,
+      }
+    : null;
 
   const bodyError = fieldErrors.body;
   const mediaError = fieldErrors.media_ids;
@@ -249,7 +219,7 @@ export function PostComposerPage({
                 tone="accent"
                 decorative
               />
-              <span className="fw-semibold">u/{user.username}</span>
+              <span className="fw-semibold">@{user.username}</span>
               <span className="text-body-secondary">· {community?.name ?? 'your profile'}</span>
             </span>
           ) : null}
@@ -260,32 +230,7 @@ export function PostComposerPage({
           onSubmit={(event) => void handleSubmit(event)}
           noValidate
         >
-          <div className="aic-editor-tabs" role="tablist" aria-label="Post type">
-            {tabs.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === item.id}
-                aria-controls="composer-panel"
-                disabled={item.locked}
-                title={
-                  item.locked
-                    ? 'A post can have images or a video, not both. Remove the media to switch.'
-                    : undefined
-                }
-                className={`aic-editor-tab ${tab === item.id ? 'is-active' : ''}`.trim()}
-                onClick={() => setTab(item.id)}
-              >
-                <TabIcon tab={item.id} />
-                {item.label}
-                {item.count ? <span className="aic-editor-tab-count">{item.count}</span> : null}
-                {item.locked ? <LockIcon strokeWidth={2.5} /> : null}
-              </button>
-            ))}
-          </div>
-
-          <div id="composer-panel" role="tabpanel" className="aic-editor-body">
+          <div className="aic-editor-body">
             {submitError ? (
               <ErrorAlert message={submitError} onDismiss={() => setSubmitError(null)} />
             ) : null}
@@ -343,25 +288,51 @@ export function PostComposerPage({
               </div>
             ) : null}
 
-            <MediaStrip
-              items={uploads.items}
-              onCancel={uploads.cancel}
-              onRetry={uploads.retry}
-              onRemove={uploads.remove}
-              addTile={addTile}
-            />
-
-            {tab !== 'text' ? (
-              <p className="aic-editor-hint">
-                Up to {POST_LIMITS.maxImages} images (JPEG, PNG, WebP ·{' '}
-                {formatBytes(POST_LIMITS.imageMaxBytes)} each) or 1 MP4 video (
-                {formatBytes(POST_LIMITS.videoMaxBytes)}). Not both.
-              </p>
+            {uploads.items.length > 0 ? (
+              <MediaStrip
+                items={uploads.items}
+                onCancel={uploads.cancel}
+                onRetry={uploads.retry}
+                onRemove={uploads.remove}
+                addTile={addTile}
+              />
             ) : null}
 
+            <input
+              ref={mediaInputRef}
+              type="file"
+              className="visually-hidden"
+              tabIndex={-1}
+              aria-label="Attach media"
+              accept={addTile?.accept ?? ACCEPTED_MEDIA_INPUT}
+              multiple
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = '';
+                if (files.length > 0) {
+                  handleFiles(files);
+                }
+              }}
+            />
+
             <div className="aic-editor-footer">
+              <div className="aic-composer-tools">
+                <button
+                  type="button"
+                  className="aic-composer-tool"
+                  onClick={() => mediaInputRef.current?.click()}
+                  disabled={!canAddMedia}
+                  aria-describedby={`${bodyId}-media-hint`}
+                >
+                  <ImagePlusIcon size={18} />
+                  Media
+                  <span className="aic-composer-tool-count">
+                    {uploads.items.length} of {POST_LIMITS.maxAttachments}
+                  </span>
+                </button>
+              </div>
               <span
-                className={`aic-editor-status ${(uploads.failedCount > 0 || bodyTooLong) && !submitting ? 'is-error' : ''}`.trim()}
+                className={`aic-editor-status ms-auto ${(uploads.failedCount > 0 || bodyTooLong) && !submitting ? 'is-error' : ''}`.trim()}
                 role="status"
                 aria-live="polite"
               >
@@ -392,6 +363,11 @@ export function PostComposerPage({
             </div>
           </div>
         </form>
+        <p id={`${bodyId}-media-hint`} className="aic-editor-hint">
+          Up to {POST_LIMITS.maxAttachments} files in one post: images (JPEG, PNG or WebP,{' '}
+          {formatBytes(POST_LIMITS.imageMaxBytes)} each) and at most one MP4 video (
+          {formatBytes(POST_LIMITS.videoMaxBytes)}). They show in the order you add them.
+        </p>
       </section>
 
       <aside className="aic-page-rail" aria-label="Posting help">

@@ -55,7 +55,7 @@ export function UserIssueList({ userId, username, isOwn }: UserIssueListProps) {
           description={
             isOwn
               ? 'Technical issues you open will appear here.'
-              : `u/${username} has not opened any issues yet.`
+              : `@${username} has not opened any issues yet.`
           }
           action={
             isOwn ? (

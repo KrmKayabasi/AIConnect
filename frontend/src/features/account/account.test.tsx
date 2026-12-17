@@ -1799,12 +1799,12 @@ describe('WBS-4.4a account pages and forms', () => {
 
       fireEvent.click(within(memberTabNav).getByRole('link', { name: 'Articles' }));
       expect(
-        await screen.findByText('u/mira has not published any articles yet.'),
+        await screen.findByText('@mira has not published any articles yet.'),
       ).toBeInTheDocument();
       expect(ownRouter.state.location.pathname).toBe('/u/mira/articles');
 
       fireEvent.click(within(memberTabNav).getByRole('link', { name: 'Issues' }));
-      expect(await screen.findByText('u/mira has not opened any issues yet.')).toBeInTheDocument();
+      expect(await screen.findByText('@mira has not opened any issues yet.')).toBeInTheDocument();
       expect(ownRouter.state.location.pathname).toBe('/u/mira/issues');
 
       // 404 on /u/nobody/articles shows Profile unavailable, never empty Articles state

@@ -163,7 +163,7 @@ function EditPostForm({
               tone="accent"
               decorative
             />
-            <span className="fw-semibold">u/{post.author.username}</span>
+            <span className="fw-semibold">@{post.author.username}</span>
             <span className="text-body-secondary">· {postedLabel(post.created_at)}</span>
           </span>
         </header>
