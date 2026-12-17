@@ -105,6 +105,11 @@ def interest_tag_ids_by_user(
     return links
 
 
+def count_users(db: Session) -> int:
+    """Number of registered accounts."""
+    return int(db.scalar(select(func.count()).select_from(User)) or 0)
+
+
 def users_after(db: Session, after_id: uuid.UUID | None, limit: int) -> list[User]:
     """Users in ascending id order after `after_id` (search reindex)."""
     stmt = select(User).order_by(User.id.asc()).limit(limit)

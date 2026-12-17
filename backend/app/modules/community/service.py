@@ -171,6 +171,12 @@ def handle_user_deletion(db: Session, user_id: uuid.UUID) -> None:
     db.flush()
 
 
+def count_approved(db: Session) -> int:
+    """Number of approved communities (public sign-in page figures)."""
+    with _reading():
+        return repository.count_approved(db)
+
+
 def is_available(db: Session, community_id: uuid.UUID) -> bool:
     """True for approved communities; pending, rejected, archived and missing are not."""
     with _reading():

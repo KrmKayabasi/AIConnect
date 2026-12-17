@@ -341,3 +341,17 @@ def test_rate_limit_keys_do_not_store_identifiers_in_plain_text(client, redis_st
     keys = redis_store.keys("rate:*")
     assert len(keys) == 2
     assert all("alperen" not in key and "testclient" not in key for key in keys)
+
+
+# --- Public platform figures ---------------------------------------------------------------
+
+
+def test_platform_stats_are_public_and_count_real_rows(client, user_id):
+    response = client.get(f"{BASE}/auth/stats")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["members"] >= 1
+    assert body["communities"] >= 0
+
+    register(client, "stats_newcomer")
+    assert client.get(f"{BASE}/auth/stats").json()["members"] == body["members"] + 1

@@ -214,7 +214,7 @@ shared public APIs used by profiles and the upcoming feed.
   caller's valid media; media cannot belong to two posts. Attachment order follows
   `media_ids`. A cleanup job can remove abandoned uploads without a user endpoint.
 - Creating a post requires nonblank text or an attachment. Attachments are images
-  **or exactly one video**, never mixed. The image count/type/size and post-length
+  and **at most one video**, mixed in any order. The image count/type/size and post-length
   limits are validated server-side, including text/attachment validity after a
   text update. The ERD's “at most 4” note is provisional;
   the Design Spec owns the final value, not this catalogue. PATCH cannot replace

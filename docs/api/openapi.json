@@ -131,6 +131,38 @@
         }
       }
     },
+    "/api/v1/auth/stats": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Public member and community counts",
+        "description": "Counts of registered members and approved communities, for the sign-in and sign-up pages. Needs no authentication.",
+        "operationId": "platform_stats_api_v1_auth_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformStatsResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -11040,6 +11072,25 @@
           "size"
         ],
         "title": "Page[SearchHit]"
+      },
+      "PlatformStatsResponse": {
+        "properties": {
+          "members": {
+            "type": "integer",
+            "title": "Members"
+          },
+          "communities": {
+            "type": "integer",
+            "title": "Communities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "communities"
+        ],
+        "title": "PlatformStatsResponse",
+        "description": "Public platform figures shown to guests on the sign-in and sign-up pages."
       },
       "PostCreate": {
         "properties": {

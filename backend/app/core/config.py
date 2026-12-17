@@ -137,6 +137,7 @@ class Settings(BaseSettings):
     ISSUE_SOLUTION_MAX_LENGTH: int = Field(default=20000, ge=1)
     ISSUE_REPLY_MAX_LENGTH: int = Field(default=10000, ge=1)
     ISSUE_MAX_TAGS: int = Field(default=5, ge=1)
+    # Most attachments on one post: images and at most one video, mixed in any order (FR-11).
     POST_MAX_IMAGES: int = Field(default=POST_MAX_IMAGES, ge=1)
     # Recommendation interaction lookback window in days (WBS-9.3a, FR-54, Req. Spec Sec. 1.4).
     RECOMMENDATION_INTERACTION_DAYS: int = Field(default=30, ge=1)

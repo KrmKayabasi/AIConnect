@@ -264,7 +264,7 @@ def create_post(
     if len(media_ids) > settings.POST_MAX_IMAGES:
         raise validation_error(
             "media_ids",
-            f"A post may attach at most {settings.POST_MAX_IMAGES} images.",
+            f"A post may attach at most {settings.POST_MAX_IMAGES} files.",
         )
 
     try:
@@ -285,12 +285,9 @@ def create_post(
                     )
                 ordered_media.append(media_row)
 
-            kinds = {item.kind for item in ordered_media}
-            if MediaKind.VIDEO in kinds and len(ordered_media) > 1:
-                raise validation_error(
-                    "media_ids",
-                    "Attachments must be either images or a single video, never mixed.",
-                )
+            # Images and a video may share a post (FR-11); only one video per post.
+            if sum(item.kind == MediaKind.VIDEO for item in ordered_media) > 1:
+                raise validation_error("media_ids", "A post may attach at most one video.")
 
         post = repository.create_post(
             db, author_id=author.id, body=cleaned_body, community_id=community_id

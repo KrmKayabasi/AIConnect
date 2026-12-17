@@ -40,6 +40,7 @@ from .schemas import (
     AvatarResponse,
     DeleteAccountRequest,
     LoginRequest,
+    PlatformStatsResponse,
     ProfileUpdate,
     PublicUser,
     RegisterRequest,
@@ -199,6 +200,18 @@ def ensure_registration_allowed(redis: Redis, client_ip: str | None) -> None:
         )
     except ServiceUnavailableError:
         logger.warning("Rate-limit store unavailable; registration IP check skipped.")
+
+
+def platform_stats(db: Session) -> PlatformStatsResponse:
+    """Real member and community counts for the guest pages (no figures are hard-coded)."""
+    # Imported here: the community module imports account schemas at load time.
+    from app.modules.community import service as community_service
+
+    try:
+        members = repository.count_users(db)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Account service is unavailable. Try again later.") from None
+    return PlatformStatsResponse(members=members, communities=community_service.count_approved(db))
 
 
 def login(db: Session, redis: Redis, data: LoginRequest, client_ip: str | None) -> AuthResult:
