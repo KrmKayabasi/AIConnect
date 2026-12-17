@@ -155,9 +155,9 @@ export function MainLayout() {
           </Link>
           {isAuthenticated && user ? (
             <>
-              <Link to="/posts/new" className="aic-topbar-create">
+              <Link to="/posts/new" className="aic-topbar-create" aria-label="Create">
                 <PlusIcon size={18} />
-                <span>Create</span>
+                <span className="aic-topbar-create-label">Create</span>
               </Link>
               <Link
                 to="/profile"

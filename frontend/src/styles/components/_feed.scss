@@ -670,7 +670,7 @@
   box-shadow: inset 0 -1px 0 var(--aic-line);
   font-size: var(--aic-text-small);
 
-  span {
+  span:not(.aic-icon) {
     color: var(--aic-muted);
     font-size: var(--aic-text-meta);
   }

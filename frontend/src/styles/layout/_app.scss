@@ -206,7 +206,8 @@ $aic-rail-width: 19.75rem; // 316px
     color: var(--aic-text);
   }
 
-  span {
+  // The label hides on phones, leaving the icon (the link keeps its aria-label).
+  .aic-topbar-create-label {
     display: none;
 
     @include media-breakpoint-up(sm) {
