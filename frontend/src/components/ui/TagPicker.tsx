@@ -14,6 +14,10 @@ export interface TagPickerProps<T extends TagOption> {
   disabled?: boolean;
   required?: boolean;
   error?: string | null;
+  /** Replaces the selection-count hint, e.g. for a single-tag filter. */
+  hint?: string;
+  /** Shown when nothing is selected. */
+  emptySelectionText?: string;
   onAddTag: (tag: T) => void;
   onRemoveTag: (tagId: string) => void;
   onSelectChange?: () => void;
@@ -35,6 +39,8 @@ export function TagPicker<T extends TagOption>({
   disabled = false,
   required = false,
   error,
+  hint,
+  emptySelectionText = 'No tags selected yet.',
   onAddTag,
   onRemoveTag,
   onSelectChange,
@@ -70,9 +76,10 @@ export function TagPicker<T extends TagOption>({
           onSelectChange?.();
         }}
         hint={
-          atTagLimit
+          hint ??
+          (atTagLimit
             ? `${selectedTags.length} / ${maxTags} selected · Remove a tag to add another.`
-            : `${selectedTags.length} / ${maxTags} selected · Choose ${minTags}–${maxTags} tags.`
+            : `${selectedTags.length} / ${maxTags} selected · Choose ${minTags}–${maxTags} tags.`)
         }
         error={error}
         wrapperClassName="mb-2"
@@ -85,7 +92,7 @@ export function TagPicker<T extends TagOption>({
             : allTags.length === 0
               ? 'No tags available'
               : atTagLimit
-                ? `Maximum of ${maxTags} tags reached`
+                ? `Maximum of ${maxTags} ${maxTags === 1 ? 'tag' : 'tags'} reached`
                 : availableTags.length === 0
                   ? 'All available tags selected'
                   : 'Choose a tag to add...'}
@@ -125,7 +132,7 @@ export function TagPicker<T extends TagOption>({
             </span>
           ))
         ) : (
-          <span className="small text-body-secondary">No tags selected yet.</span>
+          <span className="small text-body-secondary">{emptySelectionText}</span>
         )}
       </div>
     </div>

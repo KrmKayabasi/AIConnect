@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Avatar } from '@/components/ui';
 import { env } from '@/config/env';
 import { useAuth } from '@features/account';
+import { TopbarSearch } from '@features/search';
 import { buildLoginRedirectUrl, isAuthRoutePath } from '@shared/utils/navigation';
 
 interface NavItem {
@@ -191,10 +192,7 @@ export function MainLayout() {
           </Link>
         </div>
 
-        <Link to="/search" className="aic-topbar-search" aria-label="Search">
-          <SearchIcon />
-          <span>Search posts, people, communities</span>
-        </Link>
+        <TopbarSearch className="aic-topbar-search" icon={<SearchIcon />} />
 
         <div className="aic-topbar-end">
           <Link to="/search" className="aic-topbar-icon aic-topbar-search-icon" aria-label="Search">

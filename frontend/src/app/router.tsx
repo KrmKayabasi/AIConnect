@@ -44,12 +44,12 @@ export const appRoutes: RouteObject[] = [
     element: <MainLayout />,
     children: [
       { path: '/', element: <HomePage /> },
-      { path: '/search', element: <SearchPage /> },
       ...devOnlyRoutes,
       {
         element: <ProtectedRoute />,
-        // Backend APIs for profiles, posts, articles, and taxonomy require a signed-in member.
+        // Backend APIs for search, profiles, posts, articles, and taxonomy require a signed-in member.
         children: [
+          { path: '/search', element: <SearchPage /> },
           { path: '/recommendations', element: <RecommendationsPage /> },
           { path: '/communities', element: <CommunitiesPage /> },
           { path: '/communities/:communityId', element: <CommunityPage /> },
