@@ -16,37 +16,60 @@ export interface ArticleSummaryCardProps {
 
 export function ArticleCardSkeleton() {
   return (
-    <div className="aic-card aic-skeleton-card" aria-hidden="true">
-      <div className="d-flex align-items-center gap-2 mb-3">
+    <div className="aic-article-row aic-article-row-skeleton" aria-hidden="true">
+      <span className="aic-skeleton" style={{ width: '120px' }} />
+      <span className="aic-skeleton" style={{ width: '72%', height: '1.25rem' }} />
+      <span className="aic-skeleton" style={{ width: '94%' }} />
+      <div className="d-flex align-items-center gap-2">
         <span className="aic-skeleton aic-skeleton-circle" />
-        <span className="aic-skeleton" style={{ width: '160px' }} />
+        <span className="aic-skeleton" style={{ width: '140px' }} />
       </div>
-      <span className="aic-skeleton mb-2" style={{ width: '72%', height: '1rem' }} />
-      <span className="aic-skeleton mb-2" style={{ width: '96%' }} />
-      <span className="aic-skeleton mb-3" style={{ width: '64%' }} />
-      <span className="aic-skeleton" style={{ width: '40%' }} />
     </div>
   );
 }
 
-/** Article summary card used on the main articles list (board 10) and profile Articles tab. */
+/**
+ * One article in a list (Paper "ArticleListItem"): rows sit on one white surface split by
+ * hairlines, so a page of articles reads like a table of contents. Topic and date on top, the
+ * title, a two-line excerpt, then the author and tags. The whole row opens the article; the
+ * topic, author and tags keep their own links. Render rows inside `.aic-article-list`.
+ */
 export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSummaryCardProps) {
   const authorName = article.author.display_name || article.author.username;
   const authorHref = authorProfilePath(article.author.username);
-  const detailHref = articlePath(article.id);
   const displayDate = article.published_at ?? article.created_at;
-  const editTooltip = formatArticleEditedTooltip(article.edited_at);
   const Heading = headingLevel;
 
   return (
-    <article className="aic-card aic-article-card">
-      <header className="aic-article-card-head">
-        <Link
-          to={authorHref}
-          className="d-inline-flex flex-shrink-0"
-          tabIndex={-1}
-          aria-hidden="true"
-        >
+    <article className="aic-article-row">
+      <div className="aic-article-row-meta">
+        {article.topic ? (
+          <>
+            <Link
+              to={articleListFilterPath({ topicId: article.topic.id })}
+              className="aic-article-row-topic"
+            >
+              {article.topic.name}
+            </Link>
+            <span aria-hidden="true">·</span>
+          </>
+        ) : null}
+        <time dateTime={displayDate}>{formatArticlePublishedDate(displayDate)}</time>
+        {article.edited_at ? (
+          <span title={formatArticleEditedTooltip(article.edited_at)}>· edited</span>
+        ) : null}
+      </div>
+
+      <Heading className="aic-article-row-title">
+        <Link to={articlePath(article.id)} className="aic-article-row-link">
+          {article.title}
+        </Link>
+      </Heading>
+
+      {article.excerpt ? <p className="aic-article-row-excerpt">{article.excerpt}</p> : null}
+
+      <div className="aic-article-row-foot">
+        <Link to={authorHref} className="aic-article-row-author">
           <Avatar
             name={authorName}
             src={article.author.avatar_url}
@@ -54,61 +77,20 @@ export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSumm
             tone="accent"
             decorative
           />
+          <span>{authorName}</span>
         </Link>
-        <div className="aic-article-card-author">
-          <Link to={authorHref} className="aic-post-link fw-semibold">
-            {authorName}
-          </Link>
-          <span className="aic-article-handle">@{article.author.username}</span>
-        </div>
-        <div className="aic-article-card-date">
-          <time dateTime={displayDate}>{formatArticlePublishedDate(displayDate)}</time>
-          {article.edited_at ? (
-            <span className="aic-post-edited" title={editTooltip}>
-              {' '}
-              · edited
-            </span>
-          ) : null}
-        </div>
-      </header>
-
-      <Heading className="aic-article-card-title">
-        <Link to={detailHref} className="aic-article-title-link">
-          {article.title}
-        </Link>
-      </Heading>
-
-      {article.excerpt ? <p className="aic-article-card-excerpt">{article.excerpt}</p> : null}
-
-      <footer className="aic-article-card-footer">
-        <div className="aic-article-taxonomy">
-          {article.topic ? (
-            <Link
-              to={articleListFilterPath({ topicId: article.topic.id })}
-              className="aic-topic-chip"
-            >
-              {article.topic.name}
-            </Link>
-          ) : null}
-          {article.tags.map((tag) => (
-            <Link
-              key={tag.id}
-              to={articleListFilterPath({ tagId: tag.id })}
-              className="aic-tag aic-tag-link"
-            >
-              {tag.name}
-            </Link>
-          ))}
-        </div>
-
-        <Link
-          to={detailHref}
-          className="aic-article-read-link"
-          aria-label={`Read article: ${article.title}`}
-        >
-          Read article →
-        </Link>
-      </footer>
+        {article.tags.length > 0 ? (
+          <ul className="aic-article-row-tags" aria-label="Tags">
+            {article.tags.map((tag) => (
+              <li key={tag.id}>
+                <Link to={articleListFilterPath({ tagId: tag.id })} className="aic-tag-pill">
+                  #{tag.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
     </article>
   );
 }

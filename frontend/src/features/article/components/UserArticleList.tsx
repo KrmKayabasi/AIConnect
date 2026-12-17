@@ -22,7 +22,7 @@ export function UserArticleList({ userId, username, isOwn }: UserArticleListProp
 
   if (query.isPending) {
     return (
-      <div className="d-flex flex-column gap-3" aria-busy="true" aria-label="Loading articles">
+      <div className="aic-article-list" aria-busy="true" aria-label="Loading articles">
         <ArticleCardSkeleton />
         <ArticleCardSkeleton />
       </div>
@@ -66,9 +66,11 @@ export function UserArticleList({ userId, username, isOwn }: UserArticleListProp
 
   return (
     <div className="d-flex flex-column gap-3">
-      {articles.map((article) => (
-        <ArticleSummaryCard key={article.id} article={article} />
-      ))}
+      <div className="aic-article-list">
+        {articles.map((article) => (
+          <ArticleSummaryCard key={article.id} article={article} />
+        ))}
+      </div>
 
       {nextPageFailed ? (
         <ErrorAlert

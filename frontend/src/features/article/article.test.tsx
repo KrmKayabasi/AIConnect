@@ -235,20 +235,19 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
         pageDeferred.resolve(jsonResponse({ items: [newest, older], next_cursor: null }));
       });
 
-      const headings = await screen.findAllByRole('heading', { level: 2 });
-      expect(headings.map((h) => h.textContent)).toEqual([
-        'Deterministic eval harnesses',
-        'Routing requests across small models',
-      ]);
+      const rows = await screen.findAllByRole('article');
+      expect(rows.map((row) => within(row).getByRole('heading', { level: 2 }).textContent)).toEqual(
+        ['Deterministic eval harnesses', 'Routing requests across small models'],
+      );
       expect(screen.getByText('First summary excerpt.')).toBeInTheDocument();
 
       // Wait for filter taxonomy options to load before selecting
-      await screen.findByRole('option', { name: TOPIC_SYSTEMS.name });
+      const topicTabs = screen.getByRole('group', { name: 'Topic' });
+      await within(topicTabs).findByRole('button', { name: TOPIC_SYSTEMS.name });
       await screen.findByRole('option', { name: TAG_LIST[2].name });
 
-      // Topic filter updates URL and API request
-      const topicSelect = screen.getByLabelText('Topic');
-      fireEvent.change(topicSelect, { target: { value: TOPIC_SYSTEMS.id } });
+      // Topic tab updates URL and API request
+      fireEvent.click(within(topicTabs).getByRole('button', { name: TOPIC_SYSTEMS.name }));
       await waitFor(() => {
         expect(router.state.location.search).toBe(`?topic=${TOPIC_SYSTEMS.id}`);
         expect(recordedQueries).toContainEqual({ topicId: TOPIC_SYSTEMS.id, tagId: null });
@@ -278,7 +277,11 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       });
 
       // Empty combination shows filter-empty state with Clear filters
-      fireEvent.change(screen.getByLabelText('Topic'), { target: { value: TOPIC_EVAL.id } });
+      fireEvent.click(
+        within(screen.getByRole('group', { name: 'Topic' })).getByRole('button', {
+          name: TOPIC_EVAL.name,
+        }),
+      );
       fireEvent.change(screen.getByLabelText('Tag'), { target: { value: TAG_LIST[2].id } });
       expect(
         await screen.findByRole('heading', { name: 'No matching articles' }),
@@ -287,6 +290,9 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       // Clear filters button resets URL & reloads unfiltered list
       const filterRegion = screen.getByRole('region', { name: 'Article filters' });
       fireEvent.click(within(filterRegion).getByRole('button', { name: 'Clear filters' }));
+      expect(
+        within(screen.getByRole('group', { name: 'Topic' })).getByRole('button', { name: 'All' }),
+      ).toHaveAttribute('aria-pressed', 'true');
       await waitFor(() => {
         expect(router.state.location.search).toBe('');
       });
@@ -311,7 +317,11 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       expect(
         await screen.findByRole('heading', { name: 'No matching articles' }),
       ).toBeInTheDocument();
-      expect((screen.getByLabelText('Topic') as HTMLSelectElement).value).toBe(TOPIC_EVAL.id);
+      expect(
+        await within(screen.getByRole('group', { name: 'Topic' })).findByRole('button', {
+          name: TOPIC_EVAL.name,
+        }),
+      ).toHaveAttribute('aria-pressed', 'true');
       expect((screen.getByLabelText('Tag') as HTMLSelectElement).value).toBe(TAG_LIST[0].id);
       expect(seenParams).toContainEqual({ topicId: TOPIC_EVAL.id, tagId: TAG_LIST[0].id });
     });
