@@ -217,21 +217,6 @@ export function MainLayout() {
                 </svg>
                 <span>Create</span>
               </Link>
-              <Link to="/notifications" className="aic-topbar-icon" aria-label="Notifications">
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  focusable="false"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinejoin="round"
-                >
-                  <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />
-                </svg>
-              </Link>
               <Link
                 to="/profile"
                 className="d-inline-flex"

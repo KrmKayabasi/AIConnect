@@ -21,9 +21,8 @@ E2E_SEED_ENV = SEED_ADMIN_USERNAME=e2e_admin SEED_ADMIN_EMAIL=e2e_admin@example.
         logs logs-backend logs-frontend logs-db logs-redis logs-minio \
         shell-backend shell-frontend shell-db shell-redis \
         config-check migrate migrate-status search-reindex ai-usage test test-backend test-backend-cov test-frontend \
-        lint format format-check typecheck build-frontend audit ci \
+        lint format format-check typecheck build-frontend audit security-scan ci \
         e2e e2e-install
-        lint format format-check typecheck build-frontend audit security-scan ci
 
 help: ## Show this help message
 	@echo "AI Connect — Docker Compose Automation"

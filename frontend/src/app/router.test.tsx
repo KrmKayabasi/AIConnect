@@ -21,6 +21,13 @@ describe('app router', () => {
     expect(screen.getByText('/groups')).toBeInTheDocument();
   });
 
+  it('shows the 404 page for /notifications after T-11 removal', async () => {
+    renderAt('/notifications');
+
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(screen.getByText('/notifications')).toBeInTheDocument();
+  });
+
   it('shows the 404 page for an unknown URL', async () => {
     renderAt('/this-page-does-not-exist');
 
@@ -33,6 +40,7 @@ describe('app router', () => {
     '/search',
     '/search?q=retrieval&type=article',
     '/communities',
+    '/recommendations',
     '/communities/atlas',
     '/communities/atlas/members',
     '/communities/atlas/new',

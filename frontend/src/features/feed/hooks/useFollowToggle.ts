@@ -10,6 +10,8 @@ export interface UseFollowToggleOptions {
   followed: boolean;
   /** Follower count shown beside the button, when the screen shows one. */
   followerCount?: number;
+  /** Optional callback invoked after the follow/unfollow request succeeds. */
+  onSuccess?: (followed: boolean) => void;
 }
 
 export interface FollowToggleState {
@@ -52,6 +54,7 @@ export function useFollowToggle({
   displayName,
   followed,
   followerCount,
+  onSuccess,
 }: UseFollowToggleOptions): FollowToggleState {
   const queryClient = useQueryClient();
   const [state, setState] = useState({ followed, followerCount });
@@ -102,6 +105,7 @@ export function useFollowToggle({
         void queryClient.invalidateQueries({ predicate: isFollowListQuery });
         // Home feed membership depends on the follow graph (FR-21).
         void queryClient.invalidateQueries({ queryKey: feedKeys.feed });
+        onSuccess?.(result.followed_by_me);
       } catch (caught) {
         setState(previous);
         setError(followErrorMessage(caught, next, displayName));
@@ -110,7 +114,7 @@ export function useFollowToggle({
         setPending(false);
       }
     },
-    [displayName, queryClient, state, userId],
+    [displayName, onSuccess, queryClient, state, userId],
   );
 
   const retry = useCallback(() => {

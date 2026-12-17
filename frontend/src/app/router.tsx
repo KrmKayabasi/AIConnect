@@ -22,7 +22,6 @@ import {
 import { CommunitiesPage, CommunityPage, ReviewQueue } from '@features/community';
 import { HomePage, PostComposerPage, PostDetailPage, PostEditPage } from '@features/feed';
 import { IssueDetailPage, IssueEditorPage, IssuesPage } from '@features/issue';
-import { NotificationsPage } from '@features/notification';
 import { RecommendationsPage } from '@features/recommendation';
 import { SearchPage } from '@features/search';
 
@@ -45,13 +44,13 @@ export const appRoutes: RouteObject[] = [
     element: <MainLayout />,
     children: [
       { path: '/', element: <HomePage /> },
-      { path: '/recommendations', element: <RecommendationsPage /> },
       ...devOnlyRoutes,
       {
         element: <ProtectedRoute />,
         // Backend APIs for search, profiles, posts, articles, and taxonomy require a signed-in member.
         children: [
           { path: '/search', element: <SearchPage /> },
+          { path: '/recommendations', element: <RecommendationsPage /> },
           { path: '/communities', element: <CommunitiesPage /> },
           { path: '/communities/:communityId', element: <CommunityPage /> },
           { path: '/communities/:communityId/new', element: <CommunityPage view="compose" /> },
@@ -94,7 +93,6 @@ export const appRoutes: RouteObject[] = [
             ),
           },
           { path: '/ai-assistant', element: <Navigate to="/posts/new" replace /> },
-          { path: '/notifications', element: <NotificationsPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

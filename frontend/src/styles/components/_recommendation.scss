@@ -1,0 +1,185 @@
+// =============================================================================
+// Recommendation widgets & /recommendations page (WBS-9.4, board 21).
+// =============================================================================
+
+.aic-home-inline-widgets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+
+  @include media-breakpoint-up(md) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.aic-rec-widget-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.aic-rec-see-all {
+  flex-shrink: 0;
+  color: var(--aic-accent-text);
+  font-size: var(--aic-text-small);
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.aic-rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aic-rec-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--aic-line);
+
+  &:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+.aic-rec-item-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.aic-rec-item-author {
+  overflow: hidden;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-micro);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aic-rec-item-title {
+  color: var(--aic-text);
+  font-size: var(--aic-text-small);
+  font-weight: 600;
+  line-height: 1.35;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--aic-accent-text);
+    text-decoration: underline;
+  }
+}
+
+.aic-rec-type-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 1.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--aic-radius-pill);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+
+  &--article {
+    background-color: var(--aic-accent-soft);
+    color: var(--aic-accent-on-soft);
+  }
+
+  &--issue {
+    background-color: var(--aic-wash);
+    color: var(--aic-text);
+  }
+}
+
+.aic-rec-status-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 1.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--aic-radius-pill);
+  font-size: 0.7rem;
+  font-weight: 600;
+
+  &--open {
+    background-color: var(--aic-accent-soft);
+    color: var(--aic-accent-on-soft);
+  }
+
+  &--closed {
+    background-color: var(--aic-wash);
+    color: var(--aic-muted);
+  }
+}
+
+.aic-rec-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.125rem;
+}
+
+.aic-rec-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--aic-radius-pill);
+  background-color: var(--aic-wash);
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-micro);
+  font-weight: 500;
+}
+
+.aic-rec-skeleton {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--aic-line);
+
+  &:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+.aic-rec-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.aic-rec-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.aic-rec-card-title {
+  margin: 0;
+  font-size: var(--aic-text-h3);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.aic-rec-card-excerpt,
+.aic-rec-card-stats {
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-small);
+}
+
+.aic-rec-card-author {
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--aic-line);
+}
