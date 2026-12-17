@@ -11,6 +11,13 @@
     display: block;
   }
 
+  // Some Rune glyphs (Sparkles) clip to a full-size rect through a fixed id. With several copies
+  // on a page every copy points at the first one, which draws nothing when that copy sits in a
+  // hidden drawer. The clip covers the whole 24px box, so dropping it changes nothing visible.
+  [clip-path] {
+    clip-path: none;
+  }
+
   [stroke] {
     stroke-width: var(--aic-icon-stroke, 2);
   }
