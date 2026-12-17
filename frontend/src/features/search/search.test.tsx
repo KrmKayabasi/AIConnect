@@ -200,7 +200,7 @@ describe('Search page (/search, board 20)', () => {
     const router = renderApp(['/']);
 
     const topbar = await screen.findByRole('search', { name: 'Site search' });
-    const input = within(topbar).getByRole('searchbox', { name: 'Search' });
+    const input = within(topbar).getByRole('combobox', { name: 'Search' });
     fireEvent.change(input, { target: { value: 'retrieval' } });
     fireEvent.submit(topbar);
 
@@ -209,6 +209,89 @@ describe('Search page (/search, board 20)', () => {
       expect(router.state.location.search).toBe('?q=retrieval');
     });
     expect(await screen.findByLabelText('Keywords')).toHaveValue('retrieval');
+  });
+
+  it('suggests people and communities while typing, and opens one with the keyboard', async () => {
+    window.localStorage.clear();
+    const { searches } = installApi((params) => {
+      if (params.get('type') === 'user') {
+        return jsonResponse(
+          page([
+            makeHit({
+              type: 'user',
+              title_or_excerpt: 'Mira Okafor',
+              author: null,
+              username: 'mira',
+              highlights: [
+                {
+                  field: 'display_name',
+                  segments: [
+                    { text: 'Mir', match: true },
+                    { text: 'a Okafor', match: false },
+                  ],
+                },
+              ],
+            }),
+          ]),
+        );
+      }
+      if (params.get('type') === 'community') {
+        return jsonResponse(
+          page([makeHit({ type: 'community', title_or_excerpt: 'Mirror Learning', author: null })]),
+        );
+      }
+      return jsonResponse(page([]));
+    });
+    const router = renderApp(['/']);
+
+    const input = within(await screen.findByRole('search', { name: 'Site search' })).getByRole(
+      'combobox',
+      { name: 'Search' },
+    );
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: 'mir' } });
+
+    const listbox = await screen.findByRole('listbox', { name: 'Search suggestions' });
+    expect(await within(listbox).findByRole('option', { name: /Mira Okafor/ })).toBeInTheDocument();
+    expect(
+      await within(listbox).findByRole('option', { name: /Mirror Learning/ }),
+    ).toBeInTheDocument();
+    expect(within(listbox).getByRole('option', { name: 'Search for “mir”' })).toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    expect(searches.map((params) => params.get('type')).sort()).toEqual(['community', 'user']);
+    expect(searches.every((params) => params.get('q') === 'mir')).toBe(true);
+
+    // ArrowDown picks the first person; Enter opens the profile.
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    const first = within(listbox).getByRole('option', { name: /Mira Okafor/ });
+    expect(first).toHaveAttribute('aria-selected', 'true');
+    expect(input).toHaveAttribute('aria-activedescendant', first.id);
+    fireEvent.submit(screen.getByRole('search', { name: 'Site search' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/u/mira'));
+  });
+
+  it('remembers top-bar searches and lists them on focus until cleared', async () => {
+    window.localStorage.clear();
+    installApi(() => jsonResponse(page([makeHit()])));
+    renderApp(['/']);
+
+    const form = await screen.findByRole('search', { name: 'Site search' });
+    const input = within(form).getByRole('combobox', { name: 'Search' });
+    fireEvent.change(input, { target: { value: 'lora rank' } });
+    fireEvent.submit(form);
+    await screen.findByText('1 result');
+
+    const fresh = within(screen.getByRole('search', { name: 'Site search' })).getByRole(
+      'combobox',
+      { name: 'Search' },
+    );
+    fireEvent.change(fresh, { target: { value: '' } });
+    const listbox = await screen.findByRole('listbox', { name: 'Search suggestions' });
+    expect(within(listbox).getByRole('option', { name: 'lora rank' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    expect(screen.queryByRole('listbox', { name: 'Search suggestions' })).not.toBeInTheDocument();
   });
 
   it('sets `type` from the tabs and searches that type only', async () => {
@@ -473,7 +556,7 @@ describe('Search page (/search, board 20)', () => {
       await router.navigate(-1);
     });
     await waitFor(() => expect(screen.getByLabelText('Keywords')).toHaveValue('retrieval'));
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('retrieval');
+    expect(screen.getByRole('combobox', { name: 'Search' })).toHaveValue('retrieval');
 
     await act(async () => {
       await router.navigate(2);
