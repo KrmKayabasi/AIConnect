@@ -146,11 +146,11 @@ function tab(name: string) {
 }
 
 async function chooseTag(name: string) {
-  const select = await screen.findByLabelText('Filter by tag');
-  await screen.findByRole('option', { name });
-  const option = screen.getByRole('option', { name }) as HTMLOptionElement;
-  fireEvent.change(select, { target: { value: option.value } });
-  fireEvent.click(screen.getByRole('button', { name: '+ Add tag' }));
+  const input = await screen.findByRole('combobox', { name: 'Filter by tag' });
+  await waitFor(() => expect(input).toBeEnabled());
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: name } });
+  fireEvent.click(await screen.findByRole('option', { name }));
 }
 
 describe('Search page (/search, board 20)', () => {
@@ -344,7 +344,8 @@ describe('Search page (/search, board 20)', () => {
     // Back on Issues the filter returns, empty.
     fireEvent.click(tab('Issues'));
     expect(await screen.findByLabelText('Filter by tag')).toBeInTheDocument();
-    expect(screen.getByText('No tag selected.')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Selected tags' })).not.toBeInTheDocument();
+    expect(screen.getByText('0 of 1')).toBeInTheDocument();
 
     // Communities and People hide it too, and no request ever carries a tag with them.
     for (const label of ['Communities', 'People']) {

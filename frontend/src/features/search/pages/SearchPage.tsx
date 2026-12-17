@@ -116,7 +116,7 @@ export function SearchPage() {
               maxTags={1}
               isLoading={tagsQuery.isPending}
               hint={tagHint(type)}
-              emptySelectionText="No tag selected."
+              placeholder="Pick a tag…"
               onAddTag={(tag) => update({ tagId: tag.id })}
               onRemoveTag={clearTag}
             />

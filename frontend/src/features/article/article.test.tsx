@@ -179,6 +179,14 @@ function renderApp(initialEntries: string[]) {
   return router;
 }
 
+/** Types `name` into the tag picker labelled `label` and picks it from the list. */
+async function pickTag(label: RegExp | string, name: string) {
+  const input = screen.getByRole('combobox', { name: label });
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: name } });
+  fireEvent.click(await screen.findByRole('option', { name }));
+}
+
 describe('Articles & Taxonomy UI (WBS-6.2)', () => {
   beforeEach(() => {
     mockDesktopViewport(false);
@@ -587,7 +595,7 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       const previewTab = screen.getByRole('tab', { name: 'Preview' });
       expect(writeTab).not.toHaveAttribute('aria-controls');
       expect(writeTab).toHaveAttribute('aria-selected', 'true');
-      await screen.findByRole('option', { name: TAG_LIST[0].name });
+      await waitFor(() => expect(screen.getByRole('combobox', { name: /^tags/i })).toBeEnabled());
 
       const textarea = screen.getByLabelText(/markdown/i) as HTMLTextAreaElement;
       fireEvent.change(textarea, { target: { value: '## Live heading' } });
@@ -605,20 +613,21 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       expect(textarea.value).toBe('## Live heading');
 
       // Tag picker caps at ARTICLE_MAX_TAGS (5) and removes cleanly
-      const tagSelect = screen.getByLabelText(/^tags/i) as HTMLSelectElement;
-      const addTagBtn = screen.getByRole('button', { name: /\+ Add tag/i });
+      const tagInput = screen.getByRole('combobox', { name: /^tags/i });
       for (let i = 0; i < ARTICLE_MAX_TAGS; i += 1) {
-        fireEvent.change(tagSelect, { target: { value: TAG_LIST[i].id } });
-        fireEvent.click(addTagBtn);
+        await pickTag(/^tags/i, TAG_LIST[i].name);
       }
-      expect(tagSelect).toBeDisabled();
-      expect(
-        screen.getByText(/5 \/ 5 selected · Remove a tag to add another/i),
-      ).toBeInTheDocument();
+      expect(tagInput).toHaveAttribute('readonly');
+      expect(screen.getByText('5 of 5')).toBeInTheDocument();
+      expect(screen.getByText('Remove a tag to add another.')).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: `Remove tag ${TAG_LIST[0].name}` }));
-      expect(tagSelect).toBeEnabled();
-      expect(screen.getByText(/4 \/ 5 selected/i)).toBeInTheDocument();
+      expect(tagInput).not.toHaveAttribute('readonly');
+      expect(screen.getByText('4 of 5')).toBeInTheDocument();
+
+      // Backspace on the empty box removes the last chip
+      fireEvent.keyDown(tagInput, { key: 'Backspace' });
+      expect(screen.getByText('3 of 5')).toBeInTheDocument();
 
       cleanup();
 
@@ -673,9 +682,8 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       const titleInput = (await screen.findByLabelText(/title/i)) as HTMLInputElement;
       const bodyInput = screen.getByLabelText(/markdown/i) as HTMLTextAreaElement;
       const topicSelect = screen.getByLabelText(/^topic/i) as HTMLSelectElement;
-      const tagSelect = screen.getByLabelText(/^tags/i) as HTMLSelectElement;
+      const tagSelect = screen.getByRole('combobox', { name: /^tags/i });
       await screen.findByRole('option', { name: TOPIC_EVAL.name });
-      await screen.findByRole('option', { name: TAG_LIST[0].name });
 
       // Client validation while on Preview tab auto-switches to Write and focuses body_md
       fireEvent.change(titleInput, { target: { value: 'Draft Title' } });
@@ -700,8 +708,7 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       // Fill remaining fields and submit -> server 422 maps all 4 fields via aria-describedby & focuses title
       fireEvent.change(bodyInput, { target: { value: 'Valid markdown body' } });
       fireEvent.change(topicSelect, { target: { value: TOPIC_EVAL.id } });
-      fireEvent.change(tagSelect, { target: { value: TAG_LIST[0].id } });
-      fireEvent.click(screen.getByRole('button', { name: /\+ Add tag/i }));
+      await pickTag(/^tags/i, TAG_LIST[0].name);
       fireEvent.click(screen.getByRole('button', { name: 'Publish article' }));
 
       expect(await screen.findByText('Title blocked by server rule.')).toBeInTheDocument();

@@ -564,7 +564,128 @@
 
 .aic-article-editor-shell {
   width: 100%;
-  max-width: 72rem;
+
+  > form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+}
+
+// Paper R8: a slim bar on top (back, title, status, Cancel, Publish), the writing sheet on the
+// left and "Article settings" on the right from xl.
+.aic-article-editor-bar {
+  position: sticky;
+  top: 3.75rem;
+  z-index: 1020;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: -0.25rem -0.25rem 0;
+  padding: 0.5rem 0.25rem;
+  background-color: var(--aic-panel);
+}
+
+.aic-article-editor-bar-title {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+
+  h1 {
+    margin: 0;
+    font-size: var(--aic-text-h4);
+    font-weight: 700;
+  }
+
+  span {
+    color: var(--aic-muted);
+    font-size: var(--aic-text-meta);
+  }
+}
+
+.aic-article-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+
+  @include media-breakpoint-up(xl) {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+}
+
+.aic-article-editor-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+// The title is the page's headline: no box, display size.
+.aic-article-editor-title {
+  margin-bottom: 0.25rem;
+
+  .form-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .form-control {
+    height: auto;
+    padding: 0.25rem 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+
+    &:focus {
+      box-shadow: none;
+    }
+
+    &::placeholder {
+      color: var(--aic-faint);
+    }
+
+    @include media-breakpoint-up(md) {
+      font-size: 2.25rem;
+    }
+  }
+}
+
+.aic-article-editor-stats {
+  margin: 0 0 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--aic-line);
+  color: var(--aic-muted);
+  font-size: var(--aic-text-meta);
+}
+
+.aic-article-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+
+  @include media-breakpoint-up(xl) {
+    position: sticky;
+    top: 8.5rem;
+  }
+}
+
+.aic-article-settings-title {
+  margin: 0;
+  font-size: var(--aic-text-body);
+  font-weight: 700;
 }
 
 .aic-article-editor-header-actions {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  BackIcon,
   ConfirmModal,
   EmptyState,
   ErrorAlert,
@@ -30,7 +31,7 @@ import type { ArticleResponse, TagResponse, TopicResponse } from '@/types/articl
 import { createArticle, updateArticle } from '../api/articleApi';
 import { articleKeys } from '../api/queryKeys';
 import { useArticle, useArticleTags, useTopics } from '../hooks/articleQueries';
-import { articlePath } from '../utils/articleFormat';
+import { articlePath, readingMinutes } from '../utils/articleFormat';
 
 export interface ArticleEditorPageProps {
   mode: 'create' | 'edit';
@@ -312,17 +313,24 @@ function ArticleEditorForm({
     }
   };
 
+  const words = bodyMd.trim() ? bodyMd.trim().split(/\s+/).length : 0;
+
   return (
-    <div className="aic-page-main aic-article-editor-shell">
+    <div className="aic-article-editor-shell">
       <form ref={formRef} onSubmit={handleSubmit} noValidate>
-        <header className="aic-page-header">
-          <div>
-            <h1 className="aic-page-title">
-              {mode === 'edit' ? 'Edit article' : 'Write an article'}
-            </h1>
-            <p className="aic-card-text mb-0">
-              Write Markdown and review the rendered preview before publishing.
-            </p>
+        <header className="aic-article-editor-bar">
+          <button
+            type="button"
+            className="aic-icon-button"
+            aria-label="Back"
+            onClick={handleCancelClick}
+            disabled={isSubmitting}
+          >
+            <BackIcon size={18} aria-hidden="true" />
+          </button>
+          <div className="aic-article-editor-bar-title">
+            <h1>{mode === 'edit' ? 'Edit article' : 'New article'}</h1>
+            <span>{mode === 'edit' ? 'Published' : 'Not published yet'}</span>
           </div>
           <div className="aic-article-editor-header-actions">
             <button
@@ -374,57 +382,69 @@ function ArticleEditorForm({
           />
         ) : null}
 
-        <div className="aic-card aic-article-editor-card">
-          <FormField
-            id="article-title"
-            name="title"
-            label="Title"
-            type="text"
-            value={title}
-            maxLength={ARTICLE_TITLE_MAX_LENGTH}
-            onChange={(event) => {
-              setTitle(event.target.value);
-              if (apiFieldErrors.title) {
-                setApiFieldErrors((prev) => ({ ...prev, title: null }));
-              }
-            }}
-            onBlur={() => setTouched((prev) => ({ ...prev, title: true }))}
-            hint={`${titleLength} / ${ARTICLE_TITLE_MAX_LENGTH} characters.`}
-            error={titleError}
-            disabled={isSubmitting}
-            placeholder="Evaluating small language models"
-            required
-          />
+        <div className="aic-article-editor-grid">
+          <div className="aic-article-sheet aic-article-editor-sheet">
+            <FormField
+              id="article-title"
+              name="title"
+              label="Title"
+              wrapperClassName="aic-article-editor-title"
+              type="text"
+              value={title}
+              maxLength={ARTICLE_TITLE_MAX_LENGTH}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                if (apiFieldErrors.title) {
+                  setApiFieldErrors((prev) => ({ ...prev, title: null }));
+                }
+              }}
+              onBlur={() => setTouched((prev) => ({ ...prev, title: true }))}
+              hint={`${titleLength} / ${ARTICLE_TITLE_MAX_LENGTH} characters.`}
+              error={titleError}
+              disabled={isSubmitting}
+              placeholder="Title"
+              required
+            />
 
-          <MarkdownSplitEditor
-            name="body_md"
-            label="Markdown"
-            value={bodyMd}
-            maxLength={ARTICLE_BODY_MAX_LENGTH}
-            onChange={(nextValue) => {
-              setBodyMd(nextValue);
-              if (apiFieldErrors.body_md) {
-                setApiFieldErrors((prev) => ({ ...prev, body_md: null }));
-              }
-            }}
-            onBlur={() => setTouched((prev) => ({ ...prev, body_md: true }))}
-            placeholder="Write your article in Markdown..."
-            previewPlaceholder="Nothing to preview yet."
-            error={bodyError}
-            disabled={isSubmitting}
-            required
-            rows={14}
-            isDesktop={isDesktop}
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-          />
+            <p className="aic-article-editor-stats" aria-live="polite">
+              Markdown · {words.toLocaleString('en')} {words === 1 ? 'word' : 'words'} ·{' '}
+              {readingMinutes(bodyMd)} min read
+            </p>
 
-          <div className="aic-article-taxonomy-fields">
+            <MarkdownSplitEditor
+              name="body_md"
+              label="Markdown"
+              value={bodyMd}
+              maxLength={ARTICLE_BODY_MAX_LENGTH}
+              onChange={(nextValue) => {
+                setBodyMd(nextValue);
+                if (apiFieldErrors.body_md) {
+                  setApiFieldErrors((prev) => ({ ...prev, body_md: null }));
+                }
+              }}
+              onBlur={() => setTouched((prev) => ({ ...prev, body_md: true }))}
+              placeholder="Write your article in Markdown..."
+              previewPlaceholder="Nothing to preview yet."
+              error={bodyError}
+              disabled={isSubmitting}
+              required
+              rows={14}
+              isDesktop={isDesktop}
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+            />
+          </div>
+
+          <aside className="aic-card aic-article-settings" aria-labelledby="article-settings-title">
+            <h2 id="article-settings-title" className="aic-article-settings-title">
+              Article settings
+            </h2>
             <FormField
               as="select"
               id="article-topic"
               name="topic_id"
               label="Topic"
+              wrapperClassName="mb-0"
               value={topicId}
               onChange={(event) => {
                 setTopicId(event.target.value);
@@ -466,7 +486,7 @@ function ArticleEditorForm({
                 }
               }}
             />
-          </div>
+          </aside>
         </div>
       </form>
 

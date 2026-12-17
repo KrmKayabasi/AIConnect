@@ -190,6 +190,14 @@ function renderApp(initialEntries: string[]) {
   return router;
 }
 
+/** Types `name` into the tag picker labelled `label` and picks it from the list. */
+async function pickTag(label: RegExp | string, name: string) {
+  const input = screen.getByRole('combobox', { name: label });
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: name } });
+  fireEvent.click(await screen.findByRole('option', { name }));
+}
+
 describe('Issues UI (WBS-7.2)', () => {
   beforeEach(() => {
     mockDesktopViewport(false);
@@ -308,12 +316,11 @@ describe('Issues UI (WBS-7.2)', () => {
 
     // Fill title and add 1..ISSUE_MAX_TAGS tags
     fireEvent.change(titleInput, { target: { value: 'New embedding dimension issue' } });
-    const tagSelect = screen.getByLabelText(/^Tags/i);
+    const tagInput = screen.getByRole('combobox', { name: /^Tags/i });
     for (let i = 0; i < ISSUE_MAX_TAGS; i += 1) {
-      fireEvent.change(tagSelect, { target: { value: TAGS[i].id } });
-      fireEvent.click(screen.getByRole('button', { name: '+ Add tag' }));
+      await pickTag(/^Tags/i, TAGS[i].name);
     }
-    expect(tagSelect).toBeDisabled();
+    expect(tagInput).toHaveAttribute('readonly');
 
     // Remove 1 tag and submit
     fireEvent.click(screen.getByRole('button', { name: `Remove tag ${TAGS[4].name}` }));
