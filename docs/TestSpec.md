@@ -2,7 +2,7 @@
 
 **BLG 411E Software Engineering — Group Pentabytes**
 
-**Version 1.0 (Part 1) · Document WBS-1.5a**
+**Version 1.0 (Parts 1–2) · Documents WBS-1.5a, WBS-1.5b**
 
 ---
 
@@ -12,8 +12,10 @@ journeys and load profile for the verification sprints. It builds on the
 [Requirements Specification](requirement_spec_v1.0.md), whose every FR and NFR
 carries a verification condition, and on the Design Specification (WBS-1.4,
 PR #108). It links to the Requirements Specification and the test folders instead
-of copying them. Part 1 (this document) writes the strategy, environment, cases and journeys;
-Part 2 (WBS-1.5b, Sprints 7–8) adds the measured results and the
+of copying them. Part 1 writes the strategy, environment, cases and journeys;
+Part 2 (WBS-1.5b, Sprint 7) links the §3 cases to the test files that have landed
+and adds the unit, integration and coverage results (§5); Part 3 (WBS-1.5c,
+Sprint 8) adds the E2E, performance and security results and publishes the
 `test-spec-v1.0` release.
 
 ## Change log
@@ -21,6 +23,7 @@ Part 2 (WBS-1.5b, Sprints 7–8) adds the measured results and the
 | Version | Date | Change |
 | --- | --- | --- |
 | 1.0 (Part 1) | 2026-12 | Strategy, environment, test cases (§3), E2E journeys and load profile (§4); results table left empty (§5). |
+| 1.0 (Part 2) | 2026-12-17 | Linked the §3 cases to the search, indexer and upload/scan test files from Sprints 6–7; added TS-82 (NFR-06 secret scan) and TS-83 (NFR-08 baseline scan / dependency audit); replaced the §4.1 journey list with a link to `tests/e2e/SCENARIOS.md`; filled §5 with the backend, frontend and docker CI results. |
 
 ## Table of Contents
 
@@ -232,9 +235,9 @@ are out of this Must-level scope.
 
 | Case | Req. | Level | Steps | Expected | Test file |
 | --- | --- | --- | --- | --- | --- |
-| TS-51 | FR-51 | E2E | Keyword search across posts, articles, issues, communities, users | Paginated results across all types | planned (WBS-12.2) |
-| TS-52 | FR-52 | E2E | Filter results by type, and by tag for articles/issues | Filters applied correctly | planned (WBS-12.2) |
-| TS-53 | FR-53 | Integ | Create/edit/delete/archive content, then query | Index adds/updates/removes to match | `core/test_outbox_events.py`; indexer planned (WBS-9.1b, PR #148) |
+| TS-51 | FR-51 | E2E | Keyword search across posts, articles, issues, communities, users | Paginated results across all types | `search/test_search_api.py`, `search/test_query_and_highlights.py`; E2E journey planned (WBS-12.2) |
+| TS-52 | FR-52 | E2E | Filter results by type, and by tag for articles/issues | Filters applied correctly | `search/test_search_api.py`; E2E journey planned (WBS-12.2) |
+| TS-53 | FR-53 | Integ | Create/edit/delete/archive content, then query | Index adds/updates/removes to match | `core/test_outbox_events.py`, `search/test_indexer.py`, `search/test_indexer_integration.py` |
 
 **Recommendation (D-11)**
 
@@ -266,18 +269,20 @@ are out of this Must-level scope.
 | Case | Req. | Level | Steps | Expected | Test file |
 | --- | --- | --- | --- | --- | --- |
 | TS-69 | NFR-03 | Sec | Call every write op without authorisation | Rejected; the matrix has a row for each mutating route | `core/test_authorization_matrix.py` |
-| TS-70 | NFR-04 | Sec | Store and render text containing HTML/script | Stored as entered; rendered as text/safe Markdown, raw HTML disabled, only http/https/mailto links | `core/test_markdown.py`, `core/test_sanitize.py`; XSS payload suite (`tests/security/xss_payloads.txt`) planned (WBS-12.3) |
-| TS-71 | NFR-05 | Sec | Upload wrong-type/oversized/renamed files; use an expired media link | Uploads rejected; expired link no longer serves | `post/test_media.py`; link-TTL check planned (WBS-12.3) |
+| TS-70 | NFR-04 | Sec | Store and render text containing HTML/script | Stored as entered; rendered as text/safe Markdown, raw HTML disabled, only http/https/mailto links | `core/test_markdown.py`, `core/test_sanitize.py`, `tests/security/xss_payloads.txt`; DAST scan planned (WBS-12.3) |
+| TS-71 | NFR-05 | Sec | Upload wrong-type/oversized/renamed files; use an expired media link | Uploads rejected; expired link no longer serves | `post/test_media.py`, `core/test_upload_abuse.py`, `account/test_profiles.py`, `post/test_storage_integration.py`, `frontend/src/features/feed/utils/mediaRules.test.ts` |
 | TS-72 | NFR-07 | Sec | Exceed the sign-in and AI-request limits | 429 over the limit; succeeds after the window | `core/test_rate_limit.py` |
 | TS-73 | NFR-09 | Perf | 100 concurrent users on feed/read/non-media writes | p95 ≤ 300 ms | planned (WBS-12.3) |
 | TS-74 | NFR-10 | Perf | 100 concurrent users on search | p95 ≤ 500 ms | planned (WBS-12.3) |
 | TS-75 | NFR-11 | Perf | Upload a max-size image and a max-size video | Image p95 ≤ 2 s, video p95 ≤ 10 s | planned (WBS-12.3) |
-| TS-76 | NFR-12 | Integ | Create/edit/approve then delete/archive content, timing the index | Searchable/removed within 5 s | indexing timing + integration, planned (WBS-9.1b / 12.3) |
-| TS-77 | NFR-13 | Integ | Run AI text/image/video requests; delay the mock past 60 s | Text/image ≤ 10 s, video ≤ 30 s; no answer in 60 s → *failed* | `ai_assistant/test_worker.py` (timeout); real-provider timing in Part 2 |
+| TS-76 | NFR-12 | Integ | Create/edit/approve then delete/archive content, timing the index | Searchable/removed within 5 s | `search/test_indexer_integration.py`; 5 s timing under load planned (WBS-12.3) |
+| TS-77 | NFR-13 | Integ | Run AI text/image/video requests; delay the mock past 60 s | Text/image ≤ 10 s, video ≤ 30 s; no answer in 60 s → *failed* | `ai_assistant/test_worker.py` (timeout); real-provider timing planned (WBS-12.3, Part 3) |
 | TS-78 | NFR-22 | Integ | Take the model API, search and broker down; use core features | Account/post/feed/article/taxonomy/issue/community keep working; outbox backfills on recovery | `core/test_health.py`, `core/test_outbox_events.py`, `tests/integration/test_compose_profiles.py` |
-| TS-79 | NFR-24 | Integ | Deliver a duplicate event and force a processing failure | Same result as once; failed processing retried | `core/test_outbox_events.py`, `core/test_kafka.py`; indexer idempotency planned (PR #148) |
+| TS-79 | NFR-24 | Integ | Deliver a duplicate event and force a processing failure | Same result as once; failed processing retried | `core/test_outbox_events.py`, `core/test_kafka.py`, `search/test_service.py` |
 | TS-80 | NFR-27 | — | Run the backend suite with coverage | Backend coverage ≥ 70%; the CI gate fails below it | CI coverage gate (WBS-12.1) |
 | TS-81 | NFR-28 | E2E | Run an AI request through to a post; inspect the provider payload | Nothing published without a member action; only the needed prompt/text/media sent | `ai_assistant/test_suggestions.py`; end-to-end proof planned (WBS-12.2) |
+| TS-82 | NFR-06 | Sec | Scan the whole repository for committed secrets (keys, credentials, signing keys) | No secrets found; config read from the environment; the CI gitleaks job passes | `.gitleaks.toml`, `.github/workflows/ci.yml` (gitleaks job), `core/test_config_and_core.py` |
+| TS-83 | NFR-08 | Sec | Run the baseline security scan and the dependency audits | No open high-severity findings at release; the CI audit jobs pass | `Makefile` (security-scan), `tests/security/zap-baseline.conf`, `.github/workflows/ci.yml` (security-scan, backend-audit, frontend); baseline scan result in Part 3 (WBS-1.5c) |
 
 ---
 
@@ -286,23 +291,24 @@ are out of this Must-level scope.
 ### 4.1 E2E journeys (WBS-12.2)
 
 Seven Playwright journeys run against the `full` stack seeded with the functional
-demo data (§2.3). Each exercises one use case end to end through the browser:
+demo data (§2.3), each exercising one use case end to end through the browser. The
+per-journey starting data, steps, expected state after each step, and the TS/FR
+cases each covers are specified in
+[`tests/e2e/SCENARIOS.md`](../tests/e2e/SCENARIOS.md); the Playwright specs live in
+[`tests/e2e/journeys/`](../tests/e2e/journeys). Status as of Part 2:
 
-1. **Sign-up and sign-in** — register, sign in, land on the home feed, sign out
-   (UC-01, UC-02).
-2. **Post and feed** — compose a post with an image, see it in the author's feed
-   and a follower's home feed, like and comment (UC-06, FR-11–21).
-3. **Article** — publish an article with a topic and tags, read it, filter the
-   article list by that topic (FR-22–27).
-4. **Issue** — open an issue, reply, propose and accept a solution, close it
-   (FR-30–35).
-5. **Community** — request a community, approve it as admin, join it, post inside
-   it, see the post in the community feed and not the home feed (FR-41–48).
-6. **Search** — create content, then find it by keyword and narrow by type/tag
-   (FR-51–53).
-7. **AI suggestion review** — acknowledge the AI notice, request a draft, review
-   the suggestion, accept it into a post carrying the "AI-assisted" label, and
-   confirm nothing was published before the accept (FR-57–69, NFR-28).
+| Journey | Covers | Status (spec file) |
+| --- | --- | --- |
+| J1 Sign-up and sign-in | UC-01, UC-02 | implemented (`j1-signup.spec.ts`) |
+| J2 Post and feed | UC-06, FR-11–21 | implemented (`j2-post.spec.ts`) |
+| J3 Article | FR-22–27 | implemented (`j3-article.spec.ts`) |
+| J4 Issue | FR-30–35 | implemented (`j4-issue.spec.ts`) |
+| J5 Community | FR-41–48 | implemented (`j5-community.spec.ts`) |
+| J6 Search | FR-51–53 | planned (WBS-12.2) |
+| J7 AI suggestion review | FR-57–69, NFR-28 | planned (WBS-12.2) |
+
+The main screen of J4 (issue detail) and J5 (community feed) also runs an automated
+accessibility check that fails on serious/critical violations (NFR-18).
 
 ### 4.2 Load-test request mix (WBS-12.3)
 
@@ -328,12 +334,19 @@ the PR.
 
 ## 5. Results
 
-Filled in Part 2 (WBS-1.5b) from the WBS-12.2–12.4 runs.
+Part 2 records the results for the levels that already run in CI on `main`: the
+backend unit and integration suite with its coverage gate, the frontend unit
+suite, and the image build. The E2E, performance and security results (§4, and
+TS-73–75, TS-77, TS-81) follow in Part 3 (WBS-1.5c). All figures below are from CI
+run [50059619391](https://github.com/KrmKayabasi/AIConnect/actions/runs/50059619391)
+on `main` (commit `d462e85`).
 
 | Suite | Metric / target | Result | Date |
 | --- | --- | --- | --- |
-| | | | |
+| [`backend-test`](https://github.com/KrmKayabasi/AIConnect/actions/runs/50059619391/job/154326686065) | pytest unit + integration pass; backend coverage ≥ 70 % gate (NFR-27, TS-80) | **1063 passed, 3 skipped**; coverage **94.92 %** | 2026-12-17 |
+| [`frontend`](https://github.com/KrmKayabasi/AIConnect/actions/runs/50059619391/job/154326685668) | Vitest unit suite passes with coverage | **24 test files passed** | 2026-12-17 |
+| [`docker`](https://github.com/KrmKayabasi/AIConnect/actions/runs/50059619391/job/154326686036) | `app` and `full` Compose images build | **Build succeeded** | 2026-12-17 |
 
 ---
 
-*End of Test Specification v1.0 (Part 1). The §5 results table is filled in Part 2 (WBS-1.5b) from the WBS-12.2–12.4 runs.*
+*End of Test Specification v1.0 (Parts 1–2). The E2E, performance and security results in §5, and the `test-spec-v1.0` release, land in Part 3 (WBS-1.5c).*
