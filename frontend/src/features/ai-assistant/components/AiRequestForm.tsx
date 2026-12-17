@@ -11,12 +11,27 @@ const numberFormat = new Intl.NumberFormat('en-US');
 interface RequestKindOption {
   kind: AIRequestKind;
   label: string;
+  /** What it does, under the label. */
+  detail: string;
+  /** Why it is off, in place of `detail`. */
+  disabledDetail?: string;
 }
 
+// Paper R11: three action cards, most useful first once there is text.
 const REQUEST_KIND_OPTIONS: readonly RequestKindOption[] = [
-  { kind: 'media_inference', label: 'Describe my media' },
-  { kind: 'post_draft', label: 'Draft a post' },
-  { kind: 'post_edit', label: 'Improve my text' },
+  {
+    kind: 'post_edit',
+    label: 'Improve my text',
+    detail: 'Tighter wording, same meaning',
+    disabledDetail: 'Write something in the post first',
+  },
+  {
+    kind: 'media_inference',
+    label: 'Describe my media',
+    detail: 'Writes text from your images or video',
+    disabledDetail: 'Attach an image or a video first',
+  },
+  { kind: 'post_draft', label: 'Draft a post', detail: 'Start from a short prompt' },
 ];
 
 export interface AiRequestFormProps {
@@ -72,15 +87,6 @@ export function AiRequestForm({
       ? 'is-near'
       : '';
 
-  const availabilityHint =
-    !hasMedia && !hasBody
-      ? 'Attach media to describe it or add draft text to improve it.'
-      : !hasMedia
-        ? 'Attach images or a short video to enable Describe my media.'
-        : !hasBody
-          ? 'Write draft text in the composer to enable Improve my text.'
-          : null;
-
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitDisabled) {
@@ -108,22 +114,26 @@ export function AiRequestForm({
             (option.kind === 'media_inference' && !hasMedia) ||
             (option.kind === 'post_edit' && !hasBody);
           const active = effectiveKind === option.kind;
+          const detailId = `${promptId}-${option.kind}-detail`;
           return (
             <button
               key={option.kind}
               type="button"
               disabled={disabled}
               aria-pressed={active}
+              aria-label={option.label}
+              aria-describedby={detailId}
               className={`aic-ai-kind-btn ${active ? 'is-active' : ''}`.trim()}
               onClick={() => onSelectKind(option.kind)}
             >
-              {option.label}
+              <span className="aic-ai-kind-label">{option.label}</span>
+              <span id={detailId} className="aic-ai-kind-detail">
+                {disabled && option.disabledDetail ? option.disabledDetail : option.detail}
+              </span>
             </button>
           );
         })}
       </div>
-
-      {availabilityHint ? <p className="aic-ai-hint mb-0">{availabilityHint}</p> : null}
 
       <div className="d-flex flex-column gap-1">
         <label htmlFor={promptId} className="aic-ai-field-label">

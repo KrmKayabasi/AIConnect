@@ -383,7 +383,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     expect(postPayloads).toHaveLength(0);
 
     const draftCard = screen.getByTestId('ai-suggestion-sug-draft-1');
-    fireEvent.click(within(draftCard).getByRole('button', { name: 'Accept' }));
+    fireEvent.click(within(draftCard).getByRole('button', { name: 'Use this' }));
 
     await waitFor(() => {
       expect(postTextarea).toHaveValue('Benchmark summary: p95 stayed below 180 ms.');
@@ -478,7 +478,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
       expect(within(retriedItem).getByText('Cancelled')).toBeInTheDocument();
       expect(within(retriedItem).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
     });
-    expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use this' })).not.toBeInTheDocument();
   });
 
   it('renders edit diffs with <ins>/<del> and Diff/Result toggle, supports inline Edit Confirm/Cancel, warns before overwrite, and keeps draft on Reject (FR-64–66, NFR-18)', async () => {
@@ -561,7 +561,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     expect(within(editCard).getByTestId('ai-diff-view')).toBeInTheDocument();
 
     // Edit -> Cancel sends ZERO API calls and preserves original text
-    fireEvent.click(within(editCard).getByRole('button', { name: 'Edit' }));
+    fireEvent.click(within(editCard).getByRole('button', { name: 'Edit first' }));
     expect(decisionCalls).toHaveLength(0);
     const inlineEditor = within(editCard).getByLabelText('Edit suggestion text');
     expect(inlineEditor).toHaveValue('Recall improved on longer queries.');
@@ -569,11 +569,11 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     fireEvent.click(within(editCard).getByRole('button', { name: 'Cancel' }));
     expect(decisionCalls).toHaveLength(0);
     expect(postBox).toHaveValue('The model did better.');
-    expect(within(editCard).getByRole('button', { name: 'Accept' })).toBeInTheDocument();
+    expect(within(editCard).getByRole('button', { name: 'Use this' })).toBeInTheDocument();
 
     // Edit -> Confirm sends edited decision, warns when body diverged, and applies on confirmation
     fireEvent.change(postBox, { target: { value: 'The model did better + manual note' } });
-    fireEvent.click(within(editCard).getByRole('button', { name: 'Edit' }));
+    fireEvent.click(within(editCard).getByRole('button', { name: 'Edit first' }));
     const editor2 = within(editCard).getByLabelText('Edit suggestion text');
     fireEvent.change(editor2, { target: { value: 'Recall improved across long queries.' } });
     fireEvent.click(within(editCard).getByRole('button', { name: 'Confirm' }));
@@ -594,7 +594,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
 
     // Reject removes the rejected card and leaves the composer text untouched
     const rejectCard = await screen.findByTestId('ai-suggestion-sug-rej-1');
-    fireEvent.click(within(rejectCard).getByRole('button', { name: 'Reject' }));
+    fireEvent.click(within(rejectCard).getByRole('button', { name: 'Discard' }));
 
     await waitFor(() => {
       expect(decisionCalls[1]).toEqual({ id: 'sug-rej-1', body: { status: 'rejected' } });
@@ -801,7 +801,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/posts/new');
       expect(screen.getByRole('heading', { name: 'Create post' })).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'AI suggestions' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'AI assistant' })).toBeInTheDocument();
     });
 
     expect(screen.getByRole('link', { name: 'Create a post' })).toHaveAttribute(

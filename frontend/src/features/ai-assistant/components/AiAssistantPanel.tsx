@@ -19,7 +19,9 @@ export interface AiAssistantPanelProps {
  * Confirm (FR-64–69, NFR-28).
  */
 export function AiAssistantPanel({ ai }: AiAssistantPanelProps) {
-  const [selectedKind, setSelectedKind] = useState<AIRequestKind>('post_draft');
+  // Paper R11: with text in the post, Improve my text leads; AiRequestForm falls back to
+  // Draft a post while the post is empty.
+  const [selectedKind, setSelectedKind] = useState<AIRequestKind>('post_edit');
   const [retryHint, setRetryHint] = useState<string | null>(null);
   const promptInputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -60,8 +62,8 @@ export function AiAssistantPanel({ ai }: AiAssistantPanelProps) {
     <section className="aic-card aic-ai-panel" aria-labelledby="ai-suggestions-title">
       <div className="aic-ai-panel-head">
         <h2 id="ai-suggestions-title" className="aic-card-title aic-ai-panel-title mb-0">
-          <SparkleIcon size={15} />
-          <span>AI suggestions</span>
+          <SparkleIcon size={16} />
+          <span>AI assistant</span>
         </h2>
       </div>
 
@@ -135,13 +137,10 @@ export function AiAssistantPanel({ ai }: AiAssistantPanelProps) {
 
           <AiRequestList ai={ai} onRetry={(request) => void handleRetryRequest(request)} />
 
-          {ai.pendingSuggestions.length === 0 &&
-          !ai.suggestionsQuery.hasNextPage &&
-          ai.requests.length === 0 ? (
-            <p className="aic-ai-hint mb-0">
-              Your draft only changes if you accept or edit a suggestion.
-            </p>
-          ) : null}
+          <p className="aic-ai-hint aic-ai-footnote mb-0">
+            Your draft only changes when you use a suggestion. Posts that use one get an
+            “AI-assisted” label. Check numbers before you post.
+          </p>
         </>
       ) : null}
     </section>

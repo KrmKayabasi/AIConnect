@@ -146,31 +146,31 @@ export function AiSuggestionCard({ suggestion, ai }: AiSuggestionCardProps) {
           <div className="aic-ai-card-actions">
             <button
               type="button"
-              className="btn btn-ink btn-sm"
+              className="btn btn-primary btn-sm"
               disabled={ai.isDecidingSuggestion}
               onClick={() => {
                 void ai.acceptSuggestion(suggestion.id);
               }}
             >
-              Accept
+              Use this
             </button>
             <button
               type="button"
-              className="btn btn-quiet btn-sm"
+              className="btn aic-btn-surface btn-sm"
               disabled={ai.isDecidingSuggestion}
               onClick={openEditor}
             >
-              Edit
+              Edit first
             </button>
             <button
               type="button"
-              className="btn btn-quiet btn-sm"
+              className="btn btn-quiet btn-sm ms-auto"
               disabled={ai.isDecidingSuggestion}
               onClick={() => {
                 void ai.rejectSuggestion(suggestion.id);
               }}
             >
-              Reject
+              Discard
             </button>
           </div>
         </>
