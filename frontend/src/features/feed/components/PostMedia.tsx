@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { AlertIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/ui';
 import type { MediaResponse } from '@/types/feed';
 
 export interface PostMediaProps {
@@ -11,46 +12,6 @@ export interface PostMediaProps {
    */
   onExpired?: () => Promise<unknown> | void;
   size?: 'detail' | 'card';
-}
-
-function ChevronIcon({ direction }: { direction: 'left' | 'right' }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d={direction === 'left' ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function BrokenImageIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect
-        x="3"
-        y="4"
-        width="18"
-        height="16"
-        rx="3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-      />
-      <path
-        d="M4 18l5-5 4 4 3-3 4 4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinejoin="round"
-      />
-      <path d="M3 3l18 18" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-    </svg>
-  );
 }
 
 /** Images as a swipeable gallery with a counter, or one video with native player controls. */
@@ -116,7 +77,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
   if (status === 'failed') {
     return (
       <div className={`${classes} aic-media-state`} role="group" aria-label="Media unavailable">
-        <BrokenImageIcon />
+        <AlertIcon />
         <span>{media[0]?.kind === 'video' ? "Video couldn't load" : "Image couldn't load"}</span>
         <button
           type="button"
@@ -178,7 +139,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
               aria-label="Previous image"
               onClick={() => setIndex(index - 1)}
             >
-              <ChevronIcon direction="left" />
+              <ChevronLeftIcon strokeWidth={2.25} />
             </button>
           ) : null}
           {index < count - 1 ? (
@@ -188,7 +149,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
               aria-label="Next image"
               onClick={() => setIndex(index + 1)}
             >
-              <ChevronIcon direction="right" />
+              <ChevronRightIcon strokeWidth={2.25} />
             </button>
           ) : null}
           <div className="aic-media-dots">

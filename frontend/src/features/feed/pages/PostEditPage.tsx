@@ -1,7 +1,14 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, ConfirmModal, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import {
+  Avatar,
+  ConfirmModal,
+  EditIcon,
+  EmptyState,
+  ErrorAlert,
+  LoadingSpinner,
+} from '@/components/ui';
 import { useAuth } from '@features/account';
 import {
   AiAssistantPanel,
@@ -167,15 +174,7 @@ function EditPostForm({
           noValidate
         >
           <div className="aic-editor-modebar">
-            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path
-                d="M4 20h4L19 9l-4-4L4 16z"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <EditIcon size={16} />
             <strong>Editing text</strong>
             <span>
               {post.media.length > 0 ? 'Media stays as published' : 'Only the text can change'}

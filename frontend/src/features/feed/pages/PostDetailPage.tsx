@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ConfirmModal, EmptyState, ErrorAlert, PostCard } from '@/components/ui';
+import { BackIcon, ConfirmModal, EmptyState, ErrorAlert, PostCard } from '@/components/ui';
 import { useAuth, useProfile } from '@features/account';
 import { ApiError } from '@shared/api/client';
 import type { PostResponse } from '@/types/feed';
@@ -22,21 +22,6 @@ import {
   profilePath,
   toPostAuthor,
 } from '../utils/postFormat';
-
-function BackIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d="M19 12H5M11 6l-6 6 6 6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 function MoreFromAuthor({ post }: { post: PostResponse }) {
   const query = useUserPosts(post.author.id, 4);
@@ -267,7 +252,7 @@ export function PostDetailPage() {
           aiAssisted={post.ai_assisted}
           leading={
             <button type="button" className="aic-icon-pill" aria-label="Back" onClick={goBack}>
-              <BackIcon />
+              <BackIcon strokeWidth={2.25} />
             </button>
           }
           headerActions={

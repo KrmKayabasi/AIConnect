@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ConfirmModal } from '@/components/ui';
+import { CheckIcon, ConfirmModal, PlusIcon } from '@/components/ui';
 import type { FollowToggleState } from '../hooks/useFollowToggle';
 
 export interface FollowButtonProps {
@@ -10,29 +10,6 @@ export interface FollowButtonProps {
   /** Where the failure message goes; `inline` sits under the button, `none` lets the parent show it. */
   errorPlacement?: 'inline' | 'none';
   className?: string;
-}
-
-function CheckIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d="M5 12.5l4.5 4.5L19 7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function PlusIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-    </svg>
-  );
 }
 
 /**
@@ -83,7 +60,7 @@ export function FollowButton({
         {followed ? (
           <>
             <span className="aic-follow-label">
-              <CheckIcon />
+              <CheckIcon strokeWidth={2.5} />
               Following
             </span>
             <span className="aic-follow-label-hover" aria-hidden="true">
@@ -92,7 +69,7 @@ export function FollowButton({
           </>
         ) : (
           <span className="aic-follow-label">
-            <PlusIcon />
+            <PlusIcon strokeWidth={2.5} />
             Follow
           </span>
         )}

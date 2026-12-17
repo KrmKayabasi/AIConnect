@@ -2,49 +2,13 @@ import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { formatBytes } from '@/config/posts';
 import type { MediaResponse } from '@/types/feed';
 import type { DraftMedia } from '../hooks/useMediaUploads';
-
-function CloseIcon() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d="M6 6l12 12M18 6L6 18"
-        stroke="currentColor"
-        strokeWidth="2.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-function VideoGlyph() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect
-        x="3"
-        y="5"
-        width="13"
-        height="14"
-        rx="3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      />
-      <path
-        d="M16 10l5-3v10l-5-3z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+import { CloseIcon, LockIcon, PlusIcon, VideoIcon } from '@/components/ui';
 
 function Preview({ item }: { item: DraftMedia }) {
   if (item.kind === 'video') {
     return (
       <div className="aic-tile-video">
-        <VideoGlyph />
+        <VideoIcon size={22} />
         <span className="text-truncate">{item.file.name}</span>
       </div>
     );
@@ -167,7 +131,7 @@ export function MediaStrip({ items, onCancel, onRetry, onRemove, addTile }: Medi
                   onClick={() => onRemove(item.localId)}
                   aria-label={`Remove ${item.file.name}`}
                 >
-                  <CloseIcon />
+                  <CloseIcon size={10} strokeWidth={3} />
                 </button>
               )}
             </>
@@ -188,14 +152,7 @@ export function MediaStrip({ items, onCancel, onRetry, onRemove, addTile }: Medi
             onDragLeave={() => setDragging(false)}
             onDrop={handleDrop}
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path
-                d="M12 5v14M5 12h14"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-            </svg>
+            <PlusIcon size={20} />
             <span className="fw-semibold">{addTile.label}</span>
             <span className="aic-tile-hint">or drop here</span>
           </button>
@@ -227,19 +184,7 @@ export function LockedMediaStrip({ media }: { media: MediaResponse[] }) {
   return (
     <div className="d-flex flex-column gap-2">
       <div className="aic-locked-note">
-        <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <rect
-            x="5"
-            y="10"
-            width="14"
-            height="10"
-            rx="2"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-          />
-          <path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2.2" />
-        </svg>
+        <LockIcon size={13} strokeWidth={2.5} />
         {label} · can&apos;t be changed after posting
       </div>
       <ul className="aic-media-strip is-locked" aria-label="Published media">
@@ -247,7 +192,7 @@ export function LockedMediaStrip({ media }: { media: MediaResponse[] }) {
           <li key={item.id} className="aic-tile aic-tile-done">
             {item.kind === 'video' ? (
               <div className="aic-tile-video">
-                <VideoGlyph />
+                <VideoIcon size={22} />
                 <span>{formatBytes(item.size_bytes)}</span>
               </div>
             ) : (

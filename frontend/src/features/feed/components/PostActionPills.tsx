@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { HeartIcon, ReplyIcon, ShareIcon } from '@/components/ui';
 import { useLikeToggle } from '../hooks/useLikeToggle';
 import { numberFormat } from '../utils/bodyLimit';
 
@@ -12,25 +13,6 @@ export interface PostActionPillsProps {
   /** On the post detail page, clicking Comments focuses the comment composer instead of navigating. */
   onCommentsClick?: () => void;
 }
-
-function Icon({ path, filled = false }: { path: string; filled?: boolean }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d={path}
-        fill={filled ? 'currentColor' : 'none'}
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-const HEART = 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z';
-const BUBBLE = 'M4 12a8 8 0 1 1 3.2 6.4L4 20l1-3.6A8 8 0 0 1 4 12z';
-const SHARE = 'M12 3v12M7 8l5-5 5 5M5 14v6h14v-6';
 
 function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${numberFormat.format(count)} ${count === 1 ? singular : plural}`;
@@ -75,7 +57,7 @@ export function PostActionPills({
           disabled={like.pending}
           onClick={() => void like.toggle()}
         >
-          <Icon path={HEART} filled={like.liked} />
+          <HeartIcon size={16} filled={like.liked} />
           <span aria-hidden="true">Like</span>
           <span className="aic-pill-count" aria-hidden="true">
             {numberFormat.format(like.likeCount)}
@@ -89,7 +71,7 @@ export function PostActionPills({
             aria-label={`Comments, ${pluralize(commentCount, 'comment')}`}
             onClick={onCommentsClick}
           >
-            <Icon path={BUBBLE} />
+            <ReplyIcon size={16} />
             <span aria-hidden="true">Comments</span>
             <span className="aic-pill-count" aria-hidden="true">
               {numberFormat.format(commentCount)}
@@ -101,7 +83,7 @@ export function PostActionPills({
             className="aic-pill"
             aria-label={`Comments, ${pluralize(commentCount, 'comment')}`}
           >
-            <Icon path={BUBBLE} />
+            <ReplyIcon size={16} />
             <span aria-hidden="true">Comments</span>
             <span className="aic-pill-count" aria-hidden="true">
               {numberFormat.format(commentCount)}
@@ -110,7 +92,7 @@ export function PostActionPills({
         )}
 
         <button type="button" className="aic-pill" onClick={() => void share()}>
-          <Icon path={SHARE} />
+          <ShareIcon />
           Share
         </button>
 

@@ -43,7 +43,43 @@ export type { PostAuthor, PostCardLayout, PostCardProps } from './PostCard';
 export { ResultDelta } from './ResultDelta';
 export type { ResultDeltaProps, ResultMetric, ResultTrend } from './ResultDelta';
 
-export { InfoIcon, SparkleIcon } from './icons';
+export {
+  AlertIcon,
+  ArticleIcon,
+  BackIcon,
+  BookmarkIcon,
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CloseIcon,
+  CommunityIcon,
+  EditIcon,
+  HeartIcon,
+  HomeIcon,
+  ImageIcon,
+  InfoIcon,
+  IssueIcon,
+  LockIcon,
+  LogOutIcon,
+  MenuIcon,
+  MoreIcon,
+  PlusIcon,
+  ProfileIcon,
+  RecommendationIcon,
+  ReplyIcon,
+  RepostIcon,
+  ReviewIcon,
+  SearchIcon,
+  SettingsIcon,
+  ShareIcon,
+  SparkleIcon,
+  TagIcon,
+  TextIcon,
+  TrashIcon,
+  VideoIcon,
+  ViewsIcon,
+} from './icons';
+export type { IconProps } from './icons';
 
 export { formatCompactCount, formatRelativeChange } from './format';
 

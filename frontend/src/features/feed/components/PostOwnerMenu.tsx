@@ -1,24 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { EditIcon, MoreIcon, TrashIcon } from '@/components/ui';
 import { postPath } from '../utils/postFormat';
 
 export interface PostOwnerMenuProps {
   postId: string;
   onDelete: () => void;
-}
-
-function EditIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d="M4 20h4L19 9l-4-4L4 16z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 /** Owner menu: Edit and Delete. Closes on outside click and Escape. */
@@ -68,18 +55,7 @@ export function PostOwnerMenu({ postId, onDelete }: PostOwnerMenuProps) {
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          focusable="false"
-          fill="currentColor"
-        >
-          <circle cx="5" cy="12" r="1.7" />
-          <circle cx="12" cy="12" r="1.7" />
-          <circle cx="19" cy="12" r="1.7" />
-        </svg>
+        <MoreIcon size={16} strokeWidth={2.5} />
       </button>
       {open ? (
         <div className="aic-menu-list" role="menu">
@@ -99,16 +75,7 @@ export function PostOwnerMenu({ postId, onDelete }: PostOwnerMenuProps) {
               onDelete();
             }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path
-                d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            </svg>
+            <TrashIcon />
             Delete post
           </button>
         </div>

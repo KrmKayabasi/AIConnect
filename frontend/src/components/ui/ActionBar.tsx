@@ -65,7 +65,7 @@ export function ActionBar({
         aria-pressed={reposted}
         aria-label={`${repostLabel}, ${pluralize(reposts, 'share')}`}
       >
-        <RepostIcon strokeWidth={reposted ? 2 : 1.75} />
+        <RepostIcon strokeWidth={reposted ? 2.5 : undefined} />
         <span aria-hidden="true">{formatCompactCount(reposts)}</span>
       </button>
 

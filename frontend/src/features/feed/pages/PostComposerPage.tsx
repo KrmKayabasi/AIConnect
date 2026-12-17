@@ -1,7 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, ConfirmModal, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import {
+  Avatar,
+  ConfirmModal,
+  ErrorAlert,
+  ImageIcon,
+  LoadingSpinner,
+  LockIcon,
+  TextIcon,
+  VideoIcon,
+} from '@/components/ui';
 import {
   ACCEPTED_IMAGE_INPUT,
   ACCEPTED_VIDEO_INPUT,
@@ -30,89 +39,11 @@ import { postPath } from '../utils/postFormat';
 
 type ComposerTab = 'text' | 'images' | 'video';
 
-function TabIcon({ tab }: { tab: ComposerTab }) {
-  const common = {
-    width: 17,
-    height: 17,
-    viewBox: '0 0 24 24',
-    'aria-hidden': true,
-    focusable: false,
-  } as const;
-  if (tab === 'text') {
-    return (
-      <svg {...common}>
-        <path
-          d="M5 6h14M5 12h14M5 18h9"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
-  }
-  if (tab === 'images') {
-    return (
-      <svg {...common}>
-        <rect
-          x="3"
-          y="4"
-          width="18"
-          height="16"
-          rx="3"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.9"
-        />
-        <circle cx="9" cy="10" r="1.8" fill="currentColor" />
-        <path
-          d="M4 18l5-5 4 4 3-3 4 4"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinejoin="round"
-        />
-      </svg>
-    );
-  }
-  return (
-    <svg {...common}>
-      <rect
-        x="3"
-        y="5"
-        width="13"
-        height="14"
-        rx="3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.9"
-      />
-      <path
-        d="M16 10l5-3v10l-5-3z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+const TAB_ICONS = { text: TextIcon, images: ImageIcon, video: VideoIcon } as const;
 
-function LockIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <rect
-        x="5"
-        y="10"
-        width="14"
-        height="10"
-        rx="2"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-      />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="2.2" />
-    </svg>
-  );
+function TabIcon({ tab }: { tab: ComposerTab }) {
+  const Icon = TAB_ICONS[tab];
+  return <Icon />;
 }
 
 function publishErrorMessage(error: unknown): string {
@@ -349,7 +280,7 @@ export function PostComposerPage({
                 <TabIcon tab={item.id} />
                 {item.label}
                 {item.count ? <span className="aic-editor-tab-count">{item.count}</span> : null}
-                {item.locked ? <LockIcon /> : null}
+                {item.locked ? <LockIcon strokeWidth={2.5} /> : null}
               </button>
             ))}
           </div>

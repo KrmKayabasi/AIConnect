@@ -1,0 +1,21 @@
+// Icon — wrapper around a Rune Icons glyph (components/ui/icons.tsx).
+// The glyph draws with `currentColor`; the wrapper keeps it from shrinking in flex rows,
+// fills it for "on" states and lets a caller change the stroke width.
+
+.aic-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  line-height: 0;
+
+  svg {
+    display: block;
+  }
+
+  [stroke] {
+    stroke-width: var(--aic-icon-stroke, 2);
+  }
+
+  &.is-filled path {
+    fill: currentColor;
+  }
+}
