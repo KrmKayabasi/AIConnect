@@ -27,12 +27,13 @@ export async function logInViaUi(page: Page, identifier: string, password: strin
   await page.locator('#login-identifier').fill(identifier);
   await page.locator('#login-password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  // The authenticated app shell shows Log out and the Create action.
-  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  // The authenticated app shell shows the account menu (Log out lives inside it).
+  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
 }
 
 /** Sign out from the app shell. Returns to /login. */
 export async function logOutViaUi(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Log out' }).click();
+  await page.getByRole('button', { name: 'Account menu' }).click();
+  await page.getByRole('menuitem', { name: 'Log out' }).click();
   await expect(page).toHaveURL(/\/login$/);
 }

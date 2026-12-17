@@ -15,13 +15,13 @@ test.describe('J1 — sign-up journey', () => {
     await signUpViaUi(page, creds);
     await logInViaUi(page, creds.username, creds.password);
 
-    // On the home feed, the authenticated shell offers the Create action (topbar link).
-    await expect(page.getByRole('link', { name: 'Create', exact: true })).toBeVisible();
+    // On the home feed, the authenticated shell offers the Post action (side nav link).
+    await expect(page.getByRole('link', { name: 'Create a post' })).toBeVisible();
 
     await logOutViaUi(page);
 
-    // Signed out: the app shell no longer shows Log out, and the sign-in form is back.
-    await expect(page.getByRole('button', { name: 'Log out' })).toHaveCount(0);
+    // Signed out: the app shell no longer shows the account menu, and the sign-in form is back.
+    await expect(page.getByRole('button', { name: 'Account menu' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
   });
 });

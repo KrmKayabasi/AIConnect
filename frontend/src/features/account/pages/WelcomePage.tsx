@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
 
 const WHAT_YOU_CAN_DO = [
   {
@@ -21,6 +22,13 @@ const WHAT_YOU_CAN_DO = [
  * sign-up and sign-in, as X does for signed-out visitors.
  */
 export function WelcomePage() {
+  const { isAuthenticated } = useAuth();
+
+  // A member who lands here (an old link, the back button) belongs on their feed.
+  if (isAuthenticated) {
+    return <Navigate to="/" replace />;
+  }
+
   return (
     <div className="aic-auth-form aic-welcome">
       <header>
