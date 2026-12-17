@@ -64,10 +64,11 @@ export function ActionBar({
       <button
         type="button"
         className={`aic-action aic-action-like ${liked ? 'is-active' : ''}`.trim()}
-        onClick={onLike}
+        // The like is optimistic, so the button stays live: a click while the request is out is
+        // ignored instead of disabling the button (which flashed a busy cursor on every like).
+        onClick={likePending ? undefined : onLike}
         aria-pressed={liked}
         aria-busy={likePending || undefined}
-        disabled={likePending}
         aria-label={`Like, ${pluralize(likes, 'like')}`}
       >
         <HeartIcon filled={liked} />

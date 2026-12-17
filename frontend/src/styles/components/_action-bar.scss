@@ -44,10 +44,6 @@
     color: var(--aic-action-hover);
     font-weight: 600;
   }
-
-  &:disabled {
-    cursor: progress;
-  }
 }
 
 .aic-action-like {

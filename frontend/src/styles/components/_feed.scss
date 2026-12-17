@@ -40,12 +40,16 @@
 }
 
 // The whole card opens the post (FeedPostCard); its links and buttons keep their own click.
+// The card stays white on hover: the canvas is the panel gray, so a gray fill would make the card
+// melt into the page. A hairline and a soft lift say "this opens" instead.
 .aic-post-card.is-clickable {
   cursor: pointer;
-  transition: background-color 0.15s ease;
+  transition: box-shadow 150ms ease-out;
 
   &:hover {
-    background-color: var(--aic-panel, #f7f7f8);
+    box-shadow:
+      0 0 0 1px var(--aic-control-line),
+      0 4px 16px rgb(14 14 16 / 6%);
   }
 
   @media (prefers-reduced-motion: reduce) {

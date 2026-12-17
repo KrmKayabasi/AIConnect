@@ -330,11 +330,11 @@ describe('Likes on feed cards and post detail (FR-17)', () => {
     const likeBtn = await screen.findByRole('button', { name: 'Like, 2 likes' });
     expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
 
-    // Double click while pending: button disables and only one PUT leaves the browser.
+    // Double click while pending: the second click is ignored and only one PUT leaves the browser.
     fireEvent.click(likeBtn);
     fireEvent.click(likeBtn);
 
-    expect(likeBtn).toBeDisabled();
+    expect(likeBtn).toHaveAttribute('aria-busy', 'true');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
     expect(likeBtn).toHaveAccessibleName('Like, 3 likes');
     expect(
@@ -348,7 +348,7 @@ describe('Likes on feed cards and post detail (FR-17)', () => {
       likeReq.resolve(jsonResponse({ post_id: 'p1', liked_by_me: true, like_count: 5 }, 201));
     });
 
-    await waitFor(() => expect(likeBtn).toBeEnabled());
+    await waitFor(() => expect(likeBtn).not.toHaveAttribute('aria-busy'));
     expect(likeBtn).toHaveAccessibleName('Like, 5 likes');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
 
@@ -383,13 +383,13 @@ describe('Likes on feed cards and post detail (FR-17)', () => {
     // Optimistic flip to 8.
     expect(likeBtn).toHaveAccessibleName('Like, 8 likes');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(likeBtn).toBeDisabled();
+    expect(likeBtn).toHaveAttribute('aria-busy', 'true');
 
     await act(async () => {
       failedLike.reject(new TypeError('Failed to fetch'));
     });
 
-    await waitFor(() => expect(likeBtn).toBeEnabled());
+    await waitFor(() => expect(likeBtn).not.toHaveAttribute('aria-busy'));
     expect(likeBtn).toHaveAccessibleName('Like, 7 likes');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't like this post");
@@ -417,13 +417,13 @@ describe('Likes on feed cards and post detail (FR-17)', () => {
 
     expect(likeBtn).toHaveAccessibleName('Like, 2 likes');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(likeBtn).toBeDisabled();
+    expect(likeBtn).toHaveAttribute('aria-busy', 'true');
 
     await act(async () => {
       failedUnlike.resolve(jsonResponse({ detail: 'Unavailable' }, 503));
     });
 
-    await waitFor(() => expect(likeBtn).toBeEnabled());
+    await waitFor(() => expect(likeBtn).not.toHaveAttribute('aria-busy'));
     expect(likeBtn).toHaveAccessibleName('Like, 3 likes');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't remove your like");
@@ -972,7 +972,7 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
 
     const p1Btn = screen.getByRole('button', { name: 'Like, 2 likes' });
     fireEvent.click(p1Btn);
-    expect(p1Btn).toBeDisabled();
+    expect(p1Btn).toHaveAttribute('aria-busy', 'true');
     expect(p1Btn).toHaveAccessibleName('Like, 3 likes');
 
     // Switch props to p2 while p1's request is still pending.
@@ -989,7 +989,7 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
     );
 
     const p2Btn = screen.getByRole('button', { name: 'Like, 10 likes' });
-    expect(p2Btn).toBeEnabled();
+    expect(p2Btn).not.toHaveAttribute('aria-busy');
     expect(p2Btn).toHaveAttribute('aria-pressed', 'true');
 
     // p1 fails after switching -> must NOT corrupt p2's state or render an error alert on p2.
