@@ -157,6 +157,7 @@ services:
       xpack.security.enabled: "false"
       xpack.security.enrollment.enabled: "false"
       xpack.ml.enabled: "false"
+      cluster.routing.allocation.disk.threshold_enabled: "false"
       ES_JAVA_OPTS: "-Xms${ELASTICSEARCH_HEAP:-512m} -Xmx${ELASTICSEARCH_HEAP:-512m}"
     ports:
       - "127.0.0.1:${ELASTICSEARCH_PORT:-9200}:9200"
