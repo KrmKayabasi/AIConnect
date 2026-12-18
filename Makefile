@@ -191,6 +191,6 @@ e2e: $(if $(E2E_SKIP_INSTALL),,e2e-install) ## Run the Playwright E2E suite agai
 	AI_PROVIDER=mock LOGIN_RATE_LIMIT_ATTEMPTS=100000 $(COMPOSE) --profile app --profile full up -d --build --wait
 	$(COMPOSE) run --rm migrator
 	$(E2E_SEED_ENV) $(COMPOSE) run --rm migrator python scripts/seed.py
-	$(E2E_SEED_ENV) $(COMPOSE) run --rm migrator python scripts/seed_demo.py
-	$(COMPOSE) --profile full run --rm search-indexer python -m app.modules.search.reindex
+	$(E2E_SEED_ENV) ELASTICSEARCH_TIMEOUT_SECONDS=60 $(COMPOSE) run --rm migrator python scripts/seed_demo.py
+	ELASTICSEARCH_TIMEOUT_SECONDS=60 $(COMPOSE) --profile full run --rm search-indexer python -m app.modules.search.reindex
 	cd tests/e2e && E2E_DEMO_PASSWORD=$(E2E_DEMO_PASSWORD) E2E_BROWSERS=$(E2E_BROWSERS) npm test
