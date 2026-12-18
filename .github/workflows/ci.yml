@@ -321,11 +321,12 @@ jobs:
 
   e2e:
     name: e2e
-    # On pushes to `main` and on manual dispatch only — not on pull requests.
-    # Becomes a required check in Sprint 8, once J1–J7 pass (issue WBS-12.2b).
-    if: github.event_name != 'pull_request'
+    # Required check on main (WBS-12.2c): pull requests run Chromium (+ mobile 375px)
+    # for speed; pushes to main and manual dispatch run Chromium, Firefox, and WebKit.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      E2E_BROWSERS: ${{ github.event_name == 'pull_request' && 'chromium' || 'chromium,firefox,webkit' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -339,9 +340,14 @@ jobs:
         working-directory: tests/e2e
         run: npm ci
 
-      - name: Install Playwright Chromium with system dependencies
+      - name: Install Playwright browsers with system dependencies
         working-directory: tests/e2e
-        run: npx playwright install --with-deps chromium
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install --with-deps chromium firefox webkit
+          fi
 
       # Brings up the full demo stack with the mock AI provider, seeds it, rebuilds
       # the search indices, and runs the Playwright journeys (see tests/e2e/README.md).
@@ -349,6 +355,7 @@ jobs:
         run: make e2e
         env:
           CI: "true"
+          E2E_SKIP_INSTALL: "1"
 
       - name: Upload Playwright HTML report
         if: ${{ !cancelled() }}
