@@ -1,5 +1,5 @@
 /**
- * Accessibility assertion helper for the AI Connect E2E suite (WBS-12.2a).
+ * Accessibility assertion helper for the AI Connect E2E suite (WBS-12.2a / WBS-12.2c).
  *
  * Runs axe-core against the live page and fails the test on any serious or
  * critical WCAG violation. Minor/moderate findings are listed in the failure
