@@ -2,23 +2,27 @@
 # Run `make` or `make help` to display all available targets.
 
 COMPOSE ?= docker compose
+DEMO_COMPOSE = $(COMPOSE) -f docker-compose.yml -f docker-compose.demo.yml
 # Backend checks run inside the backend container (the whole ./backend folder is mounted).
 # Frontend checks run on the host, because the frontend container only mounts src/, public/
 # and index.html and would check stale copies of package.json and the config files.
 BACKEND_EXEC = $(COMPOSE) exec backend
 NPM = npm --prefix frontend
 
-# Disposable test credentials for the E2E demo stack (override to taste). They are
-# only ever used against the throwaway `make e2e` database, never production data.
+# Disposable test credentials for the E2E and clean-clone demo stacks (override to taste).
+# Never used in production; `make demo` honors non-placeholder passwords already in .env.
 E2E_ADMIN_USERNAME ?= e2e_admin
 E2E_ADMIN_PASSWORD ?= e2e-admin-pass
 E2E_DEMO_PASSWORD ?= e2e-demo-pass
+DEMO_ADMIN_PASSWORD ?= demo-admin-pass
+DEMO_MEMBER_PASSWORD ?= demo-member-pass
 # Passed to the migrator so scripts/seed.py and scripts/seed_demo.py accept non-placeholder values.
 E2E_SEED_ENV = SEED_ADMIN_USERNAME=$(E2E_ADMIN_USERNAME) SEED_ADMIN_EMAIL=$(E2E_ADMIN_USERNAME)@example.com \
                SEED_ADMIN_PASSWORD=$(E2E_ADMIN_PASSWORD) DEMO_SEED_PASSWORD=$(E2E_DEMO_PASSWORD)
 
 .DEFAULT_GOAL := help
 .PHONY: help env up up-app up-full up-all down down-v stop restart build ps config \
+        demo demo-down demo-reset \
         logs logs-backend logs-frontend logs-db logs-redis logs-minio \
         shell-backend shell-frontend shell-db shell-redis \
         config-check migrate migrate-status search-reindex ai-usage test test-backend test-backend-cov test-frontend \
@@ -178,6 +182,100 @@ ci: config-check lint format-check typecheck migrate test-backend-cov test-front
 config-check:
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
 	$(COMPOSE) config --quiet
+	$(DEMO_COMPOSE) config --quiet
+
+demo: env ## Build and start the full production-like demo stack with seeded data (NFR-30)
+	$(DEMO_COMPOSE) build
+	$(DEMO_COMPOSE) up -d --wait --wait-timeout 240
+	$(DEMO_COMPOSE) run --rm migrator
+	@set -e; \
+	read_dotenv() { \
+		awk -v key="$$1" ' \
+			/^[[:space:]]*#/ || /^[[:space:]]*$$/ { next } \
+			{ \
+				line = $$0; sub(/\r$$/, "", line); \
+				pos = index(line, "="); if (pos == 0) next; \
+				k = substr(line, 1, pos - 1); gsub(/^[[:space:]]+|[[:space:]]+$$/, "", k); \
+				if (k == key) { \
+					v = substr(line, pos + 1); gsub(/^[[:space:]]+|[[:space:]]+$$/, "", v); val = v; \
+				} \
+			} \
+			END { print val } \
+		' .env; \
+	}; \
+	is_placeholder() { \
+		lc="$$(printf '%s' "$$1" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$$//')"; \
+		case "$$lc" in \
+			""|change-me|changeme|change_me|replace-me|your-password-here|your-password|placeholder) return 0 ;; \
+			*) return 1 ;; \
+		esac; \
+	}; \
+	admin_user="$${SEED_ADMIN_USERNAME:-$$(read_dotenv SEED_ADMIN_USERNAME)}"; \
+	admin_email="$${SEED_ADMIN_EMAIL:-$$(read_dotenv SEED_ADMIN_EMAIL)}"; \
+	admin_pass="$${SEED_ADMIN_PASSWORD:-$$(read_dotenv SEED_ADMIN_PASSWORD)}"; \
+	demo_pass="$${DEMO_SEED_PASSWORD:-$$(read_dotenv DEMO_SEED_PASSWORD)}"; \
+	ai_provider="$${AI_PROVIDER:-$$(read_dotenv AI_PROVIDER)}"; \
+	frontend_port="$${FRONTEND_PORT:-$$(read_dotenv FRONTEND_PORT)}"; \
+	minio_console_port="$${MINIO_CONSOLE_PORT:-$$(read_dotenv MINIO_CONSOLE_PORT)}"; \
+	test -n "$$ai_provider" || ai_provider="mock"; \
+	test -n "$$frontend_port" || frontend_port="3000"; \
+	test -n "$$minio_console_port" || minio_console_port="9001"; \
+	if is_placeholder "$$admin_user"; then admin_user="admin"; fi; \
+	if is_placeholder "$$admin_email"; then admin_email="admin@example.com"; fi; \
+	used_default_admin=0; used_default_demo=0; \
+	if is_placeholder "$$admin_pass"; then admin_pass="$(DEMO_ADMIN_PASSWORD)"; used_default_admin=1; fi; \
+	if is_placeholder "$$demo_pass"; then demo_pass="$(DEMO_MEMBER_PASSWORD)"; used_default_demo=1; fi; \
+	SEED_ADMIN_USERNAME="$$admin_user" SEED_ADMIN_EMAIL="$$admin_email" \
+	SEED_ADMIN_PASSWORD="$$admin_pass" DEMO_SEED_PASSWORD="$$demo_pass" \
+		$(DEMO_COMPOSE) run --rm \
+		-e SEED_ADMIN_USERNAME -e SEED_ADMIN_EMAIL -e SEED_ADMIN_PASSWORD \
+		migrator python scripts/seed.py; \
+	SEED_ADMIN_USERNAME="$$admin_user" SEED_ADMIN_EMAIL="$$admin_email" \
+	SEED_ADMIN_PASSWORD="$$admin_pass" DEMO_SEED_PASSWORD="$$demo_pass" \
+		$(DEMO_COMPOSE) run --rm \
+		-e SEED_ADMIN_USERNAME -e SEED_ADMIN_EMAIL -e SEED_ADMIN_PASSWORD -e DEMO_SEED_PASSWORD \
+		migrator python scripts/seed_demo.py; \
+	$(DEMO_COMPOSE) run --rm search-indexer python -m app.modules.search.reindex; \
+	echo ""; \
+	echo "========================================================================"; \
+	echo "AI Connect Demo Ready (AI_PROVIDER=$$ai_provider)"; \
+	echo "========================================================================"; \
+	echo "URLs:"; \
+	echo "  Frontend : http://localhost:$$frontend_port"; \
+	echo "  API Docs : http://localhost:8000/docs"; \
+	echo "  Health   : http://localhost:8000/health"; \
+	echo "  MinIO    : http://localhost:$$minio_console_port"; \
+	echo ""; \
+	echo "Credentials:"; \
+	if [ "$$used_default_admin" -eq 1 ]; then \
+		echo "  Admin        : $$admin_user (password: $$admin_pass [demo default])"; \
+	else \
+		echo "  Admin        : $$admin_user (password: configured in .env/environment)"; \
+	fi; \
+	if [ "$$used_default_demo" -eq 1 ]; then \
+		echo "  Demo members : password '$$demo_pass' [demo default] (@example.com)"; \
+	else \
+		echo "  Demo members : password configured in .env/environment (@example.com)"; \
+	fi; \
+	echo ""; \
+	echo "Walkthrough accounts:"; \
+	echo "  demo_prism (interest tags), demo_orbit (follows), demo_drift (new member)"; \
+	echo "All demo usernames:"; \
+	echo "  demo_prism demo_orbit demo_drift demo_lichen demo_ember demo_comet demo_loam"; \
+	echo "  demo_quartz demo_fern demo_lumen demo_dune demo_moss demo_cinder demo_glint"; \
+	echo "  demo_tide demo_flint demo_reed demo_cirrus demo_shale demo_wisp"; \
+	echo "========================================================================"
+
+demo-down: ## Stop the demo stack and keep its database, media and search volumes
+	$(DEMO_COMPOSE) down --remove-orphans
+
+demo-reset: ## Destroy the demo containers and volumes after confirmation (deletes all data)
+	@printf "Delete all demo containers and data volumes (postgres, redis, minio, elasticsearch, kafka)? [y/N] "; \
+	read -r answer; \
+	case "$$answer" in \
+		y|Y|yes|YES) $(DEMO_COMPOSE) down -v --remove-orphans ;; \
+		*) echo "Aborted; demo volumes kept."; exit 1 ;; \
+	esac
 
 e2e-install: ## Install the E2E dependencies and the Chromium browser for Playwright (WBS-12.2b)
 	cd tests/e2e && npm install && npx playwright install chromium
