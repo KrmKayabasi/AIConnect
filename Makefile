@@ -14,6 +14,9 @@ NPM = npm --prefix frontend
 E2E_ADMIN_USERNAME ?= e2e_admin
 E2E_ADMIN_PASSWORD ?= e2e-admin-pass
 E2E_DEMO_PASSWORD ?= e2e-demo-pass
+E2E_BROWSERS ?= chromium
+E2E_COMMA := ,
+E2E_PLAYWRIGHT_BROWSERS := $(if $(filter all,$(E2E_BROWSERS)),chromium firefox webkit,$(subst $(E2E_COMMA), ,$(E2E_BROWSERS)))
 DEMO_ADMIN_PASSWORD ?= demo-admin-pass
 DEMO_MEMBER_PASSWORD ?= demo-member-pass
 # Passed to the migrator so scripts/seed.py and scripts/seed_demo.py accept non-placeholder values.
@@ -277,17 +280,17 @@ demo-reset: ## Destroy the demo containers and volumes after confirmation (delet
 		*) echo "Aborted; demo volumes kept."; exit 1 ;; \
 	esac
 
-e2e-install: ## Install the E2E dependencies and the Chromium browser for Playwright (WBS-12.2b)
-	cd tests/e2e && npm install && npx playwright install chromium
+e2e-install: ## Install the E2E dependencies and the selected Playwright browsers (WBS-12.2b / WBS-12.2c)
+	cd tests/e2e && npm install && npx playwright install $(E2E_PLAYWRIGHT_BROWSERS)
 
-e2e: e2e-install ## Run the Playwright E2E suite against a full demo stack with the mock AI provider (WBS-12.2b)
+e2e: $(if $(E2E_SKIP_INSTALL),,e2e-install) ## Run the Playwright E2E suite against a full demo stack with the mock AI provider (WBS-12.2b / WBS-12.2c)
 	@test -f .env || (cp .env.example .env && echo "Created .env from .env.example")
 	# Mock AI provider, and a very high sign-in rate limit so the suite's repeated
 	# registrations and logins from one host IP are never throttled (NFR-07 default is 5/15min).
 	AI_PROVIDER=mock LOGIN_RATE_LIMIT_ATTEMPTS=100000 $(COMPOSE) --profile app --profile full up -d --build --wait
 	$(COMPOSE) run --rm migrator
 	$(E2E_SEED_ENV) $(COMPOSE) run --rm migrator python scripts/seed.py
-	$(E2E_SEED_ENV) $(COMPOSE) run --rm migrator python scripts/seed_demo.py
-	$(COMPOSE) --profile full run --rm search-indexer python -m app.modules.search.reindex
-	cd tests/e2e && E2E_DEMO_PASSWORD=$(E2E_DEMO_PASSWORD) \
+	$(E2E_SEED_ENV) ELASTICSEARCH_TIMEOUT_SECONDS=60 $(COMPOSE) run --rm migrator python scripts/seed_demo.py
+	ELASTICSEARCH_TIMEOUT_SECONDS=60 $(COMPOSE) --profile full run --rm search-indexer python -m app.modules.search.reindex
+	cd tests/e2e && E2E_DEMO_PASSWORD=$(E2E_DEMO_PASSWORD) E2E_BROWSERS=$(E2E_BROWSERS) \
 		E2E_ADMIN_USERNAME=$(E2E_ADMIN_USERNAME) E2E_ADMIN_PASSWORD=$(E2E_ADMIN_PASSWORD) npm test

@@ -92,6 +92,170 @@ export async function createAccount(
   return { ...creds, token };
 }
 
+export interface ApiTag {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface ApiTopic {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface ApiUser {
+  id: string;
+  username: string;
+  display_name: string;
+}
+
+function authHeaders(token: string): Record<string, string> {
+  return { Authorization: `Bearer ${token}` };
+}
+
+export async function getMe(ctx: APIRequestContext, token: string): Promise<ApiUser> {
+  const res = await ctx.get(`${API}/users/me`, { headers: authHeaders(token) });
+  if (res.status() !== 200) {
+    throw new Error(`getMe failed: ${res.status()} ${await body(res)}`);
+  }
+  return (await res.json()) as ApiUser;
+}
+
+export async function listTags(ctx: APIRequestContext, token: string): Promise<ApiTag[]> {
+  const res = await ctx.get(`${API}/tags`, { headers: authHeaders(token) });
+  if (res.status() !== 200) {
+    throw new Error(`listTags failed: ${res.status()} ${await body(res)}`);
+  }
+  const json = (await res.json()) as { items?: ApiTag[] };
+  return json.items ?? [];
+}
+
+export async function listTopics(ctx: APIRequestContext, token: string): Promise<ApiTopic[]> {
+  const res = await ctx.get(`${API}/topics`, { headers: authHeaders(token) });
+  if (res.status() !== 200) {
+    throw new Error(`listTopics failed: ${res.status()} ${await body(res)}`);
+  }
+  const json = (await res.json()) as { items?: ApiTopic[] };
+  return json.items ?? [];
+}
+
+export async function createArticle(
+  ctx: APIRequestContext,
+  token: string,
+  payload: { title: string; body_md: string; topic_id: string; tag_ids: string[] },
+): Promise<{ id: string; title: string }> {
+  const res = await ctx.post(`${API}/articles`, {
+    headers: authHeaders(token),
+    data: payload,
+  });
+  if (res.status() !== 201) {
+    throw new Error(`createArticle failed: ${res.status()} ${await body(res)}`);
+  }
+  return (await res.json()) as { id: string; title: string };
+}
+
+export async function createPost(
+  ctx: APIRequestContext,
+  token: string,
+  text: string,
+): Promise<{ id: string; body: string }> {
+  const res = await ctx.post(`${API}/posts`, {
+    headers: authHeaders(token),
+    data: { body: text },
+  });
+  if (res.status() !== 201) {
+    throw new Error(`createPost failed: ${res.status()} ${await body(res)}`);
+  }
+  return (await res.json()) as { id: string; body: string };
+}
+
+export async function createComment(
+  ctx: APIRequestContext,
+  token: string,
+  postId: string,
+  text: string,
+): Promise<{ id: string; body: string }> {
+  const res = await ctx.post(`${API}/posts/${encodeURIComponent(postId)}/comments`, {
+    headers: authHeaders(token),
+    data: { body: text },
+  });
+  if (res.status() !== 201) {
+    throw new Error(`createComment failed: ${res.status()} ${await body(res)}`);
+  }
+  return (await res.json()) as { id: string; body: string };
+}
+
+export async function followUser(
+  ctx: APIRequestContext,
+  token: string,
+  userId: string,
+): Promise<void> {
+  const res = await ctx.put(`${API}/users/${encodeURIComponent(userId)}/followers/me`, {
+    headers: authHeaders(token),
+  });
+  if (!res.ok()) {
+    throw new Error(`followUser ${userId} failed: ${res.status()} ${await body(res)}`);
+  }
+}
+
+export async function listUserPosts(
+  ctx: APIRequestContext,
+  token: string,
+  userId: string,
+): Promise<{ items: Array<{ id: string; body: string | null }> }> {
+  const res = await ctx.get(`${API}/users/${encodeURIComponent(userId)}/posts`, {
+    headers: authHeaders(token),
+  });
+  if (res.status() !== 200) {
+    throw new Error(`listUserPosts failed: ${res.status()} ${await body(res)}`);
+  }
+  return (await res.json()) as { items: Array<{ id: string; body: string | null }> };
+}
+
+export async function getPublicProfileStatus(
+  ctx: APIRequestContext,
+  username: string,
+  token?: string,
+): Promise<number> {
+  const res = await ctx.get(`${API}/users/by-username/${encodeURIComponent(username)}`, {
+    headers: token ? authHeaders(token) : undefined,
+  });
+  return res.status();
+}
+
+export async function waitForSearchHit(
+  ctx: APIRequestContext,
+  params: {
+    token: string;
+    q: string;
+    type?: string;
+    tagId?: string;
+    targetId: string;
+    timeoutMs?: number;
+  },
+): Promise<void> {
+  const timeoutMs = params.timeoutMs ?? 10_000;
+  const deadline = Date.now() + timeoutMs;
+  const search = new URLSearchParams({ q: params.q });
+  if (params.type) search.set('type', params.type);
+  if (params.tagId) search.set('tag_id', params.tagId);
+
+  while (Date.now() < deadline) {
+    const res = await ctx.get(`${API}/search?${search.toString()}`, {
+      headers: authHeaders(params.token),
+    });
+    if (res.status() === 200) {
+      const json = (await res.json()) as { items?: Array<{ id: string }> };
+      if (json.items?.some((item) => item.id === params.targetId)) {
+        return;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  throw new Error(`Timed out after ${timeoutMs}ms waiting for search hit ${params.targetId}`);
+}
+
 /**
  * Register a fresh member over the API and return its credentials. UI journeys
  * use this to prepare accounts, then sign them in through the browser.

@@ -16,7 +16,7 @@ test.describe('J1 — sign-up journey', () => {
     await logInViaUi(page, creds.username, creds.password);
 
     // On the home feed, the authenticated shell offers the Create action (topbar link).
-    await expect(page.getByRole('link', { name: 'Create', exact: true })).toBeVisible();
+    await expect(page.locator('a.aic-topbar-create[href="/posts/new"]')).toBeVisible();
 
     await logOutViaUi(page);
 

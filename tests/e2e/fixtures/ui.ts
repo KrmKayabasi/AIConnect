@@ -27,12 +27,16 @@ export async function logInViaUi(page: Page, identifier: string, password: strin
   await page.locator('#login-identifier').fill(identifier);
   await page.locator('#login-password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  // The authenticated app shell shows Log out and the Create action.
-  await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+  // Wait for the authenticated topbar profile link (visible on both desktop and 375px mobile).
+  await expect(page.getByRole('link', { name: 'Your profile' })).toBeVisible();
 }
 
-/** Sign out from the app shell. Returns to /login. */
+/** Sign out from the app shell (opens the mobile nav drawer first when collapsed). */
 export async function logOutViaUi(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Log out' }).click();
+  const logoutBtn = page.getByRole('button', { name: 'Log out' });
+  if (!(await logoutBtn.isVisible())) {
+    await page.getByRole('button', { name: 'Toggle navigation' }).click();
+  }
+  await logoutBtn.click();
   await expect(page).toHaveURL(/\/login$/);
 }
