@@ -1,0 +1,233 @@
+# E2E journey scenarios (WBS-12.2)
+
+This document is the behavioural specification for the Playwright journeys in
+`tests/e2e/journeys/`. It is the companion to **Test Spec §4.1 — E2E journeys**:
+each journey below exercises one use case end to end through the browser against
+the `full` Docker Compose stack with the **mock AI provider** (`make e2e`).
+
+For every journey it records the **starting data**, the **steps**, and the
+**expected state or message after each step** (including the confirmation
+dialogs required by NFR-17), and lists the Test Spec **TS cases** and **FR/NFR**
+requirements it covers. Journeys J1–J5 are implemented; J6–J7 are specified here
+and land in a later WBS-12.2 increment.
+
+---
+
+## Starting data (seeded by `make e2e`)
+
+`make e2e` brings up the stack, runs migrations, then seeds:
+
+- **Administrator** — `scripts/seed.py` seeds one admin plus the topic/tag
+  taxonomy. Under `make e2e` the admin is `e2e_admin` / `e2e-admin-pass`,
+  exposed to the suite as `E2E_ADMIN_USERNAME` / `E2E_ADMIN_PASSWORD`
+  (see `fixtures/api.ts`).
+- **Demo members and communities** — `scripts/seed_demo.py` seeds 20 members
+  (`prism`, `orbit`, `drift`, …), five approved communities and issues. Every
+  demo member shares `DEMO_SEED_PASSWORD`, exposed as `E2E_DEMO_PASSWORD`.
+- **Taxonomy** — topics and tags, so article/issue authoring has selectable
+  options.
+
+Each journey that needs its own accounts **registers fresh members over the API**
+(`fixtures/api.ts`) with per-run unique names, so the suite is safe to re-run
+against the same database without collisions. The sign-in rate limit (NFR-07) is
+raised for the throwaway stack so repeated registrations/logins from one host IP
+are never throttled.
+
+---
+
+## Conventions
+
+### Selectors
+
+Journeys locate elements by **accessible role and name**, **form label**, or a
+**stable `id`** already present in the app — in that order of preference. No
+`data-testid` attributes were added for J1–J5: every control the journeys touch
+already has an accessible name or a stable id (e.g. `#issue-title`,
+`#issue-tag-select`, the `Submit solution` / `Approve` / `Join` buttons, the
+`Post text` label). If a future journey needs an element with no accessible name
+and no stable id, add a `data-testid` and record it in this section.
+
+Password fields are the one place label text is ambiguous (the field label wraps
+a "Show" toggle), so sign-in/sign-up target the field `id`s
+(`#login-identifier`, `#login-password`, `#register-*`) — see `fixtures/ui.ts`.
+
+### Accessibility gate (NFR-18)
+
+`fixtures/axe.ts` exports `expectNoSeriousA11yViolations(page, label)`, which runs
+axe-core and **fails on any serious or critical** violation (minor/moderate are
+listed but do not fail). It is called on the main screen of **J4** (issue detail)
+and **J5** (community feed). By default it scopes the scan to the page's main
+content landmark (`#aic-main`) — the screen the journey owns.
+
+Two **known, pre-existing** `label-content-name-mismatch` (WCAG 2.5.3) findings
+live in shared components and are therefore **out of scope** for these feature
+journeys:
+
+1. The app **shell** — the topbar brand, search and profile links (outside
+   `#aic-main`, excluded by scoping to the main landmark).
+2. The shared **post card** — the "Comments" action pill (renders in every feed).
+   J5's gate runs on the community feed in its **joined, empty state**, before a
+   post card is present, so it audits the community feature's own chrome.
+
+These belong to a shell-level / post-card accessibility review, not to every
+journey. They are recorded here so the scoping is deliberate and visible.
+
+---
+
+## J1 — Sign-up and sign-in
+
+- **Status:** implemented — `journeys/j1-signup.spec.ts`
+- **Use case / FRs:** UC-01, UC-02; FR-01, FR-02, FR-04
+- **TS cases:** TS-01 (register), TS-02 (sign in), TS-04 (sign out)
+- **Starting data:** none beyond the seed; the member is registered in-journey.
+
+| # | Step | Expected state / message |
+| - | ---- | ------------------------ |
+| 1 | Open `/register`, fill username, e-mail, password, confirm password; submit **Create account**. | Redirect to `/login`; banner **"Account created successfully."** (FR-01). |
+| 2 | On `/login`, fill identifier + password; submit **Log in**. | Authenticated app shell: **Log out** is visible; lands on the home feed (FR-02). |
+| 3 | Click **Log out**. | Returns to `/login`; **Log in** is visible and **Log out** is gone (FR-04). |
+
+---
+
+## J2 — Post and feed
+
+- **Status:** implemented — `journeys/j2-post.spec.ts`
+- **Use case / FRs:** UC-06; FR-11, FR-12, FR-15, FR-17, FR-18, FR-21
+- **TS cases:** TS-11 (create post), TS-12 (view post), TS-15 (follow),
+  TS-16 (like), TS-17 (comment), TS-20 (home feed)
+- **Starting data:** two members registered over the API — an author and a
+  follower; an image fixture (`fixtures/assets/sample.png`).
+
+| # | Step | Expected state / message |
+| - | ---- | ------------------------ |
+| 1 | Author logs in; at `/posts/new` adds the image (Images tab) and body text; waits for **Post** to enable, then posts. | Navigates to `/posts/{id}`; body text and the image are shown (FR-11, FR-12). |
+| 2 | Author opens `/profile`. | The new post's body appears on the author's profile. |
+| 3 | Author logs out; follower logs in and opens `/u/{author}`; clicks **Follow {author}**. | Button becomes **Following {author}** (FR-15). |
+| 4 | Follower opens the home feed `/`. | The author's post body appears in the follower's home feed (FR-21). |
+| 5 | Follower opens the post and clicks the **Like** pill. | Pill becomes pressed (`aria-pressed=true`); like count increases (FR-17). |
+| 6 | Follower adds a comment and submits **Comment**. | The comment text appears in the thread (FR-18). |
+
+---
+
+## J3 — Article
+
+- **Status:** implemented — `journeys/j3-article.spec.ts`
+- **FRs:** FR-22, FR-24, FR-26, FR-27
+- **TS cases:** TS-21 (publish article), TS-24 (view article), TS-25 (list + filter)
+- **Starting data:** one member registered over the API; seeded topics and tags.
+
+| # | Step | Expected state / message |
+| - | ---- | ------------------------ |
+| 1 | Author logs in; at `/articles/new` fills title + Markdown body, selects a **topic** (remembered for step 4) and adds **one tag** (≥1 required); submits **Publish article**. | Navigates to `/articles/{id}` (FR-22). |
+| 2 | Read the article. | The detail title matches and the body marker is visible in the article body (FR-26). |
+| 3 | Open `/articles`. | The article list is shown (FR-27). |
+| 4 | Select the article's topic in the topic filter. | URL carries `topic=…`; the article appears in the filtered list (FR-27). |
+
+---
+
+## J4 — Issue
+
+- **Status:** implemented — `journeys/j4-issue.spec.ts`
+- **FRs:** FR-30, FR-31, FR-32, FR-33, FR-34, FR-35; **NFR-18** (a11y)
+- **TS cases:** TS-27 (open issue), TS-28 (view issue), TS-29 (reply),
+  TS-30 (propose solution), TS-31 (accept solution), TS-32 (close/reopen)
+- **Starting data:** two members registered over the API — the issue **author**
+  and a **solver**; seeded tags.
+
+| # | Step | Expected state / message |
+| - | ---- | ------------------------ |
+| 1 | Author logs in; at `/issues/new` fills title + Markdown description, adds **one tag**; submits **Open issue**. | Navigates to `/issues/{id}`; the detail title matches and the status pill reads **Open** (FR-30, status *open*). |
+| 2 | Author posts a reply (**Add a reply · Markdown** → **Reply**). | The reply text appears in the **Replies** thread (FR-32). |
+| 3 | **A11y gate** on the populated, open issue-detail screen. | No serious/critical violations in `#aic-main` (NFR-18). |
+| 4 | Author logs out; solver logs in, opens the issue, proposes a solution (**Propose a solution · Markdown** → **Submit solution**). | The solution appears in the **Solutions** column (FR-33). |
+| 5 | Solver logs out; author logs in, opens the issue, clicks **Accept solution by {solver}**. | The accepted solution is pinned with the **"Accepted solution · {solver}"** eyebrow and still shows the body (FR-34). |
+| 6 | Author clicks **Close issue** (header actions). | Status pill reads **Closed**; the **"Closed issue notice"** read-only banner appears; the reply and solution composers are gone (FR-35). |
+| 7 | Author clicks **Reopen issue** (header actions). | Status pill reads **Open**; the reply composer is available again (FR-35). |
+
+**Confirmations (NFR-17):** Close / reopen / accept are **direct** (no dialog).
+Deleting an issue or a solution shows a confirm dialog (**"Delete issue"** /
+**"Delete solution"**); J4 does not delete, so those dialogs are exercised by the
+unit layer (TS-34, TS-36) and are listed here for completeness.
+
+---
+
+## J5 — Community
+
+- **Status:** implemented — `journeys/j5-community.spec.ts`
+- **FRs:** FR-41, FR-42, FR-43, FR-45, FR-46, FR-47, FR-48; **NFR-18** (a11y)
+- **TS cases:** TS-38 (submit request), TS-39 (view own requests),
+  TS-40 (admin approve), TS-42 (directory), TS-43 (community page + feed),
+  TS-44 (join), TS-45 (post in community; excluded from home feed)
+- **Starting data:** two members registered over the API — the **requester** and
+  a **poster**; the seeded **administrator** (`E2E_ADMIN_*`).
+
+| # | Step | Expected state / message |
+| - | ---- | ------------------------ |
+| 1 | Requester logs in; at `/communities` fills **Name** + **Description**; submits **Submit request**. | The request shows in **My requests** with status **pending** (FR-41, FR-42). |
+| 2 | Requester logs out; **administrator** logs in and opens `/admin/communities`. | The pending request appears in the review queue as its own panel (FR-40/FR-43, admin-only). |
+| 3 | Admin clicks **Approve** on that request's panel. | The request leaves the default **pending** queue (approved; requester becomes first member + community admin) (FR-43). |
+| 4 | Admin logs out; poster logs in, opens `/communities`, clicks the community in the **Directory**. | Opens `/communities/{id}`; the community title is shown (FR-42, FR-45). |
+| 5 | Poster clicks **Join**. | **Create post** and **Leave** appear (membership granted, *member* role) (FR-47). |
+| 6 | **A11y gate** on the joined, empty community feed. | No serious/critical violations in `#aic-main` (NFR-18). |
+| 7 | Poster clicks **Create post**, composes a post, submits **Post**. | Navigates back to `/communities/{id}`; the post appears in the **community feed** (FR-46, FR-48). |
+| 8 | Poster opens the home feed `/`. | The community post is **not** present in the global home feed (FR-48). |
+
+**Confirmations (NFR-17):** Join / approve are **direct**. **Leave** shows
+*"Leave {name}? …"*, archiving shows *"Archive {name} …"*, and deleting a
+community or a community post shows a permanent-delete confirm — none are
+triggered by J5's happy path; they are covered at the unit/security layer
+(TS-44, TS-49, TS-50).
+
+---
+
+## J6 — Search (planned)
+
+- **Status:** planned — later WBS-12.2 increment (depends on the search endpoint
+  and indexer, PR #148 / WBS-9.1b).
+- **FRs:** FR-51, FR-52, FR-53
+- **TS cases:** TS-51 (keyword search across types), TS-52 (filter by type/tag),
+  TS-53 (index stays in sync)
+- **Starting data:** a member registered over the API; content created in-journey
+  (a post/article/issue carrying a unique keyword) so indexing (NFR-12, ≤ 5 s) is
+  observable.
+
+Planned steps → expected state:
+
+1. Create content carrying a unique keyword → content exists.
+2. Open `/search`, search the keyword → paginated results across posts,
+   articles, issues, communities and users (FR-51); allowing for the indexing
+   delay (NFR-12).
+3. Narrow by **type**, and by **tag** for articles/issues → results filtered
+   correctly (FR-52).
+4. (Index sync, FR-53) edit/delete the content and re-search → results update to
+   match. Timing is asserted by the integration layer (TS-53), not this journey.
+
+---
+
+## J7 — AI suggestion review (planned)
+
+- **Status:** planned — later WBS-12.2 increment. Runs against the **mock AI
+  provider** (deterministic, fast).
+- **FRs/NFRs:** FR-57 – FR-69; **NFR-28** (nothing published without an explicit
+  member action); **NFR-15** (UI stays usable while an AI request is pending).
+- **TS cases:** the AI-suggestion E2E cases (FR-57 – FR-69 row group, marked
+  *planned — WBS-12.2* in Test Spec §3).
+- **Starting data:** a member registered over the API.
+
+Planned steps → expected state:
+
+1. Acknowledge the AI notice, then request a draft/suggestion in the composer.
+   → a suggestion is returned (mock provider) and shown **for review**; it is
+   **not** yet published.
+2. **While the request is pending** (NFR-15), perform another UI action (e.g.
+   navigate, open another panel). → the action succeeds; no screen is blocked
+   waiting on the AI result.
+3. **Before accepting** (NFR-28), assert **via the API** that no post exists for
+   this member from the suggestion. → nothing has been published.
+4. Accept the suggestion into a post and publish. → the post is created and
+   carries the **"AI-assisted"** label (FR-12); only now does it exist via the
+   API.
+
+The NFR-28 check is made **through the backend API** (not just the UI) so the
+journey proves the server published nothing before the explicit accept, matching
+the Test Spec's evidence for NFR-28.
