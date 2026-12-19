@@ -19,6 +19,15 @@ export const API = `${API_URL}/api/v1`;
 export const DEMO_PASSWORD = process.env.E2E_DEMO_PASSWORD ?? 'e2e-demo-pass';
 export const DEMO_MEMBERS = ['prism', 'orbit', 'drift', 'lichen', 'ember'] as const;
 
+/**
+ * The administrator account seeded by backend/scripts/seed.py. `make e2e` seeds
+ * it as e2e_admin / e2e-admin-pass and exposes both to the suite as
+ * E2E_ADMIN_USERNAME / E2E_ADMIN_PASSWORD. Used by J5 to approve a community
+ * request from the admin review queue (FR-33, admin-only).
+ */
+export const ADMIN_USERNAME = process.env.E2E_ADMIN_USERNAME ?? 'e2e_admin';
+export const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'e2e-admin-pass';
+
 export interface Credentials {
   username: string;
   email: string;
@@ -245,6 +254,16 @@ export async function waitForSearchHit(
     await new Promise((resolve) => setTimeout(resolve, 400));
   }
   throw new Error(`Timed out after ${timeoutMs}ms waiting for search hit ${params.targetId}`);
+}
+
+/**
+ * Register a fresh member over the API and return its credentials. UI journeys
+ * use this to prepare accounts, then sign them in through the browser.
+ */
+export async function registerMember(ctx: APIRequestContext, prefix = 'e2e'): Promise<Credentials> {
+  const creds = newCredentials(prefix);
+  await register(ctx, creds);
+  return creds;
 }
 
 /**

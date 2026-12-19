@@ -11,7 +11,40 @@ variables from `.env.example` instead of overwriting your settings:
 cp .env.example .env
 ```
 
-## Start the application
+## Run the demo
+
+Start the full production-like stack with one command (`NFR-30`):
+
+```bash
+make demo
+```
+
+On a clean clone without edits to `.env`, `make demo` creates `.env` from `.env.example`,
+builds the production images (frontend nginx serving the static Vite bundle with
+[security headers](../frontend/nginx/security-headers.conf) and backend uvicorn without
+`--reload` or source mounts), waits until every service is healthy, applies migrations,
+runs `seed.py` and `seed_demo.py`, rebuilds the Elasticsearch indices, and prints all local
+URLs and demo usernames. When `SEED_ADMIN_PASSWORD` or `DEMO_SEED_PASSWORD` are still unset
+or placeholders in `.env`, `make demo` injects disposable local demo defaults
+(`demo-admin-pass` and `demo-member-pass`); if you set your own values in `.env`, those
+configured credentials are kept instead.
+
+- **AI provider:** Defaults to `AI_PROVIDER=mock` so the demo runs offline without an
+  API key. To test a live model in the demo, set `AI_PROVIDER` and its matching key (for
+  example `AI_OPENAI_API_KEY`, `AI_ANTHROPIC_API_KEY`, or `AI_GOOGLE_API_KEY`) in `.env`
+  before running `make demo`.
+- **16 GB laptop budget:** [docker-compose.demo.yml](../docker-compose.demo.yml) enables
+  every `app` and `full` service with restart policies, health checks, and container
+  memory limits summing to **4.75 GiB** across the 10 long-running services.
+- **Stop or reset:** Run `make demo-down` to stop the demo stack while keeping volumes, or
+  `make demo-reset` (prompts for confirmation) to remove all containers and volumes.
+- **Without Make:** Validate or inspect the merged Compose setup with:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.demo.yml --env-file .env.example config
+```
+
+## Start the application (development)
 
 From the repository root, choose local values for `JWT_SECRET_KEY` (at least 32 random
 bytes), `SEED_ADMIN_PASSWORD` and `DEMO_SEED_PASSWORD`. Keep the example administrator
@@ -202,13 +235,16 @@ and Kafka messages stored in this project's volumes.
 Makefile shortcuts remain available:
 
 ```bash
-make up        # core infrastructure only
-make up-app    # build and start core + backend + frontend
-make up-full   # build and start core + Elasticsearch, Kafka and workers
-make up-all    # build and start every service
-make ps        # check container status
-make down      # stop all profiles; keep volumes
-make help      # list all available targets
+make demo        # build, start, migrate and seed the production-like demo stack
+make demo-down   # stop the demo stack; keep volumes
+make demo-reset  # confirm and delete all demo containers and volumes
+make up          # core infrastructure only
+make up-app      # build and start core + backend + frontend (dev mode)
+make up-full     # build and start core + Elasticsearch, Kafka and workers
+make up-all      # build and start every service (dev mode)
+make ps          # check container status
+make down        # stop all dev profiles; keep volumes
+make help        # list all available targets
 ```
 
 Validate Compose/profile configuration without starting containers:
