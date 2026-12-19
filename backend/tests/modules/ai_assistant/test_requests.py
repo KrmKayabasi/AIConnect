@@ -8,6 +8,7 @@ a media-inference request.
 
 from __future__ import annotations
 
+import time
 import uuid
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -17,10 +18,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core import rate_limit
 from app.core.config import Settings, get_settings
 from app.core.errors import NotFoundError
-from app.core.rate_limit import RateLimit
 from app.modules.ai_assistant import repository, service
 from app.modules.ai_assistant.models import (
     AIRequestKind,
@@ -157,15 +156,21 @@ def test_per_member_limit_returns_429_then_recovers_after_window(
     limit = get_settings().AI_USER_REQUEST_LIMIT
     for _ in range(limit):
         assert client.post(f"{API}/ai/requests", json=body, headers=headers).status_code == 201
-    assert client.post(f"{API}/ai/requests", json=body, headers=headers).status_code == 429
+    limited = client.post(f"{API}/ai/requests", json=body, headers=headers)
+    assert limited.status_code == 429
+    assert limited.json()["code"] == "rate_limited"
+    assert "try again later" in limited.json()["detail"].lower()
+    retry_after = int(limited.headers["retry-after"])
+    assert 0 < retry_after <= get_settings().AI_USER_REQUEST_WINDOW_SECONDS
 
-    # A new window (here simulated by clearing the counter) admits requests again.
-    rule = RateLimit(
-        name="ai_request",
-        limit=limit,
-        window_seconds=get_settings().AI_USER_REQUEST_WINDOW_SECONDS,
-    )
-    rate_limit.reset(redis_store, rule, [f"ai_request:{member.id}"])
+    # Expire the Redis window and verify requests succeed again (NFR-07).
+    keys = redis_store.keys(f"rate:ai_request:*{member.id}*")
+    if not keys:
+        keys = redis_store.keys("rate:ai_request:*")
+    assert len(keys) == 1
+    redis_store.pexpire(keys[0], 1)
+    time.sleep(0.05)
+    assert redis_store.exists(*keys) == 0
     assert client.post(f"{API}/ai/requests", json=body, headers=headers).status_code == 201
 
 

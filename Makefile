@@ -171,9 +171,9 @@ security-scan: env ## Run OWASP ZAP baseline scan against frontend and /api/v1 o
 	@NET="$$(docker inspect --format '{{range $$k, $$v := .NetworkSettings.Networks}}{{$$k}}{{end}}' "$$($(COMPOSE) ps -q backend)")"; \
 	status=0; \
 	docker run --rm --network "$$NET" -v "$$(pwd)/tests/security:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
-		zap-baseline.py -t http://frontend:3000 -j -m 1 -c zap-baseline.conf -r reports/zap-frontend-report.html -I || status=$$?; \
+		zap-baseline.py -t http://frontend:3000 -j -m 1 -c zap-rules.tsv -r reports/zap-frontend-report.html -I || status=$$?; \
 	docker run --rm --network "$$NET" -v "$$(pwd)/tests/security:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
-		zap-baseline.py -t http://backend:8000/api/v1 -z "-openapiurl http://backend:8000/openapi.json -openapitargeturl http://backend:8000" -c zap-baseline.conf -r reports/zap-api-report.html -I || status=$$?; \
+		zap-baseline.py -t http://backend:8000/api/v1 -z "-openapiurl http://backend:8000/openapi.json -openapitargeturl http://backend:8000" -c zap-rules.tsv -r reports/zap-api-report.html -I || status=$$?; \
 	exit $$status
 
 ci: config-check lint format-check typecheck migrate test-backend-cov test-frontend build-frontend audit build ## Run the same checks as the CI pipeline
