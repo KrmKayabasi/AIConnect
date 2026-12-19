@@ -54,3 +54,6 @@ coverage.xml
 # Local OWASP ZAP HTML reports (uploaded as CI artifact on manual dispatch)
 tests/security/reports/
 
+# Locust and timing reports of the performance tests (WBS-12.3b); results go in RESULTS.md
+tests/performance/reports/
+
