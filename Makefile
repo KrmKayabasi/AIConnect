@@ -30,7 +30,7 @@ E2E_SEED_ENV = SEED_ADMIN_USERNAME=$(E2E_ADMIN_USERNAME) SEED_ADMIN_EMAIL=$(E2E_
         shell-backend shell-frontend shell-db shell-redis \
         config-check migrate migrate-status search-reindex ai-usage test test-backend test-backend-cov test-frontend \
         lint format format-check typecheck build-frontend audit security-scan ci \
-        e2e e2e-install \
+        e2e e2e-install fault-test \
         load-test perf-seed perf-upload perf-ai-timeout perf-ai-real perf-restore
 
 help: ## Show this help message
@@ -280,6 +280,11 @@ demo-reset: ## Destroy the demo containers and volumes after confirmation (delet
 		y|Y|yes|YES) $(DEMO_COMPOSE) down -v --remove-orphans ;; \
 		*) echo "Aborted; demo volumes kept."; exit 1 ;; \
 	esac
+
+fault-test: export E2E_ADMIN_USERNAME := $(E2E_ADMIN_USERNAME)
+fault-test: export E2E_ADMIN_PASSWORD := $(E2E_ADMIN_PASSWORD)
+fault-test: $(if $(E2E_SKIP_INSTALL),,e2e-install) ## Inject demo outages and check automatic restarts (WBS-12.2d)
+	bash tests/e2e/fault/run_faults.sh
 
 e2e-install: ## Install the E2E dependencies and the selected Playwright browsers (WBS-12.2b / WBS-12.2c)
 	cd tests/e2e && npm install && npx playwright install $(E2E_PLAYWRIGHT_BROWSERS)

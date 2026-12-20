@@ -18,7 +18,7 @@ import {
 import { logInViaUi, logOutViaUi } from '../fixtures/ui';
 import { expectNoSeriousA11yViolations } from '../fixtures/axe';
 
-test.describe('J5 — community journey', () => {
+test.describe('J5 — community journey', { tag: '@core' }, () => {
   test('a request is approved by an admin, then a member joins and posts to the community', async ({
     page,
     api,
