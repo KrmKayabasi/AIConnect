@@ -1,0 +1,44 @@
+classDiagram
+    direction LR
+    class AccountRouter {
+        +register(RegisterRequest) UserResponse
+        +login(LoginRequest) AuthResult
+        +refresh(cookie) AuthResult
+        +logout(token) void
+        +updateProfile(ProfileUpdate) UserResponse
+        +deleteAccount(DeleteRequest) void
+    }
+    class AccountService {
+        +register(data) UserResponse
+        +login(data, ip) AuthResult
+        +logout(redis, token) void
+        +revokeAllSessions(redis, userId) int
+        +deleteAccount(userId, data, ip) void
+    }
+    class AccountRepository
+    class Role {
+        <<enumeration>>
+        member
+        admin
+    }
+    class User {
+        +UUID id
+        +int roleId
+        +String username
+        +String email
+        -String passwordHash
+        +String displayName
+        +String~?~ bio
+        +String~?~ avatarKey
+        +DateTime~?~ aiNoticeAcknowledgedAt
+    }
+    class UserInterest {
+        +UUID userId
+        +UUID tagId
+    }
+    AccountRouter --> AccountService
+    AccountService --> AccountRepository
+    AccountService ..> Role
+    AccountRepository --> User
+    User "1" --> "1" Role : role_id
+    User "1" --> "0..*" UserInterest : interests

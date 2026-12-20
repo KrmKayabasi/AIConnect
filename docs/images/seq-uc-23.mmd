@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as CommunityService
+    participant DB as PostgreSQL
+    A->>API: POST /api/v1/posts (community_id, body)
+    API->>S: createPost — community role check
+    alt member of community
+        S->>DB: insert community post + record_event(post.created)
+        API-->>A: 201 (feed/profile/search, never home feed)
+    else non-member / archived
+        S-->>API: 403
+    end

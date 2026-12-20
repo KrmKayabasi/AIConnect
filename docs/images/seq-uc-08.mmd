@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as PostService
+    participant DB as PostgreSQL
+    A->>API: PUT/DELETE /api/v1/users/{id}/followers/me
+    API->>S: follow / unfollow(followerId, id)
+    alt not self, allowed
+        S->>DB: insert/delete follow (idempotent)
+        API-->>A: PUT 201 new / 200 existing · DELETE 200 FollowResponse
+    else self-follow / unknown target
+        S-->>API: 422 / 404
+    end

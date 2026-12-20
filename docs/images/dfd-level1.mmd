@@ -1,0 +1,58 @@
+flowchart TB
+    Guest[Guest]
+    Member[Member]
+    CAdmin[Community Admin]
+    Admin[Administrator]
+    API[External Model API]
+    subgraph AIConnect[AI Connect]
+        P1([P1 Account and Auth])
+        P2([P2 Posts and Feed])
+        P3([P3 Articles and Taxonomy])
+        P4([P4 Issues])
+        P5([P5 Communities])
+        P6([P6 Search])
+        P7([P7 Recommendations])
+        P8([P8 AI Assistance])
+        R([R Outbox Relay])
+        D1[(D1 PostgreSQL)]
+        D2[(D2 Redis)]
+        D3[(D3 MinIO)]
+        D4[(D4 Search index)]
+        D5[(D5 event_outbox)]
+        K[(K Kafka)]
+    end
+    Guest <-->|credentials / tokens| P1
+    Member <-->|credentials, profile, avatar / tokens, profile| P1
+    Member <-->|posts, media, likes, comments, follows / feed, media URLs| P2
+    Member <-->|articles / articles, taxonomy| P3
+    Member <-->|issues, replies, solutions / issue pages| P4
+    Member <-->|community actions / community pages, member lists| P5
+    Member <-->|query / search hits| P6
+    Member <-->|request / recommendations| P7
+    P1 & P2 & P3 & P4 -->|profiles, posts, articles, issues| P7
+    Member <-->|AI request, cancel, decision / suggestions, 429| P8
+    CAdmin <-->|member management / member lists| P5
+    CAdmin -->|delete community post| P2
+    Admin <-->|taxonomy| P3
+    Admin <-->|reviews, archive, delete / review queue| P5
+    P1 <-->|users, roles| D1
+    P1 <-->|sessions| D2
+    P1 <-->|avatar bytes| D3
+    P2 <-->|posts, comments, follows, likes, media rows| D1
+    P2 <-->|feed cache| D2
+    P2 <-->|media bytes| D3
+    P3 <-->|articles, taxonomy| D1
+    P4 <-->|issue rows| D1
+    P5 <-->|communities, memberships| D1
+    P1 & P2 & P3 & P4 & P5 -->|outbox rows| D5
+    P8 <-->|requests, cost, suggestions / notice state, source_text| D1
+    R -->|read unpublished| D5
+    R -->|publish content events| K
+    P8 -->|enqueue AI jobs| K
+    K -->|content events| P6
+    D1 -->|current entity state| P6
+    K -->|AI jobs| P8
+    P6 <-->|index writes / search hits| D4
+    P8 <-->|rate counter| D2
+    D3 -->|media bytes| P8
+    P8 <-->|prompt, media / suggestion, usage| API

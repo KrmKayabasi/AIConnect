@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as IssueService
+    participant DB as PostgreSQL
+    A->>API: PATCH/DELETE /issues/{id}, /issue-replies/{id}, /issue-solutions/{id}
+    API->>S: edit / delete(authorId, id)
+    alt author (open for edits)
+        S->>DB: update/delete (reply → [deleted], solution clears acceptance)
+        API-->>A: 200 / 204
+    else non-author / closed edit
+        S-->>API: 403 / 409
+    end
