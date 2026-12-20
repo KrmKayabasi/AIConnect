@@ -1,4 +1,8 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as SearchService
+    participant ES as Elasticsearch
     A->>API: GET /api/v1/search?q=&type=&page=&size=
     API->>S: query(q, type, page, size)
     alt Elasticsearch up

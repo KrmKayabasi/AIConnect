@@ -1,4 +1,8 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as CommunityService
+    participant DB as PostgreSQL
     A->>API: POST /api/v1/posts (community_id, body)
     API->>S: createPost — community role check
     alt member of community

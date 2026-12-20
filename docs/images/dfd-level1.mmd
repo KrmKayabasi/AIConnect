@@ -29,8 +29,10 @@ flowchart TB
     Member <-->|community actions / community pages, member lists| P5
     Member <-->|query / search hits| P6
     Member <-->|request / recommendations| P7
+    P1 & P2 & P3 & P4 -->|profiles, posts, articles, issues| P7
     Member <-->|AI request, cancel, decision / suggestions, 429| P8
     CAdmin <-->|member management / member lists| P5
+    CAdmin -->|delete community post| P2
     Admin <-->|taxonomy| P3
     Admin <-->|reviews, archive, delete / review queue| P5
     P1 <-->|users, roles| D1
@@ -43,10 +45,12 @@ flowchart TB
     P4 <-->|issue rows| D1
     P5 <-->|communities, memberships| D1
     P1 & P2 & P3 & P4 & P5 -->|outbox rows| D5
-    P8 -->|request rows, cost| D1
+    P8 <-->|requests, cost, suggestions / notice state, source_text| D1
     R -->|read unpublished| D5
-    R -->|publish events / AI jobs| K
+    R -->|publish content events| K
+    P8 -->|enqueue AI jobs| K
     K -->|content events| P6
+    D1 -->|current entity state| P6
     K -->|AI jobs| P8
     P6 <-->|index writes / search hits| D4
     P8 <-->|rate counter| D2

@@ -1,4 +1,9 @@
 sequenceDiagram
+    participant A as Guest
+    participant UI as Frontend
+    participant API as Backend API
+    participant S as AccountService
+    participant DB as PostgreSQL
     A->>UI: username, email, password
     UI->>API: POST /api/v1/auth/register
     API->>S: register(data)

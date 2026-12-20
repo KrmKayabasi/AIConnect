@@ -16,10 +16,6 @@ classDiagram
         +name(prefix) String
         +body() dict
     }
-    class RecommendationService {
-        +suggestContent(userId) list
-        +whoToFollow(userId) list
-    }
     SearchRouter --> SearchService
     SearchService --> IndexSpec
     SearchIndexer --> IndexSpec

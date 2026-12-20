@@ -1,4 +1,8 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as PostService
+    participant DB as PostgreSQL
     A->>API: PATCH/DELETE /api/v1/posts/{id}
     API->>S: editPost / deletePost(authorId, id)
     alt author

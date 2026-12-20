@@ -1,4 +1,9 @@
 sequenceDiagram
+    participant A as Member
+    participant UI as Frontend
+    participant API as Backend API
+    participant S as AccountService
+    participant RD as Redis
     A->>UI: identifier, password
     UI->>API: POST /api/v1/auth/login
     API->>S: login(data, ip)

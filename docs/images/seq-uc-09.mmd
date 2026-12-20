@@ -1,4 +1,8 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as PostService
+    participant DB as PostgreSQL
     A->>API: PUT/DELETE /posts/{id}/likes/me — or POST /posts/{id}/comments
     API->>S: like / comment(userId, id, data)
     alt valid

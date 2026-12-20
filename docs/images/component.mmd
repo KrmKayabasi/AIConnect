@@ -27,8 +27,8 @@ flowchart TB
     C8 --> MIO
     C6 --> ES
     C7 -.reads.-> C2 & C3 & C4 & C1
-    C1 & C2 & C3 & C4 & C5 & C8 -.record_event.-> OBX
+    C1 & C2 & C3 & C4 & C5 -.record_event.-> OBX
     OBX --> DB
     OBX --> K
-    C6 --> K
+    K --> C6
     C8 --> K

@@ -1,4 +1,10 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as PostService
+    participant RS as Recommendation Service
+    participant DB as PostgreSQL
+    participant RD as Redis
     A->>API: GET /api/v1/feed?cursor=
     API->>S: readHomeFeed(userId, cursor)
     alt cache hit
@@ -6,5 +12,9 @@ sequenceDiagram
     else miss
         S->>DB: own + followed non-community posts, (created_at,id) desc
         S->>RD: cache page (TTL 300 s)
+    end
+    opt empty feed
+        S->>RS: suggestContent + whoToFollow (CMP-07)
+        RS-->>S: recommendations
     end
     API-->>A: 200 CursorPage (newest first)

@@ -1,4 +1,8 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as CommunityService
+    participant DB as PostgreSQL
     A->>API: PUT/DELETE /communities/{id}/members/me
     API->>S: joinOrLeave(userId, id, op)
     alt allowed

@@ -1,4 +1,8 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as ArticleService
+    participant DB as PostgreSQL
     A->>API: GET /api/v1/articles?topic=&tag=&cursor=
     API->>S: listArticles(filter, cursor)
     S->>DB: published articles, newest first, filtered

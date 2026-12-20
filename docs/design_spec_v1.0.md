@@ -21,7 +21,8 @@ Only one group member submits this report. Every table and diagram below is expl
 
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 |---|---|---|---|---|---|
-| 1.0 | 2026-12-20 | Pentabytes | 1–3 | Added | Initial design: system architecture (§2), a class diagram per component, a sequence diagram per use case, and the Levels 0–2 DFDs (§3). Built on the course Design-Specification template, reusing the `FR-##`/`NFR-##`/`UC-##` IDs of the Requirements Specification and the `D-##`/`WBS-#.#` IDs of the Project Plan, and the DFDs of Requirements Specification §5.3. |
+| 1.0 | 2026-12-20 | Pentabytes | 1–3 | Added | Initial design: system architecture (§2), a class diagram per component, a sequence diagram per use case, and the Levels 0–2 DFDs (§3). Built on the course Design-Specification template, reusing the `FR-##`/`NFR-##` IDs of the Requirements Specification, the `UC-##` IDs of the Requirements Analysis, the `D-##`/`WBS-#.#` IDs of the Project Plan, and the DFDs of Requirements Analysis §5.3. |
+| 1.0 | 2026-12-20 | Pentabytes | §2.1, §3.1–3.3 | Revised | Design-review fixes: all sequence-diagram routes, methods and status codes aligned to `docs/api/endpoints.md` (UC-05/08/14/18/19/20/21/24/26/27/28/29/31); AI jobs drawn as a direct backend→Kafka publish; readable `participant` names added; CMP-07 given its own class diagram and the `AIRequestKind` enum corrected; DFD Level 1 rebalanced (P6/P7/P8) and the indexer shown reading PostgreSQL; DFD source cited as Requirements Analysis §5.3. |
 
 ---
 
@@ -29,7 +30,7 @@ Only one group member submits this report. Every table and diagram below is expl
 
 AI Connect is a browser-based social platform for people interested in AI. Members post images or a video, publish Markdown articles under admin-maintained topics and tags, open *issues* for proposed solutions, and join *communities* run by their own admins. Administrators review community requests and maintain the taxonomy; search and recommendations aid discovery; an AI assistant drafts, edits or analyzes media, published only after the member accepts it.
 
-This document specifies **how** those requirements are realized. §2 gives the system architecture — internal/external components and their communication paths (§2.1) and the backend packages with component IDs `CMP-01`…`CMP-10` (§2.2). §3 is the low-level design: a class diagram per component (§3.1), a sequence diagram per use case `UC-01`…`UC-31` with a coverage matrix (§3.2), and the updated Level 0–2 DFDs (§3.3). Component IDs are mapped to deliverables `D-05`…`D-13`; `FR-##`/`NFR-##`/`UC-##` IDs are reused from the Requirements Specification, whose user types, scenarios and UI model are not repeated.
+This document specifies **how** those requirements are realized. §2 gives the system architecture — internal/external components and their communication paths (§2.1) and the backend packages with component IDs `CMP-01`…`CMP-10` (§2.2). §3 is the low-level design: a class diagram per component (§3.1), a sequence diagram per use case `UC-01`…`UC-31` with a coverage matrix (§3.2), and the updated Level 0–2 DFDs (§3.3). Component IDs are mapped to deliverables `D-05`…`D-13`; `FR-##`/`NFR-##` IDs are reused from the Requirements Specification, and `UC-##` IDs from the Requirements Analysis, whose user types, scenarios and UI model are not repeated.
 
 **Out of scope for v1.0.** Direct messaging, stories/live, native apps, payments, model training, autonomous AI publishing, and the notifications feature (`UC-30`, deliverable `D-13`): task T-11 was dropped in Sprint 6, so the `notification` package ships only as a model stub and is marked out of scope wherever it appears.
 
@@ -52,7 +53,7 @@ AI Connect is a containerized web application: a React single-page client, one F
 
 - **Modular monolith, enforced boundaries.** One deployable, a package per functional area (§2.2); a module touches only its own tables and calls a sibling only through its public surface. CI fails on a cross-module private import or a mutating route with no declared authorization rule — isolation without the operational cost (maintainability).
 - **JWT sessions with Redis revocation (NFR-01–04).** The backend issues a short access token (`ACCESS_TOKEN_MINUTES` = 15, validator-guaranteed shorter than the 7-day refresh) and stores the session in Redis, the authority on revocation. **Sign-out ends only the current session;** revoking all sessions is reserved for account deletion and admin action. Login is rate-limited per account and IP (5 / 900 s).
-- **Transactional outbox + async projection (FR-53, NFR-22, NFR-24).** `record_event(...)` stages an `event_outbox` row on the write's own session, committing atomically with the content. The `event-relay` is the sole producer to `content.events`; services never publish to Kafka directly. The `search-indexer` writes each entity's current state (idempotent, order-tolerant), so duplicates and reordering converge and a Kafka-outage backlog drains in order. One index per searchable type — **posts, articles, issues, communities, users** — each `dynamic: strict`; emails, drafts and pending/rejected/archived communities are never indexed.
+- **Transactional outbox + async projection (FR-53, NFR-22, NFR-24).** `record_event(...)` stages an `event_outbox` row on the write's own session, committing atomically with the content. The `event-relay` is the sole producer to the `content.events` topic; content services never publish to it directly (they only stage outbox rows). The one exception is the AI assistant, which enqueues AI jobs directly onto a separate `ai.requests` topic from the request path. The `search-indexer` writes each entity's current state (idempotent, order-tolerant), so duplicates and reordering converge and a Kafka-outage backlog drains in order. One index per searchable type — **posts, articles, issues, communities, users** — each `dynamic: strict`; emails, drafts and pending/rejected/archived communities are never indexed.
 - **Degraded operation (NFR-22, NFR-23).** `GET /health` reports every dependency. PostgreSQL is required (down → 503); Redis, MinIO, Elasticsearch and the AI provider are reported but not required (down → still 200). Impact is scoped: Redis down → only sign-in/refresh/authenticated requests 503; MinIO down → only attachment operations fail; **Elasticsearch down → only `GET /api/v1/search` 503;** **Kafka down → AI requests 503** (job cannot queue), while content writes still commit and index later. `GET /ping` is a pure liveness probe.
 - **Authorization order (`AUTHORIZATION_MATRIX`).** Mutating routes check in a fixed order so a response never leaks a resource the caller may not see: **401** (no/revoked token) → **404** (absent/invisible) → **403** (not permitted) → **409/422** (state conflict / validation). Two role axes feed it: the platform role on `users.role` gates platform actions (review, taxonomy); the community role on a membership governs one community only.
 - **Keyset pagination, one exception.** Lists use opaque keyset pages so boundaries stay stable under inserts: feeds, user/community posts, follows (key `(created_at, followee_id)`), comments and article/issue/community/member lists descending; replies ascending; the **admin review queue oldest-first**. The exception is `GET /api/v1/search`, which uses `page`/`size` offset paging with a window capped at 1000.
@@ -87,7 +88,7 @@ This section details how the §2 components are implemented and collaborate. Eac
 
 ### 3.1 Class Diagrams
 
-One class diagram per designed component (CMP-01–CMP-08). CMP-09 is out of scope (stub) and CMP-10 is a single probe function, so neither has a class diagram.
+One class diagram per designed component (CMP-01–CMP-08). CMP-06 and CMP-07 own no tables (they read projections or other components' services). CMP-09 is out of scope (stub) and CMP-10 is a single probe function, so neither has a class diagram.
 
 **CMP-01 — Account**
 
@@ -113,11 +114,17 @@ Likes and follows are many-to-many join tables (`PostLike`, `Follow`): a user li
 
 `CommunityMembership` is an association class between `User` and `Community` carrying the per-membership `role`, so a user can be a plain member of one community and a community admin of another at the same time.
 
-**CMP-06 — Search** and **CMP-07 — Recommendation** own no tables.
+**CMP-06 — Search** (owns no tables)
 
 ![Class diagram — CMP-06 Search](images/class-cmp06.png)
 
-The `search-indexer` consumes `content.events`, reads the owning service's current state and writes/removes one of the five `IndexSpec` indices. `RecommendationService` reads other components' services and ranks by shared interest tags and the follow graph; it holds no state.
+The `search-indexer` consumes `content.events`, reads the owning entity's current state from PostgreSQL and writes/removes one of the five `IndexSpec` indices in Elasticsearch.
+
+**CMP-07 — Recommendation** (owns no tables)
+
+![Class diagram — CMP-07 Recommendation](images/class-cmp07.png)
+
+`RecommendationService` reads other components' services and owns no state; the two ranking rules are noted on the diagram and detailed under UC-26.
 
 **CMP-08 — AI Assistant**
 
@@ -127,7 +134,7 @@ The `search-indexer` consumes `content.events`, reads the owning service's curre
 
 ### 3.2 Sequence or Collaboration Diagrams
 
-A sequence diagram is given for each use case. Participant aliases are consistent: **A** actor, **UI** frontend, **API** backend router, **S** service, **DB** PostgreSQL, **RD** Redis, **ST** MinIO, **ES** Elasticsearch, **OBX** outbox/relay, **R** relay, **K** Kafka, **W** worker, **IX** search-indexer, **MP** Model API; in UC-05, **CM**/**P**/**IS** are the community, post and issue services. The coverage matrix (§3.2.1) maps every use case to its diagram; each block then gives a use case information table (task, FRs, actor(s), participating components, pre/post-conditions), the sequence diagram, and the **Main success flow** and **Alternative / exception flows** explanations. Exception branches (`E#`) and alternative branches (`A#`) follow the §2.1 authorization order. Diagrams are rendered to images under `images/`; their Mermaid sources are kept beside them as `.mmd` files.
+A sequence diagram is given for each use case. Each diagram declares its own participants with readable names, so it can be read on its own; the short lifeline aliases map to **A** actor, **UI** frontend, **API** backend router, **S** service, **DB** PostgreSQL, **RD** Redis, **ST** MinIO, **ES** Elasticsearch, **R** Outbox Relay, **K** Kafka, **W** AI worker, **IX** search-indexer, **MP** Model API, **RS** recommendation service; in UC-05, **CM**/**P**/**IS** are the community, post and issue services. The coverage matrix (§3.2.1) maps every use case to its diagram; each block then gives a use case information table (task, FRs, actor(s), participating components, pre/post-conditions), the sequence diagram, and the **Main success flow** and **Alternative / exception flows** explanations. Exception branches (`E#`) and alternative branches (`A#`) follow the §2.1 authorization order. Diagrams are rendered to images under `images/`; their Mermaid sources are kept beside them as `.mmd` files.
 
 #### 3.2.1 Use Case Design Coverage Matrix
 
@@ -175,8 +182,8 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 | **Related functional requirement(s)** | FR-01 |
 | **Actor(s)** | UT-01 — Guest |
 | **Participating components** | CMP-01 Account |
-| **Pre-condition(s)** | On sign-up |
-| **Post-condition(s)** | member exists, no session |
+| **Pre-condition(s)** | The visitor is not signed in and submits the registration form with a username, email and password. |
+| **Post-condition(s)** | On success a member account exists (`display_name = username`) with no active session, and the visitor is directed to sign-in; on failure no account is created. |
 
 **Sequence diagram:**
 
@@ -184,7 +191,7 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 
 **Main success flow:** the service validates input, hashes the password, creates the member with `display_name = username`, stages `user.created`, and the UI opens sign-in.
 
-**Alternative / exception flows:** **E1:** a taken username/email or weak password is `422` with per-field errors.
+**Alternative / exception flows:** **E1 — duplicate or weak credentials:** if the username or email is already taken, or the password fails the strength rules, the service returns `422` with per-field errors; no account is created and the form keeps the entered values (except the password).
 
 #### 3.2.3 UC-02 — Sign in / out
 
@@ -196,8 +203,8 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 | **Related functional requirement(s)** | FR-02–04 |
 | **Actor(s)** | UT-01 — Guest, UT-02 — Member |
 | **Participating components** | CMP-01 Account |
-| **Pre-condition(s)** | Registered account |
-| **Post-condition(s)** | a session is active, or the current session ends |
+| **Pre-condition(s)** | For sign-in, the member has a registered account and supplies their credentials; for sign-out, the member holds a valid access token. |
+| **Post-condition(s)** | On sign-in a new session is active with access and refresh tokens; on sign-out the current session is ended and its token revoked, while the member's other sessions stay signed in. |
 
 **Sequence diagram:**
 
@@ -217,8 +224,8 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 | **Related functional requirement(s)** | FR-06, 07 |
 | **Actor(s)** | UT-02 — Member |
 | **Participating components** | CMP-01 Account, CMP-02 Post & Feed |
-| **Pre-condition(s)** | Signed in |
-| **Post-condition(s)** | the profile is saved |
+| **Pre-condition(s)** | The member is signed in and editing their own profile. |
+| **Post-condition(s)** | On success the edited fields (display name, bio, interests, avatar) are persisted and a replaced avatar's old object is removed; on failure the stored profile is unchanged. |
 
 **Sequence diagram:**
 
@@ -226,7 +233,7 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 
 **Main success flow:** validated fields (name, bio, interests, avatar) are saved; a new avatar is stored and the old object removed.
 
-**Alternative / exception flows:** **E1:** an invalid avatar is `422` and the previous one is kept.
+**Alternative / exception flows:** **E1 — invalid avatar or field:** an avatar over the size/type limit, or a field that fails validation, returns `422`; none of the submitted fields are saved and the previous avatar is kept.
 
 #### 3.2.5 UC-04 — View user profile
 
@@ -238,8 +245,8 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 | **Related functional requirement(s)** | FR-05, 16 |
 | **Actor(s)** | UT-02 — Member |
 | **Participating components** | CMP-01 Account, CMP-02 Post & Feed |
-| **Pre-condition(s)** | Signed in |
-| **Post-condition(s)** | no change |
+| **Pre-condition(s)** | The member is signed in and opens another user's (or their own) profile. |
+| **Post-condition(s)** | No state changes; the viewer is shown the profile identity, follower/following counts, a follow control and the member's posts newest-first. |
 
 **Sequence diagram:**
 
@@ -247,7 +254,7 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 
 **Main success flow:** identity, follow counts, a Follow control and the member's newest-first posts (paged) are returned.
 
-**Alternative / exception flows:** **E1:** a deleted or unknown user is `404`.
+**Alternative / exception flows:** **E1 — unknown or deleted user:** if the requested user id does not exist or the account was deleted, the request returns `404` and no profile is shown.
 
 #### 3.2.6 UC-05 — Delete account
 
@@ -268,7 +275,7 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 
 **Main success flow:** enforce the deletion rate limit and verify the password; collect the avatar key; run community succession; the post module anonymizes/deletes posts and comments and returns media keys; the issue module deletes the member's replies; stage `user.deleted`, delete the user row and **commit**; then revoke all sessions and finally delete media + avatar objects outside the transaction (so a storage failure cannot roll back a committed deletion). The bulk `user.deleted` event de-indexes the member's documents.
 
-**Alternative / exception flows:** **E1:** wrong password `401`; over the rate limit `429`; a last-admin community is handled by succession.
+**Alternative / exception flows:** **E1 — wrong password:** `403` (`invalid_credentials`); nothing is deleted. **E2 — rate limited:** `429` with a retry-after. **E3 — last community admin:** handled by succession (next member promoted, else community archived) before the user row is removed.
 
 #### 3.2.7 UC-06 — Create post
 
@@ -310,7 +317,7 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 
 **Main success flow:** an author edits the text (re-indexed) or deletes the post with its media, likes and comments; the matching event re-projects or removes the document.
 
-**Alternative / exception flows:** **E1:** a non-author `403`; an unknown post `404`.
+**Alternative / exception flows:** **E1 — not the author:** a member who is not the post's author receives `403` and the post is left unchanged. **E2 — unknown post:** an unknown or already-deleted post id returns `404`.
 
 #### 3.2.9 UC-08 — Follow / unfollow
 
@@ -322,8 +329,8 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 | **Related functional requirement(s)** | FR-15 |
 | **Actor(s)** | UT-02 — Member |
 | **Participating components** | CMP-02 Post & Feed |
-| **Pre-condition(s)** | Sees another user |
-| **Post-condition(s)** | the follow relation is updated |
+| **Pre-condition(s)** | The member is signed in and viewing another user who is not themselves. |
+| **Post-condition(s)** | On success the follow relation exists (follow) or is absent (unfollow), both users' follower/following counts reflect it, and the operation is idempotent. |
 
 **Sequence diagram:**
 
@@ -554,15 +561,15 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 | **Actor(s)** | UT-02 — Member (issue author) |
 | **Participating components** | CMP-04 Issue |
 | **Pre-condition(s)** | Author of an `open` issue with a proposed solution |
-| **Post-condition(s)** | a solution is accepted and the issue `closed`, or acceptance cleared |
+| **Post-condition(s)** | a solution is marked accepted (issue stays `open`), the issue is separately `closed`/reopened via the status endpoint, or acceptance is cleared |
 
 **Sequence diagram:**
 
 ![UC-19 sequence diagram](images/seq-uc-19.png)
 
-**Main success flow:** the issue author accepts one solution via idempotent `PUT`, marking it accepted and closing the issue; `DELETE` reopens by clearing acceptance.
+**Main success flow:** on an `open` issue the author accepts one solution (idempotent `PUT`); acceptance marks the solution but **does not close the issue** — closing and reopening are a separate status change (`PUT /issues/{id}/status`). Clearing acceptance (`DELETE`) works only while `open` and does not reopen.
 
-**Alternative / exception flows:** **E1:** a non-author `403`; changing the accepted solution on a closed issue `409`.
+**Alternative / exception flows:** **E1 — not the author:** `403`. **E2 — issue closed:** accepting, replacing or clearing on a `closed` issue is `409`. **E3 — unknown solution:** `422`.
 
 #### 3.2.21 UC-20 — Request community
 
@@ -707,7 +714,7 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 
 ![UC-26 sequence diagram](images/seq-uc-26.png)
 
-**Main success flow:** "Suggested for you" and "Who to follow" are ranked by shared interaction tags and the follow graph, excluding self and already-followed.
+**Main success flow:** two endpoints back the panel (see diagram). **"Suggested for you"** lists content by the member's interest/interaction tags, **newest first (not ranked)**; **"Who to follow"** **ranks** candidates by shared **interest** tags and the follow graph, excluding self and already-followed.
 
 **Alternative / exception flows:** **A1:** with no signal, newest and most-followed are shown.
 
@@ -797,7 +804,7 @@ A sequence diagram is given for each use case. Participant aliases are consisten
 
 ### 3.3 Data Flow Diagram
 
-These DFDs update Requirements Specification §5.3. Level 0 is unchanged except for wording; Level 1 adds the `event_outbox` store and the relay and routes media through the backend; Level 2 details AI assistance; the notifications process (P9) is removed as out of scope.
+These DFDs update Requirements Analysis §5.3. Level 0 is unchanged except for wording; Level 1 adds the `event_outbox` store and the relay and routes media through the backend; Level 2 details AI assistance; the notifications process (P9) is removed as out of scope.
 
 #### 3.3.1 Level 0 — Context Diagram
 
@@ -818,10 +825,10 @@ These DFDs update Requirements Specification §5.3. Level 0 is unchanged except 
 | P5 | Communities | requests, reviews, memberships | community pages, outbox rows | D1, D5 | FR-41–50, 83–87 / UC-20–24, 31 |
 | P6 | Search | content events, queries | index writes, hits | D4 | FR-51–53 / UC-25 |
 | P7 | Recommendations | request (reads P1–P4) | recommendations | — | FR-54–56 / UC-26 |
-| P8 | AI Assistance | AI job, prompt, media | suggestions, cost, 429 | D1, D2, D3 | FR-57–69 / UC-27–29 |
-| R | Outbox Relay | unpublished outbox rows | events, AI jobs to Kafka | D5, K | FR-53 / NFR-22 |
+| P8 | AI Assistance | AI request, prompt, media | suggestions, cost, 429, AI jobs to Kafka | D1, D2, D3, K | FR-57–69 / UC-27–29 |
+| R | Outbox Relay | unpublished outbox rows | content events to Kafka | D5, K | FR-53 / NFR-22 |
 
-**Diagram notes.** P1–P5 no longer publish to Kafka directly; they stage rows in `event_outbox` (D5), and the Outbox Relay (R) is the sole publisher to Kafka (K). Media flows through P2/P8 to MinIO (D3), not client-to-storage. P6 maintains the index (D4) from content events; P8 runs AI jobs and calls the Model API. Inputs/outputs balance with Level 0; the former P9 Notifications is removed.
+**Diagram notes.** P1–P5 no longer publish to Kafka directly; they stage rows in `event_outbox` (D5), and the Outbox Relay (R) is the sole publisher of **content events** to Kafka (K). P8 is the exception: it enqueues **AI jobs** directly to Kafka from the request path (topic `ai.requests`), so a broker outage fails AI requests. Media flows through P2/P8 to MinIO (D3), not client-to-storage. P6 maintains the index (D4) from content events; P8 runs AI jobs and calls the Model API. Inputs/outputs balance with Level 0; the former P9 Notifications is removed.
 
 #### 3.3.3 Level 2 — AI Assistance (P8)
 
@@ -844,13 +851,14 @@ These DFDs update Requirements Specification §5.3. Level 0 is unchanged except 
 
 **Diagram notes.** 8.1 is the only synchronous subprocess (the request path); 8.2–8.4 run in the `ai-worker`. Every flow crossing the P8 boundary matches an input or output of P8 at Level 1, so the diagram balances.
 
-#### DFD Updates from Requirements Specification
+#### DFD Updates from Requirements Analysis
 
-| Diagram / process | Change from Requirements Specification | Reason | Related ID |
+| Diagram / process | Change from Requirements Analysis | Reason | Related ID |
 |---|---|---|---|
 | Level 1 | Removed process **P9 Notifications** and its flows | Feature out of scope (T-11 dropped) | D-13 / UC-30 |
 | Level 1 | Added data store **D5 `event_outbox`** and process **R Outbox Relay**; P1–P5 now write to D5 instead of publishing to Kafka | Transactional-outbox design (FR-53, NFR-22) | §2.1 |
 | Level 1 | Media bytes drawn flowing **through P2/P8 to MinIO**, not client-to-storage | Backend-managed uploads (`POST /api/v1/media`) | UC-06 |
+| Level 1 | **AI jobs published by P8 directly to Kafka** (`ai.requests`); the relay publishes only content events | Matches `ai_assistant/queue.py` (own producer), relay handles `content.events` | UC-27 / CMP-08 |
 | Level 1 | Search index store serves **five** types (posts, articles, issues, communities, users) | Matches the implemented index set | FR-51 / CMP-06 |
 | Level 2 | AI admission returns **429/503** and the worker records failed/cancelled states | Admission caps and degraded operation (NFR-22) | UC-27 |
 

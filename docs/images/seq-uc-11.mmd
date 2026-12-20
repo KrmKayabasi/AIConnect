@@ -1,4 +1,8 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as ArticleService
+    participant DB as PostgreSQL
     A->>API: POST /api/v1/articles (title, body_md, topic, tags)
     API->>S: publishArticle(data)
     alt valid taxonomy

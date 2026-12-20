@@ -1,12 +1,24 @@
 sequenceDiagram
-    A->>API: PATCH /api/v1/users/me
+    participant A as Member
+    participant API as Backend API
+    participant S as AccountService
+    participant DB as PostgreSQL
+    participant ST as MinIO
+    A->>API: PATCH /api/v1/users/me (display_name?, bio?, interest_tag_ids?)
     API->>S: updateProfile(data)
     alt valid
-        opt new avatar
-            S->>ST: store avatar, delete old key
-        end
         S->>DB: update user + record_event(user.updated)
-        API-->>A: 200 profile
-    else invalid avatar
-        S-->>API: 422 (previous kept)
+        API-->>A: 200 UserProfileResponse
+    else invalid field
+        S-->>API: 422 (profile unchanged)
+    end
+    opt change avatar
+        A->>API: PUT /api/v1/users/me/avatar (image)
+        API->>S: setAvatar(file)
+        S->>ST: store new, delete old key
+        API-->>A: 201 first / 200 replacement (422 keeps previous)
+    end
+    opt remove avatar
+        A->>API: DELETE /api/v1/users/me/avatar
+        API-->>A: 204
     end

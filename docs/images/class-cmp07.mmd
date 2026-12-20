@@ -1,0 +1,18 @@
+classDiagram
+    direction LR
+    class RecommendationService {
+        +suggestContent(userId) CursorPage~ContentRecommendation~
+        +whoToFollow(userId, limit) UserRecommendationList
+    }
+    class PostService
+    class ArticleService
+    class AccountService
+    class Follow {
+        +UUID followerId
+        +UUID followeeId
+    }
+    RecommendationService ..> PostService : reads posts / tags
+    RecommendationService ..> ArticleService : reads articles / tags
+    RecommendationService ..> AccountService : reads interests
+    RecommendationService ..> Follow : reads follow graph
+    note for RecommendationService "Owns no tables: content newest-first by interest/interaction tags; users ranked by shared interest tags + follow graph"

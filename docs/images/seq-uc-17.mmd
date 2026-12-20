@@ -1,4 +1,8 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as IssueService
+    participant DB as PostgreSQL
     A->>API: POST /issues/{id}/replies / /solutions
     API->>S: reply / proposeSolution(data)
     alt issue open, non-empty

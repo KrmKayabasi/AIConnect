@@ -1,4 +1,8 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as AccountService
+    participant DB as PostgreSQL
     A->>API: GET /api/v1/users/{id}
     API->>S: profile + counts + newest posts (keyset)
     alt visible

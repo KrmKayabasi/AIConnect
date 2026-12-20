@@ -23,9 +23,10 @@ flowchart LR
     BE -->|search queries| ES
     BE -->|outbox rows| DB
     RL -->|read outbox| DB
-    RL -->|publish events / AI jobs| K
+    RL -->|publish content events| K
+    BE -->|enqueue AI jobs| K
     K -->|content events| IX
-    IX -->|read current state| BE
+    IX -->|read current state| DB
     IX -->|index writes| ES
     K -->|AI jobs| AW
     AW <-->|prompt, media / suggestion, usage| API

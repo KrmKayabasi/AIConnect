@@ -1,9 +1,13 @@
 sequenceDiagram
-    A->>API: POST /api/v1/communities (name, description)
+    participant A as Member
+    participant API as Backend API
+    participant S as CommunityService
+    participant DB as PostgreSQL
+    A->>API: POST /api/v1/community-requests (name, description)
     API->>S: requestCommunity(data)
     alt name free
-        S->>DB: insert community(pending)
+        S->>DB: insert community_request(pending)
         API-->>A: 201 pending
     else name taken
-        S-->>API: 409
+        S-->>API: 409 conflict
     end

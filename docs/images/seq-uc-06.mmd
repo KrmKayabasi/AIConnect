@@ -1,4 +1,13 @@
 sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as PostService
+    participant DB as PostgreSQL
+    participant ST as MinIO
+    participant ES as Elasticsearch
+    participant R as Outbox Relay
+    participant K as Kafka
+    participant IX as Search Indexer
     A->>API: POST /api/v1/media (file bytes)
     API->>S: uploadMedia(file)
     S->>ST: validate + store object
@@ -8,8 +17,8 @@ sequenceDiagram
     alt valid
         S->>DB: insert post + record_event(post.created) in one tx
         API-->>A: 201 post (presigned GET URLs)
-        OBX->>DB: read outbox row
-        OBX->>K: publish post.created
+        R->>DB: read outbox row
+        R->>K: publish post.created
         IX->>K: consume
         IX->>ES: index current post state
     else empty / images+video / over-limit
