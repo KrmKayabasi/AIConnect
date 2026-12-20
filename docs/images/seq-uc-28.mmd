@@ -11,9 +11,9 @@ sequenceDiagram
     alt admitted
         S->>DB: insert ai_request(pending), commit
         S->>K: enqueue
+        API-->>A: 201 pending
         W->>MP: generate (draft text, or edit as diff)
         W->>DB: suggestion(pending) → completed
-        API-->>A: 201 pending
     else not admitted
         S-->>API: 403 / 429 / 503
     end

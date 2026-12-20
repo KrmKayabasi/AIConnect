@@ -6,13 +6,10 @@ classDiagram
     }
     class PostService
     class ArticleService
+    class IssueService
     class AccountService
-    class Follow {
-        +UUID followerId
-        +UUID followeeId
-    }
-    RecommendationService ..> PostService : reads posts / tags
     RecommendationService ..> ArticleService : reads articles / tags
+    RecommendationService ..> IssueService : reads issues / tags
     RecommendationService ..> AccountService : reads interests
-    RecommendationService ..> Follow : reads follow graph
+    RecommendationService ..> PostService : reads follow graph
     note for RecommendationService "Owns no tables: content newest-first by interest/interaction tags; users ranked by shared interest tags + follow graph"

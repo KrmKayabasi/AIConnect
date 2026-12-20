@@ -823,7 +823,7 @@ These DFDs update Requirements Analysis §5.3. Level 0 is unchanged except for w
 | P3 | Articles & Taxonomy | articles, taxonomy ops | article pages, outbox rows | D1, D5 | FR-22–29 / UC-11–14 |
 | P4 | Issues | issues, replies, solutions | issue pages, outbox rows | D1, D5 | FR-30–40 / UC-15–19 |
 | P5 | Communities | requests, reviews, memberships | community pages, outbox rows | D1, D5 | FR-41–50, 83–87 / UC-20–24, 31 |
-| P6 | Search | content events, queries | index writes, hits | D4 | FR-51–53 / UC-25 |
+| P6 | Search | content events, queries | index writes, hits | D1, D4, K | FR-51–53 / UC-25 |
 | P7 | Recommendations | request (reads P1–P4) | recommendations | — | FR-54–56 / UC-26 |
 | P8 | AI Assistance | AI request, prompt, media | suggestions, cost, 429, AI jobs to Kafka | D1, D2, D3, K | FR-57–69 / UC-27–29 |
 | R | Outbox Relay | unpublished outbox rows | content events to Kafka | D5, K | FR-53 / NFR-22 |

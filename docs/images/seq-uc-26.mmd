@@ -5,7 +5,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     A->>API: GET /api/v1/recommendations/content (Suggested for you)
     API->>S: suggestContent(userId)
-    S->>DB: posts by interest/interaction tags, newest first (chronological)
+    S->>DB: articles & issues by interest/interaction tags, newest first (chronological)
     API-->>A: 200 CursorPage[ContentRecommendation]
     A->>API: GET /api/v1/recommendations/users (Who to follow)
     API->>S: whoToFollow(userId)
