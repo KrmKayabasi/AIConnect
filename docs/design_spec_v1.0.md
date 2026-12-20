@@ -21,8 +21,8 @@ Only one group member submits this report. Every table and diagram below is expl
 
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 |---|---|---|---|---|---|
-| 1.0 | 2026-12-20 | Pentabytes | 1–3 | Added | Initial design: system architecture (§2), a class diagram per component, a sequence diagram per use case, and the Levels 0–2 DFDs (§3). Built on the course Design-Specification template, reusing the `FR-##`/`NFR-##` IDs of the Requirements Specification, the `UC-##` IDs of the Requirements Analysis, the `D-##`/`WBS-#.#` IDs of the Project Plan, and the DFDs of Requirements Analysis §5.3. |
-| 1.0 | 2026-12-20 | Pentabytes | §2.1, §3.1–3.3 | Revised | Design-review fixes: all sequence-diagram routes, methods and status codes aligned to `docs/api/endpoints.md` (UC-05/08/14/18/19/20/21/24/26/27/28/29/31); AI jobs drawn as a direct backend→Kafka publish; readable `participant` names added; CMP-07 given its own class diagram and the `AIRequestKind` enum corrected; DFD Level 1 rebalanced (P6/P7/P8) and the indexer shown reading PostgreSQL; DFD source cited as Requirements Analysis §5.3. |
+| 1.0 | 2026-12-20 | Pentabytes | 1–3 | Added | Initial design on the course template: architecture (§2), a class diagram per component, a sequence diagram per use case, and the Levels 0–2 DFDs (§3). Reuses the `FR`/`NFR`, `UC`, and `D`/`WBS` IDs and the DFDs (§5.3) of the earlier deliverables. |
+| 1.0 | 2026-12-20 | Pentabytes | §2.1, §3.1–3.3 | Revised | Design-review fixes: diagram routes, methods and statuses aligned to `endpoints.md`; AI jobs shown as a direct backend→Kafka publish; readable `participant` names; CMP-07 class diagram added and the `AIRequestKind` enum corrected; DFD Level 1 rebalanced and the indexer shown reading PostgreSQL. |
 
 ---
 
@@ -338,7 +338,7 @@ A sequence diagram is given for each use case. Each diagram declares its own par
 
 **Main success flow:** an idempotent `PUT`/`DELETE` on a `/me` sub-resource adds or removes the follow and updates counts; followed users' posts enter the home feed.
 
-**Alternative / exception flows:** **E1:** following oneself is `422`; `DELETE` of an absent follow returns the unchanged state (`204`).
+**Alternative / exception flows:** **E1:** following oneself is `422`; `DELETE` of an absent follow returns the unchanged state (`200` `FollowResponse`).
 
 #### 3.2.10 UC-09 — Like and comment
 
