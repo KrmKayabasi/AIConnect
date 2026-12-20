@@ -1068,3 +1068,25 @@ def test_issue_author_writes_allow_the_issue_author(
     request = prepared(row, session, owner)
     response = send(client, row, request, headers=auth_headers(owner))
     assert response.status_code == row.success_status, response.text
+
+
+@requires_postgres
+@pytest.mark.parametrize(
+    "row",
+    [
+        r
+        for r in AUTHORIZATION_MATRIX
+        if r.path in {"/ai/requests/{request_id}/status", "/ai/suggestions/{suggestion_id}"}
+    ],
+    ids=lambda r: r.id,
+)
+@pytest.mark.parametrize("actor_kind", ["other_member", "platform_admin"])
+def test_private_ai_writes_deny_other_users(
+    row, actor_kind, client, session, make_member, make_admin, auth_headers
+):
+    """AI request cancellation and suggestion decisions must stay isolated from non-owners (404)."""
+    owner = make_member()
+    request = prepared(row, session, owner)
+    actor = make_admin() if actor_kind == "platform_admin" else make_member()
+    response = send(client, row, request, headers=auth_headers(actor))
+    assert response.status_code == 404, response.text
