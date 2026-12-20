@@ -55,3 +55,6 @@ coverage.xml
 tests/security/reports/
 tests/security/zap.yaml
 
+# Locust and timing reports of the performance tests (WBS-12.3b); results go in RESULTS.md
+tests/performance/reports/
+

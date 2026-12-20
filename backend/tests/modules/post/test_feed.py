@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import event
+from sqlalchemy import event, func, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -624,6 +624,58 @@ def test_seed_performance_script_and_explain_analyze_use_ix_posts_author_feed(
     monkeypatch.setattr(seed_performance.get_settings(), "ENVIRONMENT", "production")
     with pytest.raises(seed_performance.PerformanceSeedError, match="production"):
         seed_performance.seed_performance_data(session)
+
+
+def test_seeded_performance_member_can_sign_in(
+    session: Session, client: TestClient, redis_store: Redis
+) -> None:
+    """The load test (WBS-12.3b) signs in as the seeded members, so their e-mail must pass
+    the response schema: a reserved name such as `.local` made the login answer 500."""
+    seed_performance.seed_performance_data(
+        session,
+        seed_performance.PerformanceSeedConfig(users=3, follows=2, posts=3, password="perf-pass-1"),
+    )
+    response = client.post(
+        f"{BASE}/auth/login",
+        json={"identifier": f"{seed_performance.PERF_USER_PREFIX}0001", "password": "perf-pass-1"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["user"]["email"].endswith(f"@{seed_performance.PERF_EMAIL_DOMAIN}")
+
+    # Members left by an older seed with another e-mail domain are replaced, not kept.
+    session.execute(
+        update(User)
+        .where(User.username.like(f"{seed_performance.PERF_USER_PREFIX}%"))
+        .values(email=func.replace(User.email, "@perf.example.com", "@perf.aiconnect.local"))
+    )
+    summary = seed_performance.seed_performance_data(
+        session,
+        seed_performance.PerformanceSeedConfig(users=3, follows=2, posts=3, password="perf-pass-1"),
+    )
+    assert summary["status"] == "created"
+    assert summary["users_deleted"] == 3
+
+
+def test_seed_performance_password_comes_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv(seed_performance.PERF_PASSWORD_ENV, raising=False)
+    assert seed_performance.perf_password_from_env() == seed_performance.DEFAULT_PERF_PASSWORD
+
+    monkeypatch.setenv(seed_performance.PERF_PASSWORD_ENV, "  load-test-pass-42  ")
+    assert seed_performance.perf_password_from_env() == "load-test-pass-42"
+
+    monkeypatch.setenv(seed_performance.PERF_PASSWORD_ENV, "short")
+    with pytest.raises(seed_performance.PerformanceSeedError, match="8-128"):
+        seed_performance.perf_password_from_env()
+
+    monkeypatch.setenv(seed_performance.PERF_PASSWORD_ENV, "perf_user_0001")
+    with pytest.raises(seed_performance.PerformanceSeedError, match="username"):
+        seed_performance.perf_password_from_env()
+
+    @contextmanager
+    def no_database():
+        yield None  # the password is checked before the database is touched
+
+    assert seed_performance.main([], session_factory=no_database) == 1
 
 
 @contextmanager

@@ -30,7 +30,8 @@ E2E_SEED_ENV = SEED_ADMIN_USERNAME=$(E2E_ADMIN_USERNAME) SEED_ADMIN_EMAIL=$(E2E_
         shell-backend shell-frontend shell-db shell-redis \
         config-check migrate migrate-status search-reindex ai-usage test test-backend test-backend-cov test-frontend \
         lint format format-check typecheck build-frontend audit security-scan ci \
-        e2e e2e-install
+        e2e e2e-install \
+        load-test perf-seed perf-upload perf-ai-timeout perf-ai-real perf-restore
 
 help: ## Show this help message
 	@echo "AI Connect — Docker Compose Automation"
@@ -294,3 +295,69 @@ e2e: $(if $(E2E_SKIP_INSTALL),,e2e-install) ## Run the Playwright E2E suite agai
 	ELASTICSEARCH_TIMEOUT_SECONDS=60 $(COMPOSE) --profile full run --rm search-indexer python -m app.modules.search.reindex
 	cd tests/e2e && E2E_DEMO_PASSWORD=$(E2E_DEMO_PASSWORD) E2E_BROWSERS=$(E2E_BROWSERS) \
 		E2E_ADMIN_USERNAME=$(E2E_ADMIN_USERNAME) E2E_ADMIN_PASSWORD=$(E2E_ADMIN_PASSWORD) npm test
+
+# ---- Performance tests (WBS-12.3b, tests/performance/README.md) ----------------------------
+# Locust and the timing scripts run in a container on the demo stack's network, so start the
+# demo first (`make demo`). Every setting is the limits table's (Design Spec §3) except one:
+# while a target runs, the backend gets a high sign-in limit, because 100 members sign in from
+# the single load-generator address and NFR-07 allows 5 per 15 min. Sign-in is not measured.
+# Each target puts the backend (and the AI worker) back on the .env values when it ends;
+# `make perf-restore` does the same by hand if a target was interrupted.
+LOCUST_IMAGE ?= locustio/locust:2.48.0
+LOAD_TEST_USERS ?= 100
+LOAD_TEST_SPAWN_RATE ?= 10
+LOAD_TEST_RUN_TIME ?= 10m
+# Disposable password of the perf_user_* members (scripts/seed_performance.py). It is set
+# when the members are created, so change it together with `seed_performance.py --clean`.
+PERF_USER_PASSWORD ?= Perf_test_password_123
+PERF_LOGIN_ATTEMPTS ?= 100000
+PERF_AI_TIMEOUT ?= 60
+# Optional MP4 of at most AI_VIDEO_MAX_BYTES (10 MiB) for the video requests of perf-ai-real.
+AI_TIMING_VIDEO ?=
+PERF_DIR = tests/performance
+PERF_REPORTS = $(PERF_DIR)/reports
+PERF_RAISE_LOGIN = LOGIN_RATE_LIMIT_ATTEMPTS=$(PERF_LOGIN_ATTEMPTS)
+# Runs a container on the demo network with tests/performance as its working folder.
+PERF_DOCKER_RUN = NET="$$(docker inspect --format '{{range $$k, $$v := .NetworkSettings.Networks}}{{$$k}}{{end}}' "$$($(DEMO_COMPOSE) ps -q backend)")"; \
+	docker run --rm --network "$$NET" -v "$$(pwd)/$(PERF_DIR):/mnt/perf" -w /mnt/perf \
+	-e PYTHONDONTWRITEBYTECODE=1 -e PERF_USER_PASSWORD="$(PERF_USER_PASSWORD)" -e LOAD_TEST_OUTPUT_DIR=reports
+PERF_TIMING = --entrypoint python $(LOCUST_IMAGE) timing.py --host http://backend:8000 --output reports
+
+perf-seed: env ## Load the performance seed (200 members, 2,000 follows, 10,000 posts) into the demo stack
+	$(DEMO_COMPOSE) run --rm -e PERF_USER_PASSWORD="$(PERF_USER_PASSWORD)" migrator python scripts/seed_performance.py
+	@mkdir -p $(PERF_REPORTS) && chmod a+rwx $(PERF_REPORTS)
+
+load-test: perf-seed ## TS-73/74: 100 Locust users with the Test Spec 4.2 mix on the demo stack (NFR-09, NFR-10)
+	$(DEMO_COMPOSE) run --rm search-indexer python -m app.modules.search.reindex
+	$(PERF_RAISE_LOGIN) $(DEMO_COMPOSE) up -d --no-deps --wait backend
+	@sh $(PERF_DIR)/machine-info.sh "$(LOCUST_IMAGE)" | tee $(PERF_REPORTS)/machine.txt
+	@status=0; $(PERF_DOCKER_RUN) $(LOCUST_IMAGE) -f locustfile.py --headless \
+		--host http://backend:8000 -u $(LOAD_TEST_USERS) -r $(LOAD_TEST_SPAWN_RATE) -t $(LOAD_TEST_RUN_TIME) \
+		--reset-stats --csv reports/load --html reports/load.html --only-summary || status=$$?; \
+	$(DEMO_COMPOSE) up -d --no-deps --wait backend; \
+	exit $$status
+
+perf-upload: perf-seed ## TS-75: time 20 maximum-size image and video uploads each (NFR-11)
+	$(PERF_RAISE_LOGIN) $(DEMO_COMPOSE) up -d --no-deps --wait backend
+	@status=0; $(PERF_DOCKER_RUN) $(PERF_TIMING) upload || status=$$?; \
+	$(DEMO_COMPOSE) up -d --no-deps --wait backend; \
+	exit $$status
+
+# The mock fails at once when its delay is longer than AI_TIMEOUT_SECONDS, so the delay is set
+# equal to the timeout: the call then runs until the worker's own limit cuts it off.
+perf-ai-timeout: perf-seed ## TS-77: a provider call with no answer is marked failed at 60 s (mock provider)
+	AI_PROVIDER=mock AI_MOCK_MODE=slow AI_MOCK_DELAY_SECONDS=$(PERF_AI_TIMEOUT) AI_TIMEOUT_SECONDS=$(PERF_AI_TIMEOUT) \
+		$(PERF_RAISE_LOGIN) $(DEMO_COMPOSE) up -d --no-deps --wait backend ai-worker
+	@status=0; $(PERF_DOCKER_RUN) $(PERF_TIMING) ai-timeout --timeout $(PERF_AI_TIMEOUT) || status=$$?; \
+	$(DEMO_COMPOSE) up -d --no-deps --wait backend ai-worker; \
+	exit $$status
+
+perf-ai-real: perf-seed ## TS-77: time 10 text, 5 image and 2 video AI requests with the provider in .env (NFR-13)
+	$(PERF_RAISE_LOGIN) $(DEMO_COMPOSE) up -d --no-deps --wait backend
+	@status=0; $(PERF_DOCKER_RUN) $(if $(AI_TIMING_VIDEO),-v "$(abspath $(AI_TIMING_VIDEO)):/mnt/video.mp4:ro") \
+		$(PERF_TIMING) ai-real $(if $(AI_TIMING_VIDEO),--video /mnt/video.mp4) || status=$$?; \
+	$(DEMO_COMPOSE) up -d --no-deps --wait backend; \
+	exit $$status
+
+perf-restore: ## Put the backend and AI worker back on the .env settings after an interrupted perf target
+	$(DEMO_COMPOSE) up -d --no-deps --wait backend ai-worker
