@@ -347,6 +347,16 @@ on `main` (commit `d462e85`).
 | [`frontend`](https://github.com/KrmKayabasi/AIConnect/actions/runs/50059619391/job/154326685668) | Vitest unit suite passes with coverage | **24 test files passed** | 2026-12-17 |
 | [`docker`](https://github.com/KrmKayabasi/AIConnect/actions/runs/50059619391/job/154326686036) | `app` and `full` Compose images build | **Build succeeded** | 2026-12-17 |
 
+### Manual fault injection (WBS-12.2d, 20 December 2026)
+
+The [fault report](https://github.com/KrmKayabasi/AIConnect/blob/main/tests/e2e/fault/README.md) records the Chromium runs against the demo overlay at `8b974b4` with the mock AI provider.
+
+| Requirement | Result |
+| --- | --- |
+| NFR-21 | 0/10 healthy within 60 s of an explicit Docker kill. All recovered after manual start. |
+| TS-78 / NFR-22 | J1–J5 passed for all four outages. Search offered Retry. The Kafka outage post was found 129 ms after broker health. Both AI cases kept the draft but missed the required message. |
+| NFR-23 | Redis passed. MinIO passed on rerun after extending the test's upload wait. PostgreSQL showed login instead of the unavailable page. |
+
 ---
 
 *End of Test Specification v1.0 (Parts 1–2). The E2E, performance and security results in §5, and the `test-spec-v1.0` release, land in Part 3 (WBS-1.5c).*
