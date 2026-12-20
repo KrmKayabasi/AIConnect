@@ -1,0 +1,10 @@
+sequenceDiagram
+    A->>UI: username, email, password
+    UI->>API: POST /api/v1/auth/register
+    API->>S: register(data)
+    alt valid and unique
+        S->>DB: insert user + record_event(user.created)
+        API-->>UI: 201 created
+    else taken / weak
+        S-->>API: 422 validation_error
+    end

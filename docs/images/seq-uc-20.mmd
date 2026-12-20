@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: POST /api/v1/communities (name, description)
+    API->>S: requestCommunity(data)
+    alt name free
+        S->>DB: insert community(pending)
+        API-->>A: 201 pending
+    else name taken
+        S-->>API: 409
+    end

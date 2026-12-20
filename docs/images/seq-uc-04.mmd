@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: GET /api/v1/users/{id}
+    API->>S: profile + counts + newest posts (keyset)
+    alt visible
+        S->>DB: read user, follow counts, posts page
+        API-->>A: 200 profile + first page
+    else deleted / absent
+        API-->>A: 404
+    end

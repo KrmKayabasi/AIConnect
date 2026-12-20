@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: GET members, POST /communities/{id}/members/{uid} (role/remove)
+    API->>S: manageMembers(actorId, id, op)
+    alt community admin, not last admin
+        S->>DB: change role / remove member + record_event
+        API-->>A: 200 / 204
+    else not that community's admin / last admin
+        S-->>API: 403 / 409
+    end

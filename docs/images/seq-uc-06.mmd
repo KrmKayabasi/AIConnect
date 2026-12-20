@@ -1,0 +1,17 @@
+sequenceDiagram
+    A->>API: POST /api/v1/media (file bytes)
+    API->>S: uploadMedia(file)
+    S->>ST: validate + store object
+    API-->>A: 201 media (id, presigned GET)
+    A->>API: POST /api/v1/posts (body, media_ids)
+    API->>S: createPost(data)
+    alt valid
+        S->>DB: insert post + record_event(post.created) in one tx
+        API-->>A: 201 post (presigned GET URLs)
+        OBX->>DB: read outbox row
+        OBX->>K: publish post.created
+        IX->>K: consume
+        IX->>ES: index current post state
+    else empty / images+video / over-limit
+        S-->>API: 422 (text kept)
+    end

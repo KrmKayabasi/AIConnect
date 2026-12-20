@@ -1,0 +1,15 @@
+sequenceDiagram
+    A->>API: DELETE /api/v1/users/me (password)
+    API->>S: deleteAccount(userId, data, ip)
+    alt password ok, not rate-limited
+        S->>CM: handleUserDeletion (succeed/archive, null requested_by)
+        S->>P: anonymize/delete posts & comments, collect media keys
+        S->>IS: deleteUserReplies(userId)
+        Note over S: collect avatar key too
+        S->>DB: delete user + record_event(user.deleted), then commit
+        S->>RD: revokeAllSessions (best effort)
+        S->>ST: delete media + avatar objects
+        API-->>A: 204
+    else wrong password / too many
+        S-->>API: 401 / 429
+    end

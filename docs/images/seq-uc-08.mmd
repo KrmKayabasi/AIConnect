@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: PUT/DELETE /api/v1/users/{id}/followers/me
+    API->>S: follow / unfollow(followerId, id)
+    alt not self, allowed
+        S->>DB: insert/delete follow (idempotent)
+        API-->>A: 201/200 or 204
+    else self / absent
+        S-->>API: 422 / unchanged
+    end

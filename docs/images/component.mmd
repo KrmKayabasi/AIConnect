@@ -1,0 +1,34 @@
+flowchart TB
+    FE["Frontend App (React)"]
+    subgraph Backend["Backend App (FastAPI)"]
+        API["API entry / routing + core (errors, config, auth deps)"]
+        C1["CMP-01 Account"]
+        C2["CMP-02 Post & Feed"]
+        C3["CMP-03 Article & Taxonomy"]
+        C4["CMP-04 Issue"]
+        C5["CMP-05 Community"]
+        C6["CMP-06 Search"]
+        C7["CMP-07 Recommendation"]
+        C8["CMP-08 AI Assistant"]
+        C9["CMP-09 Notification (stub, out of scope)"]
+        C10["CMP-10 Health"]
+        OBX["core: outbox / relay"]
+    end
+    DB[("PostgreSQL")]
+    RD[("Redis")]
+    MIO[("MinIO")]
+    ES[("Elasticsearch")]
+    K[["Kafka"]]
+    API --> C1 & C2 & C3 & C4 & C5 & C6 & C7 & C8 & C10
+    C1 & C2 & C3 & C4 & C5 & C8 --> DB
+    C1 --> RD
+    C2 --> RD
+    C2 --> MIO
+    C8 --> MIO
+    C6 --> ES
+    C7 -.reads.-> C2 & C3 & C4 & C1
+    C1 & C2 & C3 & C4 & C5 & C8 -.record_event.-> OBX
+    OBX --> DB
+    OBX --> K
+    C6 --> K
+    C8 --> K

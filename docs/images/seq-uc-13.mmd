@@ -1,0 +1,5 @@
+sequenceDiagram
+    A->>API: GET /api/v1/articles?topic=&tag=&cursor=
+    API->>S: listArticles(filter, cursor)
+    S->>DB: published articles, newest first, filtered
+    API-->>A: 200 CursorPage / formatted article

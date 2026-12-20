@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: PUT/DELETE /issues/{id}/accepted-solution
+    API->>S: acceptSolution / clear(issueId, solutionId)
+    alt issue author, open
+        S->>DB: mark accepted + close (idempotent) + record_event(issue.status_changed)
+        API-->>A: 200
+    else not author / already closed
+        S-->>API: 403 / 409
+    end

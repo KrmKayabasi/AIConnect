@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: POST/PATCH/DELETE /api/v1/topics/tags
+    API->>S: manageTaxonomy(adminId, op)
+    alt admin and valid
+        S->>DB: create/rename/delete (unique)
+        API-->>A: 200/201/204
+    else non-admin / duplicate / in use
+        S-->>API: 403 / 409
+    end

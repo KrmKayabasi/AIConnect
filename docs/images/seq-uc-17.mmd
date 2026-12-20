@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: POST /issues/{id}/replies / /solutions
+    API->>S: reply / proposeSolution(data)
+    alt issue open, non-empty
+        S->>DB: insert + record_event(issue.updated)
+        API-->>A: 201
+    else closed / empty
+        S-->>API: 409 / 422
+    end

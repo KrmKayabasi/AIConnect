@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: POST /api/v1/issues (title, body_md, tags)
+    API->>S: openIssue(data)
+    alt valid
+        S->>DB: insert issue(open) + record_event(issue.created)
+        API-->>A: 201 issue
+    else missing field
+        S-->>API: 422
+    end

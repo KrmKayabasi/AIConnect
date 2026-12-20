@@ -1,0 +1,12 @@
+sequenceDiagram
+    A->>API: POST /api/v1/ai/requests (draft/edit, prompt, source_text?)
+    API->>S: createRequest(data)
+    alt admitted
+        S->>DB: insert ai_request(pending), commit
+        S->>K: enqueue
+        W->>MP: generate (draft text, or edit as diff)
+        W->>DB: suggestion(pending) → completed
+        API-->>A: 202 pending
+    else not admitted
+        S-->>API: 403 / 429 / 503
+    end

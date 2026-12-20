@@ -1,0 +1,12 @@
+sequenceDiagram
+    A->>API: PATCH /api/v1/users/me
+    API->>S: updateProfile(data)
+    alt valid
+        opt new avatar
+            S->>ST: store avatar, delete old key
+        end
+        S->>DB: update user + record_event(user.updated)
+        API-->>A: 200 profile
+    else invalid avatar
+        S-->>API: 422 (previous kept)
+    end

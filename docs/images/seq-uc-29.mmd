@@ -1,0 +1,11 @@
+sequenceDiagram
+    A->>UI: open composer (suggestion list on return, FR-67)
+    alt accept / edit
+        UI->>API: POST /ai/suggestions/{id}/accept/edit
+        API->>S: decideSuggestion(accepted/edited)
+        S->>DB: mark accepted/edited, load text into composer
+        Note over A,UI: member publishes → post aiAssisted=true (UC-06)
+    else reject
+        UI->>API: POST /ai/suggestions/{id}/reject
+        S->>DB: mark rejected (composer unchanged)
+    end

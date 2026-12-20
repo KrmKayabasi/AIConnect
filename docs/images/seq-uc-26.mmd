@@ -1,0 +1,5 @@
+sequenceDiagram
+    A->>API: GET /api/v1/recommendations
+    API->>S: suggestContent + whoToFollow(userId)
+    S->>DB: shared-tag content, follow-graph users (exclude self/followed)
+    API-->>A: 200 "Suggested for you" / "Who to follow"

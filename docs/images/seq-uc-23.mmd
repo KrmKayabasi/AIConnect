@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: POST /api/v1/posts (community_id, body)
+    API->>S: createPost — community role check
+    alt member of community
+        S->>DB: insert community post + record_event(post.created)
+        API-->>A: 201 (feed/profile/search, never home feed)
+    else non-member / archived
+        S-->>API: 403
+    end

@@ -1,0 +1,5 @@
+sequenceDiagram
+    A->>API: GET /api/v1/issues?tag=&status=&cursor=
+    API->>S: listIssues(filter, cursor)
+    S->>DB: issues newest first, replies/solutions accepted first
+    API-->>A: 200 CursorPage / issue

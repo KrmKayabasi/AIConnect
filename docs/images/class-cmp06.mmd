@@ -1,0 +1,25 @@
+classDiagram
+    direction LR
+    class SearchRouter {
+        +search(q, type, page, size) SearchResults
+    }
+    class SearchService {
+        +query(q, type, page, size) SearchResults
+    }
+    class SearchIndexer {
+        +consume(event) void
+        +project(entityType, id) void
+        +remove(entityType, id) void
+    }
+    class IndexSpec {
+        +String entityType
+        +name(prefix) String
+        +body() dict
+    }
+    class RecommendationService {
+        +suggestContent(userId) list
+        +whoToFollow(userId) list
+    }
+    SearchRouter --> SearchService
+    SearchService --> IndexSpec
+    SearchIndexer --> IndexSpec

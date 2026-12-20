@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: POST /api/v1/articles (title, body_md, topic, tags)
+    API->>S: publishArticle(data)
+    alt valid taxonomy
+        S->>DB: insert article(published) + record_event(article.published)
+        API-->>A: 201 article
+    else missing field / unknown topic/tag
+        S-->>API: 422 (input kept)
+    end

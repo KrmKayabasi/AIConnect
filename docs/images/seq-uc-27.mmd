@@ -1,0 +1,14 @@
+sequenceDiagram
+    A->>API: POST /api/v1/ai/requests (media_inference, prompt, media_ids)
+    API->>S: createRequest(data)
+    alt notice ack, under cap, Kafka up
+        S->>DB: insert ai_request(pending), commit
+        S->>K: enqueue ai_request.created
+        API-->>A: 202 pending
+        W->>K: consume
+        W->>DB: claim → running
+        W->>MP: generate(prompt, media) [timeout, retries]
+        W->>DB: insert suggestion(pending) → request completed
+    else no notice / over cap / queue down
+        S-->>API: 403 / 429 / 503
+    end

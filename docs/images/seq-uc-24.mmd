@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: PATCH/POST /communities/{id} (edit/archive/delete)
+    API->>S: manageCommunity(actorId, id, data)
+    alt permitted
+        S->>DB: edit name(unique)/description / archive(keep) / delete(remove) + record_event
+        API-->>A: 200 / 204
+    else non-admin / duplicate
+        S-->>API: 403 / 409
+    end

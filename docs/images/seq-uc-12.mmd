@@ -1,0 +1,9 @@
+sequenceDiagram
+    A->>API: PATCH/DELETE /api/v1/articles/{id}
+    API->>S: editArticle / delete(authorId, id)
+    alt author
+        S->>DB: update/delete + record_event(article.updated/deleted)
+        API-->>A: 200 / 204
+    else not author
+        S-->>API: 403
+    end
