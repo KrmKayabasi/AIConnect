@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup of the Oracle Cloud server (Ubuntu 24.04, Ampere A1) for AI Connect.
+# One-time setup of the production server (Ubuntu 24.04, x86-64 or arm64) for AI Connect.
 # Run as the `ubuntu` user: bash deploy/setup-server.sh
 # Safe to run again: every step checks whether it is already done.
 set -euo pipefail
@@ -18,23 +18,29 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq ca-certificates curl git
 	iptables-persistent unattended-upgrades
 
 echo "== firewall: open 80 and 443"
-# Oracle's Ubuntu image ends the INPUT chain with a REJECT rule; the OCI security list alone
-# is not enough. Insert the rules before that REJECT and save them across reboots. This runs
-# before Docker is installed, and saves only when it changed something, so Docker's own
-# chains are never written into /etc/iptables/rules.v4.
-changed=0
-for rule in "-p tcp --dport 80" "-p tcp --dport 443" "-p udp --dport 443"; do
-	# shellcheck disable=SC2086
-	if ! sudo iptables -C INPUT -m state --state NEW $rule -j ACCEPT 2>/dev/null; then
+# Oracle's Ubuntu image ends the INPUT chain with a REJECT rule, so its cloud firewall alone is
+# not enough there; Azure and most other images accept by default and need nothing here.
+# Insert the rules just before that REJECT and save them across reboots. This runs before
+# Docker is installed and saves only when it changed something, so Docker's own chains are
+# never written into /etc/iptables/rules.v4.
+reject_at="$(sudo iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')"
+if [ -n "$reject_at" ]; then
+	changed=0
+	for rule in "-p tcp --dport 80" "-p tcp --dport 443" "-p udp --dport 443"; do
 		# shellcheck disable=SC2086
-		sudo iptables -I INPUT 5 -m state --state NEW $rule -j ACCEPT
-		changed=1
+		if ! sudo iptables -C INPUT -m state --state NEW $rule -j ACCEPT 2>/dev/null; then
+			# shellcheck disable=SC2086
+			sudo iptables -I INPUT "$reject_at" -m state --state NEW $rule -j ACCEPT
+			changed=1
+		fi
+	done
+	if [ "$changed" -eq 1 ] && ! command -v docker >/dev/null; then
+		sudo netfilter-persistent save >/dev/null
+	elif [ "$changed" -eq 1 ]; then
+		echo "setup-server: rules added for this boot; add them to /etc/iptables/rules.v4 by hand" >&2
 	fi
-done
-if [ "$changed" -eq 1 ] && ! command -v docker >/dev/null; then
-	sudo netfilter-persistent save >/dev/null
-elif [ "$changed" -eq 1 ]; then
-	echo "setup-server: rules added for this boot; add them to /etc/iptables/rules.v4 by hand" >&2
+else
+	echo "setup-server: INPUT has no REJECT rule; nothing to open"
 fi
 
 echo "== docker"
