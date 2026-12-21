@@ -1,0 +1,104 @@
+# Production overlay for the Oracle Cloud server, on top of the demo overlay (WBS-13.1b).
+# Usage (deploy/deploy.sh runs exactly this):
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml -f docker-compose.prod.yml up -d
+#
+# What it adds to docker-compose.demo.yml:
+# - Caddy in front of everything: the only published ports are 80 and 443. It gets and renews
+#   the Let's Encrypt certificates, sends /api/* to the backend and everything else to the
+#   nginx frontend, and serves MinIO on its own host name (MEDIA_DOMAIN), because presigned
+#   S3 links sign the host and path and cannot live under a sub-path.
+# - No host ports on Postgres, Redis, MinIO, Elasticsearch, Kafka, the backend or the frontend:
+#   they are reachable only on the Compose network.
+# - Uvicorn trusts X-Forwarded-For, so the sign-in rate limit (NFR-07) counts the visitor's
+#   address instead of Caddy's. Safe because only Caddy can reach the backend.
+# - Larger memory limits for the 12 GB server. The backend gets 1.5 GiB: each Argon2 password
+#   check takes 64 MiB, and concurrent sign-ins pushed the 512 MiB demo limit into swap
+#   (tests/performance/RESULTS.md).
+# - Log rotation on every service, so container logs cannot fill the disk.
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN in .env}
+      MEDIA_DOMAIN: ${MEDIA_DOMAIN:?Set MEDIA_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    mem_limit: 256m
+    <<: *logging
+
+  postgres:
+    ports: !reset []
+    <<: *logging
+
+  redis:
+    ports: !reset []
+    <<: *logging
+
+  minio:
+    ports: !reset []
+    <<: *logging
+
+  minio-init:
+    <<: *logging
+
+  elasticsearch:
+    ports: !reset []
+    mem_limit: ${ELASTICSEARCH_MEMORY_LIMIT:-1536m}
+    <<: *logging
+
+  kafka:
+    ports: !reset []
+    <<: *logging
+
+  kafka-init:
+    <<: *logging
+
+  migrator:
+    <<: *logging
+
+  backend:
+    ports: !reset []
+    command:
+      [
+        "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
+        "--proxy-headers", "--forwarded-allow-ips", "*",
+      ]
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-1536m}
+    <<: *logging
+
+  ai-worker:
+    <<: *logging
+
+  event-relay:
+    <<: *logging
+
+  search-indexer:
+    <<: *logging
+
+  frontend:
+    ports: !reset []
+    <<: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:

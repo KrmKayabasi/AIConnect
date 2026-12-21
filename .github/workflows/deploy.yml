@@ -1,0 +1,75 @@
+# Deploy AI Connect to the Oracle Cloud server on every push to `prod` (WBS-13.1b).
+#
+# 1. The full CI (ci.yml) runs on the pushed commit; nothing is deployed when it fails.
+# 2. The deploy job connects over SSH with a key that may only run deploy/ci-entry.sh on the
+#    server. It sends the commit SHA; the server checks it out, builds the images and restarts
+#    the stack (deploy/deploy.sh), then checks https://<domain>/health.
+#
+# Repository secrets: PROD_SSH_HOST, PROD_SSH_USER, PROD_SSH_KEY (private key of the deploy
+# key), PROD_SSH_KNOWN_HOSTS (the server's host key line). Repository variable: PROD_APP_DOMAIN.
+# Set-up steps: deploy/README.md.
+name: Deploy
+
+on:
+  push:
+    branches: [prod]
+  workflow_dispatch:
+    inputs:
+      skip_ci:
+        description: "Deploy without running CI first (only to redeploy a commit that passed)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Deploys never overlap and are never cancelled half-way; a newer push waits its turn.
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_ci) }}
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  deploy:
+    name: deploy
+    needs: ci
+    if: ${{ !cancelled() && (needs.ci.result == 'success' || needs.ci.result == 'skipped') && github.ref == 'refs/heads/prod' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: production
+      url: https://${{ vars.PROD_APP_DOMAIN }}
+    steps:
+      - name: Set up the SSH key
+        env:
+          SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy ${{ github.sha }}
+        env:
+          HOST: ${{ secrets.PROD_SSH_HOST }}
+          USER: ${{ secrets.PROD_SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o ServerAliveInterval=30 \
+            "$USER@$HOST" "$GITHUB_SHA"
+
+      - name: Check the live site
+        env:
+          DOMAIN: ${{ vars.PROD_APP_DOMAIN }}
+        run: |
+          curl -fsS --retry 10 --retry-delay 6 --retry-all-errors "https://$DOMAIN/health"
+          echo
+          curl -fsS -o /dev/null -w "frontend: HTTP %{http_code}\n" "https://$DOMAIN/"
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

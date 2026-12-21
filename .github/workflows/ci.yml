@@ -9,6 +9,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # deploy.yml runs the whole CI on a push to `prod` and deploys only when it passes.
+  workflow_call:
 
 permissions:
   contents: read

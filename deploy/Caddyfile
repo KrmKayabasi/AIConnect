@@ -1,0 +1,34 @@
+# Caddy in front of AI Connect in production (docker-compose.prod.yml).
+# APP_DOMAIN and MEDIA_DOMAIN come from .env; Caddy gets and renews their certificates.
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	# Largest upload is a 100 MiB video (MEDIA_VIDEO_MAX_BYTES) plus the multipart overhead.
+	request_body {
+		max_size 110MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	@backend path /api/* /health /ping
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}
+
+# Presigned media links are signed for this host, so it must reach MinIO unchanged.
+{$MEDIA_DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy minio:9000
+}
