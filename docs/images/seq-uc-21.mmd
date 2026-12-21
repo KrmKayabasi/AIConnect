@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant A as Administrator
+    participant API as Backend API
+    participant S as CommunityService
+    participant DB as PostgreSQL
+    A->>API: GET /api/v1/admin/community-requests?status=pending (oldest first)
+    A->>API: PATCH /api/v1/admin/community-requests/{id} (approved/rejected, reason?)
+    API->>S: reviewRequest(adminId, id, decision)
+    alt admin, still pending
+        S->>DB: approve (community approved, requester→admin) / reject(reason) + record_event
+        API-->>A: 200
+    else non-admin / already reviewed
+        S-->>API: 403 / 409
+    end

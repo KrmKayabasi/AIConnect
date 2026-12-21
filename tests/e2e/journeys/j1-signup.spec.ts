@@ -15,8 +15,9 @@ test.describe('J1 — sign-up journey', () => {
     await signUpViaUi(page, creds);
     await logInViaUi(page, creds.username, creds.password);
 
-    // On the home feed, the authenticated shell offers the Post action (side nav link).
-    await expect(page.getByRole('link', { name: 'Create a post' })).toBeVisible();
+    // On the home feed, the authenticated shell offers the Post action: the side nav's
+    // "Create a post" on desktop, the floating "Create" button at 375px.
+    await expect(page.locator('a[href="/posts/new"]:visible').first()).toBeVisible();
 
     await logOutViaUi(page);
 

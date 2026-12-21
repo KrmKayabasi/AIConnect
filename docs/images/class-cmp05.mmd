@@ -1,0 +1,39 @@
+classDiagram
+    direction LR
+    class CommunityService {
+        +requestCommunity(userId, data) CommunityResponse
+        +reviewRequest(adminId, id, decision) void
+        +joinOrLeave(userId, id, op) void
+        +manageCommunity(actorId, id, data) void
+        +handleUserDeletion(userId) void
+    }
+    class CommunityStatus {
+        <<enumeration>>
+        pending
+        approved
+        rejected
+        archived
+    }
+    class CommunityRole {
+        <<enumeration>>
+        member
+        admin
+    }
+    class Community {
+        +UUID id
+        +String name
+        +String slug
+        +CommunityStatus status
+        +UUID~?~ requestedBy
+        +UUID~?~ reviewedBy
+        +DateTime~?~ archivedAt
+    }
+    class CommunityMembership {
+        +UUID communityId
+        +UUID userId
+        +CommunityRole role
+    }
+    CommunityService --> Community
+    Community "1" *-- "0..*" CommunityMembership : memberships
+    CommunityMembership ..> CommunityRole
+    Community ..> CommunityStatus

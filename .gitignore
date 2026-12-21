@@ -51,6 +51,10 @@ coverage.xml
 # TypeScript incremental build info
 *.tsbuildinfo
 
-# Local OWASP ZAP HTML reports (uploaded as CI artifact on manual dispatch)
+# Local OWASP ZAP HTML reports and generated automation plan (uploaded/discarded in CI)
 tests/security/reports/
+tests/security/zap.yaml
+
+# Locust and timing reports of the performance tests (WBS-12.3b); results go in RESULTS.md
+tests/performance/reports/
 

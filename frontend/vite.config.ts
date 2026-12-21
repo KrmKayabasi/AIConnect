@@ -25,6 +25,13 @@ export default defineConfig({
     strictPort: true,
     // Allow cross-container access via Compose DNS (E2E/ZAP) without disabling host checks.
     allowedHosts: ['frontend'],
+    // Fix #171 (ZAP 10020 anti-clickjacking) and nosniff on Vite dev responses;
+    // strict CSP without unsafe-inline (#170 / ZAP 10038) is enforced in production Nginx
+    // and explained in tests/security/zap-rules.tsv so Vite HMR scripts/styles stay functional.
+    headers: {
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+    },
     watch: {
       usePolling: process.env.CHOKIDAR_USEPOLLING === 'true',
       interval: 300,

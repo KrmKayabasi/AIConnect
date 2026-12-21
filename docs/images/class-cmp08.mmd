@@ -1,0 +1,64 @@
+classDiagram
+    direction LR
+    class AIService {
+        +createRequest(userId, data) AIRequestResponse
+        +cancel(userId, requestId) void
+        +decideSuggestion(userId, id, decision) void
+    }
+    class AIWorker {
+        +consume(job) void
+        +runProvider(request) AISuggestion
+    }
+    class AIProvider {
+        <<interface>>
+        +generate(input) ProviderResult
+    }
+    class AIRequestKind {
+        <<enumeration>>
+        media_inference
+        post_draft
+        post_edit
+    }
+    class AIRequestStatus {
+        <<enumeration>>
+        pending
+        running
+        completed
+        failed
+        cancelled
+    }
+    class AISuggestionStatus {
+        <<enumeration>>
+        pending
+        accepted
+        edited
+        rejected
+    }
+    class AIRequest {
+        +UUID id
+        +UUID userId
+        +AIRequestKind kind
+        +AIRequestStatus status
+        +String prompt
+        +String provider
+        +Decimal~?~ costUsd
+    }
+    class AIRequestMedia {
+        +UUID requestId
+        +UUID mediaId
+    }
+    class AISuggestion {
+        +UUID id
+        +UUID requestId
+        +String content
+        +AISuggestionStatus status
+        +UUID~?~ resultingPostId
+    }
+    AIService --> AIRequest
+    AIWorker --> AIProvider
+    AIRequest "1" *-- "0..*" AISuggestion : produces
+    AIRequest "1" *-- "0..*" AIRequestMedia : attaches
+    AISuggestion "0..1" --> "0..1" Post : results in
+    AIRequest ..> AIRequestKind
+    AIRequest ..> AIRequestStatus
+    AISuggestion ..> AISuggestionStatus

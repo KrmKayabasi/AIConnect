@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as SearchService
+    participant ES as Elasticsearch
+    A->>API: GET /api/v1/search?q=&type=&page=&size=
+    API->>S: query(q, type, page, size)
+    alt Elasticsearch up
+        S->>ES: multi-field query (page/size, window ≤ 1000)
+        ES-->>S: hits + HTML-escaped highlights
+        API-->>A: 200 results
+    else ES down
+        S-->>API: 503
+    end

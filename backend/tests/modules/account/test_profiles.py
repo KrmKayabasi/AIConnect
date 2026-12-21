@@ -2,6 +2,7 @@
 
 import io
 import threading
+import time
 import uuid
 from datetime import UTC, datetime
 
@@ -834,7 +835,7 @@ def test_avatar_cleanup_failures_after_commit_are_logged_without_failing(
 
 
 def test_account_deletion_wrong_password_and_rate_limit(
-    client, session: Session, fake_storage: dict[str, list]
+    client, session: Session, redis_store, fake_storage: dict[str, list]
 ) -> None:
     user_data, access, _ = _register_and_login(client)
     headers = {"Authorization": f"Bearer {access}"}
@@ -864,6 +865,20 @@ def test_account_deletion_wrong_password_and_rate_limit(
     # User and session remain intact
     assert session.get(User, uuid.UUID(user_data["id"])) is not None
     assert client.get(f"{BASE}/users/me", headers=headers).status_code == 200
+
+    # After the window expires, the correct password succeeds (NFR-07).
+    keys = redis_store.keys("rate:account_deletion:*")
+    assert len(keys) == 2
+    for key in keys:
+        redis_store.pexpire(key, 1)
+    time.sleep(0.05)
+    assert redis_store.exists(*keys) == 0
+    recovered = client.post(
+        f"{BASE}/users/me/deletion",
+        headers=headers,
+        json={"password": PASSWORD},
+    )
+    assert recovered.status_code == 204
 
 
 def test_account_deletion_removes_account_content_sessions_and_preserves_comment_replies(

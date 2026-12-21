@@ -1,0 +1,34 @@
+flowchart LR
+    User["User (browser)"]
+    subgraph System["AI Connect"]
+        FE["Frontend App (React)"]
+        BE["Backend App (FastAPI)"]
+        RL["event-relay"]
+        IX["search-indexer"]
+        AW["ai-worker"]
+        DB[("PostgreSQL")]
+        RD[("Redis")]
+        MIO[("MinIO object storage")]
+        ES[("Elasticsearch")]
+        K[["Kafka"]]
+    end
+    API["External Model API<br/>(OpenAI / NVIDIA / Anthropic / Google)"]
+
+    User -->|HTTP actions| FE
+    FE -->|REST /api/v1 + JWT| BE
+    BE -->|JSON responses| FE
+    BE <-->|rows| DB
+    BE <-->|sessions, counters| RD
+    BE <-->|media bytes, presigned GET| MIO
+    BE -->|search queries| ES
+    BE -->|outbox rows| DB
+    RL -->|read outbox| DB
+    RL -->|publish content events| K
+    BE -->|enqueue AI jobs| K
+    K -->|content events| IX
+    IX -->|read current state| DB
+    IX -->|index writes| ES
+    K -->|AI jobs| AW
+    AW <-->|prompt, media / suggestion, usage| API
+    AW -->|request + suggestion rows| DB
+    AW -->|media bytes| MIO

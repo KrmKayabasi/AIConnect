@@ -327,12 +327,20 @@ def test_registering_does_not_use_up_sign_in_attempts(client, user_id):
     assert sign_in(client).status_code == 200  # fifth attempt in the window
 
 
-def test_registration_works_again_after_the_window(client, user_id, monkeypatch):
-    monkeypatch.setattr(get_settings(), "LOGIN_RATE_LIMIT_WINDOW_SECONDS", 1)
+def test_registration_works_again_after_the_window(client, redis_store, user_id):
     for _ in range(5):
-        sign_in(client, password="WrongPassword123")
+        assert sign_in(client, password="WrongPassword123").status_code == 401
     assert register(client, "late_member").status_code == 429
-    time.sleep(1.2)
+
+    # End the window in Redis rather than waiting it out, as in
+    # test_attempts_work_again_after_the_window: a 1 s window ran out during the five
+    # password checks on a slow runner, and the first registration was not refused.
+    keys = redis_store.keys("rate:login:*")
+    assert len(keys) == 2
+    for key in keys:
+        redis_store.pexpire(key, 1)
+    time.sleep(0.05)
+    assert redis_store.exists(*keys) == 0
     assert register(client, "late_member").status_code == 201
 
 

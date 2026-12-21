@@ -24,8 +24,8 @@ test.describe('J2 — post-with-image journey', () => {
     // --- Author: compose a post with an image ---
     await logInViaUi(page, author.username, author.password);
     await page.goto('/posts/new');
-    await page.getByRole('tab', { name: 'Images' }).click();
-    await page.getByLabel('Add image').setInputFiles(SAMPLE_IMAGE);
+    // One media input takes images and a video; there are no media tabs.
+    await page.getByLabel('Attach media').setInputFiles(SAMPLE_IMAGE);
     await page.getByLabel('Post text').fill(body);
 
     const postButton = page.getByRole('button', { name: 'Post', exact: true });

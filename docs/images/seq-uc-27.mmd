@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as AIService
+    participant DB as PostgreSQL
+    participant K as Kafka
+    participant W as AI Worker
+    participant MP as Model API
+    A->>API: POST /api/v1/ai/requests (media_inference, prompt, media_ids)
+    API->>S: createRequest(data)
+    alt notice ack, under cap, Kafka up
+        S->>DB: insert ai_request(pending), commit
+        S->>K: enqueue ai_request.created
+        API-->>A: 201 pending
+        W->>K: consume
+        W->>DB: claim → running
+        W->>MP: generate(prompt, media) [timeout, retries]
+        W->>DB: insert suggestion(pending) → request completed
+    else no notice / over cap / queue down
+        S-->>API: 403 / 429 / 503
+    end

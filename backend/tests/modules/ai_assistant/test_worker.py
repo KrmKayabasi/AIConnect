@@ -33,6 +33,7 @@ from app.modules.ai_assistant.models import (
     AISuggestion,
     AISuggestionStatus,
 )
+from app.modules.ai_assistant.prompts import render_prompt
 from app.modules.ai_assistant.providers import (
     ModelProvider,
     ProviderBadResponse,
@@ -50,6 +51,7 @@ from app.modules.ai_assistant.worker import (
     clear_input_builders,
     process_kafka_message,
     process_request,
+    register_default_input_builders,
     register_input_builder,
     run_recovery_sweep,
 )
@@ -904,3 +906,131 @@ def test_mock_worker_video_p95_latency_on_20_requests_meets_nfr13(
     assert (
         p95_ms <= 30_000.0
     ), f"Mock video p95={p95_ms:.2f}ms exceeded 30s target (p50={p50_ms:.2f}ms)"
+
+
+def test_worker_provider_payloads_match_nfr28_for_all_request_kinds(
+    worker_db: tuple[Any, list[uuid.UUID]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify provider requests send only prompt, request text, and media (NFR-28)."""
+    session_factory, created_user_ids = worker_db
+    register_default_input_builders()
+
+    image_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+    monkeypatch.setattr(
+        "app.core.storage.get_object",
+        lambda _key: (image_bytes, "image/png"),
+    )
+
+    with session_factory() as db:
+        owner = make_user(
+            db,
+            username="nfr28_secret_user",
+            email="nfr28-private@example.com",
+        )
+        owner.display_name = "Private Display Name"
+        db.flush()
+        created_user_ids.append(owner.id)
+
+        media = Media(
+            owner_id=owner.id,
+            kind=MediaKind.IMAGE,
+            object_key=f"media/{owner.id}/nfr28-secret-filename.png",
+            content_type="image/png",
+            size_bytes=len(image_bytes),
+        )
+        db.add(media)
+        db.flush()
+
+        bound_post = uuid.uuid4()
+        media_req = AIRequest(
+            user_id=owner.id,
+            kind=AIRequestKind.MEDIA_INFERENCE,
+            status=AIRequestStatus.PENDING,
+            prompt="Describe the architecture diagram.",
+            source_text=None,
+            provider="mock",
+        )
+        draft_req = AIRequest(
+            user_id=owner.id,
+            kind=AIRequestKind.POST_DRAFT,
+            status=AIRequestStatus.PENDING,
+            prompt="Draft a short note about latency.",
+            source_text=None,
+            provider="mock",
+        )
+        edit_req = AIRequest(
+            user_id=owner.id,
+            kind=AIRequestKind.POST_EDIT,
+            status=AIRequestStatus.PENDING,
+            prompt="Make this clearer.",
+            source_text="Initial draft with measurements.",
+            source_post_id=bound_post,
+            provider="mock",
+        )
+        db.add_all([media_req, draft_req, edit_req])
+        db.flush()
+        db.add(AIRequestMedia(request_id=media_req.id, media_id=media.id))
+        db.commit()
+        owner_id = owner.id
+        req_ids = (media_req.id, draft_req.id, edit_req.id)
+
+    captured: list[ProviderRequest] = []
+
+    class _SpyProvider(ModelProvider):
+        async def _generate(self, request: ProviderRequest) -> ProviderResult:
+            captured.append(request)
+            return ProviderResult(
+                text="Safe output",
+                model="spy-mock",
+                input_tokens=10,
+                output_tokens=5,
+            )
+
+    cfg = _settings(tmp_path)
+    for req_id in req_ids:
+        assert (
+            process_request(
+                req_id,
+                session_factory=session_factory,
+                settings=cfg,
+                provider_factory=lambda _c: _SpyProvider(),
+            )
+            == "completed"
+        )
+
+    assert len(captured) == 3
+    media_pr, draft_pr, edit_pr = captured
+
+    assert media_pr.kind == "media_inference"
+    assert media_pr.prompt == "Describe the architecture diagram."
+    assert media_pr.source_text is None
+    assert len(media_pr.media) == 1
+    assert media_pr.media[0].data == image_bytes
+    assert media_pr.media[0].content_type == "image/png"
+    assert media_pr.media[0].filename is None
+
+    assert draft_pr.kind == "post_draft"
+    assert draft_pr.prompt == "Draft a short note about latency."
+    assert draft_pr.source_text is None
+    assert draft_pr.media == ()
+
+    assert edit_pr.kind == "post_edit"
+    assert edit_pr.prompt == "Make this clearer."
+    assert edit_pr.source_text == "Initial draft with measurements."
+    assert edit_pr.media == ()
+
+    forbidden = (
+        str(owner_id),
+        "nfr28_secret_user",
+        "nfr28-private@example.com",
+        "Private Display Name",
+        "nfr28-secret-filename",
+        str(bound_post),
+        *(str(r) for r in req_ids),
+    )
+    for pr in captured:
+        rendered = render_prompt(pr)
+        for token in forbidden:
+            assert token not in rendered

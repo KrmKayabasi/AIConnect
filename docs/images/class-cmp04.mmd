@@ -1,0 +1,42 @@
+classDiagram
+    direction LR
+    class IssueService {
+        +openIssue(authorId, data) IssueResponse
+        +reply(authorId, issueId, data) IssueReply
+        +proposeSolution(authorId, issueId, data) IssueSolution
+        +acceptSolution(issueId, solutionId) void
+        +deleteUserReplies(userId) void
+    }
+    class IssueStatus {
+        <<enumeration>>
+        open
+        closed
+    }
+    class Issue {
+        +UUID id
+        +UUID authorId
+        +String title
+        +String bodyMd
+        +IssueStatus status
+    }
+    class IssueReply {
+        +UUID id
+        +UUID issueId
+        +UUID~?~ authorId
+        +UUID~?~ parentId
+        +String~?~ body
+        +DateTime~?~ deletedAt
+    }
+    class IssueSolution {
+        +UUID id
+        +UUID issueId
+        +UUID authorId
+        +String bodyMd
+        +bool isAccepted
+    }
+    IssueService --> Issue
+    Issue "1" *-- "0..*" IssueReply : replies
+    Issue "1" *-- "0..*" IssueSolution : solutions
+    Issue "0..*" --> "0..*" Tag : tagged
+    IssueReply "0..1" --> "0..*" IssueReply : parent of
+    Issue ..> IssueStatus

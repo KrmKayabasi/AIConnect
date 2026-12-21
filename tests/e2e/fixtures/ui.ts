@@ -31,7 +31,7 @@ export async function logInViaUi(page: Page, identifier: string, password: strin
   await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
 }
 
-/** Sign out from the app shell. Returns to /login. */
+/** Sign out from the account menu in the topbar (the same on desktop and at 375px). */
 export async function logOutViaUi(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Account menu' }).click();
   await page.getByRole('menuitem', { name: 'Log out' }).click();

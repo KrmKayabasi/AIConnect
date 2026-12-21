@@ -7,12 +7,18 @@ cleaned or inspected without touching real or administrator accounts.
 Usage (inside the backend container or local virtualenv):
     python scripts/seed_performance.py
     python scripts/seed_performance.py --clean --benchmark
+    PERF_USER_PASSWORD=... python scripts/seed_performance.py --clean
+
+Every seeded member shares one password: `PERF_USER_PASSWORD` when set, otherwise
+`DEFAULT_PERF_PASSWORD`. The load test (WBS-12.3, `tests/performance/`) signs in with it.
+The password is only set when the users are created, so pass `--clean` to change it.
 """
 
 from __future__ import annotations
 
 import argparse
 import math
+import os
 import random
 import statistics
 import sys
@@ -56,8 +62,9 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 PERF_USER_PREFIX = "perf_user_"
-PERF_EMAIL_DOMAIN = "perf.aiconnect.local"
+PERF_EMAIL_DOMAIN = "perf.example.com"  # must pass EmailStr (a .local name does not)
 DEFAULT_PERF_PASSWORD = "Perf_test_password_123"
+PERF_PASSWORD_ENV = "PERF_USER_PASSWORD"
 
 
 class PerformanceSeedError(Exception):
@@ -93,6 +100,19 @@ class PerformanceBenchmarkResult:
     cached_p50_ms: float = 0.0
     cached_p95_ms: float = 0.0
     cached_max_ms: float = 0.0
+
+
+def perf_password_from_env() -> str:
+    """Return the shared performance-member password: `PERF_USER_PASSWORD` or the default."""
+    password = os.environ.get(PERF_PASSWORD_ENV, "").strip()
+    if not password:
+        return DEFAULT_PERF_PASSWORD
+    if not 8 <= len(password) <= 128:
+        raise PerformanceSeedError(f"{PERF_PASSWORD_ENV} must be 8-128 characters long.")
+    if password.casefold().startswith(PERF_USER_PREFIX):
+        # The password policy refuses a password equal to the username or email.
+        raise PerformanceSeedError(f"{PERF_PASSWORD_ENV} must not look like a seeded username.")
+    return password
 
 
 def _percentile(sorted_values: Sequence[float], pct: float) -> float:
@@ -133,14 +153,18 @@ def seed_performance_data(
 
     cleaned = clean_performance_data(db) if config.clean else 0
 
-    existing_ids = list(
+    # Members seeded with an older e-mail domain cannot sign in, so they do not count.
+    current_ids = list(
         db.scalars(
             select(User.id)
-            .where(User.username.like(f"{PERF_USER_PREFIX}%"))
+            .where(
+                User.username.like(f"{PERF_USER_PREFIX}%"),
+                User.email.like(f"%@{PERF_EMAIL_DOMAIN}"),
+            )
             .order_by(User.username)
         ).all()
     )
-    if len(existing_ids) >= config.users and not config.clean:
+    if len(current_ids) >= config.users and not config.clean:
         return {
             "status": "exists",
             "users_deleted": 0,
@@ -148,7 +172,7 @@ def seed_performance_data(
             "follows_created": 0,
             "posts_created": 0,
         }
-    if existing_ids and not config.clean:
+    if not config.clean:  # partial or stale data: start again
         cleaned = clean_performance_data(db)
 
     rng = random.Random(config.rng_seed)
@@ -427,6 +451,7 @@ def main(
                 posts=args.posts,
                 rng_seed=args.seed,
                 clean=args.clean,
+                password=perf_password_from_env(),
             )
             summary = seed_performance_data(db, config)
             db.commit()
