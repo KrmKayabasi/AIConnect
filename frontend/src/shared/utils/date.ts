@@ -10,6 +10,23 @@ export function formatDate(isoDate: string): string {
   }).format(parsed);
 }
 
+/** Exact time for article and issue headers, e.g. "19 Nov 2026, 14:32 UTC". */
+export function formatTimestampUtc(isoDate: string): string {
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return isoDate;
+  }
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  }).format(parsed);
+}
+
 export function formatRelativeTime(isoDate: string): string {
   const parsed = new Date(isoDate);
   if (Number.isNaN(parsed.getTime())) {
