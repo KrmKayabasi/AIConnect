@@ -10,6 +10,19 @@ export function formatDate(isoDate: string): string {
   }).format(parsed);
 }
 
+/** Short day for dense rows, e.g. "22 Dec"; another year is spelled out. */
+export function formatDay(isoDate: string): string {
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return isoDate;
+  }
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: parsed.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  }).format(parsed);
+}
+
 /** Exact time for article and issue headers, e.g. "19 Nov 2026, 14:32 UTC". */
 export function formatTimestampUtc(isoDate: string): string {
   const parsed = new Date(isoDate);

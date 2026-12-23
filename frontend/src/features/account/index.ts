@@ -2,6 +2,8 @@ export { AuthProvider } from './context/AuthContext';
 export type { AuthProviderProps } from './context/AuthContext';
 export type { AuthContextValue, LogoutOptions } from './context/auth-context';
 export { useAuth } from './hooks/useAuth';
+export { InterestPicker } from './components/InterestPicker';
+export type { InterestPickerProps } from './components/InterestPicker';
 export { profileQueryKey, useProfile } from './hooks/useProfile';
 export { tagsQueryKey, useTags } from './hooks/useTags';
 export {

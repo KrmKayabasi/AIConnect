@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ErrorAlert } from '@/components/ui';
 import { RECOMMENDATION_WIDGET_SIZE } from '@/config/recommendations';
@@ -7,6 +8,8 @@ import { useUserRecommendations } from '../hooks/recommendationQueries';
 export interface WhoToFollowWidgetProps {
   enabled?: boolean;
   limit?: number;
+  /** On Explore, "Show more" opens the rest of the list in place instead of linking there. */
+  expandable?: boolean;
 }
 
 /**
@@ -16,7 +19,9 @@ export interface WhoToFollowWidgetProps {
 export function WhoToFollowWidget({
   enabled = true,
   limit = RECOMMENDATION_WIDGET_SIZE,
+  expandable = false,
 }: WhoToFollowWidgetProps) {
+  const [expanded, setExpanded] = useState(false);
   const { data, isPending, isError, isRefetching, refetch } = useUserRecommendations(
     enabled,
     limit,
@@ -74,7 +79,9 @@ export function WhoToFollowWidget({
     );
   }
 
-  const users = (data?.items ?? []).slice(0, limit);
+  const available = (data?.items ?? []).slice(0, limit);
+  const collapsed = expandable && !expanded;
+  const users = collapsed ? available.slice(0, RECOMMENDATION_WIDGET_SIZE) : available;
   if (users.length === 0) {
     return null;
   }
@@ -92,9 +99,15 @@ export function WhoToFollowWidget({
           <UserRow key={member.id} user={member} />
         ))}
       </ul>
-      <Link to="/explore" className="aic-rec-widget-more">
-        Show more
-      </Link>
+      {!expandable ? (
+        <Link to="/explore" className="aic-rec-widget-more">
+          Show more
+        </Link>
+      ) : users.length < available.length ? (
+        <button type="button" className="aic-rec-widget-more" onClick={() => setExpanded(true)}>
+          Show more
+        </button>
+      ) : null}
     </section>
   );
 }
