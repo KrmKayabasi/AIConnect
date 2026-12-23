@@ -1,6 +1,8 @@
 """Extract readable text from CommonMark for excerpts and indexing."""
 
-from collections.abc import Iterable
+import re
+import uuid
+from collections.abc import Iterable, Iterator, Mapping
 from html.parser import HTMLParser
 from itertools import groupby
 from urllib.parse import urlsplit
@@ -69,12 +71,37 @@ def _is_web_url(value: str) -> bool:
     return parts.scheme in {"http", "https"} and bool(parts.hostname)
 
 
-def first_image_url(value: str) -> str | None:
-    """Address of the first Markdown image with an http(s) target, as rendered under NFR-04."""
+# An uploaded image is written as ![text](media:<id>). The reference never expires and is
+# never a link by itself: the API sends a time-limited URL for it next to the text (NFR-05).
+_MEDIA_TARGET = re.compile(r"media:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})", re.IGNORECASE)
+
+
+def _image_targets(value: str) -> Iterator[str]:
     for token in _parser.parse(value):
         for child in token.children or []:
             if child.type == "image":
-                url = str(child.attrGet("src") or "")
-                if _is_web_url(url):
-                    return url
+                yield str(child.attrGet("src") or "")
+
+
+def _media_id(target: str) -> uuid.UUID | None:
+    match = _MEDIA_TARGET.fullmatch(target)
+    return uuid.UUID(match[1]) if match else None
+
+
+def media_image_ids(value: str) -> list[uuid.UUID]:
+    """Ids of the uploaded images the Markdown shows, each once, in order."""
+    if "media:" not in value.lower():
+        return []
+    ids = (_media_id(target) for target in _image_targets(value))
+    return list(dict.fromkeys(media_id for media_id in ids if media_id is not None))
+
+
+def first_image_url(value: str, media_urls: Mapping[uuid.UUID, str] | None = None) -> str | None:
+    """Address of the first image that is rendered (NFR-04): http(s), or an uploaded image."""
+    for target in _image_targets(value):
+        if _is_web_url(target):
+            return target
+        media_id = _media_id(target)
+        if media_id is not None and media_urls and media_id in media_urls:
+            return media_urls[media_id]
     return None

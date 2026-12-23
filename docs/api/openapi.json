@@ -9022,6 +9022,13 @@
           "body_md": {
             "type": "string",
             "title": "Body Md"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/MediaResponse"
+            },
+            "type": "array",
+            "title": "Media"
           }
         },
         "type": "object",
@@ -9035,7 +9042,8 @@
           "published_at",
           "created_at",
           "edited_at",
-          "body_md"
+          "body_md",
+          "media"
         ],
         "title": "ArticleResponse"
       },

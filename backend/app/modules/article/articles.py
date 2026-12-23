@@ -9,14 +9,21 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import NotFoundError, ServiceUnavailableError, validation_error
-from app.core.markdown import first_image_url, markdown_to_text
+from app.core.markdown import first_image_url, markdown_to_text, media_image_ids
 from app.core.outbox import record_event
 from app.core.pagination import CursorPage, KeysetCursor, decode_cursor, encode_cursor
 from app.modules.account import ensure_author
 from app.modules.account.schemas import UserResponse
 from app.modules.account.service import get_public_users
-from app.modules.post import build_user_summaries
+from app.modules.post import (
+    MediaNotUsable,
+    article_media,
+    article_media_keys,
+    attach_article_media,
+    build_user_summaries,
+)
 from app.modules.post.schemas import UserSummary
+from app.modules.post.service import delete_media_objects
 
 from . import repository
 from .models import Article, ArticleStatus, Topic
@@ -43,7 +50,26 @@ def _detail(db: Session, article: Article, viewer: UserResponse) -> ArticleRespo
     author = build_user_summaries(db, viewer.id, [article.author_id]).get(article.author_id)
     if author is None:
         raise NotFoundError("Article not found.")
-    return ArticleResponse(**_metadata(article, author), body_md=article.body_md)
+    return ArticleResponse(
+        **_metadata(article, author),
+        body_md=article.body_md,
+        media=article_media(db, [article.id]).get(article.id, []),
+    )
+
+
+def _use_images(db: Session, article: Article) -> list[str]:
+    """Attach the uploads shown in the body; returns object keys to delete after the commit."""
+    media_ids = media_image_ids(article.body_md)
+    limit = get_settings().ARTICLE_MAX_IMAGES
+    try:
+        if len(media_ids) > limit:
+            raise MediaNotUsable(f"An article can have at most {limit} uploaded images.")
+        return attach_article_media(
+            db, owner_id=article.author_id, article_id=article.id, media_ids=media_ids
+        )
+    except MediaNotUsable as exc:
+        db.rollback()  # the article row is already flushed
+        raise validation_error("body_md", str(exc)) from None
 
 
 def _visible(
@@ -90,6 +116,7 @@ def _create(
         db.add(article)
         db.flush()
         repository.replace_tags(db, article, data.tag_ids)
+        _use_images(db, article)
         if article.status == ArticleStatus.PUBLISHED:
             record_event(
                 db,
@@ -114,6 +141,7 @@ def update(
         article = _visible(db, article_id, user, lock=True)
         ensure_author(article.author_id, user)
         changed = False
+        unused_keys: list[str] = []
         if data.topic_id is not None and data.topic_id != article.topic_id:
             topic = _topic(db, data.topic_id)
         else:
@@ -130,6 +158,8 @@ def update(
             if value is not None and value != getattr(article, field):
                 setattr(article, field, value)
                 changed = True
+        if data.body_md is not None and changed:
+            unused_keys = _use_images(db, article)
         if changed:
             article.edited_at = datetime.now(UTC)
             if article.status == ArticleStatus.PUBLISHED:
@@ -141,7 +171,8 @@ def update(
                 )
         result = _detail(db, article, user)
         db.commit()
-        return result
+    delete_media_objects(unused_keys, context=f"editing article {article_id}")
+    return result
 
 
 def delete_article(db: Session, user: UserResponse, article_id: uuid.UUID) -> None:
@@ -150,6 +181,7 @@ def delete_article(db: Session, user: UserResponse, article_id: uuid.UUID) -> No
         ensure_author(article.author_id, user)
         was_published = article.status == ArticleStatus.PUBLISHED
         deleted_id = article.id
+        object_keys = article_media_keys(db, deleted_id)
         db.delete(article)
         if was_published:
             record_event(
@@ -159,6 +191,7 @@ def delete_article(db: Session, user: UserResponse, article_id: uuid.UUID) -> No
                 entity_id=deleted_id,
             )
         db.commit()
+    delete_media_objects(object_keys, context=f"deleting article {article_id}")
 
 
 def _excerpt(body: str) -> str:
@@ -177,11 +210,14 @@ def _summaries(db: Session, viewer_id: uuid.UUID, rows: Sequence[Article]) -> li
     if not rows:
         return []
     authors = build_user_summaries(db, viewer_id, [row.author_id for row in rows])
+    images = article_media(db, [row.id for row in rows])
     return [
         ArticleSummary(
             **_metadata(row, authors[row.author_id]),
             excerpt=_excerpt(row.body_md),
-            cover_image_url=first_image_url(row.body_md),
+            cover_image_url=first_image_url(
+                row.body_md, {image.id: image.url for image in images.get(row.id, [])}
+            ),
         )
         for row in rows
         if row.author_id in authors

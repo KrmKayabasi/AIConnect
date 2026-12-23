@@ -1,7 +1,9 @@
+import uuid
+
 import pytest
 
 from app.core.config import get_settings
-from app.core.markdown import first_image_url, markdown_to_text
+from app.core.markdown import first_image_url, markdown_to_text, media_image_ids
 from app.modules.article.articles import _excerpt
 
 
@@ -54,3 +56,25 @@ def test_word_boundary(source, expected, monkeypatch):
 )
 def test_first_image_url(source, expected):
     assert first_image_url(source) == expected
+
+
+A, B = uuid.uuid4(), uuid.uuid4()
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (f"![a](media:{A}) text ![b](media:{B})\n\n![again](media:{A})", [A, B]),
+        (f"[![a](media:{str(A).upper()})](https://x.test)", [A]),
+        (f"[not an image](media:{A}) `![code](media:{A})`", []),
+        (f"![a](media:{A}/../x) ![b](media:nope) ![c](https://x.test/media:{A})", []),
+    ],
+)
+def test_uploaded_images_are_found_by_reference(source, expected):
+    assert media_image_ids(source) == expected
+
+
+def test_cover_is_the_first_image_that_can_be_shown():
+    source = f"![gone](media:{A}) ![mine](media:{B}) ![web](https://x.test/a.png)"
+    assert first_image_url(source, {B: "https://signed.test/b"}) == "https://signed.test/b"
+    assert first_image_url(source) == "https://x.test/a.png"

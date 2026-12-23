@@ -98,7 +98,9 @@ See also [FRs without their own endpoint](#frs-without-an-endpoint-of-their-own)
 - Markdown fields (article bodies, issue descriptions, replies and solutions) are
   rendered by one shared component, used for the editor preview and the published
   view (FR-23). Raw HTML in the Markdown is not rendered, and link and image targets
-  other than `http`, `https` and `mailto` are dropped.
+  other than `http`, `https` and `mailto` are dropped. An uploaded image of an article
+  is written `![text](media:<id>)`; the component replaces that reference with the
+  `https` address the API sent for it, and drops it when there is none.
 - WBS-6.2 and WBS-7.2 should use `react-markdown` to build React elements with
   raw HTML skipped and URL targets restricted to the schemes above. This works
   with `react/no-danger`. If the shared renderer instead produces an HTML string,
@@ -186,8 +188,8 @@ shared public APIs used by profiles and the upcoming feed.
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
-| POST | `/media` | Member | Multipart `file`: image or video | **201** `MediaResponse` (unattached) | `validation_error` | FR-11, FR-57 |
-| DELETE | `/media/{media_id}` | Member, media owner | Unattached media UUID | **204**, no body | `forbidden`; `not_found`; `conflict` if attached | FR-11, FR-57 |
+| POST | `/media` | Member | Multipart `file`: image or video | **201** `MediaResponse` (unattached) | `validation_error` | FR-11, FR-22, FR-57 |
+| DELETE | `/media/{media_id}` | Member, media owner | Unattached media UUID | **204**, no body | `forbidden`; `not_found`; `conflict` if attached to a post or article | FR-11, FR-22, FR-57 |
 | POST | `/posts` | Member; also joined community member when `community_id` is supplied | `PostCreate {body?, media_ids?, community_id?, ai_suggestion_id?}` | **201** `PostResponse` | `validation_error`; `forbidden`; `not_found`; `conflict` | FR-11, FR-48, FR-68 |
 | GET | `/posts/{post_id}` | Member | Path post UUID | **200** `PostResponse` | `not_found` | FR-12 |
 | PATCH | `/posts/{post_id}` | Author | `PostUpdate {body?, ai_suggestion_id?}`; text/provenance only; at least one field | **200** `PostResponse` | `forbidden`; `not_found`; `validation_error`; `conflict` | FR-08, FR-13, FR-68 |
@@ -211,7 +213,7 @@ shared public APIs used by profiles and the upcoming feed.
 
 - `MediaResponse` contains `{id, kind, content_type, size_bytes, url}`; the signed
   URL expires. Uploads initially have no `post_id`. A post may attach only the
-  caller's valid media; media cannot belong to two posts. Attachment order follows
+  caller's valid media; media cannot belong to two posts, or to a post and an article. Attachment order follows
   `media_ids`. A cleanup job can remove abandoned uploads without a user endpoint.
 - Creating a post requires nonblank text or an attachment. Attachments are images
   and **at most one video**, mixed in any order. The image count/type/size and post-length
@@ -300,16 +302,23 @@ administrator does not confer article edit/delete rights.
 - Publication requires a nonblank title/body, one existing topic and at least one
   existing tag, with up to five distinct tags by default. The default limits are
   200 characters for a title, 50,000 for the normalized Markdown source and 200
-  for its plain-text excerpt. `ArticleResponse` includes `{id, author, title, body_md, topic,
-  tags, status, published_at, created_at, edited_at}`; the UI renders the
+  for its plain-text excerpt. `ArticleResponse` includes `{id, author, title, body_md, media,
+  topic, tags, status, published_at, created_at, edited_at}`; the UI renders the
   Markdown as described in [Rendering user text](#rendering-user-text-nfr-04).
   Lists contain summaries/excerpts rather than full bodies. `ArticleSummary` replaces
-  `body_md` with `excerpt` and `cover_image_url`: the first image in the Markdown with an
-  `http` or `https` target, or null. It is read from the body on each request and not
-  stored, so the ERD is unchanged. Applying
+  `body_md` with `excerpt` and `cover_image_url`: the first image in the Markdown that
+  can be shown (an `http` or `https` target or an uploaded image), or null. It is read
+  from the body on each request and not stored. Applying
   both topic and tag filters means intersection. Lists are newest published first,
   using `(published_at, id)` as their publication-order cursor key; the same
   no-duplicate cursor principle applies as for creation-time lists.
+- Uploaded images: the client sends the file to `POST /media` and writes
+  `![text](media:<id>)` in `body_md`. Creating or editing the article attaches the images
+  the body names. They must be unattached image uploads of the author, at most 20 by
+  default (`ARTICLE_MAX_IMAGES`); anything else is a `validation_error` on `body_md`. An
+  image the edited body no longer names is deleted, and deleting the article deletes all
+  of them. `ArticleResponse.media` lists them as `MediaResponse`, whose `url` is signed
+  and expires (NFR-05), so clients never store it in the text.
 - Content responses consistently use nullable `edited_at` for the last explicit
   content edit, initially null; this applies to articles as well as posts/issues
   and thread nodes. An internal ORM `updated_at` audit column is not the public

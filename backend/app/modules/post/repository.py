@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -54,6 +54,11 @@ def _visible_post_condition():
             )
         ),
     )
+
+
+def get_article_media(db: Session, article_ids: Iterable[uuid.UUID]) -> list[Media]:
+    """The uploaded images of the given articles."""
+    return list(db.scalars(select(Media).where(Media.article_id.in_(set(article_ids)))).all())
 
 
 def get_media_for_update(db: Session, media_ids: list[uuid.UUID]) -> dict[uuid.UUID, Media]:

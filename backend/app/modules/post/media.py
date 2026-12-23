@@ -8,6 +8,7 @@ module, so only this module reads or writes it (module-boundary rule).
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -20,6 +21,7 @@ from app.core.deps import DbSession
 from app.core.errors import AppException, ConflictError, ForbiddenError, NotFoundError
 from app.modules.account.dependencies import CurrentUser
 
+from . import repository
 from .models import Media, MediaKind
 from .schemas import MediaResponse
 
@@ -117,6 +119,8 @@ def delete_media(db: DbSession, *, media_id: uuid.UUID, requester_id: uuid.UUID)
         raise ForbiddenError("You can only delete your own uploads.")
     if media.post_id is not None:
         raise ConflictError("This media is attached to a post and cannot be deleted.")
+    if media.article_id is not None:
+        raise ConflictError("This image is used in an article and cannot be deleted.")
     storage.delete_objects([media.object_key])
     db.delete(media)
     db.commit()
@@ -160,6 +164,54 @@ def get_owned_media(
             )
         )
     return refs
+
+
+class MediaNotUsable(Exception):
+    """An article names an upload it can't show. The message is safe to return to the author."""
+
+
+def attach_article_media(
+    db: DbSession, *, owner_id: uuid.UUID, article_id: uuid.UUID, media_ids: Sequence[uuid.UUID]
+) -> list[str]:
+    """Make `media_ids` exactly the images of the article, inside the caller's transaction.
+
+    Images the article no longer uses lose their row. Returns their object keys, which the
+    caller deletes from storage after its commit.
+    """
+    rows = repository.get_media_for_update(db, list(media_ids))
+    for media_id in media_ids:
+        media = rows.get(media_id)
+        if media is None or media.owner_id != owner_id:
+            raise MediaNotUsable("An image in the text is not one of your uploads. Add it again.")
+        if media.kind != MediaKind.IMAGE:
+            raise MediaNotUsable("Only images can be added to an article.")
+        if media.post_id is not None or media.article_id not in (None, article_id):
+            raise MediaNotUsable("An image in the text is already used elsewhere. Upload it again.")
+    unused = [
+        media for media in repository.get_article_media(db, [article_id]) if media.id not in rows
+    ]
+    for media in rows.values():
+        media.article_id = article_id
+    for media in unused:
+        db.delete(media)
+    db.flush()
+    return [media.object_key for media in unused]
+
+
+def article_media(
+    db: DbSession, article_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, list[MediaResponse]]:
+    """Uploaded images of each article with fresh time-limited URLs; no entry when it has none."""
+    found: dict[uuid.UUID, list[MediaResponse]] = {}
+    for media in repository.get_article_media(db, article_ids):
+        if media.article_id is not None:
+            found.setdefault(media.article_id, []).append(_to_response(media))
+    return found
+
+
+def article_media_keys(db: DbSession, article_id: uuid.UUID) -> list[str]:
+    """Object keys of an article's images, read before the article is deleted."""
+    return [media.object_key for media in repository.get_article_media(db, [article_id])]
 
 
 def load_media_bytes(

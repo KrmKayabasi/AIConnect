@@ -5,7 +5,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.modules.post.schemas import UserSummary
+from app.modules.post.schemas import MediaResponse, UserSummary
 
 from .models import ArticleStatus
 from .schemas import TagResponse, TopicResponse
@@ -25,9 +25,11 @@ class ArticleMetadata(BaseModel):
 
 class ArticleResponse(ArticleMetadata):
     body_md: str
+    # Uploaded images, written in the body as ![text](media:<id>); each url expires (NFR-05).
+    media: list[MediaResponse]
 
 
 class ArticleSummary(ArticleMetadata):
     excerpt: str
-    # First http(s) image of the body; nothing is stored for it.
+    # First image of the body, linked or uploaded; nothing is stored for it.
     cover_image_url: str | None

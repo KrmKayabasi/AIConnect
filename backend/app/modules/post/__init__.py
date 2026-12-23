@@ -1,7 +1,15 @@
 """Public API of the post module."""
 
 from . import schemas, service
-from .media import OwnedMediaRef, get_owned_media, load_media_bytes
+from .media import (
+    MediaNotUsable,
+    OwnedMediaRef,
+    article_media,
+    article_media_keys,
+    attach_article_media,
+    get_owned_media,
+    load_media_bytes,
+)
 from .service import (
     build_user_summaries,
     delete_user_content,
@@ -14,7 +22,11 @@ from .service import (
 )
 
 __all__ = [
+    "MediaNotUsable",
     "OwnedMediaRef",
+    "article_media",
+    "article_media_keys",
+    "attach_article_media",
     "build_user_summaries",
     "delete_user_content",
     "follow_stats",

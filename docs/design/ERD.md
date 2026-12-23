@@ -30,6 +30,7 @@ erDiagram
     communities |o--o{ posts : contains
     users ||--o{ media : uploads
     posts |o--o{ media : attaches
+    articles |o--o{ media : shows
     users ||--o{ follows : follower
     users ||--o{ follows : followee
     users ||--o{ post_likes : gives
@@ -104,7 +105,8 @@ erDiagram
         uuid id PK
         uuid owner_id FK
         uuid post_id FK "nullable until attached"
-        smallint position "nullable until attached"
+        uuid article_id FK "nullable; an image of an article"
+        smallint position "nullable until attached to a post"
         varchar kind "image | video"
         varchar object_key UK
         varchar content_type
@@ -318,10 +320,11 @@ Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table
 | `posts` | `INDEX (community_id, created_at DESC, id DESC) WHERE community_id IS NOT NULL` | Community feed. |
 | `posts` | `ai_assisted boolean NOT NULL DEFAULT false` | Drives the "AI-assisted" label (FR-68) without a query into the AI module for every post in the feed (NFR-26). |
 | `posts` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-13). `updated_at` also changes on other updates, so it cannot be used for the marker. |
-| `media` | `owner_id → users.id`; `post_id → posts.id`, nullable | Media is uploaded before the post is published, then attached. |
+| `media` | `owner_id → users.id`; `post_id → posts.id`, nullable; `article_id → articles.id`, nullable | Media is uploaded before the post or article is published, then attached. |
 | `media` | `UNIQUE (object_key)`; `UNIQUE (post_id, position)` | One row per MinIO object; ordered attachments per post. |
-| `media` | `CHECK ((post_id IS NULL) = (position IS NULL))`; `CHECK (position >= 0)`; `CHECK (kind IN ('image', 'video'))`; `CHECK (size_bytes > 0)` | An attached item always has a position. |
-| `media` | `INDEX (owner_id)`; `INDEX (created_at) WHERE post_id IS NULL` | Owner lookups; cleanup job for media never attached to a post. |
+| `media` | `CHECK ((post_id IS NULL) = (position IS NULL))`; `CHECK (position >= 0)`; `CHECK (kind IN ('image', 'video'))`; `CHECK (size_bytes > 0)` | An item attached to a post always has a position. |
+| `media` | `CHECK (post_id IS NULL OR article_id IS NULL)` | A file belongs to one post or one article. An article's Markdown decides where its images appear, so they have no position. |
+| `media` | `INDEX (owner_id)`; `INDEX (article_id)`; `INDEX (created_at) WHERE post_id IS NULL AND article_id IS NULL` | Owner lookups; images of an article; cleanup job for media never attached to anything. |
 | `media` | `kind varchar(20)`, `object_key varchar(255)`, `content_type varchar(100)` | Column lengths. |
 | `follows` | `PRIMARY KEY (follower_id, followee_id)` | One follow per user pair; lists the users someone follows. |
 | `follows` | `CHECK (follower_id <> followee_id)` | A user cannot follow themselves. |
@@ -432,7 +435,7 @@ Redis caching of feed pages (WBS-5.4) sits on top of this query and does not cha
 | User (account deletion) | Cascades to their posts, media rows, follows in both directions, likes, articles, issues, solutions, memberships, interests, notifications (as recipient or actor) and AI requests with their suggestions. Before deleting the row, the Account service asks the Post and Issue modules to delete the user's comments and issue replies (the comment rule below), and the Post and AI modules to remove the user's MinIO objects (avatar, media). Communities the user requested stay (`requested_by` becomes `NULL`). If the user was the last community admin of an approved community, the Community service first makes the longest-standing remaining member (earliest `community_memberships.created_at`) a community admin, or archives the community when no other member is left. The database blocks the user delete if a live comment or reply would lose its author. |
 | Post | Cascades to its media rows, likes and all its comments; `ai_suggestions.resulting_post_id` becomes `NULL`. The Post service deletes the media objects from MinIO. |
 | Comment / issue reply | With no replies below it: the row is deleted. With replies: `body` and `author_id` are set to `NULL` and `deleted_at` is set, and the thread shows "[deleted]" in its place; the replies stay. |
-| Article / issue | Cascades to its tag links; an issue also takes its replies and solutions. |
+| Article / issue | Cascades to its tag links; an issue also takes its replies and solutions, an article its media rows. The Article service deletes the media objects from MinIO. |
 | Community (deleted by a platform administrator) | Cascades to its memberships and its community posts. |
 | Tag | Cascades to its article, issue and interest links. |
 | Topic / role | Blocked (`RESTRICT`) while still referenced. |
@@ -451,6 +454,7 @@ These rules depend on application state or on several tables, so the services en
 - Only an approved community can be archived. An archived community and its posts are hidden from the directory, search and feeds and accept no new members or posts; the rows are kept (FR-50).
 - Only members of an approved community can post in it; leaving a community keeps the user's earlier community posts.
 - A post has at most 4 media items (limit to be confirmed in WBS-3.3); media can be attached only by its owner, and only to their own posts.
+- An article shows at most `ARTICLE_MAX_IMAGES` (20) uploaded images, each an unattached image upload of its author. Saving the article attaches the images its Markdown names (`media:<id>`) and deletes those it no longer names.
 - Only the issue author accepts a solution or closes and reopens the issue. Accepting a new solution unaccepts the previous one in the same transaction.
 - Only the article author edits, publishes or unpublishes an article; drafts are visible only to their author.
 - An AI suggestion becomes a post only through an explicit user action that sets its status to `accepted` or `edited`.

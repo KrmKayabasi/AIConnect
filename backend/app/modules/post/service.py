@@ -278,10 +278,10 @@ def create_post(
                         "media_ids",
                         "Every media attachment must exist and belong to the post author.",
                     )
-                if media_row.post_id is not None:
+                if media_row.post_id is not None or media_row.article_id is not None:
                     raise validation_error(
                         "media_ids",
-                        "One or more media attachments are already attached to a post.",
+                        "One or more media attachments are already in use.",
                     )
                 ordered_media.append(media_row)
 
