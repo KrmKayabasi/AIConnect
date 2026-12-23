@@ -1,7 +1,7 @@
 import { createContext, useContext, useId, useState, type ReactNode } from 'react';
-import { dedupeById } from '@features/feed';
 import { ConfirmModal, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { ApiError } from '@shared/api/client';
+import { dedupeById } from '@shared/utils/pages';
 import { useCommunityAction } from './api/community';
 
 export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {

@@ -1,4 +1,5 @@
 import { apiFetch } from '@shared/api/client';
+import { buildQuery } from '@shared/api/query';
 import type { CursorPage } from '@/types/api';
 import type {
   AINoticeAcknowledgement,
@@ -14,46 +15,16 @@ import type {
 
 const encodeId = (value: string) => encodeURIComponent(value);
 
-function buildRequestsQuery(params?: ListAIRequestsParams): string {
-  if (!params) {
-    return '';
-  }
-  const search = new URLSearchParams();
-  if (params.status) {
-    search.set('status', params.status);
-  }
-  if (params.kind) {
-    search.set('kind', params.kind);
-  }
-  if (params.cursor) {
-    search.set('cursor', params.cursor);
-  }
-  if (params.limit !== undefined) {
-    search.set('limit', String(params.limit));
-  }
-  const qs = search.toString();
-  return qs ? `?${qs}` : '';
-}
-
-function buildSuggestionsQuery(params?: ListAISuggestionsParams): string {
-  const search = new URLSearchParams();
-  // Explicit status filter per API catalogue rule (defaults to `pending`).
-  search.set('status', params?.status ?? 'pending');
-  if (params?.request_id) {
-    search.set('request_id', params.request_id);
-  }
-  if (params?.for_post_id) {
-    search.set('for_post_id', params.for_post_id);
-  } else if (params?.for_new_post) {
-    search.set('for_new_post', 'true');
-  }
-  if (params?.cursor) {
-    search.set('cursor', params.cursor);
-  }
-  if (params?.limit !== undefined) {
-    search.set('limit', String(params.limit));
-  }
-  return `?${search.toString()}`;
+function buildSuggestionsQuery(params: ListAISuggestionsParams = {}): string {
+  return buildQuery({
+    // Explicit status filter per API catalogue rule (defaults to `pending`).
+    status: params.status ?? 'pending',
+    request_id: params.request_id,
+    for_post_id: params.for_post_id,
+    for_new_post: !params.for_post_id && params.for_new_post ? true : undefined,
+    cursor: params.cursor,
+    limit: params.limit,
+  });
 }
 
 /** Read the member's AI usage notice and acknowledgement timestamp (FR-69). */
@@ -83,7 +54,7 @@ export function listAiRequests(
   params?: ListAIRequestsParams,
   signal?: AbortSignal,
 ): Promise<CursorPage<AIRequestResponse>> {
-  return apiFetch<CursorPage<AIRequestResponse>>(`/ai/requests${buildRequestsQuery(params)}`, {
+  return apiFetch<CursorPage<AIRequestResponse>>(`/ai/requests${buildQuery(params)}`, {
     signal,
   });
 }

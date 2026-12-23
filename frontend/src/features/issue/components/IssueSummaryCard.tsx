@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/ui';
 import type { IssueSummary } from '@/types/issue';
+import { profilePath } from '@shared/utils/paths';
+import { formatDate } from '@shared/utils/date';
 import {
-  authorProfilePath,
   formatCountLabel,
-  formatIssueDate,
   formatIssueEditedTooltip,
   issueListFilterPath,
   issuePath,
@@ -35,7 +35,7 @@ export function IssueCardSkeleton() {
 /** Issue summary card used on the main issues list (board 14) and profile Issues tab. */
 export function IssueSummaryCard({ issue, headingLevel = 'h2' }: IssueSummaryCardProps) {
   const authorName = issue.author.display_name || issue.author.username;
-  const authorHref = authorProfilePath(issue.author.username);
+  const authorHref = profilePath(issue.author.username);
   const detailHref = issuePath(issue.id);
   const editTooltip = formatIssueEditedTooltip(issue.edited_at);
   const Heading = headingLevel;
@@ -84,7 +84,7 @@ export function IssueSummaryCard({ issue, headingLevel = 'h2' }: IssueSummaryCar
           </Link>
           <span className="aic-article-handle">@{issue.author.username}</span>
           <span className="aic-article-card-date">
-            · <time dateTime={issue.created_at}>{formatIssueDate(issue.created_at)}</time>
+            · <time dateTime={issue.created_at}>{formatDate(issue.created_at)}</time>
             {issue.edited_at ? (
               <span className="aic-post-edited" title={editTooltip}>
                 {' '}

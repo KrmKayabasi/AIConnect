@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
-import { EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import { EmptyState, ErrorAlert, LoadMore } from '@/components/ui';
+import { flattenPages } from '@shared/utils/pages';
 import { useUserIssues } from '../hooks/issueQueries';
-import { dedupeById, formatIssueError } from '../utils/issueFormat';
+import { formatIssueError } from '../utils/issueFormat';
 import { IssueCardSkeleton, IssueSummaryCard } from './IssueSummaryCard';
 
 export interface UserIssueListProps {
@@ -13,12 +14,6 @@ export interface UserIssueListProps {
 /** A member's technical issues, newest first, with cursor "Load more" (FR-05, FR-31). */
 export function UserIssueList({ userId, username, isOwn }: UserIssueListProps) {
   const query = useUserIssues(userId);
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = query;
 
   if (query.isPending) {
     return (
@@ -45,7 +40,7 @@ export function UserIssueList({ userId, username, isOwn }: UserIssueListProps) {
     );
   }
 
-  const issues = dedupeById(query.data);
+  const issues = flattenPages(query.data);
 
   if (issues.length === 0) {
     return (
@@ -75,31 +70,7 @@ export function UserIssueList({ userId, username, isOwn }: UserIssueListProps) {
         <IssueSummaryCard key={issue.id} issue={issue} />
       ))}
 
-      {nextPageFailed ? (
-        <ErrorAlert
-          message="More issues did not load."
-          onRetry={() => void fetchNextPage()}
-          isRetrying={isFetchingNextPage}
-        />
-      ) : null}
-
-      {hasNextPage && !nextPageFailed ? (
-        <div className="d-flex justify-content-center">
-          <button
-            type="button"
-            className="btn aic-btn-surface"
-            onClick={() => void fetchNextPage()}
-            disabled={isFetchingNextPage}
-            aria-busy={isFetchingNextPage || undefined}
-          >
-            {isFetchingNextPage ? (
-              <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-            ) : (
-              'Load more'
-            )}
-          </button>
-        </div>
-      ) : null}
+      <LoadMore query={query} errorMessage="More issues did not load." />
     </div>
   );
 }

@@ -13,6 +13,8 @@ export type { ShareDialogProps } from './components/ShareDialog';
 export type { ProfileCardProps } from './components/ProfileCard';
 export { UserList } from './components/UserList';
 export { PostCardSkeleton, UserPostList } from './components/UserPostList';
+export { UserRow } from './components/UserRow';
+export type { UserRowProps } from './components/UserRow';
 export { useFollowToggle } from './hooks/useFollowToggle';
 export type { FollowToggleState } from './hooks/useFollowToggle';
 
@@ -38,10 +40,5 @@ export {
   uploadMedia,
 } from './api/feedApi';
 export { validateMediaSelection } from './utils/mediaRules';
-export {
-  dedupeById,
-  flattenPages,
-  removePostFromCaches,
-  invalidateCommunityPosts,
-} from './utils/cacheHelpers';
-export { formatPostAge, profilePath } from './utils/postFormat';
+export { invalidateCommunityPosts, removePostFromCaches } from './utils/cacheHelpers';
+export { formatPostAge } from './utils/postFormat';

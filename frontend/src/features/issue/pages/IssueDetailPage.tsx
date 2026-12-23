@@ -4,6 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Avatar, ConfirmModal, EmptyState, ErrorAlert, MarkdownContent } from '@/components/ui';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
+import { profilePath } from '@shared/utils/paths';
+import { formatTimestampUtc } from '@shared/utils/date';
 import { deleteIssue, setIssueStatus } from '../api/issueApi';
 import { issueKeys } from '../api/queryKeys';
 import { IssueReplySection } from '../components/IssueReplySection';
@@ -11,10 +13,8 @@ import { IssueSolutionSection } from '../components/IssueSolutionSection';
 import { IssueStatusBadge } from '../components/IssueStatusBadge';
 import { useIssue } from '../hooks/issueQueries';
 import {
-  authorProfilePath,
   formatIssueEditedTooltip,
   formatIssueError,
-  formatIssueTimestamp,
   issueEditPath,
   issueListFilterPath,
 } from '../utils/issueFormat';
@@ -104,7 +104,7 @@ export function IssueDetailPage() {
   const isClosed = issue.status === 'closed';
   const isAuthor = Boolean(user && user.id === issue.author.id);
   const authorName = issue.author.display_name || issue.author.username;
-  const authorHref = authorProfilePath(issue.author.username);
+  const authorHref = profilePath(issue.author.username);
   const editedTooltip = formatIssueEditedTooltip(issue.edited_at);
 
   const handleToggleStatus = async () => {
@@ -209,9 +209,7 @@ export function IssueDetailPage() {
                 <p className="aic-article-detail-meta">
                   <span>
                     Opened{' '}
-                    <time dateTime={issue.created_at}>
-                      {formatIssueTimestamp(issue.created_at)}
-                    </time>
+                    <time dateTime={issue.created_at}>{formatTimestampUtc(issue.created_at)}</time>
                   </span>
                   {issue.edited_at ? (
                     <span className="aic-post-edited" title={editedTooltip}>
@@ -223,9 +221,7 @@ export function IssueDetailPage() {
                     <span>
                       {' '}
                       · closed{' '}
-                      <time dateTime={issue.closed_at}>
-                        {formatIssueTimestamp(issue.closed_at)}
-                      </time>
+                      <time dateTime={issue.closed_at}>{formatTimestampUtc(issue.closed_at)}</time>
                     </span>
                   ) : null}
                 </p>

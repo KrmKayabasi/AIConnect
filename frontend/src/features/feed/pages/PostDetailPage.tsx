@@ -8,6 +8,7 @@ import {
   ErrorAlert,
   PlayIcon,
   PostCard,
+  TagList,
 } from '@/components/ui';
 import { useAuth, useProfile } from '@features/account';
 import { SuggestedForYouWidget } from '@features/recommendation';
@@ -15,6 +16,7 @@ import { ApiError } from '@shared/api/client';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import type { PublicProfileResponse } from '@/types/account';
 import type { MediaResponse, PostResponse, UserSummary } from '@/types/feed';
+import { profilePath } from '@shared/utils/paths';
 import { deletePost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { CommentSection, CommentSkeleton } from '../components/CommentSection';
@@ -32,7 +34,6 @@ import {
   formatPostDay,
   isLeadPost,
   postPath,
-  profilePath,
   toPostAuthor,
 } from '../utils/postFormat';
 
@@ -137,15 +138,7 @@ function AboutAuthor({
         ) : null}
       </div>
       {profile.bio ? <p className="aic-detail-bio">{profile.bio}</p> : null}
-      {profile.interest_tags.length > 0 ? (
-        <ul className="aic-tag-list" aria-label="Interests">
-          {profile.interest_tags.map((tag) => (
-            <li key={tag.id} className="aic-tag">
-              {tag.name}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <TagList tags={profile.interest_tags} label="Interests" />
       <div className="aic-detail-counts">
         <Link to={`${base}/followers`}>
           <strong>{numberFormat.format(profile.follower_count)}</strong>{' '}

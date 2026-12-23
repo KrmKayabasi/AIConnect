@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, ConfirmModal, ErrorAlert, ImagePlusIcon, LoadingSpinner } from '@/components/ui';
+import { Avatar, ConfirmModal, ErrorAlert, ImagePlusIcon, PendingLabel } from '@/components/ui';
 import {
   ACCEPTED_IMAGE_INPUT,
   ACCEPTED_VIDEO_INPUT,
@@ -423,11 +423,9 @@ export function PostComposerPage({
                 disabled={!canPublish}
                 aria-busy={submitting || undefined}
               >
-                {submitting ? (
-                  <LoadingSpinner size="sm" variant="inherit" label="Posting…" showLabel inline />
-                ) : (
-                  'Post'
-                )}
+                <PendingLabel pending={submitting} pendingLabel="Posting…">
+                  Post
+                </PendingLabel>
               </button>
             </div>
           </div>

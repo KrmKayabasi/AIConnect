@@ -1,19 +1,27 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
-import { Avatar, ConfirmModal, ErrorAlert, LoadingSpinner, MarkdownContent } from '@/components/ui';
+import {
+  Avatar,
+  ConfirmModal,
+  ErrorAlert,
+  LoadingSpinner,
+  LoadMore,
+  MarkdownContent,
+  ReplyIcon,
+} from '@/components/ui';
 import { ISSUE_REPLY_MAX_LENGTH } from '@/config/issues';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
 import type { IssueReplyResponse } from '@/types/issue';
+import { profilePath } from '@shared/utils/paths';
+import { flattenPages } from '@shared/utils/pages';
+import { formatDate } from '@shared/utils/date';
 import { createReply, deleteReply, updateReply } from '../api/issueApi';
 import { issueKeys } from '../api/queryKeys';
 import { useIssueChildReplies } from '../hooks/issueQueries';
 import {
-  authorProfilePath,
-  dedupeById,
   formatCountLabel,
-  formatIssueDate,
   formatIssueEditedTooltip,
   formatIssueError,
   hasItemInInfiniteCache,
@@ -64,19 +72,14 @@ export function IssueReplyItem({
 
   const childRepliesKey = issueKeys.childReplies(reply.id);
   const childQuery = useIssueChildReplies(reply.id, repliesOpen);
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = childQuery;
+  const { hasNextPage } = childQuery;
 
   const deleted = isReplyDeleted(reply);
   const author = reply.author;
   const authorName = author ? author.display_name || author.username : '';
   const isOwn = Boolean(!deleted && user && author && user.id === author.id);
 
-  const children = dedupeById(childQuery.data);
+  const children = flattenPages(childQuery.data);
   const listUpdatedAt = queryClient.getQueryState(listQueryKey)?.dataUpdatedAt ?? 0;
   const childQueryState = queryClient.getQueryState(childRepliesKey);
   const hasFreshCompleteChildren =
@@ -221,7 +224,7 @@ export function IssueReplyItem({
         <div className="aic-comment-placeholder" aria-label="Deleted reply">
           <span className="aic-comment-deleted-tag">[deleted]</span>
           <span>·</span>
-          <time dateTime={reply.created_at}>{formatIssueDate(reply.created_at)}</time>
+          <time dateTime={reply.created_at}>{formatDate(reply.created_at)}</time>
         </div>
       ) : (
         <div className="aic-comment-content">
@@ -236,14 +239,14 @@ export function IssueReplyItem({
             <div className="aic-comment-meta">
               {author ? (
                 <Link
-                  to={authorProfilePath(author.username)}
+                  to={profilePath(author.username)}
                   className="aic-post-link aic-comment-author"
                 >
                   {authorName}
                 </Link>
               ) : null}
               <span className="aic-post-time">
-                · <time dateTime={reply.created_at}>{formatIssueDate(reply.created_at)}</time>
+                · <time dateTime={reply.created_at}>{formatDate(reply.created_at)}</time>
                 {reply.edited_at ? (
                   <span title={formatIssueEditedTooltip(reply.edited_at)}> · edited</span>
                 ) : null}
@@ -289,6 +292,7 @@ export function IssueReplyItem({
                   setReplying((open) => !open);
                 }}
               >
+                <ReplyIcon />
                 Reply
               </button>
             ) : null}
@@ -423,25 +427,14 @@ export function IssueReplyItem({
             </ul>
           )}
 
-          {nextPageFailed ? (
-            <ErrorAlert
-              className="mt-2 mb-0"
-              message="More replies did not load."
-              onRetry={() => void fetchNextPage()}
-              isRetrying={isFetchingNextPage}
-            />
-          ) : null}
-
-          {hasNextPage && !nextPageFailed ? (
-            <button
-              type="button"
-              className="aic-replies-toggle mt-2"
-              onClick={() => void fetchNextPage()}
-              disabled={isFetchingNextPage}
-            >
-              {isFetchingNextPage ? 'Loading…' : 'Load more replies'}
-            </button>
-          ) : null}
+          <LoadMore
+            query={childQuery}
+            label="Load more replies"
+            errorMessage="More replies did not load."
+            className="mt-2"
+            errorClassName="mt-2 mb-0"
+            buttonClassName="aic-replies-toggle"
+          />
         </div>
       ) : null}
 

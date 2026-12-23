@@ -2,13 +2,13 @@ import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PostCard } from '@/components/ui';
 import type { PostResponse } from '@/types/feed';
+import { profilePath } from '@shared/utils/paths';
 import { getPost } from '../api/feedApi';
 import {
   editedTooltip,
   formatPostClock,
   isLeadPost,
   postPath,
-  profilePath,
   toPostAuthor,
 } from '../utils/postFormat';
 import { PostActionPills } from './PostActionPills';

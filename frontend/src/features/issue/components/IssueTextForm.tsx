@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { ErrorAlert, LoadingSpinner } from '@/components/ui';
+import { useId } from 'react';
+import { ErrorAlert, SubmitActions } from '@/components/ui';
 import { ApiError } from '@shared/api/client';
+import { useTextForm } from '@shared/hooks/useTextForm';
 import { codePointLength } from '@shared/utils/validators';
 import { formatIssueError } from '../utils/issueFormat';
 
@@ -42,69 +43,40 @@ export function IssueTextForm({
   clearOnSuccess = true,
 }: IssueTextFormProps) {
   const fieldId = useId();
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const submittingRef = useRef(false);
-
-  const [value, setValue] = useState(initialValue);
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (autoFocus && textareaRef.current) {
-      textareaRef.current.focus();
-      const end = textareaRef.current.value.length;
-      textareaRef.current.setSelectionRange(end, end);
-    }
-  }, [autoFocus]);
-
+  const form = useTextForm({
+    initialValue,
+    isTooLong: (text) => codePointLength(text) > maxLength,
+    requireChange,
+    autoFocus,
+    clearOnSuccess,
+    onSubmit,
+    mapError: (caught) => {
+      if (!(caught instanceof ApiError)) {
+        return {
+          fieldError: null,
+          formError: 'Could not save your changes. Your text is kept; try again.',
+        };
+      }
+      const fieldError = caught.fieldErrors[fieldErrorKey] ?? caught.fieldErrors.body ?? null;
+      return {
+        fieldError,
+        formError: fieldError
+          ? null
+          : formatIssueError(caught, 'Could not save your changes. Try again.'),
+      };
+    },
+  });
+  const { value, submitting, tooLong, fieldError, formError } = form;
   const charCount = codePointLength(value);
-  const isBlank = value.trim().length === 0;
-  const tooLong = charCount > maxLength;
-  const unchanged = Boolean(requireChange && value.trim() === initialValue.trim());
-  const canSubmit = !isBlank && !tooLong && !unchanged && !submitting;
 
   const counterId = `${fieldId}-counter`;
   const errorId = `${fieldId}-error`;
   const describedBy = [fieldError || tooLong ? errorId : null, counterId].filter(Boolean).join(' ');
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!canSubmit || submittingRef.current) {
-      return;
-    }
-
-    submittingRef.current = true;
-    setSubmitting(true);
-    setFormError(null);
-    setFieldError(null);
-
-    try {
-      const outcome = await onSubmit(value);
-      if (outcome !== 'handled' && clearOnSuccess) {
-        setValue('');
-      }
-    } catch (caught) {
-      if (caught instanceof ApiError) {
-        const apiFieldMessage = caught.fieldErrors[fieldErrorKey] ?? caught.fieldErrors.body;
-        if (apiFieldMessage) {
-          setFieldError(apiFieldMessage);
-        } else {
-          setFormError(formatIssueError(caught, 'Could not save your changes. Try again.'));
-        }
-      } else {
-        setFormError('Could not save your changes. Your text is kept; try again.');
-      }
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
-  };
-
   return (
     <form
       className={`aic-comment-form ${compact ? 'is-compact' : ''}`.trim()}
-      onSubmit={(event) => void handleSubmit(event)}
+      onSubmit={form.handleSubmit}
       noValidate
     >
       <label
@@ -115,7 +87,7 @@ export function IssueTextForm({
       </label>
 
       <textarea
-        ref={textareaRef}
+        ref={form.textareaRef}
         id={fieldId}
         name={fieldErrorKey}
         rows={rows}
@@ -123,13 +95,8 @@ export function IssueTextForm({
         placeholder={placeholder}
         value={value}
         onChange={(event) => {
-          setValue(event.target.value);
-          if (fieldError) {
-            setFieldError(null);
-          }
-          if (formError) {
-            setFormError(null);
-          }
+          form.change(event.target.value);
+          form.clearFormError();
         }}
         readOnly={submitting}
         aria-invalid={Boolean(fieldError || tooLong) || undefined}
@@ -147,11 +114,7 @@ export function IssueTextForm({
       ) : null}
 
       {formError ? (
-        <ErrorAlert
-          className="mt-2 mb-0"
-          message={formError}
-          onDismiss={() => setFormError(null)}
-        />
+        <ErrorAlert className="mt-2 mb-0" message={formError} onDismiss={form.clearFormError} />
       ) : null}
 
       <div className="aic-comment-form-footer mt-2">
@@ -160,34 +123,14 @@ export function IssueTextForm({
         </span>
 
         <div className="aic-comment-form-meta">
-          {onCancel ? (
-            <button
-              type="button"
-              className="btn aic-btn-surface btn-sm"
-              onClick={onCancel}
-              disabled={submitting}
-            >
-              Cancel
-            </button>
-          ) : null}
-          <button
-            type="submit"
-            className="btn btn-primary btn-sm"
-            disabled={!canSubmit}
-            aria-busy={submitting || undefined}
-          >
-            {submitting ? (
-              <LoadingSpinner
-                size="sm"
-                variant="inherit"
-                label={submittingLabel}
-                showLabel
-                inline
-              />
-            ) : (
-              submitLabel
-            )}
-          </button>
+          <SubmitActions
+            small
+            submitLabel={submitLabel}
+            pendingLabel={submittingLabel}
+            pending={submitting}
+            submitDisabled={!form.canSubmit}
+            onCancel={onCancel}
+          />
         </div>
       </div>
     </form>

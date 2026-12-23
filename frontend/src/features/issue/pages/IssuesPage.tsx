@@ -1,10 +1,11 @@
 import type { ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { EmptyState, ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
+import { EmptyState, ErrorAlert, FormField, LoadMore } from '@/components/ui';
 import type { IssueStatus } from '@/types/issue';
+import { flattenPages } from '@shared/utils/pages';
 import { IssueCardSkeleton, IssueSummaryCard } from '../components/IssueSummaryCard';
 import { useIssues, useIssueTags } from '../hooks/issueQueries';
-import { dedupeById, formatIssueError } from '../utils/issueFormat';
+import { formatIssueError } from '../utils/issueFormat';
 
 function normalizeStatus(raw: string | null): IssueStatus | null {
   if (raw === 'open' || raw === 'closed') {
@@ -24,13 +25,6 @@ export function IssuesPage() {
 
   const tagsQuery = useIssueTags();
   const issuesQuery = useIssues({ tagId: rawTagId, status: rawStatus });
-
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = issuesQuery;
 
   const tags = tagsQuery.data ?? [];
   const hasFilters = Boolean(rawTagId || rawStatus);
@@ -59,7 +53,7 @@ export function IssuesPage() {
     updateFilters(null, null);
   };
 
-  const issues = dedupeById(issuesQuery.data);
+  const issues = flattenPages(issuesQuery.data);
   const isInitialLoading = issuesQuery.isPending;
   const isInitialError = issuesQuery.isError && !issuesQuery.data;
 
@@ -192,31 +186,7 @@ export function IssuesPage() {
             <IssueSummaryCard key={issue.id} issue={issue} />
           ))}
 
-          {nextPageFailed ? (
-            <ErrorAlert
-              message="More issues did not load."
-              onRetry={() => void fetchNextPage()}
-              isRetrying={isFetchingNextPage}
-            />
-          ) : null}
-
-          {hasNextPage && !nextPageFailed ? (
-            <div className="d-flex justify-content-center">
-              <button
-                type="button"
-                className="btn aic-btn-surface"
-                onClick={() => void fetchNextPage()}
-                disabled={isFetchingNextPage}
-                aria-busy={isFetchingNextPage || undefined}
-              >
-                {isFetchingNextPage ? (
-                  <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-                ) : (
-                  'Load more'
-                )}
-              </button>
-            </div>
-          ) : null}
+          <LoadMore query={issuesQuery} errorMessage="More issues did not load." />
         </div>
       ) : null}
     </div>

@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/ui';
 import type { ArticleSummary } from '@/types/article';
+import { profilePath } from '@shared/utils/paths';
+import { formatDate } from '@shared/utils/date';
 import {
   articleListFilterPath,
   articlePath,
-  authorProfilePath,
   formatArticleEditedTooltip,
-  formatArticlePublishedDate,
 } from '../utils/articleFormat';
 
 export interface ArticleSummaryCardProps {
@@ -36,7 +36,7 @@ export function ArticleCardSkeleton() {
  */
 export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSummaryCardProps) {
   const authorName = article.author.display_name || article.author.username;
-  const authorHref = authorProfilePath(article.author.username);
+  const authorHref = profilePath(article.author.username);
   const displayDate = article.published_at ?? article.created_at;
   const Heading = headingLevel;
 
@@ -54,7 +54,7 @@ export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSumm
             <span aria-hidden="true">·</span>
           </>
         ) : null}
-        <time dateTime={displayDate}>{formatArticlePublishedDate(displayDate)}</time>
+        <time dateTime={displayDate}>{formatDate(displayDate)}</time>
         {article.edited_at ? (
           <span title={formatArticleEditedTooltip(article.edited_at)}>· edited</span>
         ) : null}

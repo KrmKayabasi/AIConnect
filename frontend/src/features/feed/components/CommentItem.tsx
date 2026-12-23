@@ -1,10 +1,19 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { hashKey, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { Avatar, ConfirmModal, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import {
+  Avatar,
+  ConfirmModal,
+  ErrorAlert,
+  LoadingSpinner,
+  LoadMore,
+  ReplyIcon,
+} from '@/components/ui';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
 import type { CommentResponse, PostResponse } from '@/types/feed';
+import { dedupeById, flattenPages } from '@shared/utils/pages';
+import { profilePath } from '@shared/utils/paths';
 import { createComment, deleteComment, updateComment } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { useCommentReplies } from '../hooks/feedQueries';
@@ -12,8 +21,6 @@ import { numberFormat } from '../utils/bodyLimit';
 import {
   adjustPostCommentCount,
   appendCommentToInfiniteCache,
-  dedupeById,
-  flattenPages,
   hasCommentInInfiniteCache,
   isCommentDeleted,
   patchPostInCaches,
@@ -21,12 +28,7 @@ import {
   seedRepliesCache,
   updateCommentInInfiniteCache,
 } from '../utils/cacheHelpers';
-import {
-  editedTooltip,
-  formatPostAge,
-  formatPostTimestamp,
-  profilePath,
-} from '../utils/postFormat';
+import { editedTooltip, formatPostAge, formatPostTimestamp } from '../utils/postFormat';
 import { CommentForm } from './CommentForm';
 
 export interface CommentItemProps {
@@ -579,6 +581,7 @@ export function CommentItem({
                         aria-expanded={replying}
                         onClick={() => setReplying((open) => !open)}
                       >
+                        <ReplyIcon />
                         Reply
                       </button>
                     ) : null}
@@ -712,32 +715,14 @@ export function CommentItem({
             </ol>
           ) : null}
 
-          {repliesQuery.isFetchNextPageError ? (
-            <ErrorAlert
-              className="mt-2"
-              message="More replies did not load."
-              onRetry={() => void repliesQuery.fetchNextPage()}
-              isRetrying={repliesQuery.isFetchingNextPage}
-            />
-          ) : null}
-
-          {repliesQuery.hasNextPage && !repliesQuery.isFetchNextPageError ? (
-            <div className="mt-2">
-              <button
-                type="button"
-                className="btn aic-btn-surface btn-sm"
-                onClick={() => void repliesQuery.fetchNextPage()}
-                disabled={repliesQuery.isFetchingNextPage}
-                aria-busy={repliesQuery.isFetchingNextPage || undefined}
-              >
-                {repliesQuery.isFetchingNextPage ? (
-                  <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-                ) : (
-                  'Load more replies'
-                )}
-              </button>
-            </div>
-          ) : null}
+          <LoadMore
+            query={repliesQuery}
+            label="Load more replies"
+            errorMessage="More replies did not load."
+            className="mt-2"
+            errorClassName="mt-2"
+            buttonClassName="btn aic-btn-surface btn-sm"
+          />
         </div>
       ) : null}
 

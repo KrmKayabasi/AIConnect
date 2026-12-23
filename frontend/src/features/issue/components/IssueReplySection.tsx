@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ErrorAlert, LoadingSpinner } from '@/components/ui';
+import { ErrorAlert, LoadingSpinner, LoadMore } from '@/components/ui';
 import { ISSUE_REPLY_MAX_LENGTH } from '@/config/issues';
 import { ApiError } from '@shared/api/client';
 import type { IssueResponse } from '@/types/issue';
+import { flattenPages } from '@shared/utils/pages';
 import { createReply } from '../api/issueApi';
 import { issueKeys } from '../api/queryKeys';
 import { useIssueReplies } from '../hooks/issueQueries';
-import { dedupeById, formatIssueError } from '../utils/issueFormat';
+import { formatIssueError } from '../utils/issueFormat';
 import { IssueReplyItem } from './IssueReplyItem';
 import { IssueTextForm } from './IssueTextForm';
 
@@ -33,12 +34,6 @@ export function IssueReplySection({ issue }: IssueReplySectionProps) {
 
   const isClosed = issue.status === 'closed';
   const repliesListKey = issueKeys.replies(issue.id);
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = repliesQuery;
 
   const refreshIssueAndReplies = async () => {
     await Promise.all([
@@ -67,7 +62,7 @@ export function IssueReplySection({ issue }: IssueReplySectionProps) {
     }
   };
 
-  const rootReplies = dedupeById(repliesQuery.data);
+  const rootReplies = flattenPages(repliesQuery.data);
 
   return (
     <section className="aic-card aic-issue-panel" aria-labelledby="replies-heading">
@@ -146,32 +141,14 @@ export function IssueReplySection({ issue }: IssueReplySectionProps) {
         </ul>
       )}
 
-      {nextPageFailed ? (
-        <ErrorAlert
-          className="mt-3 mb-0"
-          message="More replies did not load."
-          onRetry={() => void fetchNextPage()}
-          isRetrying={isFetchingNextPage}
-        />
-      ) : null}
-
-      {hasNextPage && !nextPageFailed ? (
-        <div className="d-flex justify-content-center mt-3">
-          <button
-            type="button"
-            className="btn aic-btn-surface btn-sm"
-            onClick={() => void fetchNextPage()}
-            disabled={isFetchingNextPage}
-            aria-busy={isFetchingNextPage || undefined}
-          >
-            {isFetchingNextPage ? (
-              <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-            ) : (
-              'Load more replies'
-            )}
-          </button>
-        </div>
-      ) : null}
+      <LoadMore
+        query={repliesQuery}
+        errorMessage="More replies did not load."
+        label="Load more replies"
+        className="d-flex justify-content-center mt-3"
+        errorClassName="mt-3 mb-0"
+        buttonClassName="btn aic-btn-surface btn-sm"
+      />
     </section>
   );
 }

@@ -1,46 +1,12 @@
 import { Link } from 'react-router-dom';
-import { Avatar, ErrorAlert } from '@/components/ui';
+import { ErrorAlert } from '@/components/ui';
 import { RECOMMENDATION_WIDGET_SIZE } from '@/config/recommendations';
-import { FollowButton, profilePath, useFollowToggle } from '@features/feed';
-import type { UserSummary } from '@/types/feed';
+import { UserRow } from '@features/feed';
 import { useUserRecommendations } from '../hooks/recommendationQueries';
 
 export interface WhoToFollowWidgetProps {
   enabled?: boolean;
   limit?: number;
-}
-
-function RecommendedUserRow({ user }: { user: UserSummary }) {
-  const displayName = user.display_name || user.username;
-  // The row stays after a follow and shows "Following", as on X, so a mis-click is easy to undo.
-  // The next refetch of the suggestions leaves the member out.
-  const follow = useFollowToggle({
-    userId: user.id,
-    displayName,
-    followed: user.followed_by_me,
-  });
-
-  return (
-    <li className="aic-user-row">
-      <Link
-        to={profilePath(user.username)}
-        className="d-inline-flex"
-        tabIndex={-1}
-        aria-hidden="true"
-      >
-        <Avatar name={displayName} src={user.avatar_url} tone="accent" decorative />
-      </Link>
-      <div className="aic-user-row-text">
-        <Link to={profilePath(user.username)} className="aic-user-row-name">
-          {displayName}
-        </Link>
-        <span className="aic-user-row-handle">@{user.username}</span>
-      </div>
-      <div className="aic-user-row-action">
-        <FollowButton follow={follow} size="sm" />
-      </div>
-    </li>
-  );
 }
 
 /**
@@ -123,7 +89,7 @@ export function WhoToFollowWidget({
 
       <ul className="aic-user-list">
         {users.map((member) => (
-          <RecommendedUserRow key={member.id} user={member} />
+          <UserRow key={member.id} user={member} />
         ))}
       </ul>
       <Link to="/explore" className="aic-rec-widget-more">

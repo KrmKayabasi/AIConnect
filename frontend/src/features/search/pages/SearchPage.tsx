@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { EmptyState, ErrorAlert, LoadingSpinner, TagPicker } from '@/components/ui';
+import { EmptyState, ErrorAlert, LoadMore, TagPicker } from '@/components/ui';
 import { SEARCH_MAX_RESULT_WINDOW } from '@/config/search';
 import { useTags } from '@features/account';
 import { ApiError } from '@shared/api/client';
@@ -53,7 +53,6 @@ export function SearchPage() {
 
   const tagsQuery = useTags(showTagFilter);
   const results = useSearch(query);
-  const { fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError } = results;
 
   const update = (next: { q?: string; type?: SearchType | null; tagId?: string | null }) => {
     setSearchParams(buildSearchUrl({ q, type, tagId, ...next }));
@@ -86,7 +85,9 @@ export function SearchPage() {
   const isLoading = query !== null && results.isPending;
   const initialError = query !== null && results.isError && !results.data ? results.error : null;
   const reachedWindow =
-    lastPage !== undefined && !hasNextPage && lastPage.page * lastPage.size < lastPage.total;
+    lastPage !== undefined &&
+    !results.hasNextPage &&
+    lastPage.page * lastPage.size < lastPage.total;
 
   return (
     <div className="aic-page-main aic-search-page">
@@ -185,7 +186,7 @@ export function SearchPage() {
               {hits.length > 0 ? <span className="aic-card-text">Sorted by relevance</span> : null}
             </div>
 
-            {hits.length === 0 && !hasNextPage ? (
+            {hits.length === 0 && !results.hasNextPage ? (
               <div className="aic-card">
                 <EmptyState
                   title="No results"
@@ -215,32 +216,11 @@ export function SearchPage() {
               </div>
             )}
 
-            {isFetchNextPageError ? (
-              <ErrorAlert
-                title={isSearchUnavailable(results.error) ? 'Search unavailable' : undefined}
-                message="More results did not load."
-                onRetry={() => void fetchNextPage()}
-                isRetrying={isFetchingNextPage}
-              />
-            ) : null}
-
-            {hasNextPage && !isFetchNextPageError ? (
-              <div className="d-flex justify-content-center">
-                <button
-                  type="button"
-                  className="btn aic-btn-surface"
-                  onClick={() => void fetchNextPage()}
-                  disabled={isFetchingNextPage}
-                  aria-busy={isFetchingNextPage || undefined}
-                >
-                  {isFetchingNextPage ? (
-                    <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-                  ) : (
-                    'Load more'
-                  )}
-                </button>
-              </div>
-            ) : null}
+            <LoadMore
+              query={results}
+              errorMessage="More results did not load."
+              errorTitle={isSearchUnavailable(results.error) ? 'Search unavailable' : undefined}
+            />
 
             {reachedWindow ? (
               <p className="aic-card-text text-center mb-0">

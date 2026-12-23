@@ -1,4 +1,5 @@
 import { apiFetch } from '@shared/api/client';
+import { buildQuery } from '@shared/api/query';
 import { uploadFile, type UploadProgress } from '@shared/api/upload';
 import type { CursorPage } from '@/types/api';
 import type {
@@ -32,15 +33,7 @@ function toPageParams(page?: PageCursorOrParams): PageParams {
 
 function withPage(path: string, page?: PageCursorOrParams): string {
   const { cursor, limit } = toPageParams(page);
-  const params = new URLSearchParams();
-  if (limit) {
-    params.set('limit', String(limit));
-  }
-  if (cursor) {
-    params.set('cursor', cursor);
-  }
-  const query = params.toString();
-  return query ? `${path}?${query}` : path;
+  return `${path}${buildQuery({ limit: limit || undefined, cursor })}`;
 }
 
 const id = (value: string) => encodeURIComponent(value);

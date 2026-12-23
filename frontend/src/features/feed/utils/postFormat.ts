@@ -1,10 +1,6 @@
 import type { PostAuthor } from '@/components/ui';
 import type { PostResponse, UserSummary } from '@/types/feed';
 
-export function profilePath(username: string): string {
-  return `/u/${encodeURIComponent(username)}`;
-}
-
 export function postPath(postId: string): string {
   return `/posts/${encodeURIComponent(postId)}`;
 }

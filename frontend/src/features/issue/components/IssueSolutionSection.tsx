@@ -1,7 +1,14 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, ConfirmModal, ErrorAlert, LoadingSpinner, MarkdownContent } from '@/components/ui';
+import {
+  Avatar,
+  ConfirmModal,
+  ErrorAlert,
+  LoadingSpinner,
+  LoadMore,
+  MarkdownContent,
+} from '@/components/ui';
 import { ISSUE_SOLUTION_MAX_LENGTH } from '@/config/issues';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
@@ -13,15 +20,12 @@ import {
   deleteSolution,
   updateSolution,
 } from '../api/issueApi';
+import { profilePath } from '@shared/utils/paths';
+import { flattenPages } from '@shared/utils/pages';
+import { formatDate } from '@shared/utils/date';
 import { issueKeys } from '../api/queryKeys';
 import { useIssueSolutions } from '../hooks/issueQueries';
-import {
-  authorProfilePath,
-  dedupeById,
-  formatIssueDate,
-  formatIssueEditedTooltip,
-  formatIssueError,
-} from '../utils/issueFormat';
+import { formatIssueEditedTooltip, formatIssueError } from '../utils/issueFormat';
 import { IssueTextForm } from './IssueTextForm';
 
 export interface IssueSolutionSectionProps {
@@ -60,13 +64,6 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
   const isIssueAuthor = Boolean(user && user.id === issue.author.id);
   const accepted = issue.accepted_solution;
   const isMutating = acceptingId !== null || clearing || deleting;
-
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = solutionsQuery;
 
   const refreshIssueAndSolutions = async () => {
     await Promise.all([
@@ -207,14 +204,14 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
     }
   };
 
-  const allSolutions = dedupeById(solutionsQuery.data);
+  const allSolutions = flattenPages(solutionsQuery.data);
   const pagedSolutions = accepted
     ? allSolutions.filter((solution) => solution.id !== accepted.id)
     : allSolutions;
 
   const renderSolutionCard = (solution: SolutionResponse, isPinnedAccepted: boolean) => {
     const authorName = solution.author.display_name || solution.author.username;
-    const authorHref = authorProfilePath(solution.author.username);
+    const authorHref = profilePath(solution.author.username);
     const isSolutionAuthor = Boolean(user && user.id === solution.author.id);
     const isEditing = !isClosed && editingSolutionId === solution.id;
     const editTooltip = formatIssueEditedTooltip(solution.edited_at);
@@ -259,7 +256,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
             </Link>
             <span className="aic-article-handle">@{solution.author.username}</span>
             <span className="aic-article-card-date">
-              · <time dateTime={solution.created_at}>{formatIssueDate(solution.created_at)}</time>
+              · <time dateTime={solution.created_at}>{formatDate(solution.created_at)}</time>
               {solution.edited_at ? (
                 <span className="aic-post-edited" title={editTooltip}>
                   {' '}
@@ -381,32 +378,14 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
         </div>
       )}
 
-      {nextPageFailed ? (
-        <ErrorAlert
-          className="mt-3 mb-0"
-          message="More solutions did not load."
-          onRetry={() => void fetchNextPage()}
-          isRetrying={isFetchingNextPage}
-        />
-      ) : null}
-
-      {hasNextPage && !nextPageFailed ? (
-        <div className="d-flex justify-content-center mt-3">
-          <button
-            type="button"
-            className="btn aic-btn-surface btn-sm"
-            onClick={() => void fetchNextPage()}
-            disabled={isFetchingNextPage}
-            aria-busy={isFetchingNextPage || undefined}
-          >
-            {isFetchingNextPage ? (
-              <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-            ) : (
-              'Load more solutions'
-            )}
-          </button>
-        </div>
-      ) : null}
+      <LoadMore
+        query={solutionsQuery}
+        errorMessage="More solutions did not load."
+        label="Load more solutions"
+        className="d-flex justify-content-center mt-3"
+        errorClassName="mt-3 mb-0"
+        buttonClassName="btn aic-btn-surface btn-sm"
+      />
 
       {preservedDraft ? (
         <div className="aic-issue-preserved-draft mt-3">

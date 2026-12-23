@@ -3,29 +3,6 @@ import type { CursorPage } from '@/types/api';
 import type { CommentResponse, PostResponse } from '@/types/feed';
 import { feedKeys } from '../api/queryKeys';
 
-/** Deduplicate items by `id`, keeping the first occurrence in order. */
-export function dedupeById<T extends { id: string }>(items: readonly T[]): T[] {
-  const seen = new Set<string>();
-  const unique: T[] = [];
-  for (const item of items) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id);
-      unique.push(item);
-    }
-  }
-  return unique;
-}
-
-/** Flatten an infinite cursor query into a duplicate-free list. */
-export function flattenPages<T extends { id: string }>(
-  data: InfiniteData<CursorPage<T>> | undefined,
-): T[] {
-  if (!data) {
-    return [];
-  }
-  return dedupeById(data.pages.flatMap((page) => page.items));
-}
-
 /** True when a comment has been anonymized into a `[deleted]` placeholder (FR-20). */
 export function isCommentDeleted(comment: CommentResponse): boolean {
   return comment.deleted_at !== null || (comment.author === null && comment.body === null);

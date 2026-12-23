@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Avatar } from '@/components/ui';
+import { Avatar, TagList } from '@/components/ui';
 import type { PublicProfileResponse } from '@/types/account';
+import { profilePath } from '@shared/utils/paths';
 import { useFollowToggle } from '../hooks/useFollowToggle';
-import { profilePath } from '../utils/postFormat';
 import { FollowButton } from './FollowButton';
 
 export interface ProfileCardProps {
@@ -54,15 +54,7 @@ export function ProfileCard({ profile, isOwn, ownActions }: ProfileCardProps) {
         </div>
 
         {profile.bio ? <p className="aic-profile-card-bio">{profile.bio}</p> : null}
-        {profile.interest_tags.length > 0 ? (
-          <ul className="aic-tag-list" aria-label="Interests">
-            {profile.interest_tags.map((tag) => (
-              <li key={tag.id} className="aic-tag">
-                {tag.name}
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <TagList tags={profile.interest_tags} label="Interests" />
 
         <div className="aic-profile-stats">
           <Link to={`${base}/followers`} className="aic-profile-stat">

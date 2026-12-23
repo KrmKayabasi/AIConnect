@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ConfirmModal, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import { ConfirmModal, EmptyState, ErrorAlert, LoadMore } from '@/components/ui';
 import { useAuth } from '@features/account';
 import { SuggestedForYouWidget, WhoToFollowWidget } from '@features/recommendation';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import type { PostResponse } from '@/types/feed';
+import { flattenPages } from '@shared/utils/pages';
 import { deletePost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { FeedPostCard } from '../components/FeedPostCard';
@@ -13,7 +14,7 @@ import { InlineComposer } from '../components/InlineComposer';
 import { PostOwnerMenu } from '../components/PostOwnerMenu';
 import { PostCardSkeleton } from '../components/UserPostList';
 import { useHomeFeed } from '../hooks/feedQueries';
-import { flattenPages, removePostFromCaches } from '../utils/cacheHelpers';
+import { removePostFromCaches } from '../utils/cacheHelpers';
 
 interface HomeLocationState {
   postDeleted?: boolean;
@@ -28,12 +29,6 @@ export function HomePage() {
   const isDesktop = useMediaQuery('(min-width: 1200px)');
 
   const feedQuery = useHomeFeed(isAuthenticated);
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = feedQuery;
 
   const [postToDelete, setPostToDelete] = useState<PostResponse | null>(null);
   const [failedDeletePost, setFailedDeletePost] = useState<PostResponse | null>(null);
@@ -124,7 +119,7 @@ export function HomePage() {
             onRetry={() => void feedQuery.refetch()}
             isRetrying={feedQuery.isRefetching}
           />
-        ) : isAuthenticated && feedQuery.data && posts.length === 0 && !hasNextPage ? (
+        ) : isAuthenticated && feedQuery.data && posts.length === 0 && !feedQuery.hasNextPage ? (
           <div className="aic-card">
             <EmptyState
               title="Welcome to AI Connect"
@@ -151,7 +146,7 @@ export function HomePage() {
 
         {inlineWidgets}
 
-        {isAuthenticated && (posts.length > 1 || (feedQuery.data && hasNextPage)) ? (
+        {isAuthenticated && (posts.length > 1 || (feedQuery.data && feedQuery.hasNextPage)) ? (
           <div className="aic-home-feed" aria-label="Home feed posts">
             {posts.slice(1).map((post) => (
               <FeedPostCard
@@ -165,31 +160,11 @@ export function HomePage() {
               />
             ))}
 
-            {nextPageFailed ? (
-              <ErrorAlert
-                message="More posts did not load."
-                onRetry={() => void fetchNextPage()}
-                isRetrying={isFetchingNextPage}
-              />
-            ) : null}
-
-            {hasNextPage && !nextPageFailed ? (
-              <div className="aic-home-more">
-                <button
-                  type="button"
-                  className="btn aic-btn-surface"
-                  onClick={() => void fetchNextPage()}
-                  disabled={isFetchingNextPage}
-                  aria-busy={isFetchingNextPage || undefined}
-                >
-                  {isFetchingNextPage ? (
-                    <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-                  ) : (
-                    'Load more'
-                  )}
-                </button>
-              </div>
-            ) : null}
+            <LoadMore
+              query={feedQuery}
+              errorMessage="More posts did not load."
+              className="aic-home-more"
+            />
           </div>
         ) : null}
       </section>

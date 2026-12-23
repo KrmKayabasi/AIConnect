@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, ImagePlusIcon, LoadingSpinner, SparkleIcon } from '@/components/ui';
+import { Avatar, ImagePlusIcon, PendingLabel, SparkleIcon } from '@/components/ui';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
 import { createPost } from '../api/feedApi';
@@ -120,11 +120,9 @@ export function InlineComposer() {
             disabled={!canPost}
             aria-busy={submitting || undefined}
           >
-            {submitting ? (
-              <LoadingSpinner size="sm" variant="inherit" label="Posting…" showLabel inline />
-            ) : (
-              'Post'
-            )}
+            <PendingLabel pending={submitting} pendingLabel="Posting…">
+              Post
+            </PendingLabel>
           </button>
         </div>
       </div>

@@ -1,12 +1,14 @@
 import { Link } from 'react-router-dom';
-import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import { Avatar, EmptyState, ErrorAlert, LoadMore } from '@/components/ui';
 import {
   RECOMMENDATION_CONTENT_PAGE_SIZE,
   RECOMMENDATION_USERS_PAGE_SIZE,
 } from '@/config/recommendations';
 import { useAuth } from '@features/account';
-import { flattenPages, formatPostAge, profilePath } from '@features/feed';
+import { formatPostAge } from '@features/feed';
 import type { ContentRecommendation } from '@/types/recommendation';
+import { flattenPages } from '@shared/utils/pages';
+import { profilePath } from '@shared/utils/paths';
 import { WhoToFollowWidget } from '../components/WhoToFollowWidget';
 import { useInfiniteContentRecommendations } from '../hooks/recommendationQueries';
 
@@ -93,12 +95,6 @@ export function RecommendationsPage() {
     isAuthenticated,
     RECOMMENDATION_CONTENT_PAGE_SIZE,
   );
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = contentQuery;
 
   const items = flattenPages(contentQuery.data);
 
@@ -140,7 +136,7 @@ export function RecommendationsPage() {
           />
         ) : null}
 
-        {contentQuery.data && items.length === 0 && !hasNextPage ? (
+        {contentQuery.data && items.length === 0 && !contentQuery.hasNextPage ? (
           <div className="aic-card">
             <EmptyState
               title="No content recommendations yet"
@@ -165,31 +161,7 @@ export function RecommendationsPage() {
               <ContentRecommendationCard key={`${item.type}-${item.id}`} item={item} />
             ))}
 
-            {nextPageFailed ? (
-              <ErrorAlert
-                message="More recommendations did not load."
-                onRetry={() => void fetchNextPage()}
-                isRetrying={isFetchingNextPage}
-              />
-            ) : null}
-
-            {hasNextPage && !nextPageFailed ? (
-              <div className="d-flex justify-content-center">
-                <button
-                  type="button"
-                  className="btn aic-btn-surface"
-                  onClick={() => void fetchNextPage()}
-                  disabled={isFetchingNextPage}
-                  aria-busy={isFetchingNextPage || undefined}
-                >
-                  {isFetchingNextPage ? (
-                    <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-                  ) : (
-                    'Load more'
-                  )}
-                </button>
-              </div>
-            ) : null}
+            <LoadMore query={contentQuery} errorMessage="More recommendations did not load." />
           </div>
         ) : null}
       </section>
