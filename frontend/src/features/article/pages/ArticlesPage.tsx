@@ -1,3 +1,4 @@
+import { SectionArt } from '@/components/motion/SectionArt';
 import type { ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronDownIcon, EmptyState, ErrorAlert, LoadingSpinner, TagIcon } from '@/components/ui';
@@ -77,7 +78,8 @@ export function ArticlesPage() {
   return (
     <div className="aic-page-grid">
       <div className="aic-page-main aic-articles-main">
-        <header className="aic-page-header aic-page-header-lede">
+        <header className="aic-page-header aic-page-header-lede section-mast">
+          <SectionArt model="pages" />
           <div>
             <h1 className="aic-page-title">Articles</h1>
             <p className="aic-page-subtitle">

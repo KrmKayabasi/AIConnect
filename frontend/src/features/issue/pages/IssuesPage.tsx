@@ -1,3 +1,4 @@
+import { SectionArt } from '@/components/motion/SectionArt';
 import type { ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState, ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
@@ -65,7 +66,8 @@ export function IssuesPage() {
 
   return (
     <div className="aic-page-main aic-reading-column">
-      <header className="aic-page-header">
+      <header className="aic-page-header section-mast">
+        <SectionArt model="question" />
         <div>
           <h1 className="aic-page-title">Issues</h1>
           <p className="aic-card-text mb-0">Questions and proposed solutions from members.</p>

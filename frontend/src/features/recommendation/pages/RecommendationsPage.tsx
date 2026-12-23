@@ -1,3 +1,4 @@
+import { SectionArt } from '@/components/motion/SectionArt';
 import { Link } from 'react-router-dom';
 import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import {
@@ -105,13 +106,16 @@ export function RecommendationsPage() {
   return (
     <div className="aic-page-grid">
       <section className="aic-page-main" aria-labelledby="recommendations-title">
-        <header className="aic-page-header">
-          <h1 id="recommendations-title" className="aic-page-title">
-            Explore
-          </h1>
-          <p className="aic-page-subtitle">
-            Articles and issues picked from your tags and activity, and people worth following.
-          </p>
+        <header className="aic-page-header section-mast">
+          <SectionArt model="compass" />
+          <div>
+            <h1 id="recommendations-title" className="aic-page-title">
+              Explore
+            </h1>
+            <p className="aic-page-subtitle">
+              Articles and issues picked from your tags and activity, and people worth following.
+            </p>
+          </div>
         </header>
 
         {contentQuery.isPending ? (

@@ -1,3 +1,4 @@
+import { SectionArt } from '@/components/motion/SectionArt';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Action, ActionGroup, Collection, CommunityForm, Monogram, Panel } from '../components';
@@ -71,7 +72,8 @@ export function Directory() {
   return (
     <div className="aic-page-grid">
       <div className="aic-page-main">
-        <header className="aic-page-header aic-page-header-lede">
+        <header className="aic-page-header aic-page-header-lede section-mast">
+          <SectionArt model="people" />
           <div>
             <h1 className="aic-page-title">Communities</h1>
             <p className="aic-page-subtitle">

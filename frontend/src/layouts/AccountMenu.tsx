@@ -29,7 +29,7 @@ export function AccountMenu({ user, isLoggingOut, onLogout }: AccountMenuProps) 
         className="aic-account-trigger"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Account menu"
+        aria-label={`Account menu for ${user.initials}`}
         title={`${user.displayName} (@${user.username})`}
         onClick={() => setOpen((value) => !value)}
       >

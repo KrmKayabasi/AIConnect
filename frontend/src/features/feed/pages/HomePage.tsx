@@ -1,3 +1,4 @@
+import { SectionArt } from '@/components/motion/SectionArt';
 import { useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -81,10 +82,18 @@ export function HomePage() {
   return (
     <div className="aic-page-grid">
       <section className="aic-page-main" aria-labelledby="home-title">
-        <header className="aic-page-header">
-          <h1 id="home-title" className="aic-page-title">
-            Home
-          </h1>
+        <header className="aic-page-header home-orbit">
+          <div>
+            <h1 id="home-title" className="aic-page-title">
+              Home
+            </h1>
+            {user && (
+              <p className="mb-0">
+                Welcome back, <strong>{user.displayName}</strong>.
+              </p>
+            )}
+          </div>
+          <SectionArt model="pilot" />
         </header>
 
         {deletedBanner ? (

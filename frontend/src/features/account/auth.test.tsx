@@ -529,7 +529,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
 
     render(<TestAppShell initialEntries={['/']} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Account menu\b/ }));
     const logoutButton = screen.getByRole('menuitem', { name: 'Log out' });
     fireEvent.click(logoutButton);
 
@@ -653,7 +653,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     setAccessToken(null);
     vi.stubGlobal('fetch', setupActiveSessionFetch());
     const router2 = renderRealLayoutRouter(['/settings']);
-    fireEvent.click(await screen.findByRole('button', { name: 'Account menu' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Account menu\b/ }));
     const navLogout = screen.getByRole('menuitem', { name: 'Log out' });
     fireEvent.click(navLogout);
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
@@ -801,7 +801,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       expect(resolveBootMe).toBeDefined();
     });
     // Navbar must not display Log out before /users/me completes.
-    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Account menu\b/ })).not.toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Force logout' }));
@@ -814,7 +814,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       expect(screen.getByTestId('boot-status')).toHaveTextContent('guest');
     });
     expect(getAccessToken()).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Account menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Account menu\b/ })).not.toBeInTheDocument();
   });
 
   it('deduplicates rapid Log out clicks and ignores startup getMe 401 without firing onSessionExpired', async () => {
@@ -871,7 +871,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       </AuthProvider>,
     );
 
-    await screen.findByRole('button', { name: 'Account menu' });
+    await screen.findByRole('button', { name: /^Account menu\b/ });
     const rapidBtn = screen.getByRole('button', { name: 'Rapid programmatic logout' });
     fireEvent.click(rapidBtn);
     fireEvent.click(rapidBtn);
@@ -1838,7 +1838,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
     });
 
-    const navProfileLink = screen.getByRole('button', { name: 'Account menu' });
+    const navProfileLink = screen.getByRole('button', { name: /^Account menu\b/ });
     expect(navProfileLink).toHaveAttribute('title', 'Alperen K. Updated (@alperen)');
     expect(navProfileLink.querySelector('img')).toHaveAttribute(
       'src',
@@ -1930,7 +1930,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
 
     const router = renderRealLayoutRouter(['/profile/edit']);
     const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
-    const navProfileLink = screen.getByRole('button', { name: 'Account menu' });
+    const navProfileLink = screen.getByRole('button', { name: /^Account menu\b/ });
     expect(navProfileLink.querySelector('img')).toHaveAttribute(
       'src',
       'https://cdn.example.com/initial.webp',
@@ -1980,6 +1980,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
       expect(navProfileLink.querySelector('img')).toBeNull();
       expect(navProfileLink).toHaveTextContent('AK');
+      expect(navProfileLink).toHaveAccessibleName('Account menu for AK');
     });
   });
 
@@ -2047,7 +2048,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     const displayNameField = await screen.findByLabelText(/display name/i);
     fireEvent.change(displayNameField, { target: { value: 'Dirty Name' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Account menu\b/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
 
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();

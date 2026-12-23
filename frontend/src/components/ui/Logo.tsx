@@ -43,7 +43,7 @@ export function Logo({ variant = 'full', size = 32, className }: LogoProps) {
       style={{ fontSize: `${(size * 0.6).toFixed(2)}px` }}
     >
       {mark}
-      <span className="aic-logo-wordmark">aiconnect</span>
+      <span className="aic-logo-wordmark">ai connect</span>
     </span>
   );
 }

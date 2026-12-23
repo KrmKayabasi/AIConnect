@@ -20,6 +20,7 @@ import { useAuth } from '@features/account';
 import { TopbarSearch } from '@features/search';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { buildLoginRedirectUrl, isAuthRoutePath } from '@shared/utils/navigation';
+import { ThemeSwitch } from '@/components/motion/ThemeSwitch';
 import { AccountMenu } from './AccountMenu';
 
 interface NavItem {
@@ -191,6 +192,7 @@ export function MainLayout() {
         <TopbarSearch className="aic-topbar-search" icon={<SearchIcon />} />
 
         <div className="aic-topbar-end">
+          <ThemeSwitch />
           <Link to="/search" className="aic-topbar-icon aic-topbar-search-icon" aria-label="Search">
             <SearchIcon size={20} />
           </Link>

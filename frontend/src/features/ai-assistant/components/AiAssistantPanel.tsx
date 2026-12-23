@@ -1,5 +1,6 @@
+import { PilotBadge } from '@/components/motion/Mascot';
 import { useRef, useState } from 'react';
-import { ErrorAlert, LoadingSpinner, SparkleIcon } from '@/components/ui';
+import { ErrorAlert, LoadingSpinner } from '@/components/ui';
 import type { AIRequestKind, AIRequestResponse } from '@/types/ai';
 import type { ComposerAiController } from '../hooks/useComposerAi';
 import { AiNoticeCard } from './AiNoticeCard';
@@ -62,7 +63,7 @@ export function AiAssistantPanel({ ai }: AiAssistantPanelProps) {
     <section className="aic-card aic-ai-panel" aria-labelledby="ai-suggestions-title">
       <div className="aic-ai-panel-head">
         <h2 id="ai-suggestions-title" className="aic-card-title aic-ai-panel-title mb-0">
-          <SparkleIcon size={16} />
+          <PilotBadge anger={ai.error ? 1 : 0} />
           <span>AI assistant</span>
         </h2>
       </div>

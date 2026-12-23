@@ -1,3 +1,4 @@
+import { SectionArt } from '@/components/motion/SectionArt';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState, ErrorAlert, LoadingSpinner, TagPicker } from '@/components/ui';
 import { SEARCH_MAX_RESULT_WINDOW } from '@/config/search';
@@ -90,7 +91,8 @@ export function SearchPage() {
 
   return (
     <div className="aic-page-main aic-search-page">
-      <header className="aic-page-header">
+      <header className="aic-page-header section-mast">
+        <SectionArt model="lens" />
         <div>
           <h1 className="aic-page-title">Search</h1>
           <p className="aic-card-text mb-0">

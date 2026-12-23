@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { LoginRejected } from '@/components/motion/authReaction';
+import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ErrorAlert, FormField, InfoIcon, LoadingSpinner } from '@/components/ui';
 import {
@@ -53,6 +54,7 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     clearSessionExpired,
   } = useAuth();
   const navigate = useNavigate();
+  const reactToRejection = useContext(LoginRejected);
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const state = location.state as LoginLocationState | null;
@@ -222,6 +224,7 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           variant: 'warning',
         });
       } else if (parsed.status === 401 || parsed.code === 'invalid_credentials') {
+        reactToRejection();
         // UC-02 5a / US-02: one generic error for wrong credentials without revealing which field failed
         setPassword('');
         setTouched((prev) => ({ ...prev, password: false }));

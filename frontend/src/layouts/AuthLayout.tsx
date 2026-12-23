@@ -1,5 +1,9 @@
+import { useState } from 'react';
+import { Mascot } from '@/components/motion/Mascot';
+import { ThemeSwitch } from '@/components/motion/ThemeSwitch';
+import { LoginRejected } from '@/components/motion/authReaction';
 import { useQuery } from '@tanstack/react-query';
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { Logo } from '@/components/ui';
 import { getPlatformStats } from '@features/account';
 
@@ -38,6 +42,16 @@ function PlatformProof() {
 
 // Split auth shell: brand panel (top band below lg) + centered form column.
 export function AuthLayout() {
+  const { pathname } = useLocation();
+  return <AuthScene key={pathname} />;
+}
+
+function AuthScene() {
+  const [hidden, setHidden] = useState(false);
+  const [failures, setFailures] = useState(0);
+  function track(target: EventTarget) {
+    setHidden(target instanceof HTMLInputElement && target.autocomplete.endsWith('-password'));
+  }
   return (
     <div className="aic-auth">
       <aside className="aic-auth-panel">
@@ -45,14 +59,28 @@ export function AuthLayout() {
           <Logo size={32} />
         </Link>
 
+        <Mascot hidden={hidden} failures={failures} />
         <div className="aic-auth-pitch">
           <p className="aic-auth-headline">Where AI builders share what actually worked.</p>
           <PlatformProof />
         </div>
       </aside>
 
-      <main className="aic-auth-main">
-        <Outlet />
+      <main
+        className="aic-auth-main"
+        onFocusCapture={(e) => track(e.target)}
+        onInputCapture={(e) => track(e.target)}
+        onBlurCapture={() => setHidden(false)}
+      >
+        <ThemeSwitch />
+        <LoginRejected.Provider
+          value={() => {
+            setHidden(false);
+            setFailures((n) => n + 1);
+          }}
+        >
+          <Outlet />
+        </LoginRejected.Provider>
       </main>
     </div>
   );

@@ -1,3 +1,4 @@
+import { PilotBadge } from '@/components/motion/Mascot';
 import type { ReactNode } from 'react';
 
 export interface EmptyStateProps {
@@ -45,7 +46,9 @@ export function EmptyState({
         <div className="aic-empty-state-icon mx-auto mb-3" aria-hidden="true">
           {icon}
         </div>
-      ) : null}
+      ) : (
+        <PilotBadge />
+      )}
       <h2 className="h5 mb-2">{title}</h2>
       {description ? (
         <p className="text-body-secondary mb-0 mx-auto" style={{ maxWidth: '460px' }}>
