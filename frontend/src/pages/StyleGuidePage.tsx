@@ -281,8 +281,8 @@ export function StyleGuidePage() {
       {/* 02 Type & tokens */}
       <section id="tokens" className="mb-5 pb-4">
         <SectionHeading index="02" title="Type, spacing & shape">
-          Instrument Sans for the interface, JetBrains Mono for code, metrics and IDs. Both are
-          self-hosted. 4px spacing rhythm, 40px controls, pill buttons.
+          Geist for the interface, JetBrains Mono for code, metrics and IDs. Both are self-hosted.
+          4px spacing rhythm, 40px controls, pill buttons.
         </SectionHeading>
 
         <div className="row g-5">

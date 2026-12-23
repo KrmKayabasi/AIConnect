@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/instrument-sans';
+import '@fontsource-variable/geist';
 import '@fontsource-variable/jetbrains-mono';
 import { App } from '@/app/App';
 import '@/styles/index.scss';

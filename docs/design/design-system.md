@@ -96,7 +96,7 @@ In dark mode, surfaces get brighter step by step (bg → panel → wash) instead
 
 ### 3.3 Typography
 
-- **Sans:** `Instrument Sans Variable`, with a system-ui fallback.
+- **Sans:** `Geist Variable`, with a system-ui fallback.
 - **Mono:** `JetBrains Mono Variable` for code, metrics and identifiers.
 - Both fonts are self-hosted through `@fontsource-variable/*` and imported in `main.tsx`. The app makes no external font requests and works offline in the Docker demo.
 - No serif or italic display type.
