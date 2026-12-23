@@ -1,8 +1,8 @@
 # Production deployment (WBS-13.1b)
 
-AI Connect runs on one Azure virtual machine paid from the Azure for Students credit:
-`Standard_B2ms` (2 vCPUs, 8 GiB RAM) with Ubuntu 24.04. The whole Compose stack runs on it,
-behind Caddy; it needs about 3 GiB in use. Every push to the `prod` branch deploys
+AI Connect runs on one Hetzner Cloud server with 2 vCPUs and 4 GB RAM (e.g. CX23 or
+CPX22) and Ubuntu 24.04. The whole Compose stack runs on it, behind Caddy; it uses about
+2 GiB, and a 4 GiB swap file absorbs the image builds of a deploy. Every push to the `prod` branch deploys
 automatically after CI passes. The scripts work on any Ubuntu 24.04 server, x86-64 or arm64.
 
 ```
@@ -43,10 +43,10 @@ workflow by hand on `prod` with *skip_ci*.
 
 Done once; the server and secrets already exist after it.
 
-1. **Server.** In the Azure portal, create a virtual machine: Ubuntu Server 24.04 LTS,
-   `Standard_B2ms` (or another size with 8 GiB), user `ubuntu` with an SSH public key,
-   inbound ports 22, 80 and 443, a 64 GiB Standard SSD, auto-shutdown off. Its Standard
-   public IP stays the same across restarts.
+1. **Server.** In the Hetzner Cloud console, add a server: Ubuntu 24.04, a type with at
+   least 4 GB RAM, public IPv4, your SSH key, and a firewall that allows TCP 22, 80 and 443
+   (and UDP 443). Hetzner logs in as `root`: create the `ubuntu` user with sudo and the same
+   SSH key, then turn off root login (`PermitRootLogin no`).
 2. **Domain.** Point a DuckDNS name (e.g. `aiconnect.duckdns.org`) at the server's IP.
    `media.<name>.duckdns.org` resolves to the same IP without further set-up.
 3. **Repository on the server.** Create a read-only deploy key on the server and add it to

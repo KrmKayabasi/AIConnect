@@ -11,9 +11,9 @@
 #   they are reachable only on the Compose network.
 # - Uvicorn trusts X-Forwarded-For, so the sign-in rate limit (NFR-07) counts the visitor's
 #   address instead of Caddy's. Safe because only Caddy can reach the backend.
-# - Larger memory limits for the 8 GiB server. The backend gets 1.5 GiB: each Argon2 password
-#   check takes 64 MiB, and concurrent sign-ins pushed the 512 MiB demo limit into swap
-#   (tests/performance/RESULTS.md).
+# - Memory sized for a 4 GiB server (deploy/init-env.sh lowers the Elasticsearch and Kafka
+#   heaps in .env). The backend gets 1 GiB: each Argon2 password check takes 64 MiB, and
+#   concurrent sign-ins pushed the 512 MiB demo limit into swap (tests/performance/RESULTS.md).
 # - Log rotation on every service, so container logs cannot fill the disk.
 
 x-logging: &logging
@@ -63,7 +63,6 @@ services:
 
   elasticsearch:
     ports: !reset []
-    mem_limit: ${ELASTICSEARCH_MEMORY_LIMIT:-1536m}
     <<: *logging
 
   kafka:
@@ -83,7 +82,7 @@ services:
         "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
         "--proxy-headers", "--forwarded-allow-ips", "*",
       ]
-    mem_limit: ${BACKEND_MEMORY_LIMIT:-1536m}
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-1g}
     <<: *logging
 
   ai-worker:

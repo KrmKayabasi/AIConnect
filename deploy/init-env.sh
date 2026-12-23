@@ -47,6 +47,12 @@ set_value MINIO_ROOT_USER aiconnect_media
 set_value MINIO_ROOT_PASSWORD "$(secret 32)"
 set_value JWT_SECRET_KEY "$(secret 64)"
 
+# Sized for a 4 GiB server: the course dataset needs far less than the demo defaults.
+set_value ELASTICSEARCH_HEAP 384m
+set_value ELASTICSEARCH_MEMORY_LIMIT 768m
+set_value KAFKA_HEAP 256m
+set_value KAFKA_MEMORY_LIMIT 512m
+
 set_value AI_PROVIDER mock
 set_value SEED_ADMIN_USERNAME admin
 set_value SEED_ADMIN_EMAIL "admin@${app_domain}"
