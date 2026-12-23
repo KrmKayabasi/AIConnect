@@ -1748,7 +1748,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  // Fits both labels, so the change never moves the row.
   min-width: 7.5rem;
+  transition:
+    color 160ms ease-out,
+    background-color 160ms ease-out,
+    border-color 160ms ease-out,
+    transform 120ms ease-out;
+
+  &:active {
+    transform: scale(0.97);
+  }
 
   .aic-follow-label {
     display: inline-flex;
@@ -1756,13 +1766,45 @@
     gap: 0.375rem;
   }
 
-  .aic-follow-label-hover {
-    display: none;
+  // After a click: the new label settles in and the check draws itself.
+  &.is-animated .aic-follow-label {
+    animation: aic-follow-label-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  &.is-animated.aic-follow-btn-following .aic-icon path {
+    stroke-dasharray: 24;
+    animation: aic-follow-check-in 280ms 60ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    &:active {
+      transform: none;
+    }
+
+    &.is-animated .aic-follow-label,
+    &.is-animated.aic-follow-btn-following .aic-icon path {
+      animation: none;
+    }
+  }
+}
+
+@keyframes aic-follow-label-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+@keyframes aic-follow-check-in {
+  from {
+    stroke-dashoffset: 24;
   }
 }
 
 .btn-sm.aic-follow-btn {
-  min-width: 6.5rem;
+  min-width: 7.375rem;
 }
 
 // X-style: an ink pill to follow; Following is white with a hairline (Paper "FollowButton").
@@ -1781,33 +1823,19 @@
   font-weight: 700;
 }
 
+// Quiet on hover too: it opens a dialog, it does not unfollow by itself.
 .aic-follow-btn-following {
   --bs-btn-color: var(--aic-text);
   --bs-btn-bg: var(--aic-bg);
   --bs-btn-border-color: var(--aic-control-line);
-  font-weight: 700;
-  --bs-btn-hover-color: var(--aic-critical-on-soft);
-  --bs-btn-hover-bg: var(--aic-critical-soft);
-  --bs-btn-hover-border-color: var(--aic-critical-line);
-  --bs-btn-active-color: var(--aic-critical-on-soft);
-  --bs-btn-active-bg: var(--aic-critical-soft);
-  --bs-btn-active-border-color: var(--aic-critical-line);
+  --bs-btn-hover-color: var(--aic-text);
+  --bs-btn-hover-bg: var(--aic-wash);
+  --bs-btn-hover-border-color: var(--aic-control-line);
+  --bs-btn-active-color: var(--aic-text);
+  --bs-btn-active-bg: var(--aic-wash);
+  --bs-btn-active-border-color: var(--aic-control-line);
   --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
-
-  // Same width for both labels so the swap does not shift the layout.
-  &:hover .aic-follow-label,
-  &:focus-visible .aic-follow-label {
-    display: none;
-  }
-
-  &:hover .aic-follow-label-hover,
-  &:focus-visible .aic-follow-label-hover {
-    display: inline;
-  }
-}
-
-.aic-follow-btn[aria-busy='true'] {
-  opacity: 0.7;
+  font-weight: 700;
 }
 
 .aic-follow-error {

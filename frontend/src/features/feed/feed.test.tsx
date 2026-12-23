@@ -432,7 +432,10 @@ describe('Follow button (04)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Follow Mira Chen' }));
     expect(await screen.findByText('1,210')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Following Mira Chen' })).toBeInTheDocument();
+    // The label never offers Unfollow, so the pointer that clicked still reads "Following".
+    expect(screen.getByRole('button', { name: 'Following Mira Chen' })).toHaveTextContent(
+      /^Following$/,
+    );
   });
 
   it('asks for confirmation before unfollowing', async () => {
