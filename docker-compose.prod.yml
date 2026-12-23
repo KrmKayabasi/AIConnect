@@ -1,4 +1,4 @@
-# Production overlay for the Oracle Cloud server, on top of the demo overlay (WBS-13.1b).
+# Production overlay for the production server, on top of the demo overlay (WBS-13.1b).
 # Usage (deploy/deploy.sh runs exactly this):
 #   docker compose -f docker-compose.yml -f docker-compose.demo.yml -f docker-compose.prod.yml up -d
 #
@@ -11,7 +11,7 @@
 #   they are reachable only on the Compose network.
 # - Uvicorn trusts X-Forwarded-For, so the sign-in rate limit (NFR-07) counts the visitor's
 #   address instead of Caddy's. Safe because only Caddy can reach the backend.
-# - Larger memory limits for the 12 GB server. The backend gets 1.5 GiB: each Argon2 password
+# - Larger memory limits for the 8 GiB server. The backend gets 1.5 GiB: each Argon2 password
 #   check takes 64 MiB, and concurrent sign-ins pushed the 512 MiB demo limit into swap
 #   (tests/performance/RESULTS.md).
 # - Log rotation on every service, so container logs cannot fill the disk.

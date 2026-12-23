@@ -1,8 +1,9 @@
 # Production deployment (WBS-13.1b)
 
-AI Connect runs on one Oracle Cloud Always Free server: an Ampere A1 VM with 2 OCPUs, 12 GB
-RAM and Ubuntu 24.04 (arm64). The whole Compose stack runs on it, behind Caddy. Every push
-to the `prod` branch deploys automatically after CI passes.
+AI Connect runs on one Azure virtual machine paid from the Azure for Students credit:
+`Standard_B2ms` (2 vCPUs, 8 GiB RAM) with Ubuntu 24.04. The whole Compose stack runs on it,
+behind Caddy; it needs about 3 GiB in use. Every push to the `prod` branch deploys
+automatically after CI passes. The scripts work on any Ubuntu 24.04 server, x86-64 or arm64.
 
 ```
 Internet ──80/443──▶ Caddy (TLS, Let's Encrypt)
@@ -42,9 +43,10 @@ workflow by hand on `prod` with *skip_ci*.
 
 Done once; the server and secrets already exist after it.
 
-1. **Server.** In Oracle Cloud, create a `VM.Standard.A1.Flex` instance (2 OCPU, 12 GB,
-   Ubuntu 24.04, 100 GB boot volume, public IPv4). In its subnet's security list, add ingress
-   rules for TCP 80 and 443 from `0.0.0.0/0`.
+1. **Server.** In the Azure portal, create a virtual machine: Ubuntu Server 24.04 LTS,
+   `Standard_B2ms` (or another size with 8 GiB), user `ubuntu` with an SSH public key,
+   inbound ports 22, 80 and 443, a 64 GiB Standard SSD, auto-shutdown off. Its Standard
+   public IP stays the same across restarts.
 2. **Domain.** Point a DuckDNS name (e.g. `aiconnect.duckdns.org`) at the server's IP.
    `media.<name>.duckdns.org` resolves to the same IP without further set-up.
 3. **Repository on the server.** Create a read-only deploy key on the server and add it to
