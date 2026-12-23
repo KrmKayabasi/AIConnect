@@ -2,7 +2,7 @@
 
 **BLG 411E Software Engineering — Group Pentabytes**
 
-**Version 1.0 (Parts 1–2) · Documents WBS-1.5a, WBS-1.5b**
+**Version 1.0 (Parts 1–3) · Documents WBS-1.5a, WBS-1.5b, WBS-1.5c**
 
 ---
 
@@ -25,6 +25,7 @@ Sprint 8) adds the E2E, performance and security results and publishes the
 | 1.0 (Part 1) | 2026-12 | Strategy, environment, test cases (§3), E2E journeys and load profile (§4); results table left empty (§5). |
 | 1.0 (Part 2) | 2026-12-17 | Linked the §3 cases to the search, indexer and upload/scan test files from Sprints 6–7; added TS-82 (NFR-06 secret scan) and TS-83 (NFR-08 baseline scan / dependency audit); replaced the §4.1 journey list with a link to `tests/e2e/SCENARIOS.md`; filled §5 with the backend, frontend and docker CI results. |
 | 1.0 (Part 3 — security) | 2026-12-23 | Added §5.2 security results (NFR-02, NFR-03, NFR-05–08) verified on `main` `8b974b4`; split §5 into CI results (§5.1) and security results (§5.2); corrected TS-83's ZAP file reference to `tests/security/zap-rules.tsv`. |
+| 1.0 (Part 3 — E2E & perf) | 2026-12-23 | Marked J6/J7 implemented and added J8 in §4.1 (all eight Playwright journeys land, WBS-12.2c) and widened the a11y gate to J4–J7; recorded the E2E suite (§5.3) and the load-test/timing results (§5.4, WBS-12.3b); rewrote §2.4 to the eight CI jobs that now run (incl. `e2e`, `gitleaks`, `security-scan`, `backend-audit`); linked TS-51/52/70/73–75/77/81 to their landed files. |
 
 ## Table of Contents
 
@@ -45,6 +46,8 @@ Sprint 8) adds the E2E, performance and security results and publishes the
 5. [Results](#5-results)
    - 5.1 [CI suite results (Parts 1–2)](#51-ci-suite-results-parts-12)
    - 5.2 [Security results (WBS-12.3a)](#52-security-results-wbs-123a)
+   - 5.3 [E2E suite (WBS-12.2c)](#53-e2e-suite-wbs-122c)
+   - 5.4 [Performance results (WBS-12.3b)](#54-performance-results-wbs-123b)
 
 ---
 
@@ -93,7 +96,7 @@ the threshold fails the `backend-test` job and cannot merge.
 - **Integration and messaging tests** (outbox, Kafka, search) are reviewed by the
   messaging owners (Kerem, Alperen).
 - **E2E, performance and security suites** (WBS-12.2/12.3) are reviewed by the QA
-  owner for that sprint, with the whole team signing off the results in Part 2.
+  owner for that sprint, with the whole team signing off the results in Part 3.
 
 ---
 
@@ -114,7 +117,9 @@ AI tests use the **mock provider**, selected through the provider factory when n
 real API key is configured. It returns deterministic suggestions with no external
 network call, so AI request, suggestion, timeout and cancellation behaviour is
 testable offline and in CI; a configurable delay exercises the timeout path
-(NFR-13). The real provider is used only for the manual timing review in Part 2.
+(NFR-13). The real provider is used only for the manual timing review in Part 3
+(TS-77); for v1.0 it was not run, as no provider key was available within the free
+tier (R-10).
 
 ### 2.3 Seed data
 
@@ -136,16 +141,25 @@ Two deterministic datasets, both fixed here:
 CI provisions the stateful services (PostgreSQL, Redis, MinIO, Kafka,
 Elasticsearch) and runs the levels as separate jobs:
 
-| CI job | Level | Runner |
+| CI job | Level / role | Runner |
 | --- | --- | --- |
-| `backend-test` | Backend unit + integration + the coverage gate (NFR-27) | pytest |
-| `frontend` | Frontend unit | Vitest |
-| `docker` | Compose-contract integration | `unittest` |
-| (WBS-12.2) | E2E journeys | Playwright |
-| (WBS-12.3) | Performance, security scan, dependency audit | load tool / scanner / audit |
+| `backend-lint` | Backend lint + format check | Ruff |
+| `backend-test` | Backend unit + integration + the coverage gate (NFR-27); real Postgres, Redis, Kafka, Elasticsearch and MinIO service containers | pytest |
+| `backend-audit` | Backend dependency audit (NFR-08) | `pip-audit` |
+| `frontend` | Frontend lint, typecheck, Vitest unit + coverage, build, dependency audit (NFR-08) | Vitest / `npm audit` |
+| `docker` | Compose-contract validation, image build, integration tests | `unittest` |
+| `e2e` | E2E browser journeys (§4.1) against the `full` demo stack | Playwright (`make e2e`) |
+| `gitleaks` | Full-git-history secret scan (NFR-06) | gitleaks |
+| `security-scan` | OWASP ZAP baseline scan (NFR-08) — manual `workflow_dispatch` | `make security-scan` |
 
-The `backend-test` job is the gate every backend change must pass; the E2E,
-performance and security jobs are added as their suites land in Sprints 7–8.
+`backend-lint`, `backend-test`, `backend-audit`, `frontend`, `docker`, `e2e` and
+`gitleaks` run on every pull request and push to `main`; `backend-test` and `e2e`
+are the gates a change must pass. The `e2e` job runs Chromium on pull requests and
+adds Firefox and WebKit on pushes to `main`. `security-scan` (the ZAP baseline) is
+run on demand via `workflow_dispatch`. The performance load and timing tests
+(§4.2, §5.4) are **not** in CI: they need the full `make demo` stack and a
+~11-minute run, so they are run by hand on the demo setup and their results
+recorded in §5.4.
 
 ---
 
@@ -238,8 +252,8 @@ are out of this Must-level scope.
 
 | Case | Req. | Level | Steps | Expected | Test file |
 | --- | --- | --- | --- | --- | --- |
-| TS-51 | FR-51 | E2E | Keyword search across posts, articles, issues, communities, users | Paginated results across all types | `search/test_search_api.py`, `search/test_query_and_highlights.py`; E2E journey planned (WBS-12.2) |
-| TS-52 | FR-52 | E2E | Filter results by type, and by tag for articles/issues | Filters applied correctly | `search/test_search_api.py`; E2E journey planned (WBS-12.2) |
+| TS-51 | FR-51 | E2E | Keyword search across posts, articles, issues, communities, users | Paginated results across all types | `search/test_search_api.py`, `search/test_query_and_highlights.py`; E2E journey `j6-search.spec.ts` |
+| TS-52 | FR-52 | E2E | Filter results by type, and by tag for articles/issues | Filters applied correctly | `search/test_search_api.py`; E2E journey `j6-search.spec.ts` |
 | TS-53 | FR-53 | Integ | Create/edit/delete/archive content, then query | Index adds/updates/removes to match | `core/test_outbox_events.py`, `search/test_indexer.py`, `search/test_indexer_integration.py` |
 
 **Recommendation (D-11)**
@@ -272,18 +286,18 @@ are out of this Must-level scope.
 | Case | Req. | Level | Steps | Expected | Test file |
 | --- | --- | --- | --- | --- | --- |
 | TS-69 | NFR-03 | Sec | Call every write op without authorisation | Rejected; the matrix has a row for each mutating route | `core/test_authorization_matrix.py` |
-| TS-70 | NFR-04 | Sec | Store and render text containing HTML/script | Stored as entered; rendered as text/safe Markdown, raw HTML disabled, only http/https/mailto links | `core/test_markdown.py`, `core/test_sanitize.py`, `tests/security/xss_payloads.txt`; DAST scan planned (WBS-12.3) |
+| TS-70 | NFR-04 | Sec | Store and render text containing HTML/script | Stored as entered; rendered as text/safe Markdown, raw HTML disabled, only http/https/mailto links | `core/test_markdown.py`, `core/test_sanitize.py`, `tests/security/xss_payloads.txt`; ZAP baseline scan result in §5.2 |
 | TS-71 | NFR-05 | Sec | Upload wrong-type/oversized/renamed files; use an expired media link | Uploads rejected; expired link no longer serves | `post/test_media.py`, `core/test_upload_abuse.py`, `account/test_profiles.py`, `post/test_storage_integration.py`, `frontend/src/features/feed/utils/mediaRules.test.ts` |
 | TS-72 | NFR-07 | Sec | Exceed the sign-in and AI-request limits | 429 over the limit; succeeds after the window | `core/test_rate_limit.py` |
-| TS-73 | NFR-09 | Perf | 100 concurrent users on feed/read/non-media writes | p95 ≤ 300 ms | planned (WBS-12.3) |
-| TS-74 | NFR-10 | Perf | 100 concurrent users on search | p95 ≤ 500 ms | planned (WBS-12.3) |
-| TS-75 | NFR-11 | Perf | Upload a max-size image and a max-size video | Image p95 ≤ 2 s, video p95 ≤ 10 s | planned (WBS-12.3) |
+| TS-73 | NFR-09 | Perf | 100 concurrent users on feed/read/non-media writes | p95 ≤ 300 ms | `tests/performance/locustfile.py`; result in §5.4 |
+| TS-74 | NFR-10 | Perf | 100 concurrent users on search | p95 ≤ 500 ms | `tests/performance/locustfile.py`; result in §5.4 |
+| TS-75 | NFR-11 | Perf | Upload a max-size image and a max-size video | Image p95 ≤ 2 s, video p95 ≤ 10 s | `tests/performance/timing.py` (upload); result in §5.4 |
 | TS-76 | NFR-12 | Integ | Create/edit/approve then delete/archive content, timing the index | Searchable/removed within 5 s | `search/test_indexer_integration.py`; 5 s timing under load planned (WBS-12.3) |
-| TS-77 | NFR-13 | Integ | Run AI text/image/video requests; delay the mock past 60 s | Text/image ≤ 10 s, video ≤ 30 s; no answer in 60 s → *failed* | `ai_assistant/test_worker.py` (timeout); real-provider timing planned (WBS-12.3, Part 3) |
+| TS-77 | NFR-13 | Integ | Run AI text/image/video requests; delay the mock past 60 s | Text/image ≤ 10 s, video ≤ 30 s; no answer in 60 s → *failed* | `ai_assistant/test_worker.py` and `tests/performance/timing.py` (ai-timeout); timeout result in §5.4. Real-provider timing (`timing.py ai-real`) not run — no key within the free tier (R-10) |
 | TS-78 | NFR-22 | Integ | Take the model API, search and broker down; use core features | Account/post/feed/article/taxonomy/issue/community keep working; outbox backfills on recovery | `core/test_health.py`, `core/test_outbox_events.py`, `tests/integration/test_compose_profiles.py` |
 | TS-79 | NFR-24 | Integ | Deliver a duplicate event and force a processing failure | Same result as once; failed processing retried | `core/test_outbox_events.py`, `core/test_kafka.py`, `search/test_service.py` |
 | TS-80 | NFR-27 | — | Run the backend suite with coverage | Backend coverage ≥ 70%; the CI gate fails below it | CI coverage gate (WBS-12.1) |
-| TS-81 | NFR-28 | E2E | Run an AI request through to a post; inspect the provider payload | Nothing published without a member action; only the needed prompt/text/media sent | `ai_assistant/test_suggestions.py`; end-to-end proof planned (WBS-12.2) |
+| TS-81 | NFR-28 | E2E | Run an AI request through to a post; inspect the provider payload | Nothing published without a member action; only the needed prompt/text/media sent | `ai_assistant/test_suggestions.py`; end-to-end proof `j7-ai.spec.ts` (no post exists via the API before the explicit Publish) |
 | TS-82 | NFR-06 | Sec | Scan the whole repository for committed secrets (keys, credentials, signing keys) | No secrets found; config read from the environment; the CI gitleaks job passes | `.gitleaks.toml`, `.github/workflows/ci.yml` (gitleaks job), `core/test_config_and_core.py` |
 | TS-83 | NFR-08 | Sec | Run the baseline security scan and the dependency audits | No open high-severity findings at release; the CI audit jobs pass | `Makefile` (security-scan), `tests/security/zap-rules.tsv`, `.github/workflows/ci.yml` (security-scan, backend-audit, frontend); baseline scan result in §5.2 |
 
@@ -293,33 +307,39 @@ are out of this Must-level scope.
 
 ### 4.1 E2E journeys (WBS-12.2)
 
-Seven Playwright journeys run against the `full` stack seeded with the functional
-demo data (§2.3), each exercising one use case end to end through the browser. The
-per-journey starting data, steps, expected state after each step, and the TS/FR
-cases each covers are specified in
-[`tests/e2e/SCENARIOS.md`](../tests/e2e/SCENARIOS.md); the Playwright specs live in
-[`tests/e2e/journeys/`](../tests/e2e/journeys). Status as of Part 2:
+Eight Playwright journeys run against the `full` stack seeded with the functional
+demo data (§2.3), each exercising one use case end to end through the browser, and
+driven in CI by the `e2e` job (`make e2e`, §2.4). The per-journey starting data,
+steps, expected state after each step, and the TS/FR cases each covers are
+specified in [`tests/e2e/SCENARIOS.md`](../tests/e2e/SCENARIOS.md) (being brought in
+step with the J6–J8 specs); the Playwright specs in
+[`tests/e2e/journeys/`](../tests/e2e/journeys) are the source of truth. Status as of
+Part 3:
 
 | Journey | Covers | Status (spec file) |
 | --- | --- | --- |
 | J1 Sign-up and sign-in | UC-01, UC-02 | implemented (`j1-signup.spec.ts`) |
 | J2 Post and feed | UC-06, FR-11–21 | implemented (`j2-post.spec.ts`) |
 | J3 Article | FR-22–27 | implemented (`j3-article.spec.ts`) |
-| J4 Issue | FR-30–35 | implemented (`j4-issue.spec.ts`) |
-| J5 Community | FR-41–48 | implemented (`j5-community.spec.ts`) |
-| J6 Search | FR-51–53 | planned (WBS-12.2) |
-| J7 AI suggestion review | FR-57–69, NFR-28 | planned (WBS-12.2) |
+| J4 Issue | FR-30–35; NFR-18 | implemented (`j4-issue.spec.ts`) |
+| J5 Community | FR-41–48; NFR-18 | implemented (`j5-community.spec.ts`) |
+| J6 Search | FR-51–53; NFR-18 | implemented (`j6-search.spec.ts`) |
+| J7 AI suggestion review | FR-57–69, NFR-15, NFR-28; NFR-18 | implemented (`j7-ai.spec.ts`) |
+| J8 Account deletion | FR-14, FR-20, FR-10; NFR-17, NFR-29 | implemented (`j8-account-delete.spec.ts`) |
 
-The main screen of J4 (issue detail) and J5 (community feed) also runs an automated
-accessibility check that fails on serious/critical violations (NFR-18).
+The main screen of J4 (issue detail), J5 (community feed), J6 (search page) and J7
+(post composer with the AI panel) also runs an automated accessibility check
+(axe-core, `fixtures/axe.ts`) that fails on serious/critical violations (NFR-18).
 
 ### 4.2 Load-test request mix (WBS-12.3)
 
-The load test runs **100 concurrent simulated users** against the `full` stack on
-the 16 GB demo laptop, over the performance seed of §2.3 (200 users, 2,000
-follows, 10,000 posts; page size 20). The request mix is weighted to the real read
--heavy usage and separates the latency buckets of NFR-09 (≤ 300 ms) and NFR-10
-(≤ 500 ms):
+The load test runs **100 concurrent simulated users** against the production-like
+`make demo` stack (the demo memory limits of §2.1 — the setup the NFRs are stated
+for), over the performance seed of §2.3 (200 users, 2,000 follows, 10,000 posts;
+page size 20), ramped at 10 users/s and measured for 10 minutes after ramp-up. The
+mix is implemented in [`tests/performance/locustfile.py`](../tests/performance/locustfile.py),
+weighted to the real read-heavy usage, and separates the latency buckets of NFR-09
+(≤ 300 ms) and NFR-10 (≤ 500 ms):
 
 | Operation group | Share | Examples | Target (NFR) |
 | --- | --- | --- | --- |
@@ -329,19 +349,20 @@ follows, 10,000 posts; page size 20). The request mix is weighted to the real re
 
 Media uploads and AI requests are **not** part of the concurrent mix; their
 latency is measured by the dedicated timing tests TS-75 (NFR-11) and TS-77
-(NFR-13), because NFR-09 explicitly excludes media and search from the 300 ms
-bucket. The mix and the seed are fixed here; the setting owners confirm them in
-the PR.
+(NFR-13) in [`tests/performance/timing.py`](../tests/performance/timing.py),
+because NFR-09 explicitly excludes media and search from the 300 ms bucket. The
+measured results of the load test and the timing tests are in §5.4.
 
 ---
 
 ## 5. Results
 
-Part 2 records the results for the levels that already run in CI on `main`: the
+Part 2 records the results for the levels that already ran in CI on `main`: the
 backend unit and integration suite with its coverage gate, the frontend unit
-suite, and the image build (§5.1). Part 3 begins with the security results (§5.2,
-WBS-12.3a); the E2E and performance results (§4, and TS-73–75, TS-77, TS-81)
-follow in the rest of Part 3 (WBS-1.5c).
+suite, and the image build (§5.1). Part 3 adds the security results (§5.2,
+WBS-12.3a), the E2E suite (§5.3, WBS-12.2c) and the load-test and timing results
+(§5.4, WBS-12.3b). The one measurement still outstanding is the real-provider AI
+timing of TS-77, which needs a provider key within the free tier (R-10).
 
 ### 5.1 CI suite results (Parts 1–2)
 
@@ -368,6 +389,55 @@ Security verification for NFR-02, NFR-03, and NFR-05–08, run on `main` (commit
 | **NFR-07** Rate limiting | Redis fixed-window `429` + `Retry-After` and post-window recovery across login/IP/identifier, account deletion, and AI requests | `backend/tests/core/test_rate_limit.py`, `test_sessions.py`, `test_profiles.py`, `test_requests.py` | **Pass** |
 | **NFR-08** Dependency audit & ZAP baseline | `pip-audit`, `npm audit --audit-level=high`, OWASP ZAP baseline scan (`zap-rules.tsv`) against `full` & `demo` setups (`main` `8b974b4`) | CI `backend-audit`, `frontend`, `security-scan` (`make security-scan` / `demo`) | **Pass** (`0` vulns; ZAP: `0` High, `0` unignored Medium) |
 
+### 5.3 E2E suite (WBS-12.2c)
+
+The eight Playwright journeys of §4.1 (J1–J8) run against the `full` demo stack
+with the mock AI provider through the `e2e` CI job (`make e2e`). On pull requests
+the suite runs on Chromium (plus a 375 px mobile viewport); pushes to `main` and
+manual dispatch run it on Chromium, Firefox and WebKit. `e2e` is a **required
+status check on `main`**, so every merged commit has the eight journeys passing.
+Four journeys (J4–J7) also run the axe-core accessibility gate (NFR-18), failing on
+any serious or critical violation in the screen each owns; two known, pre-existing
+shell / post-card `label-content-name-mismatch` findings are scoped out and
+recorded in [`tests/e2e/SCENARIOS.md`](../tests/e2e/SCENARIOS.md).
+
+### 5.4 Performance results (WBS-12.3b)
+
+Run on **2026-12-19** (load test 16:17–16:28 UTC) at commit `67f2676`, on the
+`make demo` stack (demo dataset + performance seed: 200 members, 2,000 follows,
+10,000 posts, indexed). Load generator `locustio/locust:2.48.0`; 100 users ramped
+at 10/s, 10 minutes measured. Hardware: MacBook (Apple M5, 10 cores, 32 GiB RAM),
+Docker Desktop allotted 10 CPUs / 11.6 GiB. The full tables and the method are in
+[`tests/performance/RESULTS.md`](../tests/performance/RESULTS.md).
+
+**TS-73, TS-74 — 100 concurrent users (NFR-09, NFR-10):**
+
+| Bucket | NFR | Requests | Errors | p95 (ms) | Target p95 | Met |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| reads | NFR-09 | 13,149 | 18 (0.14%) | 165.6 | ≤ 300 | yes |
+| writes | NFR-09 | 5,478 | 6 (0.11%) | 165.2 | ≤ 300 | yes |
+| search | NFR-10 | 3,220 | 3 (0.09%) | 147.2 | ≤ 500 | yes |
+
+Throughput 37 requests/s over the measured window.
+
+**TS-75 — max-size uploads (NFR-11):** image (10 MiB) p95 **0.16 s** (≤ 2 s) — yes;
+video (100 MiB) p95 **1.36 s** (≤ 10 s) — yes. The client and stack share one
+laptop, so these omit real-network transfer.
+
+**TS-77 — AI timing (NFR-13):** the timeout path (mock provider, 60 s delay) ended
+one request *failed* with `timeout` at **60.57 s** (target: failed at 60–75 s) —
+yes. The real-provider timing was not run — no provider key within the free tier
+(R-10).
+
+No NFR-09, NFR-10, NFR-11 target or the NFR-13 timeout path was missed. The one
+finding: concurrent sign-ins (Argon2id, 64 MiB each) exhaust the demo backend's
+512 MiB limit, causing a ~28 s swap stall and some 503s in the first 90 s of the
+run. Sign-in is **not** part of the measured mix and the finding is filed as its
+own `bug` issue.
+
 ---
 
-*End of Test Specification v1.0 (Parts 1–2, plus the Part 3 security results in §5.2). The E2E and performance results in §5, and the `test-spec-v1.0` release, land in the rest of Part 3 (WBS-1.5c).*
+*End of Test Specification v1.0 (Parts 1–3). The eight E2E journeys (§5.3), the
+load-test and timing results (§5.4) and the security results (§5.2) are in; the
+real-provider AI timing of TS-77 and the `test-spec-v1.0` release tag are the only
+Part 3 items outstanding (WBS-1.5c).*
