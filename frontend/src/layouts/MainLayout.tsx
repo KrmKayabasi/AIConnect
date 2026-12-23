@@ -21,6 +21,7 @@ import { TopbarSearch } from '@features/search';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { buildLoginRedirectUrl, isAuthRoutePath } from '@shared/utils/navigation';
 import { AccountMenu } from './AccountMenu';
+import { ThemeToggle } from './ThemeToggle';
 
 interface NavItem {
   label: string;
@@ -274,8 +275,9 @@ export function MainLayout() {
             ) : null}
           </div>
 
-          {isDesktop ? (
-            <div className="aic-sidenav-footer">
+          <div className="aic-sidenav-footer">
+            <ThemeToggle showTip={isRail} />
+            {isDesktop ? (
               <button
                 type="button"
                 className="aic-topbar-icon aic-sidenav-collapse"
@@ -287,8 +289,8 @@ export function MainLayout() {
                 <PanelIcon />
                 {railTip('Expand navigation')}
               </button>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </nav>
 
         {isDesktop ? null : (

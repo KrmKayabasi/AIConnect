@@ -514,8 +514,88 @@ $aic-nav-exit-duration: 180ms;
 }
 
 .aic-sidenav-footer {
+  display: flex;
   flex-shrink: 0;
-  padding: 0.5rem 0.75rem 0.75rem;
+  flex-direction: column;
+  gap: 0.125rem;
+  align-items: flex-start;
+  padding: 0.5rem 0.6875rem 0.75rem 0.75rem;
+}
+
+// ---------------------------------------------------------------- dark mode switch
+
+.aic-sidenav-link.aic-theme-toggle {
+  padding-right: 0.8125rem;
+
+  .aic-switch {
+    margin-left: auto;
+    transition: opacity 160ms ease-out;
+  }
+}
+
+// Moon while light, sun while dark: one turns away as the other arrives.
+.aic-theme-toggle-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+
+  .aic-icon {
+    transition:
+      opacity $aic-nav-exit-duration ease-out,
+      transform $aic-nav-duration $aic-ease-out;
+  }
+
+  .aic-icon + .aic-icon {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transform: rotate(-60deg) scale(0.6);
+  }
+
+  [aria-checked='true'] > & {
+    .aic-icon:first-child {
+      opacity: 0;
+      transform: rotate(60deg) scale(0.6);
+    }
+
+    .aic-icon + .aic-icon {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+.aic-switch {
+  display: inline-flex;
+  flex: none;
+  width: 2.25rem;
+  height: 1.375rem;
+  padding: 0.1875rem;
+  border-radius: var(--aic-radius-pill);
+  background-color: var(--aic-muted);
+
+  &::before {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background-color: var(--aic-bg);
+    transition: transform $aic-nav-exit-duration $aic-ease-out;
+    content: '';
+  }
+
+  [aria-checked='true'] > & {
+    background-color: var(--aic-accent);
+
+    &::before {
+      background-color: #fff;
+      transform: translateX(0.875rem);
+    }
+  }
+}
+
+// For the moment the theme flips, so all surfaces change together (useTheme).
+.aic-theme-switching *:not(.aic-theme-toggle *) {
+  transition: none !important;
 }
 
 // Only when the column has to scroll: a line shows where the list is cut off.
@@ -541,7 +621,8 @@ $aic-nav-exit-duration: 180ms;
   }
 
   .aic-sidenav-label,
-  .aic-sidenav-heading {
+  .aic-sidenav-heading,
+  .aic-sidenav .aic-switch {
     opacity: 0;
   }
 
@@ -723,7 +804,10 @@ $aic-nav-exit-duration: 180ms;
   .aic-sidenav-group::before,
   .aic-sidenav-tip,
   .aic-sidenav-link > svg,
-  .aic-sidenav-collapse > svg {
+  .aic-sidenav-collapse > svg,
+  .aic-theme-toggle-icon .aic-icon,
+  .aic-switch,
+  .aic-switch::before {
     transition: none !important;
   }
 }
