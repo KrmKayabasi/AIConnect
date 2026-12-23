@@ -77,7 +77,7 @@ export function ActionBar({
 
       <button type="button" className="aic-action" onClick={onShare}>
         <ShareIcon />
-        Share
+        <span className="aic-action-label">Share</span>
       </button>
     </div>
   );

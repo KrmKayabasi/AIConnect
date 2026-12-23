@@ -50,6 +50,11 @@ export interface PostCardProps {
   /** Card layout only: control before the avatar (post detail puts a Back button here). */
   leading?: ReactNode;
   /**
+   * Card layout: where the time and the "edited" marker go. `header` (default) puts them after
+   * the handle; `footer` puts them at the right end of the action row (feed cards).
+   */
+  timePlacement?: 'header' | 'footer';
+  /**
    * Card layout: called for a click anywhere on the card that is not on a link, button, field or
    * video, as on X and Reddit (the feed opens the post). Keyboard users reach the post through
    * the timestamp link. A modifier click receives `newTab: true`.
@@ -127,6 +132,7 @@ export function PostCard({
   headerActions,
   as = 'article',
   leading,
+  timePlacement = 'header',
   onOpen,
 }: PostCardProps) {
   const handle = author.handle.replace(/^@+/, '');
@@ -157,6 +163,7 @@ export function PostCard({
 
   if (layout === 'card') {
     const opensOnClick = Boolean(onOpen);
+    const timeInFooter = timePlacement === 'footer';
     const handleCardClick = (event: MouseEvent<HTMLElement>) => {
       const target = event.target;
       if (
@@ -190,16 +197,21 @@ export function PostCard({
             <div className="aic-post-meta">
               <AuthorName author={author} href={authorHref} />
               <span className="aic-post-handle">@{handle}</span>
-              <span className="aic-post-time" aria-hidden="true">
-                ·
-              </span>
-              <Timestamp timestamp={timestamp} dateTime={dateTime} href={href} />
-              {edited ? (
-                <span className="aic-post-edited" title={editedTitle}>
-                  · edited
-                </span>
-              ) : null}
+              {timeInFooter ? null : (
+                <>
+                  <span className="aic-post-time" aria-hidden="true">
+                    ·
+                  </span>
+                  <Timestamp timestamp={timestamp} dateTime={dateTime} href={href} />
+                  {edited ? (
+                    <span className="aic-post-edited" title={editedTitle}>
+                      · edited
+                    </span>
+                  ) : null}
+                </>
+              )}
               {community ? <span className="aic-post-community">in {community}</span> : null}
+              {aiAssisted && timeInFooter ? <AiAssistedBadge /> : null}
             </div>
           </div>
           {headerActions || moreButton ? (
@@ -210,7 +222,7 @@ export function PostCard({
           ) : null}
         </header>
 
-        {aiAssisted ? (
+        {aiAssisted && !timeInFooter ? (
           <div>
             <AiAssistedBadge />
           </div>
@@ -220,7 +232,24 @@ export function PostCard({
 
         {attachments ? <div className="aic-post-attachments">{attachments}</div> : null}
 
-        {actions}
+        {timeInFooter ? (
+          <div className="aic-post-foot">
+            {actions}
+            <div className="aic-post-foot-time">
+              {edited ? (
+                <>
+                  <span className="aic-post-edited" title={editedTitle}>
+                    Edited
+                  </span>
+                  <span aria-hidden="true">·</span>
+                </>
+              ) : null}
+              <Timestamp timestamp={timestamp} dateTime={dateTime} href={href} />
+            </div>
+          </div>
+        ) : (
+          actions
+        )}
       </Root>
     );
   }

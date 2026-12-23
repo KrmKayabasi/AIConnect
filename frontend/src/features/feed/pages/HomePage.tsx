@@ -79,13 +79,11 @@ export function HomePage() {
     ) : null;
 
   return (
-    <div className="aic-page-grid">
+    <div className="aic-page-grid aic-home">
       <section className="aic-page-main" aria-labelledby="home-title">
-        <header className="aic-page-header">
-          <h1 id="home-title" className="aic-page-title">
-            Home
-          </h1>
-        </header>
+        <h1 id="home-title" className="visually-hidden">
+          Home
+        </h1>
 
         {deletedBanner ? (
           <div className="alert alert-success py-2 px-3 small mb-0" role="status">
@@ -114,7 +112,7 @@ export function HomePage() {
         {isAuthenticated ? <InlineComposer /> : null}
 
         {authLoading || (isAuthenticated && feedQuery.isPending) ? (
-          <div className="d-flex flex-column gap-3" aria-busy="true" aria-label="Loading home feed">
+          <div className="aic-home-feed" aria-busy="true" aria-label="Loading home feed">
             <PostCardSkeleton />
             <PostCardSkeleton />
             <PostCardSkeleton />
@@ -139,7 +137,7 @@ export function HomePage() {
             />
           </div>
         ) : isAuthenticated && posts.length > 0 ? (
-          <div className="d-flex flex-column gap-3" aria-label="Home feed first post">
+          <div className="aic-home-feed" aria-label="Home feed first post">
             <FeedPostCard
               post={posts[0]}
               headerActions={
@@ -154,7 +152,7 @@ export function HomePage() {
         {inlineWidgets}
 
         {isAuthenticated && (posts.length > 1 || (feedQuery.data && hasNextPage)) ? (
-          <div className="d-flex flex-column gap-3" aria-label="Home feed posts">
+          <div className="aic-home-feed" aria-label="Home feed posts">
             {posts.slice(1).map((post) => (
               <FeedPostCard
                 key={post.id}
@@ -176,7 +174,7 @@ export function HomePage() {
             ) : null}
 
             {hasNextPage && !nextPageFailed ? (
-              <div className="d-flex justify-content-center">
+              <div className="aic-home-more">
                 <button
                   type="button"
                   className="btn aic-btn-surface"

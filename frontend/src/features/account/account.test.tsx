@@ -441,7 +441,7 @@ describe('WBS-4.4a account pages and forms', () => {
       expect(
         await screen.findByText('Your eval set leaks if you dedupe after the split.'),
       ).toBeInTheDocument();
-      expect(screen.getByText('· edited')).toBeInTheDocument();
+      expect(screen.getByText('Edited')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Follow Mira Chen' })).toBeInTheDocument();
       expect(screen.getByText('1,208')).toBeInTheDocument();
       expect(screen.getByText('Retrieval')).toBeInTheDocument();

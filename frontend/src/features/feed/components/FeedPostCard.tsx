@@ -5,7 +5,8 @@ import type { PostResponse } from '@/types/feed';
 import { getPost } from '../api/feedApi';
 import {
   editedTooltip,
-  formatPostAge,
+  formatPostClock,
+  isLeadPost,
   postPath,
   profilePath,
   toPostAuthor,
@@ -19,7 +20,7 @@ export interface FeedPostCardProps {
   className?: string;
 }
 
-/** A `PostResponse` in the v4 feed card (home feed and profile lists). */
+/** A `PostResponse` in the v4 feed card (home feed, profile and community lists). */
 export function FeedPostCard({ post: initialPost, headerActions, className }: FeedPostCardProps) {
   const [post, setPost] = useState(initialPost);
   const [lastProp, setLastProp] = useState(initialPost);
@@ -41,7 +42,8 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
       author={author}
       authorHref={profilePath(post.author.username)}
       href={href}
-      timestamp={formatPostAge(post.created_at)}
+      timestamp={formatPostClock(post.created_at)}
+      timePlacement="footer"
       dateTime={post.created_at}
       edited={post.edited_at ? (editedTooltip(post) ?? true) : false}
       aiAssisted={post.ai_assisted}
@@ -66,7 +68,11 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
         />
       }
     >
-      {post.body ? <p className="aic-post-text-body">{post.body}</p> : null}
+      {post.body ? (
+        <p className={`aic-post-text-body ${isLeadPost(post) ? 'is-lead' : ''}`.trim()}>
+          {post.body}
+        </p>
+      ) : null}
     </PostCard>
   );
 }
