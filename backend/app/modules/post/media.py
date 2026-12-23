@@ -121,6 +121,8 @@ def delete_media(db: DbSession, *, media_id: uuid.UUID, requester_id: uuid.UUID)
         raise ConflictError("This media is attached to a post and cannot be deleted.")
     if media.article_id is not None:
         raise ConflictError("This image is used in an article and cannot be deleted.")
+    if media.community_id is not None:
+        raise ConflictError("This image is a community's cover and cannot be deleted.")
     storage.delete_objects([media.object_key])
     db.delete(media)
     db.commit()
@@ -167,7 +169,7 @@ def get_owned_media(
 
 
 class MediaNotUsable(Exception):
-    """An article names an upload it can't show. The message is safe to return to the author."""
+    """An article or a community names an upload it can't show. The message is safe to return."""
 
 
 def attach_article_media(
@@ -185,7 +187,7 @@ def attach_article_media(
             raise MediaNotUsable("An image in the text is not one of your uploads. Add it again.")
         if media.kind != MediaKind.IMAGE:
             raise MediaNotUsable("Only images can be added to an article.")
-        if media.post_id is not None or media.article_id not in (None, article_id):
+        if media.in_use and media.article_id != article_id:
             raise MediaNotUsable("An image in the text is already used elsewhere. Upload it again.")
     unused = [
         media for media in repository.get_article_media(db, [article_id]) if media.id not in rows
@@ -212,6 +214,44 @@ def article_media(
 def article_media_keys(db: DbSession, article_id: uuid.UUID) -> list[str]:
     """Object keys of an article's images, read before the article is deleted."""
     return [media.object_key for media in repository.get_article_media(db, [article_id])]
+
+
+def set_community_cover(
+    db: DbSession, *, owner_id: uuid.UUID, community_id: uuid.UUID, media_id: uuid.UUID | None
+) -> list[str]:
+    """Make the upload the community's cover, or remove the cover when `media_id` is None.
+
+    Runs inside the caller's transaction, which holds the community row's lock. The replaced
+    cover loses its row; returns its object key, which the caller deletes after its commit.
+    """
+    current = repository.get_community_covers(db, [community_id])
+    if media_id is not None and any(media.id == media_id for media in current):
+        return []
+    cover: Media | None = None
+    if media_id is not None:
+        cover = repository.get_media_for_update(db, [media_id]).get(media_id)
+        if cover is None or cover.owner_id != owner_id:
+            raise MediaNotUsable("The cover is not one of your uploads. Add it again.")
+        if cover.kind != MediaKind.IMAGE:
+            raise MediaNotUsable("Only an image can be a cover.")
+        if cover.in_use:
+            raise MediaNotUsable("This image is already used elsewhere. Upload it again.")
+    for media in current:
+        db.delete(media)
+    db.flush()  # the old cover leaves first: a community has only one
+    if cover is not None:
+        cover.community_id = community_id
+        db.flush()
+    return [media.object_key for media in current]
+
+
+def community_cover_urls(db: DbSession, community_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """A fresh time-limited URL per community (NFR-05); no entry for one without a cover."""
+    return {
+        media.community_id: storage.presigned_get_url(media.object_key)
+        for media in repository.get_community_covers(db, community_ids)
+        if media.community_id is not None
+    }
 
 
 def load_media_bytes(

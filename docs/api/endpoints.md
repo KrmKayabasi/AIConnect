@@ -1,6 +1,6 @@
 # Endpoint catalogue — WBS-3.3b
 
-AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04) and 23 December 2026 (article covers) · **Review draft**
+AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04) and 23 December 2026 (article and community covers) · **Review draft**
 
 This catalogue connects the [Requirements Specification](../requirement_spec_v1.0.md#21-functional-requirements)
 to resource endpoints for the nine backend modules. Read it with the
@@ -188,8 +188,8 @@ shared public APIs used by profiles and the upcoming feed.
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
-| POST | `/media` | Member | Multipart `file`: image or video | **201** `MediaResponse` (unattached) | `validation_error` | FR-11, FR-22, FR-57 |
-| DELETE | `/media/{media_id}` | Member, media owner | Unattached media UUID | **204**, no body | `forbidden`; `not_found`; `conflict` if attached to a post or article | FR-11, FR-22, FR-57 |
+| POST | `/media` | Member | Multipart `file`: image or video | **201** `MediaResponse` (unattached) | `validation_error` | FR-11, FR-22, FR-49, FR-57 |
+| DELETE | `/media/{media_id}` | Member, media owner | Unattached media UUID | **204**, no body | `forbidden`; `not_found`; `conflict` if attached to a post, article or community | FR-11, FR-22, FR-49, FR-57 |
 | POST | `/posts` | Member; also joined community member when `community_id` is supplied | `PostCreate {body?, media_ids?, community_id?, ai_suggestion_id?}` | **201** `PostResponse` | `validation_error`; `forbidden`; `not_found`; `conflict` | FR-11, FR-48, FR-68 |
 | GET | `/posts/{post_id}` | Member | Path post UUID | **200** `PostResponse` | `not_found` | FR-12 |
 | PATCH | `/posts/{post_id}` | Author | `PostUpdate {body?, ai_suggestion_id?}`; text/provenance only; at least one field | **200** `PostResponse` | `forbidden`; `not_found`; `validation_error`; `conflict` | FR-08, FR-13, FR-68 |
@@ -213,7 +213,7 @@ shared public APIs used by profiles and the upcoming feed.
 
 - `MediaResponse` contains `{id, kind, content_type, size_bytes, url}`; the signed
   URL expires. Uploads initially have no `post_id`. A post may attach only the
-  caller's valid media; media cannot belong to two posts, or to a post and an article. Attachment order follows
+  caller's valid media; a file has one use: a post, an article or a community cover. Attachment order follows
   `media_ids`. A cleanup job can remove abandoned uploads without a user endpoint.
 - Creating a post requires nonblank text or an attachment. Attachments are images
   and **at most one video**, mixed in any order. The image count/type/size and post-length
@@ -423,14 +423,14 @@ becomes the community ID when approved. The public resource name is `community`.
 | GET | `/communities/{community_id}/members` | Member | `C`; newest joined first | **200** `CursorPage[MemberResponse]` | `not_found` for unavailable community | FR-84 |
 | PUT | `/communities/{community_id}/members/{user_id}/role` | Community admin of this community | `CommunityRoleUpdate {role: member or admin}` | **200** `MembershipResponse`; repeating the current role has no effect | `forbidden`; `not_found` for unavailable community or non-member; `conflict` if it would demote the last community admin | FR-83, FR-86 |
 | DELETE | `/communities/{community_id}/members/{user_id}` | Community admin of this community | None | **204**, no body | `forbidden`; `not_found` for unavailable community or non-member; `conflict` if the target is a community admin (including the last one) | FR-84, FR-86 |
-| PATCH | `/communities/{community_id}` | Platform administrator or community admin of this community; approved community | `CommunityUpdate {name?, description?}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict`; `validation_error` | FR-09, FR-49 |
+| PATCH | `/communities/{community_id}` | Platform administrator or community admin of this community; approved community | `CommunityUpdate {name?, description?, cover_media_id?}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict`; `validation_error` | FR-09, FR-49 |
 | PUT | `/communities/{community_id}/status` | Platform administrator | `CommunityArchive {status: archived}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict` unless approved/already archived | FR-09, FR-50 |
 | DELETE | `/communities/{community_id}` | Platform administrator | None; the UI asks for confirmation (NFR-17) | **204**, no body; deletes the community with its memberships and community posts, with their media, likes and comments | `forbidden`; `not_found` | FR-09, FR-87 |
 
 **Community payloads and behavior**
 
-- `CommunityResponse` contains `{id, name, slug, description, status, member_count,
-  joined_by_me, my_role, created_at}`. `my_role` is the caller's community role:
+- `CommunityResponse` contains `{id, name, slug, description, cover_image_url, status,
+  member_count, joined_by_me, my_role, created_at}`. `my_role` is the caller's community role:
   `null` when not joined, otherwise `member` or `admin`. `CommunityRequestResponse`
   contains `{id, name, slug, description, status, requester, reviewer, reviewed_at,
   rejection_reason, created_at}`, visible only to requester or platform
@@ -447,6 +447,11 @@ becomes the community ID when approved. The public resource name is `community`.
   pending or approved community already holds it, also when a parallel request
   takes the slug first; a rename keeps the slug when only case or punctuation
   changes.
+- Cover: the client sends the image to `POST /media` and its `id` as `cover_media_id` in
+  `PATCH /communities/{community_id}`. It must be an unattached image upload of the caller;
+  anything else is a `validation_error` on `cover_media_id`. `null` removes the cover, and
+  leaving the field out keeps it. A replaced or removed cover is deleted. `cover_image_url`
+  is signed and expires (NFR-05), so clients never store it; it is `null` without a cover.
 - `MembershipResponse` contains `{community_id, user_id, role, joined_at}`.
   `MemberResponse` is `UserSummary` plus `role` and `joined_at`.
 - Statuses are exactly `pending`, `approved`, `rejected`, `archived`. Names are
@@ -461,7 +466,7 @@ becomes the community ID when approved. The public resource name is `community`.
   community. Anyone signed in can read an approved community/feed and its member
   list; only joined members can create its posts through `POST /posts` with
   `community_id`. The community feed is in the Post & Feed table.
-- A community admin, in their own community only, edits its name and description
+- A community admin, in their own community only, edits its name, description and cover
   (the name stays reserved under the rules above), promotes a member, demotes
   another admin or themselves while another admin remains, removes a member, and
   deletes any of its posts with their comments (`DELETE /posts/{post_id}`). An

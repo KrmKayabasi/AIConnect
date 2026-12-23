@@ -278,7 +278,7 @@ def create_post(
                         "media_ids",
                         "Every media attachment must exist and belong to the post author.",
                     )
-                if media_row.post_id is not None or media_row.article_id is not None:
+                if media_row.in_use:
                     raise validation_error(
                         "media_ids",
                         "One or more media attachments are already in use.",
@@ -588,7 +588,7 @@ def list_community_posts(
 
 
 def community_media_keys(db: Session, community_id: uuid.UUID) -> list[str]:
-    """MinIO keys of the media on a community's posts, read before the community is deleted.
+    """MinIO keys of a community's cover and its posts' media, read before it is deleted.
 
     Never commits; the caller deletes the objects after its own commit (FR-87).
     """

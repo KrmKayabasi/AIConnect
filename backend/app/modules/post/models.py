@@ -64,19 +64,21 @@ Index(
 
 
 class Media(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Uploaded MinIO object; attached to a post (with a position) or an article after upload."""
+    """Uploaded MinIO object; after upload it gets one use: in a post, an article or as a cover."""
 
     __tablename__ = "media"
     __table_args__ = (
         UniqueConstraint("post_id", "position"),
         CheckConstraint("(post_id IS NULL) = (position IS NULL)", name="position_iff_attached"),
         CheckConstraint("position >= 0", name="position_non_negative"),
-        CheckConstraint("post_id IS NULL OR article_id IS NULL", name="post_or_article"),
+        CheckConstraint("num_nonnulls(post_id, article_id, community_id) <= 1", name="one_use"),
         CheckConstraint("size_bytes > 0", name="size_bytes_positive"),
         Index(
             "ix_media_unattached_created",
             "created_at",
-            postgresql_where=text("post_id IS NULL AND article_id IS NULL"),
+            postgresql_where=text(
+                "post_id IS NULL AND article_id IS NULL AND community_id IS NULL"
+            ),
         ),
     )
 
@@ -90,6 +92,11 @@ class Media(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("articles.id", ondelete="CASCADE"),
         index=True,
     )
+    # Set on the cover image of a community, which has at most one (FR-49).
+    community_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("communities.id", ondelete="CASCADE"),
+        unique=True,
+    )
     position: Mapped[int | None] = mapped_column(SmallInteger)
     kind: Mapped[MediaKind] = mapped_column(string_enum(MediaKind, name="kind_valid", length=20))
     object_key: Mapped[str] = mapped_column(String(255), unique=True)
@@ -97,6 +104,11 @@ class Media(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     size_bytes: Mapped[int] = mapped_column(BigInteger)
 
     post: Mapped[Post | None] = relationship(back_populates="media")
+
+    @property
+    def in_use(self) -> bool:
+        """True once a post, an article or a community has taken the upload."""
+        return any((self.post_id, self.article_id, self.community_id))
 
 
 class Follow(CreatedAtMixin, Base):
