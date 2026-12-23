@@ -31,6 +31,7 @@ from app.core.errors import (
 from app.core.outbox import record_event
 from app.core.pagination import CursorPage, Page, decode_cursor, encode_cursor, iterate_by_id
 from app.modules.account.schemas import UserResponse
+from app.modules.post import MediaNotUsable, community_cover_urls, set_community_cover
 from app.modules.post import service as post_service
 
 from . import repository, schemas
@@ -340,12 +341,14 @@ def _community_responses(
     with _reading():
         counts = repository.member_counts(db, ids)
         roles = repository.roles_of(db, ids, viewer_id)
+        covers = community_cover_urls(db, ids)
     return [
         schemas.CommunityResponse(
             id=community.id,
             name=community.name,
             slug=community.slug,
             description=community.description,
+            cover_image_url=covers.get(community.id),
             status=community.status.value,
             member_count=counts.get(community.id, 0),
             joined_by_me=community.id in roles,
@@ -558,6 +561,7 @@ def update_community(
     data: schemas.CommunityUpdate,
 ) -> schemas.CommunityResponse:
     """A community admin of this community or a platform administrator edits it (FR-49)."""
+    unused_keys: list[str] = []
     with _transaction(db):
         community = _approved_community(db, community_id, lock=True)
         if user.role != "admin":
@@ -565,6 +569,13 @@ def update_community(
         rename = "name" in data.model_fields_set and data.name != community.name
         if rename and repository.name_taken(db, data.name, exclude_id=community.id):
             raise _name_conflict()
+        if "cover_media_id" in data.model_fields_set:
+            try:
+                unused_keys = set_community_cover(
+                    db, owner_id=user.id, community_id=community.id, media_id=data.cover_media_id
+                )
+            except MediaNotUsable as exc:
+                raise validation_error("cover_media_id", str(exc)) from None
 
         def write(slug: str | None) -> None:
             # A rolled-back savepoint expires the row, so every change is applied again.
@@ -588,6 +599,7 @@ def update_community(
             entity_id=community.id,
         )
         db.commit()
+    post_service.delete_media_objects(unused_keys, context=f"editing community {community_id}")
     return _community_response(db, community, user.id)
 
 

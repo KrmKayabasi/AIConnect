@@ -8921,6 +8921,17 @@
             "type": "string",
             "title": "Excerpt"
           },
+          "cover_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image Url"
+          },
           "type": {
             "type": "string",
             "const": "article",
@@ -8939,7 +8950,8 @@
           "published_at",
           "created_at",
           "edited_at",
-          "excerpt"
+          "excerpt",
+          "cover_image_url"
         ],
         "title": "ArticleRecommendation",
         "description": "Recommended published article summary with type discriminator (FR-54, FR-56)."
@@ -9010,6 +9022,13 @@
           "body_md": {
             "type": "string",
             "title": "Body Md"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/MediaResponse"
+            },
+            "type": "array",
+            "title": "Media"
           }
         },
         "type": "object",
@@ -9023,7 +9042,8 @@
           "published_at",
           "created_at",
           "edited_at",
-          "body_md"
+          "body_md",
+          "media"
         ],
         "title": "ArticleResponse"
       },
@@ -9102,6 +9122,17 @@
           "excerpt": {
             "type": "string",
             "title": "Excerpt"
+          },
+          "cover_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image Url"
           }
         },
         "type": "object",
@@ -9115,7 +9146,8 @@
           "published_at",
           "created_at",
           "edited_at",
-          "excerpt"
+          "excerpt",
+          "cover_image_url"
         ],
         "title": "ArticleSummary"
       },
@@ -9492,6 +9524,17 @@
             ],
             "title": "Description"
           },
+          "cover_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image Url"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -9538,6 +9581,7 @@
           "name",
           "slug",
           "description",
+          "cover_image_url",
           "status",
           "member_count",
           "joined_by_me",
@@ -9622,12 +9666,25 @@
             ],
             "title": "Description",
             "description": "Up to 500 characters; an empty string clears it."
+          },
+          "cover_media_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Media Id",
+            "description": "An unused image from the caller's `POST /media`; null removes the cover."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "CommunityUpdate",
-        "description": "Edit of an approved community's name or description (FR-49)."
+        "description": "Edit of an approved community's name, description or cover (FR-49)."
       },
       "ContentRecommendation": {
         "oneOf": [
