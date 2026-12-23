@@ -24,6 +24,7 @@ import { useArticle } from '../hooks/articleQueries';
 import { useArticleOutline } from '../hooks/useArticleOutline';
 import {
   articleEditPath,
+  articleImageUrls,
   articleListFilterPath,
   articlePath,
   formatArticleEditedTooltip,
@@ -260,7 +261,11 @@ export function ArticleDetailPage() {
           </header>
 
           <div ref={bodyRef}>
-            <MarkdownContent content={article.body_md} className="aic-article-detail-body" />
+            <MarkdownContent
+              content={article.body_md}
+              className="aic-article-detail-body"
+              imageUrls={articleImageUrls(article.media)}
+            />
           </div>
 
           {article.tags.length > 0 ? (

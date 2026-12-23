@@ -298,7 +298,7 @@ describe('Issues UI (WBS-7.2)', () => {
     renderApp(['/issues/new']);
 
     const titleInput = await screen.findByLabelText(/Title/i);
-    const bodyInput = screen.getByLabelText(/Description \(Markdown\)/i);
+    const bodyInput = screen.getByLabelText(/Description in Markdown/i);
 
     // Live preview updates immediately
     fireEvent.change(bodyInput, { target: { value: 'Compare **cosine** vs dot product.' } });
@@ -312,7 +312,7 @@ describe('Issues UI (WBS-7.2)', () => {
     // Empty title + zero tags shows field errors
     fireEvent.click(screen.getByRole('button', { name: 'Open issue' }));
     expect(screen.getByText('Title is required.')).toBeInTheDocument();
-    expect(screen.getByText('Choose at least 1 existing tag.')).toBeInTheDocument();
+    expect(screen.getByText('Add at least 1 tag.')).toBeInTheDocument();
 
     // Fill title and add 1..ISSUE_MAX_TAGS tags
     fireEvent.change(titleInput, { target: { value: 'New embedding dimension issue' } });

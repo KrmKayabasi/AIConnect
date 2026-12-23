@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { sameSortedTagIds, type MarkdownEditorTab } from '@/components/ui';
+import { sameSortedTagIds } from '@/components/ui';
 import type { TagResponse } from '@/types/article';
 import { ApiError } from '@shared/api/client';
 import { useLeaveGuard } from '@shared/hooks/useLeaveGuard';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { focusFirstInvalidField } from '@shared/utils/navigation';
 import { codePointLength } from '@shared/utils/validators';
+
+/** Text only, text beside its preview (wide screens), or preview only. */
+export type EditorView = 'write' | 'split' | 'preview';
 
 type BaseField = 'title' | 'body_md' | 'tag_ids';
 
@@ -29,6 +32,8 @@ export interface UseDocumentEditorOptions<Extra extends string> {
   submitBlocked: boolean;
   /** Saves, updates the caches and resolves with the path of the saved document. */
   save: (base: { title: string; body_md: string; tag_ids: string[] }) => Promise<string>;
+  /** Called when the writer leaves without saving. */
+  onDiscard?: () => void;
   /** Message for a failed save that isn't about one field. */
   describeError: (caught: unknown) => string;
 }
@@ -43,7 +48,7 @@ function textError(value: string, label: string, { min, max }: Limits): string |
 
 function tagsError(count: number, { min, max }: Limits): string | null {
   if (count < min) {
-    return `Choose at least ${min} existing tag.`;
+    return `Add at least ${min} ${min === 1 ? 'tag' : 'tags'}.`;
   }
   return count > max ? `Choose at most ${max} tags.` : null;
 }
@@ -61,6 +66,7 @@ export function useDocumentEditor<Extra extends string = never>({
   backHref,
   submitBlocked,
   save,
+  onDiscard,
   describeError,
 }: UseDocumentEditorOptions<Extra>) {
   type Field = BaseField | Extra;
@@ -76,7 +82,8 @@ export function useDocumentEditor<Extra extends string = never>({
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
   const [tags, setTags] = useState<TagResponse[]>(initialTags);
-  const [activeTab, setActiveTab] = useState<MarkdownEditorTab>('write');
+  const [chosenView, setView] = useState<EditorView>('split');
+  const view = !isDesktop && chosenView === 'split' ? 'write' : chosenView;
 
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
@@ -96,13 +103,14 @@ export function useDocumentEditor<Extra extends string = never>({
       return;
     }
     const fields = pendingFocusRef.current;
-    if (!isDesktop && fields[0] === 'body_md' && activeTab !== 'write') {
-      setActiveTab('write');
+    if (view === 'preview') {
+      // The fields are hidden there; come back once they are on screen.
+      setView('split');
       return;
     }
     pendingFocusRef.current = [];
     focusFirstInvalidField(formRef.current, fields);
-  }, [isSubmitting, focusSeq, activeTab, isDesktop]);
+  }, [isSubmitting, focusSeq, view]);
 
   // Page order, which is also the order the first invalid field is looked up in.
   const clientErrors: [Field, string | null][] = [
@@ -139,9 +147,6 @@ export function useDocumentEditor<Extra extends string = never>({
   };
 
   const focusFields = (fields: Field[]) => {
-    if (!isDesktop && fields[0] === 'body_md') {
-      setActiveTab('write');
-    }
     pendingFocusRef.current = fields;
     setFocusSeq((n) => n + 1);
   };
@@ -156,6 +161,7 @@ export function useDocumentEditor<Extra extends string = never>({
 
   const confirmDiscard = () => {
     setShowDiscard(false);
+    onDiscard?.();
     if (guard.isBlocked) {
       guard.proceed();
       return;
@@ -225,14 +231,15 @@ export function useDocumentEditor<Extra extends string = never>({
     submitError,
     dismissSubmitError: () => setSubmitError(null),
     body,
+    view,
+    setView,
+    isDesktop,
     cancel,
     errorOf,
     touch,
     clearApiError,
     titleProps: {
       name: 'title',
-      label: 'Title',
-      type: 'text' as const,
       value: title,
       maxLength: limits.title.max,
       onChange: (event: { target: { value: string } }) => {
@@ -240,7 +247,6 @@ export function useDocumentEditor<Extra extends string = never>({
         clearApiError('title');
       },
       onBlur: () => touch('title'),
-      hint: `${codePointLength(title)} / ${limits.title.max} characters.`,
       error: errorOf('title'),
       required: true,
     },
@@ -253,12 +259,8 @@ export function useDocumentEditor<Extra extends string = never>({
         clearApiError('body_md');
       },
       onBlur: () => touch('body_md'),
-      previewPlaceholder: 'Nothing to preview yet.',
       error: errorOf('body_md'),
       required: true,
-      isDesktop,
-      activeTab,
-      onTabChange: setActiveTab,
     },
     tagProps: {
       name: 'tag_ids',

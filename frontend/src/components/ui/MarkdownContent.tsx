@@ -29,7 +29,8 @@ function MarkdownLink({ href, children, node: _node, ...rest }: AnchorProps) {
 
 function MarkdownImage({ src, alt, node: _node, ...rest }: ImageProps) {
   void _node;
-  const safeSrc = isAllowedImageUrl(src);
+  // `blob:` can only come from `imageUrls`; one written in the text is already dropped.
+  const safeSrc = src?.startsWith('blob:') ? src : isAllowedImageUrl(src);
   if (!safeSrc) {
     return alt ? <span className="aic-md-blocked-image">{alt}</span> : null;
   }
@@ -69,6 +70,11 @@ export interface MarkdownContentProps {
   content: string;
   className?: string;
   emptyPlaceholder?: string;
+  /**
+   * Where to load images whose target is not a web address: uploads are written as
+   * `media:<id>` and the API sends a time-limited URL for each (NFR-05).
+   */
+  imageUrls?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -76,7 +82,12 @@ export interface MarkdownContentProps {
  * published article / issue views. Skips raw HTML (no `rehype-raw`) and restricts link
  * targets to `http`, `https`, and `mailto` (`http`/`https` for images).
  */
-export function MarkdownContent({ content, className, emptyPlaceholder }: MarkdownContentProps) {
+export function MarkdownContent({
+  content,
+  className,
+  emptyPlaceholder,
+  imageUrls,
+}: MarkdownContentProps) {
   const classes = ['aic-markdown', className ?? ''].filter(Boolean).join(' ');
 
   if (content.trim().length === 0 && emptyPlaceholder) {
@@ -92,7 +103,9 @@ export function MarkdownContent({ content, className, emptyPlaceholder }: Markdo
       <ReactMarkdown
         skipHtml
         remarkPlugins={REMARK_PLUGINS}
-        urlTransform={safeMarkdownUrl}
+        urlTransform={(url, key, node) =>
+          (key === 'src' && imageUrls?.[url.toLowerCase()]) || safeMarkdownUrl(url, key, node)
+        }
         components={MARKDOWN_COMPONENTS}
       >
         {content}

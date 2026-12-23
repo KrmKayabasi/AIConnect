@@ -25,7 +25,7 @@ export function DiscardChangesModal({ noun, ...props }: DiscardChangesModalProps
 /** Shown while the document to edit loads. */
 export function EditorLoading({ noun }: { noun: string }) {
   return (
-    <div className="aic-page-main aic-article-editor-shell">
+    <div className="aic-page-main">
       <div className="aic-card py-4" aria-busy="true" aria-label={`Loading ${noun} editor`}>
         <LoadingSpinner size="md" label={`Loading ${noun}...`} showLabel />
       </div>

@@ -1,14 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  BackIcon,
-  ErrorAlert,
-  FormField,
-  MarkdownSplitEditor,
-  SubmitActions,
-  TagPicker,
-} from '@/components/ui';
+import { Avatar, ChevronDownIcon, ErrorAlert } from '@/components/ui';
 import {
   ARTICLE_BODY_MAX_LENGTH,
   ARTICLE_BODY_MIN_LENGTH,
@@ -20,7 +13,7 @@ import {
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
 import {
-  DiscardChangesModal,
+  DocumentEditor,
   EditorLoading,
   EditorUnavailable,
   useDocumentEditor,
@@ -28,8 +21,10 @@ import {
 import type { ArticleResponse, TagResponse, TopicResponse } from '@/types/article';
 import { createArticle, updateArticle } from '../api/articleApi';
 import { articleKeys } from '../api/queryKeys';
+import { ArticleListPreview } from '../components/ArticleListPreview';
 import { useArticle, useArticleTags, useTopics } from '../hooks/articleQueries';
-import { articlePath, readingMinutes } from '../utils/articleFormat';
+import { useArticleImages } from '../hooks/useArticleImages';
+import { articlePath, draftCard, readingMinutes } from '../utils/articleFormat';
 
 export interface ArticleEditorPageProps {
   mode: 'create' | 'edit';
@@ -66,6 +61,9 @@ function ArticleEditorForm({
   const initialTopicId = initialArticle?.topic?.id ?? '';
   const [topicId, setTopicId] = useState(initialTopicId);
 
+  const { user } = useAuth();
+  const images = useArticleImages(initialArticle?.media);
+
   const editor = useDocumentEditor({
     mode,
     initial: initialArticle,
@@ -73,7 +71,7 @@ function ArticleEditorForm({
     bodyLabel: 'Article body',
     extra: {
       name: 'topic_id',
-      error: topicId ? null : 'Select a topic.',
+      error: topicId ? null : 'Choose a topic.',
       isDirty: topicId !== initialTopicId,
     },
     backHref: mode === 'edit' && initialArticle ? articlePath(initialArticle.id) : '/articles',
@@ -85,141 +83,122 @@ function ArticleEditorForm({
           ? await updateArticle(initialArticle.id, payload)
           : await createArticle(payload);
 
+      images.dropUnused(base.body_md);
       queryClient.setQueryData(articleKeys.detail(saved.id), saved);
       void queryClient.invalidateQueries({ queryKey: articleKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: articleKeys.userArticles(saved.author.id) });
       return articlePath(saved.id);
     },
+    onDiscard: images.discard,
     describeError: (caught) =>
       caught instanceof ApiError && caught.status === 403
         ? caught.detail || 'Only the author can edit this article.'
         : 'The article was not saved. Your draft text is kept; try again.',
   });
-  const { body: bodyMd, isSubmitting } = editor;
+  const { body, isSubmitting } = editor;
+  const topicError = editor.errorOf('topic_id');
 
   const topicChoices =
     initialArticle?.topic && !topics.some((topic) => topic.id === initialArticle.topic?.id)
       ? [initialArticle.topic, ...topics]
       : topics;
+  const topicName = topicChoices.find((topic) => topic.id === topicId)?.name;
 
-  const words = bodyMd.trim() ? bodyMd.trim().split(/\s+/).length : 0;
+  const words = body.trim() ? body.trim().split(/\s+/).length : 0;
+  const readTime = `${readingMinutes(body)} min read`;
+  const title = editor.titleProps.value;
 
   return (
-    <div className="aic-article-editor-shell">
-      <form ref={editor.formRef} onSubmit={editor.handleSubmit} noValidate>
-        <header className="aic-article-editor-bar">
-          <button
-            type="button"
-            className="aic-icon-button"
-            aria-label="Back"
-            onClick={editor.cancel}
-            disabled={isSubmitting}
-          >
-            <BackIcon size={18} aria-hidden="true" />
-          </button>
-          <div className="aic-article-editor-bar-title">
-            <h1>{mode === 'edit' ? 'Edit article' : 'New article'}</h1>
-            <span>{mode === 'edit' ? 'Published' : 'Not published yet'}</span>
-          </div>
-          <div className="aic-article-editor-header-actions">
-            <SubmitActions
-              submitLabel={mode === 'edit' ? 'Save changes' : 'Publish article'}
-              pendingLabel={mode === 'edit' ? 'Saving…' : 'Publishing…'}
-              pending={isSubmitting}
-              submitDisabled={taxonomyLoading}
-              onCancel={editor.cancel}
-            />
-          </div>
-        </header>
-
-        {taxonomyError ? (
+    <DocumentEditor
+      editor={editor}
+      noun="article"
+      heading={mode === 'edit' ? 'Edit article' : 'New article'}
+      submitLabel={mode === 'edit' ? 'Save changes' : 'Publish article'}
+      submitShort={mode === 'edit' ? 'Save' : 'Publish'}
+      pendingLabel={mode === 'edit' ? 'Saving…' : 'Publishing…'}
+      submitDisabled={taxonomyLoading}
+      alerts={
+        taxonomyError ? (
           <ErrorAlert
-            className="mb-3"
             title="Could not load topics or tags"
             message="Topics and tags are needed before saving. Your draft text is kept."
             onRetry={onRetryTaxonomy}
             isRetrying={taxonomyRefetching}
           />
-        ) : null}
-
-        {editor.submitError ? (
-          <ErrorAlert
-            className="mb-3"
-            message={editor.submitError}
-            onDismiss={editor.dismissSubmitError}
-          />
-        ) : null}
-
-        <div className="aic-article-editor-grid">
-          <div className="aic-article-sheet aic-article-editor-sheet">
-            <FormField
-              {...editor.titleProps}
-              id="article-title"
-              wrapperClassName="aic-article-editor-title"
-              disabled={isSubmitting}
-              placeholder="Title"
-            />
-
-            <p className="aic-article-editor-stats" aria-live="polite">
-              Markdown · {words.toLocaleString('en')} {words === 1 ? 'word' : 'words'} ·{' '}
-              {readingMinutes(bodyMd)} min read
-            </p>
-
-            <MarkdownSplitEditor
-              {...editor.bodyProps}
-              label="Markdown"
-              placeholder="Write your article in Markdown..."
-              disabled={isSubmitting}
-              rows={14}
-            />
-          </div>
-
-          <aside className="aic-card aic-article-settings" aria-labelledby="article-settings-title">
-            <h2 id="article-settings-title" className="aic-article-settings-title">
-              Article settings
-            </h2>
-            <FormField
-              as="select"
-              id="article-topic"
-              name="topic_id"
-              label="Topic"
-              wrapperClassName="mb-0"
-              value={topicId}
-              onChange={(event) => {
-                setTopicId(event.target.value);
-                editor.touch('topic_id');
-                editor.clearApiError('topic_id');
-              }}
-              onBlur={() => editor.touch('topic_id')}
-              error={editor.errorOf('topic_id')}
-              disabled={isSubmitting || taxonomyLoading}
-              required
-            >
-              <option value="">{taxonomyLoading ? 'Loading topics…' : 'Select a topic...'}</option>
-              {topicChoices.map((topic) => (
-                <option key={topic.id} value={topic.id}>
-                  {topic.name}
-                </option>
-              ))}
-            </FormField>
-
-            <TagPicker
-              {...editor.tagProps}
-              id="article-tag-select"
-              allTags={tags}
-              isLoading={taxonomyLoading}
-              disabled={isSubmitting}
-            />
-            <p className="aic-article-settings-hint">
-              The first image in your text is also the cover:{' '}
-              <code>![What it shows](https://…)</code>
-            </p>
-          </aside>
+        ) : null
+      }
+      topic={
+        <div className={`aic-editor-topic ${topicError ? 'is-invalid' : ''}`.trim()}>
+          <label htmlFor="article-topic" className="visually-hidden">
+            Topic (required)
+          </label>
+          {/* The pill shows the choice; the real select lies over it, invisible. */}
+          <span aria-hidden="true" className={topicName ? undefined : 'is-empty'}>
+            {taxonomyLoading ? 'Loading topics…' : (topicName ?? 'Choose a topic')}
+          </span>
+          <ChevronDownIcon />
+          <select
+            id="article-topic"
+            name="topic_id"
+            value={topicId}
+            required
+            disabled={isSubmitting || taxonomyLoading}
+            aria-invalid={topicError ? true : undefined}
+            aria-describedby="article-topic-error"
+            onChange={(event) => {
+              setTopicId(event.target.value);
+              editor.touch('topic_id');
+              editor.clearApiError('topic_id');
+            }}
+            onBlur={() => editor.touch('topic_id')}
+          >
+            <option value="">Choose a topic</option>
+            {topicChoices.map((topic) => (
+              <option key={topic.id} value={topic.id}>
+                {topic.name}
+              </option>
+            ))}
+          </select>
         </div>
-      </form>
-
-      <DiscardChangesModal noun="article" {...editor.discardProps} />
-    </div>
+      }
+      topicError={
+        <p id="article-topic-error" className="aic-editor-topic-error">
+          {topicError}
+        </p>
+      }
+      tags={tags}
+      tagsLoading={taxonomyLoading}
+      titlePlaceholder="Title"
+      bodyLabel="Article text in Markdown"
+      bodyPlaceholder="Write your article…"
+      stats={`${words.toLocaleString('en')} ${words === 1 ? 'word' : 'words'}`}
+      readTime={words ? readTime : undefined}
+      byline={
+        <div className="aic-editor-byline">
+          <Avatar
+            name={user?.displayName ?? ''}
+            initials={user?.initials}
+            src={user?.avatarUrl}
+            size="sm"
+            tone="accent"
+            decorative
+          />
+          <span>
+            <strong>{user?.displayName}</strong>
+            {topicName ? ` in ${topicName}` : ''}, {readTime}
+          </span>
+        </div>
+      }
+      aside={
+        <ArticleListPreview
+          title={title}
+          tag={editor.tagProps.selectedTags[0]?.name}
+          {...draftCard(body, images.editorImages.urls)}
+        />
+      }
+      guideNote="The first image in your article is also its cover in lists."
+      images={images.editorImages}
+    />
   );
 }
 

@@ -1,13 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  ErrorAlert,
-  FormField,
-  MarkdownSplitEditor,
-  SubmitActions,
-  TagPicker,
-} from '@/components/ui';
+import { Avatar, ErrorAlert } from '@/components/ui';
 import {
   ISSUE_BODY_MAX_LENGTH,
   ISSUE_BODY_MIN_LENGTH,
@@ -19,7 +13,7 @@ import {
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
 import {
-  DiscardChangesModal,
+  DocumentEditor,
   EditorLoading,
   EditorUnavailable,
   useDocumentEditor,
@@ -68,6 +62,7 @@ function IssueEditorForm({
   const [closedConflict, setClosedConflict] = useState(false);
   const issueClosedNow = closedConflict || liveStatus === 'closed';
 
+  const { user } = useAuth();
   const editor = useDocumentEditor({
     mode,
     initial: initialIssue,
@@ -105,76 +100,50 @@ function IssueEditorForm({
       );
     },
   });
-  const { isSubmitting } = editor;
+  const { body } = editor;
+  const words = body.trim() ? body.trim().split(/\s+/).length : 0;
 
   return (
-    <div className="aic-page-main aic-article-editor-shell">
-      <form ref={editor.formRef} onSubmit={editor.handleSubmit} noValidate>
-        <header className="aic-page-header">
-          <div>
-            <h1 className="aic-page-title">{mode === 'edit' ? 'Edit issue' : 'Open an issue'}</h1>
-            <p className="aic-card-text mb-0">
-              Describe the technical problem in Markdown and tag relevant topics.
-            </p>
-          </div>
-          <div className="aic-article-editor-header-actions">
-            <SubmitActions
-              submitLabel={mode === 'edit' ? 'Save changes' : 'Open issue'}
-              pendingLabel={mode === 'edit' ? 'Saving…' : 'Opening…'}
-              pending={isSubmitting}
-              submitDisabled={taxonomyLoading || issueClosedNow}
-              onCancel={editor.cancel}
-              cancelLabel={issueClosedNow ? 'Back to issue' : 'Cancel'}
-            />
-          </div>
-        </header>
-
-        {taxonomyError ? (
+    <DocumentEditor
+      editor={editor}
+      noun="issue"
+      heading={mode === 'edit' ? 'Edit issue' : 'New issue'}
+      submitLabel={mode === 'edit' ? 'Save changes' : 'Open issue'}
+      submitShort={mode === 'edit' ? 'Save' : 'Open'}
+      pendingLabel={mode === 'edit' ? 'Saving…' : 'Opening…'}
+      submitDisabled={taxonomyLoading || issueClosedNow}
+      cancelLabel={issueClosedNow ? 'Back to issue' : 'Cancel'}
+      readOnly={issueClosedNow}
+      alerts={
+        taxonomyError ? (
           <ErrorAlert
-            className="mb-3"
             title="Could not load tags"
             message="Tags are needed before saving. Your text is kept."
             onRetry={onRetryTaxonomy}
             isRetrying={taxonomyRefetching}
           />
-        ) : null}
-
-        {editor.submitError ? (
-          <ErrorAlert
-            className="mb-3"
-            message={editor.submitError}
-            onDismiss={issueClosedNow ? undefined : editor.dismissSubmitError}
+        ) : null
+      }
+      tags={tags}
+      tagsLoading={taxonomyLoading}
+      titlePlaceholder="What goes wrong?"
+      bodyLabel="Description in Markdown"
+      bodyPlaceholder="What did you see, what is your setup, and what have you tried?"
+      stats={`${words.toLocaleString('en')} ${words === 1 ? 'word' : 'words'}`}
+      byline={
+        <div className="aic-editor-byline">
+          <Avatar
+            name={user?.displayName ?? ''}
+            initials={user?.initials}
+            src={user?.avatarUrl}
+            size="sm"
+            tone="accent"
+            decorative
           />
-        ) : null}
-
-        <div className="aic-card aic-article-editor-card">
-          <FormField
-            {...editor.titleProps}
-            id="issue-title"
-            readOnly={isSubmitting || issueClosedNow}
-            placeholder="Why does recall drop on longer queries?"
-          />
-
-          <MarkdownSplitEditor
-            {...editor.bodyProps}
-            label="Description (Markdown)"
-            placeholder="Describe the observed behavior, setup, and what you tried..."
-            readOnly={isSubmitting || issueClosedNow}
-            rows={12}
-          />
-
-          <TagPicker
-            {...editor.tagProps}
-            id="issue-tag-select"
-            allTags={tags}
-            isLoading={taxonomyLoading}
-            disabled={isSubmitting || issueClosedNow}
-          />
+          <strong>{user?.displayName}</strong>
         </div>
-      </form>
-
-      <DiscardChangesModal noun="issue" {...editor.discardProps} />
-    </div>
+      }
+    />
   );
 }
 

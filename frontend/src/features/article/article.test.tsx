@@ -6,6 +6,13 @@ import { appRoutes } from '@/app/router';
 import { ARTICLE_MAX_TAGS } from '@/config/articles';
 import type { PublicProfileResponse, UserResponse } from '@/types/account';
 import type { ArticleResponse, ArticleSummary, TagResponse, TopicResponse } from '@/types/article';
+import type { MediaResponse } from '@/types/feed';
+import * as uploadApi from '@shared/api/upload';
+
+vi.mock('@shared/api/upload', async (importOriginal) => {
+  const actual = await importOriginal<typeof uploadApi>();
+  return { ...actual, uploadFile: vi.fn(actual.uploadFile) };
+});
 
 const AUTHOR_USER: UserResponse = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -97,6 +104,7 @@ function makeDetail(overrides: Partial<ArticleResponse> = {}): ArticleResponse {
   return {
     ...summary,
     body_md: '## Benchmark setup\n\nRun deterministic prompts with `seed=42`.',
+    media: [],
     ...overrides,
   };
 }
@@ -441,7 +449,7 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       const textarea = await screen.findByLabelText(/markdown/i);
       fireEvent.change(textarea, { target: { value: SHARED_MD } });
       fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
-      const previewEl = document.querySelector('.aic-article-preview-box .aic-markdown');
+      const previewEl = document.querySelector('.aic-editor-preview .aic-markdown');
       expect(previewEl).not.toBeNull();
       const previewHtml = previewEl?.innerHTML ?? '';
       expect(previewHtml).toContain('href="https://example.com/docs"');
@@ -632,11 +640,18 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
 
       cleanup();
 
-      // Desktop layout renders side-by-side without tablist
+      // Wide screens start side by side and can switch to either part
       mockDesktopViewport(true);
       renderApp(['/articles/new']);
-      expect(await screen.findByLabelText(/title/i)).toBeInTheDocument();
-      expect(screen.queryByRole('tablist', { name: 'Editor view' })).not.toBeInTheDocument();
+      expect(await screen.findByRole('tab', { name: 'Side by side' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(screen.getByLabelText(/title/i)).toBeVisible();
+      expect(screen.getByRole('region', { name: 'Preview' })).toBeVisible();
+      fireEvent.click(screen.getByRole('tab', { name: 'Write' }));
+      expect(screen.queryByRole('region', { name: 'Preview' })).not.toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'How it looks in lists' })).toBeInTheDocument();
     });
 
     it('maps 422 field errors with aria-describedby, switches Preview->Write to focus body_md, locks double-submit, and guards unsaved changes', async () => {
@@ -737,6 +752,93 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
         expect(router.state.location.pathname).toBe(`/articles/${createdArticle.id}`);
       });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('uploads an image, publishes its reference, retries a failure and deletes what is not used', async () => {
+      const media = (id: string): MediaResponse => ({
+        id,
+        kind: 'image',
+        content_type: 'image/png',
+        size_bytes: 3,
+        url: `https://storage.test/${id}.png?sig=1`,
+      });
+      const file = (name: string, type = 'image/png') => new File(['abc'], name, { type });
+      const uploads: ReturnType<typeof deferred<MediaResponse>>[] = [];
+      const upload = vi.mocked(uploadApi.uploadFile).mockImplementation(() => {
+        const next = deferred<MediaResponse>();
+        uploads.push(next);
+        return next.promise as Promise<never>;
+      });
+      const removed: string[] = [];
+      let payload: { body_md: string } | null = null;
+      const first = '11111111-1111-4111-8111-111111111111';
+      const second = '22222222-2222-4222-8222-222222222222';
+
+      installApi(AUTHOR_USER, (path, init) => {
+        if (path.endsWith('/articles') && init?.method === 'POST') {
+          payload = JSON.parse(String(init.body)) as { body_md: string };
+          return jsonResponse(
+            makeDetail({ id: 'art-img', body_md: payload.body_md, media: [media(first)] }),
+            201,
+          );
+        }
+        if (init?.method === 'DELETE') {
+          removed.push(path);
+          return jsonResponse(null, 204);
+        }
+        return undefined;
+      });
+      mockDesktopViewport(true);
+      renderApp(['/articles/new']);
+      const body = (await screen.findByLabelText(/markdown/i)) as HTMLTextAreaElement;
+      const publish = screen.getByRole('button', { name: 'Publish article' });
+      const pick = (picked: File) => {
+        fireEvent.click(screen.getByRole('button', { name: 'Image' }));
+        fireEvent.change(screen.getByTestId('editor-image-file'), { target: { files: [picked] } });
+      };
+
+      // A file the server would refuse never leaves the page
+      pick(file('notes.gif', 'image/gif'));
+      expect(screen.getByRole('alert')).toHaveTextContent(/JPEG, PNG or WebP/);
+      expect(screen.getByRole('button', { name: 'Add image' })).toBeDisabled();
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      expect(upload).not.toHaveBeenCalled();
+
+      // Publishing waits for the upload; a failed one can be tried again
+      pick(file('chart.png'));
+      fireEvent.change(screen.getByLabelText('What it shows'), { target: { value: 'A chart' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add image' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(publish).toBeDisabled();
+      await act(async () => uploads[0].reject(new Error('Network down.')));
+      expect(screen.getByRole('alert')).toHaveTextContent('chart.png was not uploaded.');
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await act(async () => uploads[1].resolve(media(first)));
+      expect(body.value).toContain(`![A chart](media:${first})`);
+      const preview = screen.getByRole('region', { name: 'Preview' });
+      expect(within(preview).getByRole('img', { name: 'A chart' })).toBeInTheDocument();
+
+      // Taken out of the text again: the upload is deleted once the article is saved
+      pick(file('other.png'));
+      fireEvent.click(screen.getByRole('button', { name: 'Add image' }));
+      await act(async () => uploads[2].resolve(media(second)));
+      fireEvent.change(body, { target: { value: `![A chart](media:${first})` } });
+      expect(publish).toBeEnabled();
+
+      fireEvent.change(screen.getByLabelText(/title/i), { target: { value: 'With a chart' } });
+      fireEvent.change(screen.getByLabelText(/^topic/i), { target: { value: TOPIC_EVAL.id } });
+      await pickTag(/^tags/i, TAG_LIST[0].name);
+      fireEvent.click(publish);
+
+      // The published page loads the image from the link the API sent
+      await waitFor(() =>
+        expect(screen.getByRole('img', { name: 'A chart' })).toHaveAttribute(
+          'src',
+          media(first).url,
+        ),
+      );
+      expect(payload).toMatchObject({ body_md: `![A chart](media:${first})` });
+      expect(removed).toEqual([expect.stringMatching(new RegExp(`/media/${second}$`))]);
     });
 
     it('prefills and patches in edit mode and blocks non-authors on /articles/:id/edit', async () => {

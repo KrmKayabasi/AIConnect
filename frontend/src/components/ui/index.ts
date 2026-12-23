@@ -37,8 +37,6 @@ export type { LoadingSpinnerProps, SpinnerSize, SpinnerVariant } from './Loading
 
 export { MarkdownContent } from './MarkdownContent';
 export type { MarkdownContentProps } from './MarkdownContent';
-export { MarkdownSplitEditor } from './MarkdownSplitEditor';
-export type { MarkdownEditorTab, MarkdownSplitEditorProps } from './MarkdownSplitEditor';
 export { TagPicker } from './TagPicker';
 export type { TagPickerProps } from './TagPicker';
 export { sameSortedTagIds } from './tagUtils';
@@ -107,6 +105,9 @@ export {
   SettingsIcon,
   ShareIcon,
   SolutionIcon,
+  CodeIcon,
+  ListIcon,
+  TableIcon,
   SparkleIcon,
   TagIcon,
   TextIcon,

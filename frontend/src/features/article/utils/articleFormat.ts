@@ -1,3 +1,4 @@
+import type { MediaResponse } from '@/types/feed';
 import { formatTimestampUtc } from '@shared/utils/date';
 
 export function articlePath(articleId: string): string {
@@ -51,4 +52,32 @@ export function headingSlug(text: string): string {
       .replace(/[^\p{L}\p{N}]+/gu, '-')
       .replace(/^-+|-+$/g, '') || 'section'
   );
+}
+
+/** Image target in the text to the time-limited address the API sent for it. */
+export function articleImageUrls(media: readonly MediaResponse[] = []): Record<string, string> {
+  return Object.fromEntries(media.map((item) => [`media:${item.id}`, item.url]));
+}
+
+/** First image and opening words of a draft, close to what the API puts in lists. */
+export function draftCard(
+  markdown: string,
+  imageUrls: Readonly<Record<string, string>>,
+): { cover: string | null; excerpt: string } {
+  const prose = markdown.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/`[^`\n]*`/g, ' ');
+  const targets = Array.from(prose.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)/g), (match) => match[1]);
+  const covers = targets.map((target) =>
+    /^https?:\/\//i.test(target) ? target : imageUrls[target.toLowerCase()],
+  );
+  const text = markdown
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*(#{1,6}|[-*+>]|\d+\.)\s+/gm, '')
+    .replace(/[*_`|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return {
+    cover: covers.find(Boolean) ?? null,
+    excerpt: text.length > 160 ? `${text.slice(0, 160).replace(/[\s.,;:]+\S*$/, '')}…` : text,
+  };
 }

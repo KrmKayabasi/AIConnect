@@ -11,6 +11,7 @@ import { CircleCheck } from 'runeicons-react/icons/CircleCheck';
 import { CircleDot } from 'runeicons-react/icons/CircleDot';
 import { CircleUser } from 'runeicons-react/icons/CircleUser';
 import { Clock } from 'runeicons-react/icons/Clock';
+import { Code } from 'runeicons-react/icons/Code';
 import { Compass } from 'runeicons-react/icons/Compass';
 import { Copy } from 'runeicons-react/icons/Copy';
 import { FileText } from 'runeicons-react/icons/FileText';
@@ -117,6 +118,28 @@ function Fullscreen({ size = 24 }: { size?: number }) {
   );
 }
 
+// Rune Icons has no list or table glyph; both are drawn on the same grid and stroke.
+function outline(d: string): Glyph {
+  return function Outline({ size = 24 }) {
+    return (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24">
+        <path
+          d={d}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  };
+}
+const List = outline('M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01');
+const Table = outline(
+  'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 10h18M3 15h18M12 10v10',
+);
+
 // Post actions
 export const ReplyIcon = createIcon(MessageCircle, 18, 'ReplyIcon');
 export const RepostIcon = createIcon(Repeat, 18, 'RepostIcon');
@@ -155,6 +178,9 @@ export const RetryIcon = createIcon(RotateCcw, 16, 'RetryIcon');
 export const TextIcon = createIcon(MessageSquareText, 17, 'TextIcon');
 export const ImageIcon = createIcon(Image, 17, 'ImageIcon');
 export const VideoIcon = createIcon(Video, 17, 'VideoIcon');
+export const CodeIcon = createIcon(Code, 18, 'CodeIcon');
+export const ListIcon = createIcon(List, 18, 'ListIcon');
+export const TableIcon = createIcon(Table, 18, 'TableIcon');
 export const ImagePlusIcon = createIcon(ImagePlus, 20, 'ImagePlusIcon');
 export const PlayIcon = createIcon(Play, 20, 'PlayIcon');
 export const PauseIcon = createIcon(Pause, 20, 'PauseIcon');

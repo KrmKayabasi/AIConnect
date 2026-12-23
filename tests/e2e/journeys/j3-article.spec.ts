@@ -24,7 +24,7 @@ test.describe('J3 — article journey', () => {
     await page.goto('/articles/new');
     await page.locator('#article-title').fill(title);
     await page
-      .getByPlaceholder('Write your article in Markdown...')
+      .locator('#article-body')
       .fill(`${bodyMarker}\n\nPublished during the J3 end-to-end journey.\n`);
 
     // Topic: pick the first real option; remember its name for the filter step.

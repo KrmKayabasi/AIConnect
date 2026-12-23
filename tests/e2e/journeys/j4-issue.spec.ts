@@ -29,7 +29,7 @@ test.describe('J4 — issue journey', () => {
     await page.goto('/issues/new');
     await page.locator('#issue-title').fill(title);
     await page
-      .getByPlaceholder('Describe the observed behavior, setup, and what you tried...')
+      .locator('#issue-body')
       .fill('Observed during the J4 end-to-end journey; steps and setup below.');
     // Tags: open the tag box and choose the first tag.
     await page.locator('#issue-tag-select').click();
