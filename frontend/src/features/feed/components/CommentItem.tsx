@@ -31,9 +31,14 @@ import { CommentForm } from './CommentForm';
 
 export interface CommentItemProps {
   postId: string;
+  /** Marks this member's comments with an Author label. */
+  postAuthorId?: string;
   comment: CommentResponse;
-  /** Nesting depth (0 = root comment, 1+ = replies). Indentation caps visually at depth 3. */
-  depth: number;
+  /**
+   * Who a reply answers, e.g. "@mira". Set when the parent is not the comment right above, since
+   * replies are not indented: a line joins the avatars instead.
+   */
+  replyingTo?: string;
   /** React Query key of the list holding this comment. */
   listQueryKey: QueryKey;
   /** React Query key of the parent comment's list so deleting a reply syncs its `reply_count`. */
@@ -75,8 +80,9 @@ function reconcileOwnRepliesCache(
 /** Single comment node with collapsible oldest-first replies, inline reply, edit and delete. */
 export function CommentItem({
   postId,
+  postAuthorId,
   comment,
-  depth,
+  replyingTo,
   listQueryKey,
   parentListQueryKey,
   onLocalUpdate,
@@ -434,219 +440,231 @@ export function CommentItem({
     repliesQuery.isFetchNextPageError ||
     Boolean(repliesQuery.hasNextPage);
 
+  // The toggle sits beside Reply; a deleted comment or an open edit form has no action row.
+  const actionsShown = !deleted && !editing && !deletedPendingSync;
+  const repliesToggle = showRepliesToggle ? (
+    <button
+      type="button"
+      className="aic-replies-toggle"
+      aria-expanded={repliesOpen}
+      aria-controls={repliesRegionId}
+      onClick={() => {
+        if (
+          !repliesOpen &&
+          repliesQuery.isSuccess &&
+          repliesQuery.dataUpdatedAt <= listUpdatedAt &&
+          mergedReplies.length !== comment.reply_count
+        ) {
+          void queryClient.invalidateQueries({
+            queryKey: feedKeys.replies(comment.id),
+            exact: true,
+          });
+        }
+        setRepliesOpen((open) => !open);
+      }}
+    >
+      {repliesOpen
+        ? 'Hide replies'
+        : visibleReplyCount === 1
+          ? 'View 1 reply'
+          : `View ${numberFormat.format(visibleReplyCount)} replies`}
+    </button>
+  ) : null;
+
   return (
     <li className="aic-comment-item">
-      {deleted ? (
-        <div className="aic-comment-placeholder">
-          <span className="aic-comment-deleted-tag">[deleted]</span>
-          <span className="aic-post-time" aria-hidden="true">
-            ·
-          </span>
-          <time
-            className="aic-post-time"
-            dateTime={comment.created_at}
-            title={formatPostTimestamp(comment.created_at)}
-          >
-            {formatPostAge(comment.created_at)}
-          </time>
-        </div>
-      ) : (
-        <div className="aic-comment-content">
-          <div className="aic-comment-head">
-            {author ? (
-              <Link
-                to={profilePath(author.username)}
-                className="d-inline-flex flex-shrink-0"
-                tabIndex={-1}
-                aria-hidden="true"
-              >
-                <Avatar
-                  name={authorName}
-                  src={author.avatar_url}
-                  size="sm"
-                  tone="accent"
-                  decorative
-                />
-              </Link>
+      <div className="aic-comment-row">
+        {deleted ? (
+          <div className="aic-comment-placeholder">
+            <span className="aic-comment-deleted-tag">[deleted]</span>
+            <span className="aic-post-time" aria-hidden="true">
+              ·
+            </span>
+            <time
+              className="aic-post-time"
+              dateTime={comment.created_at}
+              title={formatPostTimestamp(comment.created_at)}
+            >
+              {formatPostAge(comment.created_at)}
+            </time>
+          </div>
+        ) : (
+          <div className="aic-comment-content">
+            <div className="aic-comment-head">
+              {author ? (
+                <Link
+                  to={profilePath(author.username)}
+                  className="d-inline-flex flex-shrink-0"
+                  tabIndex={-1}
+                  aria-hidden="true"
+                >
+                  <Avatar
+                    name={authorName}
+                    src={author.avatar_url}
+                    size="sm"
+                    tone="accent"
+                    decorative
+                  />
+                </Link>
+              ) : null}
+
+              <div className="aic-comment-meta">
+                {author ? (
+                  <>
+                    <Link
+                      to={profilePath(author.username)}
+                      className="aic-comment-author aic-post-link"
+                    >
+                      {authorName}
+                    </Link>
+                    {author.id === postAuthorId ? (
+                      <span className="aic-comment-author-label">Author</span>
+                    ) : null}
+                    <span className="aic-post-handle">@{author.username}</span>
+                  </>
+                ) : null}
+                <span className="aic-post-time" aria-hidden="true">
+                  ·
+                </span>
+                <time
+                  className="aic-post-time"
+                  dateTime={comment.created_at}
+                  title={formatPostTimestamp(comment.created_at)}
+                >
+                  {formatPostAge(comment.created_at)}
+                </time>
+                {comment.edited_at ? (
+                  <span className="aic-post-edited" title={editedTooltip(comment)}>
+                    · edited
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
+            {replyingTo ? (
+              <p className="aic-comment-replying-to">Replying to {replyingTo}</p>
             ) : null}
 
-            <div className="aic-comment-meta">
-              {author ? (
-                <>
-                  <Link
-                    to={profilePath(author.username)}
-                    className="aic-comment-author aic-post-link"
-                  >
-                    {authorName}
-                  </Link>
-                  <span className="aic-post-handle">@{author.username}</span>
-                </>
-              ) : null}
-              <span className="aic-post-time" aria-hidden="true">
-                ·
-              </span>
-              <time
-                className="aic-post-time"
-                dateTime={comment.created_at}
-                title={formatPostTimestamp(comment.created_at)}
-              >
-                {formatPostAge(comment.created_at)}
-              </time>
-              {comment.edited_at ? (
-                <span className="aic-post-edited" title={editedTooltip(comment)}>
-                  · edited
-                </span>
-              ) : null}
-            </div>
-          </div>
+            {editing ? (
+              <div className="aic-comment-inline-form">
+                <CommentForm
+                  label="Edit comment"
+                  hideLabel
+                  initialValue={comment.body ?? ''}
+                  submitLabel="Save"
+                  submittingLabel="Saving…"
+                  requireChange
+                  autoFocus
+                  compact
+                  clearOnSuccess={false}
+                  onCancel={() => {
+                    restoreEditFocusRef.current = true;
+                    setEditing(false);
+                  }}
+                  onSubmit={handleEdit}
+                />
+              </div>
+            ) : (
+              <>
+                <p className="aic-comment-body">{comment.body}</p>
 
-          {editing ? (
-            <div className="aic-comment-inline-form">
-              <CommentForm
-                label="Edit comment"
-                hideLabel
-                initialValue={comment.body ?? ''}
-                submitLabel="Save"
-                submittingLabel="Saving…"
-                requireChange
-                autoFocus
-                compact
-                clearOnSuccess={false}
-                onCancel={() => {
-                  restoreEditFocusRef.current = true;
-                  setEditing(false);
-                }}
-                onSubmit={handleEdit}
-              />
-            </div>
-          ) : (
-            <>
-              <p className="aic-comment-body">{comment.body}</p>
-
-              {!deletedPendingSync ? (
-                <div className="aic-comment-actions">
-                  {isAuthenticated ? (
-                    <button
-                      ref={replyButtonRef}
-                      type="button"
-                      className="aic-comment-action"
-                      aria-label={`Reply to ${authorName}'s comment`}
-                      aria-expanded={replying}
-                      onClick={() => setReplying((open) => !open)}
-                    >
-                      Reply
-                    </button>
-                  ) : null}
-
-                  {isOwn ? (
-                    <>
+                {!deletedPendingSync ? (
+                  <div className="aic-comment-actions">
+                    {isAuthenticated ? (
                       <button
-                        ref={editButtonRef}
+                        ref={replyButtonRef}
                         type="button"
                         className="aic-comment-action"
-                        aria-label="Edit comment"
-                        onClick={() => {
-                          setReplying(false);
-                          setDeleteError(null);
-                          setEditing(true);
-                        }}
+                        aria-label={`Reply to ${authorName}'s comment`}
+                        aria-expanded={replying}
+                        onClick={() => setReplying((open) => !open)}
                       >
-                        Edit
+                        Reply
                       </button>
-                      <button
-                        type="button"
-                        className="aic-comment-action aic-comment-action-danger"
-                        aria-label="Delete comment"
-                        onClick={() => {
-                          setDeleteError(null);
-                          setConfirmDelete(true);
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
-            </>
-          )}
+                    ) : null}
 
-          {deleteError ? (
-            <ErrorAlert
-              className="mt-2"
-              variant={deletedPendingSync ? 'warning' : 'danger'}
-              message={deleteError}
-              onRetry={
-                deletedPendingSync
-                  ? () => void handleRetryDeleteSync()
-                  : canRetryDelete
-                    ? () => setConfirmDelete(true)
-                    : undefined
-              }
-              retryLabel={deletedPendingSync ? 'Refresh' : 'Retry'}
-              isRetrying={deletedPendingSync ? syncingAfterDelete : false}
-              onDismiss={deletedPendingSync ? undefined : () => setDeleteError(null)}
-            />
-          ) : null}
+                    {isOwn ? (
+                      <>
+                        <button
+                          ref={editButtonRef}
+                          type="button"
+                          className="aic-comment-action"
+                          aria-label="Edit comment"
+                          onClick={() => {
+                            setReplying(false);
+                            setDeleteError(null);
+                            setEditing(true);
+                          }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="aic-comment-action aic-comment-action-danger"
+                          aria-label="Delete comment"
+                          onClick={() => {
+                            setDeleteError(null);
+                            setConfirmDelete(true);
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    ) : null}
 
-          {replying ? (
-            <div className="aic-comment-inline-form">
-              <CommentForm
-                label={`Reply to ${authorName}`}
-                hideLabel
-                placeholder={`Reply to ${authorName}…`}
-                submitLabel="Reply"
-                submittingLabel="Replying…"
-                autoFocus
-                compact
-                clearOnSuccess
-                onCancel={() => {
-                  setReplying(false);
-                  replyButtonRef.current?.focus();
-                }}
-                onSubmit={handleCreateReply}
+                    {repliesToggle}
+                  </div>
+                ) : null}
+              </>
+            )}
+
+            {deleteError ? (
+              <ErrorAlert
+                className="mt-2"
+                variant={deletedPendingSync ? 'warning' : 'danger'}
+                message={deleteError}
+                onRetry={
+                  deletedPendingSync
+                    ? () => void handleRetryDeleteSync()
+                    : canRetryDelete
+                      ? () => setConfirmDelete(true)
+                      : undefined
+                }
+                retryLabel={deletedPendingSync ? 'Refresh' : 'Retry'}
+                isRetrying={deletedPendingSync ? syncingAfterDelete : false}
+                onDismiss={deletedPendingSync ? undefined : () => setDeleteError(null)}
               />
-            </div>
-          ) : null}
-        </div>
-      )}
+            ) : null}
 
-      {showRepliesToggle ? (
-        <div className="aic-comment-replies-bar">
-          <button
-            type="button"
-            className="aic-replies-toggle"
-            aria-expanded={repliesOpen}
-            aria-controls={repliesRegionId}
-            onClick={() => {
-              if (
-                !repliesOpen &&
-                repliesQuery.isSuccess &&
-                repliesQuery.dataUpdatedAt <= listUpdatedAt &&
-                mergedReplies.length !== comment.reply_count
-              ) {
-                void queryClient.invalidateQueries({
-                  queryKey: feedKeys.replies(comment.id),
-                  exact: true,
-                });
-              }
-              setRepliesOpen((open) => !open);
-            }}
-          >
-            {repliesOpen
-              ? 'Hide replies'
-              : visibleReplyCount === 1
-                ? 'View 1 reply'
-                : `View ${numberFormat.format(visibleReplyCount)} replies`}
-          </button>
-        </div>
-      ) : null}
+            {replying ? (
+              <div className="aic-comment-inline-form">
+                <CommentForm
+                  label={`Reply to ${authorName}`}
+                  hideLabel
+                  placeholder={`Reply to ${authorName}…`}
+                  submitLabel="Reply"
+                  submittingLabel="Replying…"
+                  autoFocus
+                  compact
+                  clearOnSuccess
+                  onCancel={() => {
+                    setReplying(false);
+                    replyButtonRef.current?.focus();
+                  }}
+                  onSubmit={handleCreateReply}
+                />
+              </div>
+            ) : null}
+          </div>
+        )}
+
+        {actionsShown ? null : repliesToggle ? (
+          <div className="aic-comment-replies-bar">{repliesToggle}</div>
+        ) : null}
+      </div>
 
       {repliesOpen && hasRepliesContent ? (
-        <div
-          id={repliesRegionId}
-          className={`aic-comment-replies ${depth >= 3 ? 'is-max-depth' : ''}`.trim()}
-        >
+        <div id={repliesRegionId} className="aic-comment-replies">
           {repliesQuery.isPending ? (
             <div className="py-2" aria-busy="true" aria-label="Loading replies">
               <LoadingSpinner
@@ -670,12 +688,15 @@ export function CommentItem({
 
           {mergedReplies.length > 0 ? (
             <ol className="aic-comment-list aic-comment-list-nested" aria-label="Replies">
-              {mergedReplies.map((reply) => (
+              {mergedReplies.map((reply, index) => (
                 <CommentItem
                   key={reply.id}
                   postId={postId}
+                  postAuthorId={postAuthorId}
                   comment={reply}
-                  depth={depth + 1}
+                  replyingTo={
+                    index === 0 ? undefined : author ? `@${author.username}` : 'a deleted comment'
+                  }
                   listQueryKey={feedKeys.replies(comment.id)}
                   parentListQueryKey={listQueryKey}
                   onLocalUpdate={(replyId, updater) =>

@@ -155,17 +155,6 @@
   line-height: 1.5;
 }
 
-.aic-post-text-lg {
-  font-size: var(--aic-text-body);
-  line-height: 1.5;
-}
-
-.aic-post-detail-time {
-  margin: 0;
-  color: var(--aic-muted);
-  font-size: var(--aic-text-small);
-}
-
 .aic-ai-badge {
   display: inline-flex;
   align-items: center;
@@ -500,25 +489,6 @@
 
 .aic-comment-skeleton {
   padding: 0.25rem 0;
-}
-
-.aic-icon-pill {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background-color: var(--aic-wash);
-  color: var(--aic-text);
-  @include aic-focus-ring;
-
-  &:hover {
-    background-color: var(--aic-line);
-  }
 }
 
 // Owner menu (Edit / Delete).
@@ -1927,39 +1897,6 @@
 }
 
 // ---------------------------------------------------------------- mini posts + skeletons
-
-.aic-mini-posts {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.aic-mini-post {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.625rem 0;
-  color: var(--aic-text);
-  text-decoration: none;
-
-  &:hover .aic-mini-post-text {
-    text-decoration: underline;
-  }
-}
-
-.aic-mini-post-text {
-  display: -webkit-box;
-  overflow: hidden;
-  font-size: var(--aic-text-small);
-  font-weight: 600;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.aic-mini-post-meta {
-  color: var(--aic-muted);
-  font-size: 0.75rem;
-}
 
 .aic-skeleton {
   display: block;

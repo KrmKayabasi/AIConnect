@@ -505,9 +505,30 @@ describe('Post detail (08)', () => {
 
     expect(await screen.findByText('Original text')).toBeInTheDocument();
     expect(screen.getByText('AI-assisted')).toBeInTheDocument();
-    expect(screen.getByText('· edited')).toHaveAttribute(
-      'title',
-      expect.stringMatching(/^Edited /),
+    expect(screen.getByText('Edited')).toHaveAttribute('title', expect.stringMatching(/^Edited /));
+  });
+
+  it('follows the author from the author row, but not on your own post', async () => {
+    const fetchMock = stubPosts(
+      [makePost(), makePost({ id: 'p2', author: { ...MIRA, followed_by_me: false } })],
+      (url, init) =>
+        url.endsWith(`/users/${MIRA.id}/followers/me`) && init?.method === 'PUT'
+          ? jsonResponse({ detail: 'Unavailable' }, 503)
+          : undefined,
+    );
+    const router = renderRoutes(detailRoutes, ['/posts/p1']);
+
+    expect(await screen.findByRole('button', { name: 'Back' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Follow / })).not.toBeInTheDocument();
+
+    await act(async () => {
+      await router.navigate('/posts/p2');
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Follow / }));
+    expect(await screen.findByText(/^Couldn't follow/)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(`/users/${MIRA.id}/followers/me`),
+      expect.objectContaining({ method: 'PUT' }),
     );
   });
 

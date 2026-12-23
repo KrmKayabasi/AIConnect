@@ -689,6 +689,10 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
     expect(replyItems).toHaveLength(2);
     expect(replyItems[0]).toHaveTextContent('First reply (oldest)');
     expect(replyItems[1]).toHaveTextContent('Second reply (newer)');
+
+    // Replies are not indented, so one that is not right under its parent says who it answers.
+    expect(replyItems[0]).not.toHaveTextContent('Replying to');
+    expect(replyItems[1]).toHaveTextContent('Replying to a deleted comment');
   });
 
   it('enforces COMMENT_MAX_LENGTH counter, renders comments strictly as plain text, and retains text on failed submit', async () => {

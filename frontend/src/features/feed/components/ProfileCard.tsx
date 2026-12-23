@@ -11,8 +11,6 @@ export interface ProfileCardProps {
   isOwn: boolean;
   /** Buttons for the signed-in user's own card (Edit profile, Settings, Sign out). */
   ownActions?: ReactNode;
-  /** Hide the bio and interests (post detail keeps the card short). */
-  compact?: boolean;
 }
 
 /**
@@ -22,7 +20,7 @@ export interface ProfileCardProps {
 // Exact counts (1,208), so a follow visibly adds one.
 const formatCount = (value: number) => value.toLocaleString('en-US');
 
-export function ProfileCard({ profile, isOwn, ownActions, compact = false }: ProfileCardProps) {
+export function ProfileCard({ profile, isOwn, ownActions }: ProfileCardProps) {
   const name = profile.display_name || profile.username;
   const follow = useFollowToggle({
     userId: profile.id,
@@ -55,8 +53,8 @@ export function ProfileCard({ profile, isOwn, ownActions, compact = false }: Pro
           </div>
         </div>
 
-        {!compact && profile.bio ? <p className="aic-profile-card-bio">{profile.bio}</p> : null}
-        {!compact && profile.interest_tags.length > 0 ? (
+        {profile.bio ? <p className="aic-profile-card-bio">{profile.bio}</p> : null}
+        {profile.interest_tags.length > 0 ? (
           <ul className="aic-tag-list" aria-label="Interests">
             {profile.interest_tags.map((tag) => (
               <li key={tag.id} className="aic-tag">

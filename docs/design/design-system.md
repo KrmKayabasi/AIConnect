@@ -147,6 +147,8 @@ Bootstrap `.btn` with pill radius and 600 weight, plus three theme-aware variant
 - **Top bar** (60px, full width, white): logo, a search pill (an icon below 768px), **+ Create**, notifications and the account avatar. Guests see Log in / Sign up.
 - **Left navigation** (244px, white): main sections, then Settings and Log out. Below 992px it becomes a drawer opened from the menu button.
 - **Canvas** (`--aic-panel`): pages place white cards (`.aic-card`, radius `xl`) in `.aic-page-grid`, a main column plus a 316px right rail from 1200px. Below 1200px the rail moves under the main column.
+- **New post** (`.aic-compose`, `styles/components/_composer.scss`): white canvas like the home feed, one framed composer and the "Ask AI" tasks in the rail. An open suggestion splits the frame: your text left (removals struck through), the AI's right (additions in green). Below 48rem of frame width the AI's part goes under the text.
+- **Post detail** (`.aic-detail` on top of `.aic-home`, `styles/components/_post-detail.scss`): the same white canvas. One image keeps its own shape, with no bars beside it. Replies are not indented: a line joins the avatars of a conversation, and a reply that is not right under its parent says "Replying to @name". The rail holds the author's bio, their other posts and Suggested for you.
 - **Buttons on cards:** primary actions (Post, Follow) are cobalt `.btn-primary`; neutral ones (Cancel, Following, Load more) use the filled `.aic-btn-surface`.
 
 ## 4. Components (`src/components/ui/`)
