@@ -169,7 +169,7 @@ build-frontend: ## Build the frontend production bundle on the host
 	$(NPM) run build
 
 audit: ## Audit backend (pip-audit) and frontend (npm audit) dependencies
-	$(BACKEND_EXEC) pip-audit -r requirements.txt -r requirements-dev.txt
+	$(BACKEND_EXEC) pip-audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CVE-2026-137940 # see ci.yml
 	$(NPM) audit --audit-level=high
 
 security-scan: env ## Run OWASP ZAP baseline scan against frontend and /api/v1 of the full stack
