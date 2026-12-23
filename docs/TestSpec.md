@@ -499,7 +499,7 @@ than restating the procedure.
 | RUN-01 | TS-01–50, 54–68 (unit) | Functional unit suites pass | 1063 passed, 3 skipped; coverage 94.92 % | Passed | CI run 50059619391 |
 | RUN-02 | TS-70/71 (frontend) + component units | Vitest suite passes | 24 test files passed | Passed | CI run 50059619391 (`frontend`) |
 | RUN-03 | TS-53, 56, 59, 61, 76, 78, 79, 93 (integration) | Cross-service suites pass | All green (real PG/Redis/Kafka/ES/MinIO) | Passed | CI run 50059619391 (`backend-test`, `docker`) |
-| RUN-04 | TS-51, 52, 81, 86–90, 95 (E2E, J1–J8) | Journeys pass in CI | 8 journeys pass; required check on `main` | Passed | `e2e` job (Chromium/Firefox/WebKit) |
+| RUN-04 | TS-51, 52, 81, 86–90, 95 (E2E, J1–J8) | Journeys pass in CI | 8 journeys pass; required check on `main` | Passed | CI run 50059619391 (`e2e`, `d462e85`; Chromium/Firefox/WebKit) |
 | RUN-05 | TS-82 (NFR-06) | No committed secrets | 278 commits scanned, 0 leaks | Passed | `gitleaks` job (`8b974b4`) |
 | RUN-06 | TS-69, 71, 72, 84, 85, 92 | Authz/upload/rate-limit/hash/token/degradation hold | All green | Passed | `backend-test` security suites (`8b974b4`) |
 | RUN-07 | TS-70, 83 (NFR-04, NFR-08) | No high-severity DAST finding | ZAP baseline: 0 High, 0 unignored Medium | Passed | `security-scan` (`make security-scan`, `8b974b4`) |
