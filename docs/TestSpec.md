@@ -10,12 +10,12 @@
 | **Group name / number** | Pentabytes |
 | **Group members** | Alperen Kara — 150230048, Kerem Kayabaş — 150240032, Oğuzhan Gündoğdu — 150230025, Ali Mert Kaya — 150240022, Sami Kaan Tamer — 150220026 |
 | **Instructors** | Tolga Ovatman, Ayşe Tosun Kühn |
-| **Submission date** | [YYYY-MM-DD] |
+| **Submission date** | 2026-12-28 |
 | **Document version** | 1.0 (Parts 1–3 — WBS-1.5a, WBS-1.5b, WBS-1.5c) |
 
 > Reuse requirement (`FR-##`, `NFR-##`) and use-case (`UC-##`) IDs from the
 > [Requirements Specification](requirement_spec_v1.0.md) and component IDs
-> (`D-##`) from the Design Specification. Each test keeps a stable `TS-##` ID from
+> (`D-##`) from the [Design Specification](design_spec_v1.0.md). Each test keeps a stable `TS-##` ID from
 > planning (§2–§3) through execution (§4). The specification links to the
 > requirement spec and the test folders rather than copying them.
 
@@ -26,11 +26,11 @@
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 |---|---|---|---|---|---|
 | 1.0 (Part 1) | 2026-12 | Pentabytes | §1, §2, §3 | Added | Test strategy, environment, functional and NFR test cases, E2E journeys and load profile; results left empty. |
-| 1.0 (Part 2) | 2026-12-17 | Pentabytes | §2.4, §3, §4.1 | Updated | Linked the §2.3/§3 cases to the search, indexer and upload/scan test files (Sprints 6–7); added the secret-scan (TS-82) and audit/baseline-scan (TS-83) cases; recorded the backend, frontend and docker CI results. |
+| 1.0 (Part 2) | 2026-12-17 | Pentabytes | §2.4, §3, §4.1 | Updated | Linked §2.3/§3 cases to the landed test files; added the secret-scan (TS-82) and audit/baseline-scan (TS-83) cases; recorded the backend/frontend/docker CI results. |
 | 1.0 (Part 3 — security) | 2026-12-23 | Pentabytes | §3.1, §4.3 | Added | Security results for NFR-02, NFR-03 and NFR-05–08, verified on `main` `8b974b4`. |
 | 1.0 (Part 3 — E2E & perf) | 2026-12-23 | Pentabytes | §2.1, §3.2–§3.4, §4 | Updated | All eight Playwright journeys (WBS-12.2c) implemented; load-test and timing results recorded (WBS-12.3b); CI job list brought current. |
 | 1.0 (Part 3 — NFR coverage) | 2026-12-23 | Pentabytes | §3 | Added | Cases for the remaining measurable NFRs (NFR-01, NFR-02, NFR-15–18, NFR-20, NFR-21, NFR-23, NFR-25, NFR-26, NFR-29, NFR-30), so every measurable NFR has a mapped case. |
-| 1.0 (Part 3 — template) | 2026-12-23 | Pentabytes | All | Updated | Restructured the document onto the course Test Specification template: Cover Page, Test Plan with black-box equivalence partitioning and white-box sections, Additional Tests, and Test Results with execution Run IDs. All Part 1–3 content preserved. |
+| 1.0 (Part 3 — template) | 2026-12-23 | Pentabytes | All | Updated | Restructured onto the course Test Specification template (Cover Page, Test Plan, Additional Tests, Results with execution Run IDs); all Part 1–3 content preserved. |
 | 1.0 (Part 3 — fault injection) | 2026-12-23 | Pentabytes | §4.1–§4.3 | Added | Manual fault injection results for NFR-21–23 (WBS-12.2d), run on the demo overlay at `8b974b4` on 2026-12-20. |
 
 ---
@@ -59,26 +59,23 @@
 
 ## 1. Introduction
 
-This document defines how **AI Connect** is tested: the test strategy and levels,
-the test environment, the test cases mapped to the requirements and use cases, and
-the additional (security, performance, load and acceptance) tests, followed by the
-observed results. It builds on the [Requirements Specification](requirement_spec_v1.0.md),
-whose every **Must** FR and every measurable NFR carries a verification condition,
-and on the Design Specification (WBS-1.4).
+This document defines how **AI Connect** is tested: the strategy and levels, the
+environment, the cases mapped to requirements and use cases, and the additional
+(security, performance, load, acceptance) tests, followed by the observed results.
+It builds on the [Requirements Specification](requirement_spec_v1.0.md) — whose
+every **Must** FR and measurable NFR carries a verification condition — and the
+[Design Specification](design_spec_v1.0.md) (WBS-1.4).
 
 The guiding rule is that **every Must functional requirement and every measurable
 non-functional requirement has at least one test case**, named with its level and
-test file (§2.3, §3), and that the automated levels run in CI on every change so a
-regression is caught before merge. Cases are identified `TS-##`; the Requirements
+test file (§2.3, §3), with the automated levels run in CI on every change. Cases are identified `TS-##`; the Requirements
 Specification already uses `TC-##` for the technical constraints. Notification FRs
 (FR-70–82) are *Could* and are out of this Must-level scope; **NFR-14** (optional
 notification timing, tied to FR-78) and **NFR-19** (English-only UI, verified by
 inspection) are likewise outside the measurable-NFR set.
 
-The document was produced in three parts: Part 1 (WBS-1.5a) wrote the plan and
-cases; Part 2 (WBS-1.5b) linked the cases to the landed test files and recorded the
-CI results; Part 3 (WBS-1.5c) added the E2E, performance and security results and
-completes the measurable-NFR coverage.
+The document was produced in three parts (WBS-1.5a–c); the Change Log above records
+what each part added.
 
 ---
 
@@ -89,13 +86,13 @@ completes the measurable-NFR coverage.
 **Selected strategy:** Incremental, bottom-up verification following the test
 pyramid, gated by continuous integration.
 
-**Rationale:** Most behaviour is logic inside a single module, so it is verified
-cheaply and quickly by a large unit layer; a smaller integration layer covers
-cross-service behaviour (messaging, storage, search, migrations) that unit tests
-cannot; and a thin end-to-end layer exercises the principal browser journeys
-against the full stack. Running every automated level in CI on each pull request
-makes a regression fail before merge, which matches the project's PR-review process
-(TC-13) and the 70 % coverage gate (NFR-27).
+**Rationale:** Most behaviour is logic inside a single module, verified cheaply by
+a large unit layer; a smaller integration layer covers cross-service behaviour
+(messaging, storage, search, migrations) that unit tests cannot; and a thin
+end-to-end layer exercises the principal browser journeys against the full stack.
+Running every automated level in CI on each pull request fails a regression before
+merge, matching the project's PR-review process (TC-13) and the 70 % coverage gate
+(NFR-27).
 
 | Stage | Components or behaviours under test | Environment and test data | Entry condition | Completion criterion |
 |---|---|---|---|---|
@@ -103,8 +100,8 @@ makes a regression fail before merge, which matches the project's PR-review proc
 | **Integration** | Compose contract, Kafka produce/consume, object storage, the outbox→relay→index path, migrations, health and graceful degradation | `pytest` with real Postgres, Redis, Kafka, Elasticsearch and MinIO service containers (CI) | The stateful services are healthy | Integration suites pass; OpenAPI contract and migrations in sync |
 | **System (E2E, performance, security)** | Browser journeys J1–J8 through the running stack; 100-user load; the baseline security scan | Playwright against the `full`/`make demo` stack with the mock AI provider; Locust and `timing.py`; OWASP ZAP | The seeded demo stack is up | Journeys pass in Chromium, Firefox and WebKit; the NFR latency targets are met; no open high-severity security finding |
 
-**Execution order and re-test policy.** Unit → integration → E2E run in order in CI
-on every pull request and push to `main`; the performance and ZAP scans are run on
+**Execution order and re-test policy.** The unit, integration and E2E levels run in
+CI as parallel jobs on every pull request and push to `main`; the performance and ZAP scans are run on
 the demo stack by hand (they need the full stack and a long run). Test data is
 reset per test by the fixtures (a throwaway test database and fresh seed); the
 whole automated suite is re-run on every change, and the specific suites touched by
@@ -134,11 +131,10 @@ is a test subject:
 
 #### 2.3.1 Equivalence Partitioning
 
-Inputs are grouped into valid and invalid equivalence classes from the validation
-rules of the Requirements Specification and the request schemas, with boundary
-values where a numeric limit applies. Distinct failure rules (a missing value vs. a
-badly formatted value) are separate classes. When a case isolates one invalid
-input, the other inputs are kept valid.
+Inputs are grouped into valid and invalid equivalence classes from the Requirements
+Specification validation rules and the request schemas, with boundaries where a
+numeric limit applies. Distinct failure rules (missing vs. badly formatted) are
+separate classes; when a case isolates one invalid input, the others are kept valid.
 
 | Input (schema) | Valid classes | Invalid classes | Boundaries |
 |---|---|---|---|
@@ -158,9 +154,8 @@ input, the other inputs are kept valid.
 #### 2.3.2 Black Box Test Cases
 
 Functional cases for the Must requirements, each mapped to its use case and the
-requirement it verifies. Every class above is exercised by at least one case; a
-file in backticks exists under `backend/tests/` (paths relative to that folder)
-unless another root is given.
+requirement it verifies. Every class above is exercised by at least one case;
+backtick file paths are relative to `backend/tests/` unless another root is given.
 
 **Account (D-05) — UC-01–UC-05**
 
@@ -181,7 +176,7 @@ unless another root is given.
 
 | Case | Req. | Level | Steps | Expected | Test file |
 | --- | --- | --- | --- | --- | --- |
-| TS-11 | FR-11 | Unit | Create posts: text-only, images-only, video-only, mixed; then invalid combos | Valid posts created; neither, images+video, invalid/too many files, over-length rejected | `post/test_posts.py`, `post/test_media.py` |
+| TS-11 | FR-11 | Unit | Create posts: text-only, images-only, video-only, text + images; then invalid combos | Valid posts created; neither text nor media, images + video together, too many files, over-length rejected | `post/test_posts.py`, `post/test_media.py` |
 | TS-12 | FR-12 | Unit | View a seeded post | Shows author, time, attachments, like count, AI-assisted label, comment thread | `post/test_posts.py` |
 | TS-13 | FR-13 | Unit | Author edits own post text | New text shown with an "edited" marker | `post/test_posts.py` |
 | TS-14 | FR-14 | Unit | Author deletes a post | Gone from post/feed/profile/search; attachments, likes, comments cascade | `post/test_posts.py`, `core/test_delete_cascades.py` |
@@ -277,28 +272,26 @@ unless another root is given.
 The build under test is organised so each test subject maps to a source package:
 
 - **Backend** (`backend/app/`): `main.py` (app factory, module registry in
-  `app/modules/__init__.py`); one package per module under `app/modules/`
-  (`account`, `post`, `article`, `issue`, `community`, `search`,
-  `recommendation`, `ai_assistant`, `notification`), each with `router.py`,
-  `service.py`, `models.py`, `schemas.py`; shared infrastructure under `app/core/`
-  (`database`, `redis`, `kafka`, `storage`, `outbox`, `sanitize`, `errors`,
-  `logging`, `config`, rate limiting, `images`, pagination, the authorization
-  matrix). Migrations are Alembic revisions; `scripts/` holds `export_openapi.py`
-  and the seed scripts.
+  `app/modules/__init__.py`); one package per module under `app/modules/` (the ten
+  of §2.2), each with `router.py`, `service.py`, `models.py`, `schemas.py`; shared
+  infrastructure under `app/core/` (database, Redis, Kafka, storage, outbox,
+  sanitisation, errors, logging, config, rate limiting, images, pagination, the
+  authorization matrix). Migrations are Alembic revisions; `scripts/` holds
+  `export_openapi.py` and the seed scripts.
 - **Frontend** (`frontend/src/`): React + Vite features and UI components, with
   per-feature logic and the Markdown renderer as the main verification targets.
 - **Deployment**: `docker-compose.yml` (+ `docker-compose.demo.yml`), the `full`
   and `demo` profiles, and the `.github/workflows/ci.yml` pipeline.
 
-The logic that most needs verification: authentication/session handling and the
-JWT contract, the authorization matrix (every write route), input
+The highest-priority logic to verify: authentication/session handling and the JWT
+contract, the authorization matrix (every write route), input
 validation/sanitisation, the transactional outbox and indexer, the AI request
-lifecycle (including timeout/cancellation), and media upload sniffing.
+lifecycle (timeout/cancellation), and media upload sniffing.
 
 #### 2.4.2 Unit Tests and Required Mocks
 
-The white-box suites exercise those source artifacts directly. The backend has
-**64 test files** (relative to `backend/tests/`), grouped by subject:
+The white-box suites exercise those artifacts directly. The backend has **64 test
+files** (under `backend/tests/`), grouped by subject:
 
 | Subject | Test files |
 | --- | --- |
@@ -321,8 +314,8 @@ feature-logic tests, including the Markdown/XSS rendering tests).
 non-deterministic or external dependency):
 
 - **Mock AI provider** (`AI_PROVIDER=mock`): returns deterministic suggestions with
-  no network call, and a configurable delay drives the timeout path (NFR-13) — so
-  the AI request, suggestion, timeout and cancellation logic is tested offline.
+  no network call; a configurable delay drives the timeout path (NFR-13), so the AI
+  request, suggestion, timeout and cancellation logic is tested offline.
 - **In-memory search fakes** (`modules/search/fakes.py`): stand in for Elasticsearch
   in unit tests of the indexer and query logic.
 - **`unreachable_redis` fixture / a dying DB connection / injected
@@ -331,9 +324,9 @@ non-deterministic or external dependency):
 - **FastAPI `dependency_overrides`**: swap the DB session, Redis, settings and the
   search repository per test.
 
-Integration suites deliberately use the **real** dependencies (Postgres, Redis,
-Kafka, Elasticsearch, MinIO service containers) instead of mocks, because they
-verify the contract between services.
+Integration suites use the **real** dependencies (Postgres, Redis, Kafka,
+Elasticsearch, MinIO containers) instead of mocks, to verify the contracts between
+services.
 
 #### 2.4.3 Testing Tools
 
@@ -355,8 +348,7 @@ verify the contract between services.
 
 Beyond the functional cases, the measurable NFRs are verified by the security,
 performance, load, acceptance, reliability and maintainability tests below. Each
-case keeps its `TS-##` ID and names its test file; **planned** marks the one
-sub-measurement not yet run.
+case keeps its `TS-##` ID and names its test file.
 
 ### 3.1 Security Testing
 
@@ -373,11 +365,11 @@ sub-measurement not yet run.
 
 ### 3.2 Performance Testing
 
-The performance tests run against the production-like `make demo` stack (the demo
-memory limits — the setup the NFRs are stated for) over the performance seed (200
-members, 2,000 follows, 10,000 posts; page size 20). Media uploads and AI requests
-are **not** part of the concurrent mix; their latency is measured by the dedicated
-timing tests, because NFR-09 excludes media and search from the 300 ms bucket.
+The performance tests run against the production-like `make demo` stack (the setup
+the NFRs are stated for) over the performance seed (200 members, 2,000 follows,
+10,000 posts; page size 20). Media uploads and AI requests are **not** in the
+concurrent mix; their latency is measured by the dedicated timing tests (NFR-09
+excludes media and search from the 300 ms bucket).
 
 | Case | Req. | Level | Steps | Expected | Test file |
 | --- | --- | --- | --- | --- | --- |
@@ -385,16 +377,15 @@ timing tests, because NFR-09 excludes media and search from the 300 ms bucket.
 | TS-74 | NFR-10 | Perf | 100 concurrent users on search | p95 ≤ 500 ms | `tests/performance/locustfile.py`; result in §4.3 |
 | TS-75 | NFR-11 | Perf | Upload a max-size image and a max-size video | Image p95 ≤ 2 s, video p95 ≤ 10 s | `tests/performance/timing.py` (upload); result in §4.3 |
 | TS-76 | NFR-12 | Integ | Create/edit/approve then delete/archive content, timing the index | Searchable/removed within 5 s | `search/test_indexer_integration.py`; 5 s timing under load **planned** (WBS-12.3) |
-| TS-77 | NFR-13 | Integ | Run AI text/image/video requests; delay the mock past 60 s | Text/image ≤ 10 s, video ≤ 30 s; no answer in 60 s → *failed* | `ai_assistant/test_worker.py` and `tests/performance/timing.py` (ai-timeout); timeout result in §4.3. Real-provider timing (`timing.py ai-real`) **not run** — no key within the free tier (R-10) |
+| TS-77 | NFR-13 | Integ | Run AI text/image/video requests; delay the mock past 60 s | Text/image ≤ 10 s, video ≤ 30 s; no answer in 60 s → *failed* | `ai_assistant/test_worker.py` and `tests/performance/timing.py` (ai-timeout); timeout result in §4.3; real-provider timing **not run** (no free-tier key, R-10) |
 
 ### 3.3 Load / Stress Testing
 
-The load test runs **100 concurrent simulated users** against the `make demo`
-stack, ramped at 10 users/s and measured for 10 minutes after ramp-up. The mix
-(implemented in [`tests/performance/locustfile.py`](../tests/performance/locustfile.py))
-is weighted to the real read-heavy usage and separates the NFR-09 (≤ 300 ms) and
-NFR-10 (≤ 500 ms) latency buckets. It is the execution vehicle for TS-73 and TS-74;
-results in §4.3.
+The load test runs **100 concurrent users** against the `make demo` stack, ramped
+at 10 users/s and measured for 10 minutes after ramp-up. The mix
+([`tests/performance/locustfile.py`](../tests/performance/locustfile.py)) is
+weighted to real read-heavy usage and separates the NFR-09 (≤ 300 ms) and NFR-10
+(≤ 500 ms) buckets; it is the execution vehicle for TS-73/TS-74 (results in §4.3).
 
 | Operation group | Share | Examples | Target (NFR) |
 | --- | --- | --- | --- |
@@ -405,9 +396,8 @@ results in §4.3.
 ### 3.4 User Acceptance Testing
 
 Acceptance is verified by **eight Playwright journeys** (J1–J8) against the `full`
-demo stack with the mock AI provider, each exercising one use case end to end
-through the browser; the per-journey steps are in
-[`tests/e2e/SCENARIOS.md`](../tests/e2e/SCENARIOS.md) and the specs in
+demo stack with the mock AI provider, each exercising one use case end to end;
+steps in [`tests/e2e/SCENARIOS.md`](../tests/e2e/SCENARIOS.md), specs in
 [`tests/e2e/journeys/`](../tests/e2e/journeys). The journeys also carry the
 usability, accessibility, compatibility and privacy NFR cases.
 
@@ -427,7 +417,7 @@ usability, accessibility, compatibility and privacy NFR cases.
 | TS-81 | NFR-28 | E2E | Run an AI request through to a post; inspect the provider payload | Nothing published without a member action; only the needed prompt/text/media sent | `ai_assistant/test_suggestions.py`; end-to-end proof `j7-ai.spec.ts` (no post exists via the API before the explicit Publish) |
 | TS-86 | NFR-15 | E2E | Submit an AI request, then act elsewhere in the UI while it is pending | The other action succeeds; no screen is blocked waiting on the AI result | `j7-ai.spec.ts` |
 | TS-87 | NFR-16 | E2E | Load the main screens at phone, tablet and desktop widths | No horizontal scrolling at 375 px (automated), 768 px and 1280 px (manual dev-tools check) | `tests/e2e/playwright.config.ts` (mobile 375 px project, J1/J2); 768/1280 px checked manually |
-| TS-88 | NFR-17 | E2E | Trigger a validation error and a failed request; start a deletion, a sign-out-of-all and an archive | A clear message for each; a confirm dialog precedes every deletion, sign-out-of-all-sessions and archive | `j8-account-delete.spec.ts`, `j4-issue.spec.ts`, `j5-community.spec.ts` |
+| TS-88 | NFR-17 | E2E | Trigger a validation error and a failed request; start a deletion, a sign-out-of-all and an archive | A clear message for each; a confirm dialog precedes every deletion, sign-out-of-all-sessions and archive | `j8-account-delete.spec.ts`, `j4-issue.spec.ts`, `j5-community.spec.ts`; revoke-all/archive confirm dialogs in `frontend/src/features/account/account.test.tsx` and `community/community.test.tsx` |
 | TS-89 | NFR-18 | E2E | Run the axe-core check on each main journey screen | No serious or critical WCAG 2.1 AA violations; a finding fails the journey | `tests/e2e/fixtures/axe.ts` (gated in J4–J7) |
 | TS-90 | NFR-20 | E2E | Run the E2E suite in Chromium, Firefox and WebKit | The journeys pass in all three engines (desktop, plus the 375 px mobile project) | `.github/workflows/ci.yml` (e2e job), `tests/e2e/playwright.config.ts` |
 | TS-95 | NFR-29 | E2E | Delete authored content, then delete the account | The content is removed; the account is deleted and its public profile returns 404 | `j8-account-delete.spec.ts`, `account/test_profiles.py`, `core/test_delete_cascades.py` |
@@ -467,8 +457,8 @@ performance run on a MacBook (Apple M5, 32 GiB; Docker allotted 10 CPUs / 11.6 G
 **Execution period and testers:** 2026-12-17 (CI suites), 2026-12-19 (security and
 performance), 2026-12-20 (fault injection); Pentabytes QA.
 
-Each distinct `TS-##` ID is counted once, by its primary level, at its latest
-status for this build.
+Each `TS-##` ID is counted once, by its primary level and latest status for this
+build.
 
 | Test group | Planned | Implemented | Passed | Failed | Blocked | Not run |
 |---|---:|---:|---:|---:|---:|---:|
@@ -481,16 +471,14 @@ status for this build.
 | **Total** | **96** | **96** | **93** | **2** | **0** | **1** |
 
 > **Not run / partial:** TS-96 (single-command start) — only the CI `docker`
-> validate+build portion is automated; the full clean-clone start-up is a release
-> check (WBS-13.1), **Not run**. TS-77 (AI timing) passed on the mock-provider
-> timeout path; its real-provider timing sub-measurement is **Not run** (no
-> free-tier key, R-10). The underlying automated backend suite reports **1063
-> passed, 3 skipped** in CI.
+> validate+build portion is automated; the clean-clone start-up is a release check
+> (WBS-13.1), **Not run**. TS-77 (AI timing) passed on the mock timeout path; its
+> real-provider sub-measurement is **Not run** (no free-tier key, R-10). The
+> automated backend suite reports **1063 passed, 3 skipped** in CI.
 >
 > **Failed:** TS-91 (NFR-21) and TS-92 (NFR-23) pass their automated suites but
-> failed the manual fault injection run (RUN-14, RUN-16): killed containers did
-> not restart, and a PostgreSQL outage showed the sign-in page instead of the
-> service-unavailable page.
+> failed the manual fault-injection run — details in RUN-14/RUN-16 and
+> FAULT-01/FAULT-03 (§4.2).
 
 **Coverage method — Option 1 (code coverage using a test tool).**
 **Tool, version and command:** `pytest --cov=app --cov-report=term-missing
@@ -509,13 +497,13 @@ than restating the procedure.
 | Run ID | Test ID(s) | Expected result | Actual result | Status | Evidence |
 |---|---|---|---|---|---|
 | RUN-01 | TS-01–50, 54–68 (unit) | Functional unit suites pass | 1063 passed, 3 skipped; coverage 94.92 % | Passed | CI run 50059619391 |
-| RUN-02 | Frontend unit | Vitest suite passes | 24 test files passed | Passed | CI run 50059619391 (`frontend`) |
+| RUN-02 | TS-70/71 (frontend) + component units | Vitest suite passes | 24 test files passed | Passed | CI run 50059619391 (`frontend`) |
 | RUN-03 | TS-53, 56, 59, 61, 76, 78, 79, 93 (integration) | Cross-service suites pass | All green (real PG/Redis/Kafka/ES/MinIO) | Passed | CI run 50059619391 (`backend-test`, `docker`) |
 | RUN-04 | TS-51, 52, 81, 86–90, 95 (E2E, J1–J8) | Journeys pass in CI | 8 journeys pass; required check on `main` | Passed | `e2e` job (Chromium/Firefox/WebKit) |
-| RUN-05 | TS-82 (NFR-06) | No committed secrets | 278 commits scanned, 0 leaks | Passed | `gitleaks` job |
-| RUN-06 | TS-69, 71, 72, 84, 85, 92 | Authz/upload/rate-limit/hash/token/degradation hold | All green | Passed | `backend-test` (security suites) |
-| RUN-07 | TS-70, 83 (NFR-04, NFR-08) | No high-severity DAST finding | ZAP baseline: 0 High, 0 unignored Medium | Passed | `security-scan` (`make security-scan`) |
-| RUN-08 | TS-83 (audit) | No vulnerable dependencies | pip-audit + npm audit: 0 vulns | Passed | `backend-audit`, `frontend` |
+| RUN-05 | TS-82 (NFR-06) | No committed secrets | 278 commits scanned, 0 leaks | Passed | `gitleaks` job (`8b974b4`) |
+| RUN-06 | TS-69, 71, 72, 84, 85, 92 | Authz/upload/rate-limit/hash/token/degradation hold | All green | Passed | `backend-test` security suites (`8b974b4`) |
+| RUN-07 | TS-70, 83 (NFR-04, NFR-08) | No high-severity DAST finding | ZAP baseline: 0 High, 0 unignored Medium | Passed | `security-scan` (`make security-scan`, `8b974b4`) |
+| RUN-08 | TS-83 (audit) | No vulnerable dependencies | pip-audit + npm audit: 0 vulns | Passed | `backend-audit`, `frontend` (`8b974b4`) |
 | RUN-09 | TS-73, TS-74 (NFR-09/10) | Reads/writes p95 ≤ 300 ms; search ≤ 500 ms | 165.6 / 165.2 / 147.2 ms | Passed | `tests/performance/RESULTS.md` (`67f2676`) |
 | RUN-10 | TS-75 (NFR-11) | Image p95 ≤ 2 s; video ≤ 10 s | 0.16 s / 1.36 s | Passed | `RESULTS.md` (upload) |
 | RUN-11 | TS-77 (NFR-13, timeout) | No answer in 60 s → *failed* | failed / `timeout` at 60.57 s | Passed | `RESULTS.md` (ai-timeout) |
@@ -531,14 +519,14 @@ than restating the procedure.
 |---|---|---|---|---|
 | PERF-01 | — (sign-in, not in the measured mix) | Concurrent sign-ins (Argon2id, 64 MiB each) exhaust the demo backend's 512 MiB limit → ~28 s swap stall and some 503s in the first 90 s of the load run | Filed as its own `bug` issue; not a target miss (every measured bucket met its NFR) | Open |
 | FAULT-01 | TS-91 (RUN-14) | All ten long-running containers stayed stopped after `docker kill` under the demo's `unless-stopped` policy, so no service recovers on its own from that command | To be tracked as a `bug` issue; the result covers the explicit Docker kill only | Open |
-| FAULT-02 | TS-78 (RUN-15) | With the failing AI mock the request said "The AI service is currently unavailable. Please try again later."; with the AI worker stopped it stayed Pending for 30 s with no warning. The draft was kept in both, but the required message ("AI is unavailable. Your draft is kept.") was missing | To be tracked as a `bug` issue | Open |
+| FAULT-02 | TS-78 (RUN-15) | Both AI cases kept the draft but missed the required message ("AI is unavailable. Your draft is kept."): the failing mock showed different copy; the stopped worker left the request Pending ~30 s with no warning | To be tracked as a `bug` issue | Open |
 | FAULT-03 | TS-92 (RUN-16) | With PostgreSQL stopped, opening `/articles` sent the signed-in user to the sign-in page instead of the service-unavailable page | To be tracked as a `bug` issue | Open |
 | FAULT-04 | TS-92 (RUN-16) | The first MinIO attempt hit Playwright's 15 s response timeout during SDK retries | Retest allowed 60 s for the response; completed in 31.1 s (503, "Upload failed") | Closed |
 
-No planned target of NFR-09, NFR-10, NFR-11 or the NFR-13 timeout path was missed.
-The fault injection run missed NFR-21 (FAULT-01), the AI message of NFR-22
-(FAULT-02) and the database case of NFR-23 (FAULT-03). The other outstanding items
-are the real-provider AI timing (RUN-12) and the clean-clone release check (RUN-13).
+No planned NFR-09/10/11 or NFR-13-timeout target was missed. The fault-injection
+run missed NFR-21 (FAULT-01), the NFR-22 AI message (FAULT-02) and the NFR-23
+database case (FAULT-03); the other open items are the real-provider AI timing
+(RUN-12) and the clean-clone release check (RUN-13).
 
 ### 4.3 Additional Test Results
 
@@ -574,18 +562,15 @@ check on `main` (Chromium on PRs; Chromium + Firefox + WebKit on pushes), so eve
 merged commit has J1–J8 passing. The axe-core gate (NFR-18) runs on J4–J7.
 
 **Fault injection (WBS-12.2d)** — 2026-12-20, Chromium against the demo overlay
-built from `8b974b4`, mock AI provider; full table and method in
-[`tests/e2e/fault/README.md`](../tests/e2e/fault/README.md) (`make fault-test`):
-
-| Requirement | Result |
-| --- | --- |
-| NFR-21 | 0/10 healthy within 60 s of an explicit Docker kill. All recovered after manual start. |
-| TS-78 / NFR-22 | J1–J5 passed for all four outages. Search offered Retry. The Kafka outage post was found 129 ms after broker health. Both AI cases kept the draft but missed the required message. |
-| NFR-23 | Redis passed. MinIO passed on rerun after extending the test's upload wait. PostgreSQL showed login instead of the unavailable page. |
+built from `8b974b4` with the mock AI provider; full method and table in
+`tests/e2e/fault/README.md` (`make fault-test`), added by the fault-injection test
+PR (WBS-12.2d). The per-requirement outcomes are recorded as RUN-14–16 and
+FAULT-01–04 in §4.2: core features held across all four NFR-22 outages, while the
+NFR-21 restart check and the PostgreSQL case of NFR-23 failed, and both AI cases
+kept the draft but missed the required message.
 
 **Interpretation and next steps:** every Must FR and every measurable NFR has at
-least one implemented case, and all pass except the fault injection runs of NFR-21
-(TS-91) and NFR-23 (TS-92); backend coverage is 94.92 % (≥ 70 %). Left for the
-release: the fixes for FAULT-01–03 and their retest, the real-provider AI timing
-(needs a free-tier key, R-10) and the clean-clone single-command start check
-(WBS-13.1), after which the `test-spec-v1.0` release is tagged.
+least one implemented case; all pass except the NFR-21 (TS-91) and NFR-23 (TS-92)
+fault-injection runs. Backend coverage is 94.92 % (≥ 70 %). Left for release: the
+FAULT-01–03 fixes and retest, the real-provider AI timing (needs a free-tier key,
+R-10) and the clean-clone start check (WBS-13.1); then `test-spec-v1.0` is tagged.
