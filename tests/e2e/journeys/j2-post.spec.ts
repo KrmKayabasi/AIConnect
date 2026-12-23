@@ -11,7 +11,7 @@ import { logInViaUi, logOutViaUi } from '../fixtures/ui';
 
 const SAMPLE_IMAGE = fileURLToPath(new URL('../fixtures/assets/sample.png', import.meta.url));
 
-test.describe('J2 — post-with-image journey', () => {
+test.describe('J2 — post-with-image journey', { tag: '@core' }, () => {
   test('author posts an image; a follower sees, likes and comments on it', async ({ page, api }) => {
     // Preconditions over the API: an author and a follower (unique per run).
     const author = newCredentials('author');
