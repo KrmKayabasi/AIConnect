@@ -204,4 +204,8 @@
   font-size: var(--aic-text-small);
   font-weight: 600;
   @include aic-focus-ring;
+
+  &:hover {
+    text-decoration: underline;
+  }
 }

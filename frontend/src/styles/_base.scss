@@ -35,6 +35,13 @@ body {
   flex-direction: column;
 }
 
+// Only bare (prose) links underline on hover. Classed links (buttons, pills, menus)
+// opt in from their own styles, or with `.aic-text-link`.
+a:where(:not([class])):hover,
+.aic-text-link:hover {
+  text-decoration: underline;
+}
+
 h1,
 .h1,
 h2,
