@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { AuthProvider } from '@features/account';
 import type { PublicProfileResponse, UserResponse } from '@/types/account';
 import type { MediaResponse, PostResponse } from '@/types/feed';
@@ -177,6 +177,31 @@ describe('Post composer (07)', () => {
       'c.png',
     ]);
     expect(screen.getByRole('button', { name: /Media/ })).toBeDisabled();
+  });
+
+  it('keeps showing the local preview after the upload instead of loading the picture again', async () => {
+    const { createObjectURL, revokeObjectURL } = URL;
+    onTestFinished(() => {
+      Object.assign(URL, { createObjectURL, revokeObjectURL });
+    });
+    URL.createObjectURL = () => 'blob:local-preview';
+    URL.revokeObjectURL = () => undefined;
+    const upload = deferred<MediaResponse>();
+    uploadMedia.mockReturnValue(upload.promise);
+
+    renderRoutes(composerRoutes, ['/posts/new']);
+    fireEvent.change(await screen.findByLabelText('Attach media'), {
+      target: { files: [makeFile('chart.png', 'image/png')] },
+    });
+    const preview = screen.getByAltText('Preview of chart.png');
+    expect(preview).toHaveAttribute('src', 'blob:local-preview');
+
+    await act(async () => {
+      upload.resolve(media('m1'));
+    });
+    expect(await screen.findByRole('button', { name: 'Remove chart.png' })).toBeInTheDocument();
+    expect(screen.getByAltText('Preview of chart.png')).toBe(preview);
+    expect(preview).toHaveAttribute('src', 'blob:local-preview');
   });
 
   it('keeps Post disabled while an upload runs and publishes once on a double click', async () => {

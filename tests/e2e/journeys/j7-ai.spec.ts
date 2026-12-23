@@ -38,18 +38,20 @@ test.describe('J7 — AI review journey', () => {
 
     // Acknowledge first-use AI disclosure notice (FR-69)
     await page.getByRole('button', { name: 'Acknowledge' }).click();
-    await expect(page.getByLabel('Prompt')).toBeVisible();
+    await expect(page.getByLabel('Your notes')).toBeVisible();
 
     await expectNoSeriousA11yViolations(page, 'post composer with AI panel (J7)');
 
     // Request a draft
-    await page.getByLabel('Prompt').fill('Draft a short note about retrieval evaluation.');
+    await page.getByLabel('Your notes').fill('Draft a short note about retrieval evaluation.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
 
     // NFR-15: while request is pending, like a post in the home feed without blocking
     const feedPage = await context.newPage();
     await feedPage.goto('/');
-    await expect(feedPage.getByText(peerPostBody)).toBeVisible({ timeout: 15_000 });
+    await expect(feedPage.getByText(peerPostBody)).toBeVisible({
+      timeout: 15_000,
+    });
     const likeButton = feedPage.getByRole('button', { name: /^Like,/ }).first();
     await likeButton.click();
     await expect(likeButton).toHaveAttribute('aria-pressed', 'true');
@@ -74,9 +76,7 @@ test.describe('J7 — AI review journey', () => {
     await page.goto('/posts/new');
     const originalDraft = `Original manual draft ${uniqueSuffix()}`;
     await page.getByLabel('Post text').fill(originalDraft);
-    await page.getByRole('button', { name: 'Improve my text' }).click();
-    await page.getByLabel('Prompt').fill('Tighten wording.');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('button', { name: 'Tighten my text' }).click();
 
     const editCard = page.getByRole('article', { name: 'Edit suggestion' }).first();
     await expect(editCard).toBeVisible({ timeout: 20_000 });

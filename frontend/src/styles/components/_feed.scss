@@ -1251,12 +1251,6 @@
   }
 }
 
-.aic-editor-hint {
-  margin: 0;
-  color: var(--aic-muted);
-  font-size: 0.75rem;
-}
-
 .aic-editor-footer {
   display: flex;
   flex-wrap: wrap;
@@ -1340,37 +1334,6 @@
     height: 100%;
     object-fit: cover;
   }
-}
-
-.aic-tile-add-wrapper {
-  background: transparent;
-}
-
-.aic-tile-add {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  width: 100%;
-  height: 100%;
-  border: 1.5px dashed var(--aic-control-line);
-  border-radius: var(--aic-radius-lg);
-  background: transparent;
-  color: var(--aic-text-2);
-  font-size: var(--aic-text-meta);
-  @include aic-focus-ring;
-
-  &:hover,
-  &.is-dragging {
-    border-color: var(--aic-accent);
-    background-color: var(--aic-accent-soft);
-  }
-}
-
-.aic-tile-hint {
-  color: var(--aic-muted);
-  font-size: 0.6875rem;
 }
 
 .aic-tile-name {
@@ -1483,31 +1446,6 @@
 .aic-tile-btn-danger {
   background: transparent;
   color: var(--aic-critical-on-soft);
-}
-
-// Right-rail helpers.
-.aic-rules-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: rule;
-
-  li {
-    display: flex;
-    gap: 0.75rem;
-    padding: 0.625rem 0;
-    box-shadow: inset 0 1px 0 var(--aic-line);
-    font-size: var(--aic-text-small);
-    counter-increment: rule;
-
-    &::before {
-      flex-shrink: 0;
-      width: 1rem;
-      color: var(--aic-muted);
-      font-weight: 700;
-      content: counter(rule);
-    }
-  }
 }
 
 .aic-facts {
@@ -1625,12 +1563,6 @@
 
 .aic-inline-composer .aic-editor-counter {
   margin: 0;
-}
-
-.aic-composer-tools {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
 }
 
 .aic-composer-tool {

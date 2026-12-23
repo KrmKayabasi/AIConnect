@@ -1,0 +1,300 @@
+// =============================================================================
+// New post. Source: Paper > AIConnect > "Create post — birleşik".
+// The home feed's white canvas and column pair, with one framed composer. While an AI suggestion
+// is open the frame takes the full width and splits: your text left, the AI's right.
+// =============================================================================
+
+.aic-app:has(.aic-compose) {
+  background-color: var(--aic-bg);
+}
+
+.aic-app-main:has(> .aic-compose) {
+  @include media-breakpoint-up(md) {
+    padding-top: 1.75rem;
+  }
+
+  @include media-breakpoint-up(xl) {
+    padding-right: 2.5rem;
+    padding-left: 2.5rem;
+  }
+}
+
+.aic-compose {
+  gap: 2.25rem;
+
+  @include media-breakpoint-up(xl) {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: 3.5rem;
+
+    &.is-reviewing {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .aic-page-main {
+    gap: 1rem;
+  }
+
+  .aic-page-rail {
+    @include media-breakpoint-up(xl) {
+      top: calc(#{$aic-topbar-height} + 1.75rem);
+    }
+  }
+}
+
+.aic-compose-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  min-height: 2.5rem;
+}
+
+.aic-compose-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.33;
+}
+
+.aic-compose-target {
+  color: var(--aic-muted);
+  font-size: var(--aic-text-post);
+  overflow-wrap: anywhere;
+}
+
+// The panes follow the frame's own width, so a collapsed sidebar leaves room for two.
+.aic-compose-card {
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid var(--aic-line);
+  border-radius: var(--aic-radius-xl);
+  background-color: var(--aic-bg);
+
+  &:focus-within {
+    border-color: var(--aic-control-line);
+  }
+
+  &.is-dragging {
+    border-color: var(--aic-accent);
+    background-color: var(--aic-accent-soft);
+  }
+}
+
+.aic-compose-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.is-reviewing .aic-compose-panes {
+  @container (min-width: 48rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.aic-compose-writing {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  min-width: 0;
+  padding: 1rem;
+
+  @include media-breakpoint-up(md) {
+    padding: 1.5rem;
+  }
+}
+
+.aic-compose-author {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.aic-compose-name {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--aic-text-body);
+  font-weight: 600;
+  line-height: 1.375;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aic-compose-handle {
+  overflow: hidden;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-post);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// ---------------------------------------------------------------- text
+
+// The hidden copy, the marked copy and the field share one cell and the same type, so the field
+// is always as tall as its text and the marks sit exactly on the words.
+.aic-compose-text {
+  display: grid;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+
+  @include media-breakpoint-up(md) {
+    font-size: 1.25rem;
+  }
+
+  &::after {
+    content: attr(data-value) ' ';
+    visibility: hidden;
+  }
+
+  &::after,
+  > * {
+    grid-area: 1 / 1;
+    min-width: 0;
+    min-height: 9.6em;
+    margin: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  textarea {
+    width: 100%;
+    overflow: hidden;
+    border: 0;
+    background: transparent;
+    color: var(--aic-text);
+    font: inherit;
+    resize: none;
+    outline: none;
+
+    &::placeholder {
+      color: var(--aic-muted);
+    }
+  }
+
+  &.has-removals textarea {
+    color: transparent;
+    caret-color: var(--aic-text);
+
+    &::selection {
+      color: transparent;
+    }
+  }
+}
+
+.aic-compose-writing:has(.aic-media-strip) .aic-compose-text > *,
+.aic-compose-writing:has(.aic-media-strip) .aic-compose-text::after {
+  min-height: 3.2em;
+}
+
+.aic-compose-removals del {
+  color: var(--aic-critical-on-soft);
+  text-decoration: line-through;
+}
+
+// ---------------------------------------------------------------- media
+
+.aic-compose .aic-media-strip {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+// One size whatever the picture and however many there are: a single one doesn't fill the frame,
+// and adding a second never resizes the first.
+.aic-compose .aic-tile {
+  aspect-ratio: 4 / 3;
+  animation: aic-tile-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+
+  @include media-breakpoint-up(md) {
+    aspect-ratio: 16 / 9;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes aic-tile-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+// ---------------------------------------------------------------- actions
+
+.aic-compose-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  min-height: 4rem;
+  padding: 0.75rem;
+  border-top: 1px solid var(--aic-line);
+
+  @include media-breakpoint-up(md) {
+    padding: 0.75rem 1.5rem 0.75rem 0.875rem;
+  }
+
+  .aic-composer-tool {
+    gap: 0.5rem;
+    font-size: var(--aic-text-post);
+  }
+
+  .aic-editor-counter {
+    align-self: center;
+    font-size: var(--aic-text-small);
+  }
+}
+
+.aic-compose-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+
+  @include media-breakpoint-up(sm) {
+    gap: 1.25rem;
+  }
+
+  .btn-primary {
+    min-height: 2.5rem;
+    padding: 0 1.375rem;
+    font-size: var(--aic-text-post);
+    font-weight: 600;
+
+    &:disabled {
+      opacity: 0.4;
+    }
+  }
+}
+
+.aic-compose-cancel {
+  min-height: 2.5rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: var(--aic-radius-md);
+  background: transparent;
+  color: var(--aic-text);
+  font-size: var(--aic-text-post);
+  font-weight: 600;
+  @include aic-focus-ring;
+
+  &:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+.aic-compose-hints {
+  color: var(--aic-muted);
+  font-size: var(--aic-text-small);
+  line-height: 1.57;
+
+  p {
+    margin: 0;
+  }
+}

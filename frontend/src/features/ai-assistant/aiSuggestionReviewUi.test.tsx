@@ -11,6 +11,7 @@ import { PostComposerPage, PostDetailPage, PostEditPage } from '@features/feed';
 import type { UserResponse } from '@/types/account';
 import type { AINoticeResponse, AIRequestResponse, AISuggestionResponse } from '@/types/ai';
 import type { MediaResponse, PostResponse } from '@/types/feed';
+import { NOTES_PROMPT_PREFIX, TIGHTEN_PROMPT } from './aiTasks';
 import { AiDiffView, AiSuggestionCard, clearComposerSessionStore } from './index';
 
 let mockUploadHandler: (file: File) => MediaResponse | Promise<MediaResponse> = (file) => ({
@@ -214,14 +215,14 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
 
     expect(await screen.findByText('Before your first AI request')).toBeInTheDocument();
     expect(screen.getByText(notice.text)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Draft a post' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Your notes')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
 
     await waitFor(() => {
       expect(screen.queryByText('Before your first AI request')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Draft a post' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Your notes')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
     });
 
@@ -230,7 +231,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     // Returning later when the notice is already acknowledged does not show it again.
     renderRoutes([{ path: '/posts/new', element: <PostComposerPage /> }], ['/posts/new']);
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Draft a post' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Your notes')).toBeInTheDocument();
     });
     expect(screen.queryByText('Before your first AI request')).not.toBeInTheDocument();
   });
@@ -261,6 +262,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
             makeSuggestion({
               id: 'sug-img-1',
               request_id: 'req-img-1',
+              kind: 'media_inference',
               content: 'Alt caption: throughput rises 2x across quantized checkpoints.',
             }),
             ...suggestions,
@@ -341,32 +343,28 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
       ['/posts/new'],
     );
 
-    const mediaBtn = await screen.findByRole('button', { name: 'Describe my media' });
-    const editBtn = screen.getByRole('button', { name: 'Improve my text' });
-    const draftBtn = screen.getByRole('button', { name: 'Draft a post' });
-    expect(draftBtn).toBeEnabled();
-    expect(mediaBtn).toBeDisabled();
-    expect(editBtn).toBeDisabled();
+    // Only the tasks that fit an empty post are offered
+    await screen.findByLabelText('Your notes');
+    expect(screen.queryByRole('button', { name: 'Tighten my text' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Pull numbers from my charts' }),
+    ).not.toBeInTheDocument();
 
-    // Attach an image -> Describe my media becomes enabled and produces an inference suggestion
+    // Attach an image -> the chart task appears and one click produces an inference suggestion
     fireEvent.change(screen.getByLabelText('Attach media'), {
       target: { files: [makeFile('chart.png', 'image/png')] },
     });
-    await waitFor(() => {
-      expect(mediaBtn).toBeEnabled();
-    });
-
-    fireEvent.click(mediaBtn);
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pull numbers from my charts' }));
     expect(
       await screen.findByText('Alt caption: throughput rises 2x across quantized checkpoints.'),
     ).toBeInTheDocument();
 
     // Request a draft while the composer stays editable (NFR-15)
-    fireEvent.click(draftBtn);
-    const promptInput = screen.getByLabelText('Prompt');
-    fireEvent.change(promptInput, { target: { value: 'Summarize benchmark latency' } });
-    expect(screen.getByText(/27 \/ 2,000/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask something else' }));
+    expect(screen.getByText('Suggestion ready')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Your notes'), {
+      target: { value: 'Summarize benchmark latency' },
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
@@ -446,18 +444,19 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
       ['/posts/new'],
     );
 
-    const promptInput = await screen.findByLabelText('Prompt');
-    fireEvent.change(promptInput, { target: { value: 'Compare FP8 and INT4 throughput' } });
+    fireEvent.change(await screen.findByLabelText('Your notes'), {
+      target: { value: 'Compare FP8 and INT4 throughput' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     // 1. Failed request shows Failed badge, safe error message, and Retry
     const failedItem = await screen.findByTestId('ai-request-req-1');
-    expect(within(failedItem).getByText('Failed')).toBeInTheDocument();
+    expect(within(failedItem).getByText('This did not finish')).toBeInTheDocument();
     expect(
       within(failedItem).getByText('The AI model timed out before answering.'),
     ).toBeInTheDocument();
 
-    fireEvent.click(within(failedItem).getByRole('button', { name: 'Retry' }));
+    fireEvent.click(within(failedItem).getByRole('button', { name: /^Retry/ }));
 
     await waitFor(() => {
       expect(submittedPayloads).toHaveLength(2);
@@ -465,20 +464,118 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     expect(submittedPayloads[1]).toEqual(submittedPayloads[0]);
     expect(submittedPayloads[1]).toEqual({
       kind: 'post_draft',
-      prompt: 'Compare FP8 and INT4 throughput',
+      prompt: `${NOTES_PROMPT_PREFIX}Compare FP8 and INT4 throughput`,
     });
 
     const retriedItem = await screen.findByTestId('ai-request-req-2');
-    expect(within(retriedItem).getByText('Pending')).toBeInTheDocument();
+    expect(within(retriedItem).getByText('Writing a suggestion…')).toBeInTheDocument();
 
     // 2. Cancel removes the active button, marks the request Cancelled, and shows no suggestions
-    fireEvent.click(within(retriedItem).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(retriedItem).getByRole('button', { name: /^Cancel/ }));
     await waitFor(() => {
       expect(cancelledId).toBe('req-2');
       expect(within(retriedItem).getByText('Cancelled')).toBeInTheDocument();
-      expect(within(retriedItem).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+      expect(
+        within(retriedItem).queryByRole('button', { name: /^Cancel/ }),
+      ).not.toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: 'Use this' })).not.toBeInTheDocument();
+  });
+
+  it('opens an edit beside the text, marks what goes and what comes, and adds chart numbers instead of replacing', async () => {
+    const source = 'Quality held, so yeah, a big surprise.';
+    let requests: AIRequestResponse[] = [];
+    let suggestions: AISuggestionResponse[] = [];
+    const payloads: Array<Record<string, unknown>> = [];
+
+    installApi((url, init) => {
+      if (url.endsWith('/users/me/ai-notice')) {
+        return jsonResponse(makeNotice());
+      }
+      if (url.endsWith('/ai/requests') && init?.method === 'POST') {
+        const parsed = JSON.parse(String(init.body)) as Record<string, unknown>;
+        payloads.push(parsed);
+        const isEdit = parsed.kind === 'post_edit';
+        const id = isEdit ? 'req-edit' : 'req-charts';
+        const created = makeRequest({
+          id,
+          kind: isEdit ? 'post_edit' : 'media_inference',
+          status: 'completed',
+        });
+        requests = [created, ...requests];
+        suggestions = [
+          isEdit
+            ? makeSuggestion({
+                id: 'sug-edit',
+                request_id: id,
+                kind: 'post_edit',
+                source_text: source,
+                content: 'Quality held, a surprise.',
+                diff: [
+                  { op: 'equal', text: 'Quality held, ' },
+                  { op: 'delete', text: 'so yeah, a big surprise.' },
+                  { op: 'insert', text: 'a surprise.' },
+                ],
+              })
+            : makeSuggestion({
+                id: 'sug-charts',
+                request_id: id,
+                kind: 'media_inference',
+                content: 'INT4 reaches 412 tokens/s.',
+              }),
+          ...suggestions,
+        ];
+        return jsonResponse(created, 201);
+      }
+      const patchMatch = url.match(/\/ai\/suggestions\/([^?]+)$/);
+      if (patchMatch && init?.method === 'PATCH') {
+        const target = suggestions.find((item) => item.id === patchMatch[1])!;
+        suggestions = suggestions.filter((item) => item.id !== patchMatch[1]);
+        return jsonResponse({ ...target, status: 'accepted' });
+      }
+      if (url.includes('/ai/requests')) {
+        return jsonResponse({ items: requests, next_cursor: null });
+      }
+      if (url.includes('/ai/suggestions')) {
+        return jsonResponse({ items: suggestions, next_cursor: null });
+      }
+      return undefined;
+    });
+
+    renderRoutes([{ path: '/posts/new', element: <PostComposerPage /> }], ['/posts/new']);
+
+    await screen.findByLabelText('Your notes');
+    const textarea = screen.getByLabelText('Post text');
+    fireEvent.change(textarea, { target: { value: source } });
+    fireEvent.change(screen.getByLabelText('Attach media'), {
+      target: { files: [makeFile('chart.png', 'image/png')] },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tighten my text' }));
+    const pane = await screen.findByTestId('ai-suggestion-sug-edit');
+    expect(payloads[0]).toEqual({
+      kind: 'post_edit',
+      prompt: TIGHTEN_PROMPT,
+      source_text: source,
+    });
+    expect(within(pane).getByText('AI-generated')).toBeInTheDocument();
+    expect(pane.querySelector('ins')).toHaveTextContent('a surprise.');
+    expect(document.querySelector('del')).toHaveTextContent('so yeah, a big surprise.');
+
+    // The text stays editable; the marks go once it is no longer the text they were made for.
+    fireEvent.change(textarea, { target: { value: `${source} More.` } });
+    expect(screen.getByLabelText('Post text')).toBe(textarea);
+    expect(document.querySelector('del')).toBeNull();
+    fireEvent.change(textarea, { target: { value: source } });
+
+    fireEvent.click(within(pane).getByRole('button', { name: 'Use this' }));
+    await waitFor(() => expect(textarea).toHaveValue('Quality held, a surprise.'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pull numbers from my charts' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to my text' }));
+    await waitFor(() =>
+      expect(textarea).toHaveValue('Quality held, a surprise.\n\nINT4 reaches 412 tokens/s.'),
+    );
   });
 
   it('renders edit diffs with <ins>/<del> and Diff/Result toggle, supports inline Edit Confirm/Cancel, warns before overwrite, and keeps draft on Reject (FR-64–66, NFR-18)', async () => {
@@ -654,7 +751,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
       ['/posts/new'],
     );
 
-    await screen.findByRole('button', { name: 'Draft a post' });
+    await screen.findByLabelText('Your notes');
     expect(screen.queryByTestId('ai-suggestion-sug-return-1')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: 'Back home' }));
@@ -800,14 +897,11 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
 
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/posts/new');
-      expect(screen.getByRole('heading', { name: 'Create post' })).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'AI assistant' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'New post' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Ask AI' })).toBeInTheDocument();
     });
 
-    expect(screen.getByRole('link', { name: 'Create a post' })).toHaveAttribute(
-      'href',
-      '/posts/new',
-    );
+    expect(screen.getByRole('link', { name: 'New post' })).toHaveAttribute('href', '/posts/new');
     expect(screen.queryByText(/Coming soon/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/WBS-10\.4 Placeholder/i)).not.toBeInTheDocument();
   });
