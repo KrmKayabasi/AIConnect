@@ -214,4 +214,4 @@ Two rules for new code:
 - **Don't hard-code colors.** Use `bg-body`, `bg-body-tertiary`, `bg-body-secondary`, `text-body`, `text-body-secondary` and the `--bs-*` variables.
 - **Don't use `.text-secondary` for muted text.** It's a fixed gray that doesn't adapt to dark mode; use `.text-body-secondary`.
 
-The **Dark mode** switch sits in the side navigation, above the collapse button (`layouts/ThemeToggle.tsx`, `useTheme`). The choice is kept in the browser (`aic.theme`) and applied by `public/theme.js` before the first paint. The app starts in light mode.
+The **Dark mode** button, a moon or a sun, sits in the side navigation above the collapse button (`layouts/ThemeToggle.tsx`, `useTheme`). The choice is kept in the browser (`aic.theme`) and applied by `public/theme.js` before the first paint. The app starts in light mode.
