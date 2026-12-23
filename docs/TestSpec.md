@@ -26,6 +26,7 @@ Sprint 8) adds the E2E, performance and security results and publishes the
 | 1.0 (Part 2) | 2026-12-17 | Linked the §3 cases to the search, indexer and upload/scan test files from Sprints 6–7; added TS-82 (NFR-06 secret scan) and TS-83 (NFR-08 baseline scan / dependency audit); replaced the §4.1 journey list with a link to `tests/e2e/SCENARIOS.md`; filled §5 with the backend, frontend and docker CI results. |
 | 1.0 (Part 3 — security) | 2026-12-23 | Added §5.2 security results (NFR-02, NFR-03, NFR-05–08) verified on `main` `8b974b4`; split §5 into CI results (§5.1) and security results (§5.2); corrected TS-83's ZAP file reference to `tests/security/zap-rules.tsv`. |
 | 1.0 (Part 3 — E2E & perf) | 2026-12-23 | Marked J6/J7 implemented and added J8 in §4.1 (all eight Playwright journeys land, WBS-12.2c) and widened the a11y gate to J4–J7; recorded the E2E suite (§5.3) and the load-test/timing results (§5.4, WBS-12.3b); rewrote §2.4 to the eight CI jobs that now run (incl. `e2e`, `gitleaks`, `security-scan`, `backend-audit`); linked TS-51/52/70/73–75/77/81 to their landed files. |
+| 1.0 (Part 3 — NFR coverage) | 2026-12-23 | Added §3 cases TS-84–TS-96 for the remaining measurable NFRs (NFR-01, NFR-02, NFR-15–18, NFR-20, NFR-21, NFR-23, NFR-25, NFR-26, NFR-29, NFR-30), so every measurable NFR now has a mapped case; added the frontend XSS suites to TS-70; noted NFR-14/NFR-19 as outside the measurable-NFR set. |
 
 ## Table of Contents
 
@@ -171,7 +172,9 @@ one-line procedure, the expected result, and the test file. A file in backticks
 already exists under `tests/`; **planned** marks a case whose suite lands in
 WBS-12.2 (E2E) or WBS-12.3 (performance, security). Every **Must** FR and every
 measurable NFR appears at least once. Notification FRs (FR-70–82) are *Could* and
-are out of this Must-level scope.
+are out of this Must-level scope; NFR-14 (optional notification timing, tied to
+FR-78) and NFR-19 (English-only UI, verified by inspection) are likewise outside
+the measurable-NFR set.
 
 **Account (D-05)**
 
@@ -286,7 +289,7 @@ are out of this Must-level scope.
 | Case | Req. | Level | Steps | Expected | Test file |
 | --- | --- | --- | --- | --- | --- |
 | TS-69 | NFR-03 | Sec | Call every write op without authorisation | Rejected; the matrix has a row for each mutating route | `core/test_authorization_matrix.py` |
-| TS-70 | NFR-04 | Sec | Store and render text containing HTML/script | Stored as entered; rendered as text/safe Markdown, raw HTML disabled, only http/https/mailto links | `core/test_markdown.py`, `core/test_sanitize.py`, `tests/security/xss_payloads.txt`; ZAP baseline scan result in §5.2 |
+| TS-70 | NFR-04 | Sec | Store and render text containing HTML/script | Stored as entered; rendered as text/safe Markdown, raw HTML disabled, only http/https/mailto links | `core/test_markdown.py`, `core/test_sanitize.py`, `tests/security/xss_payloads.txt`, `frontend/src/components/ui/MarkdownContent.test.tsx`, `frontend/src/features/ai-assistant/aiSuggestionReviewUi.test.tsx`; ZAP baseline scan result in §5.2 |
 | TS-71 | NFR-05 | Sec | Upload wrong-type/oversized/renamed files; use an expired media link | Uploads rejected; expired link no longer serves | `post/test_media.py`, `core/test_upload_abuse.py`, `account/test_profiles.py`, `post/test_storage_integration.py`, `frontend/src/features/feed/utils/mediaRules.test.ts` |
 | TS-72 | NFR-07 | Sec | Exceed the sign-in and AI-request limits | 429 over the limit; succeeds after the window | `core/test_rate_limit.py` |
 | TS-73 | NFR-09 | Perf | 100 concurrent users on feed/read/non-media writes | p95 ≤ 300 ms | `tests/performance/locustfile.py`; result in §5.4 |
@@ -300,6 +303,19 @@ are out of this Must-level scope.
 | TS-81 | NFR-28 | E2E | Run an AI request through to a post; inspect the provider payload | Nothing published without a member action; only the needed prompt/text/media sent | `ai_assistant/test_suggestions.py`; end-to-end proof `j7-ai.spec.ts` (no post exists via the API before the explicit Publish) |
 | TS-82 | NFR-06 | Sec | Scan the whole repository for committed secrets (keys, credentials, signing keys) | No secrets found; config read from the environment; the CI gitleaks job passes | `.gitleaks.toml`, `.github/workflows/ci.yml` (gitleaks job), `core/test_config_and_core.py` |
 | TS-83 | NFR-08 | Sec | Run the baseline security scan and the dependency audits | No open high-severity findings at release; the CI audit jobs pass | `Makefile` (security-scan), `tests/security/zap-rules.tsv`, `.github/workflows/ci.yml` (security-scan, backend-audit, frontend); baseline scan result in §5.2 |
+| TS-84 | NFR-01 | Sec | Register a user and inspect the stored password | Stored only as a salted Argon2id hash — no plaintext or reversible value; verify succeeds and a wrong password fails | `account/test_security.py` |
+| TS-85 | NFR-02 | Sec | Compare access vs refresh token lifetimes; present an expired and a revoked token | Access lifetime shorter than the refresh lifetime and matches the Design Spec; expired and revoked tokens rejected | `account/test_security.py`, `account/test_auth.py`, `account/test_sessions.py` |
+| TS-86 | NFR-15 | E2E | Submit an AI request, then act elsewhere in the UI while it is pending | The other action succeeds; no screen is blocked waiting on the AI result | `j7-ai.spec.ts` |
+| TS-87 | NFR-16 | E2E | Load the main screens at phone, tablet and desktop widths | No horizontal scrolling at 375 px (automated), 768 px and 1280 px (manual dev-tools check) | `tests/e2e/playwright.config.ts` (mobile 375 px project, J1/J2); 768/1280 px checked manually |
+| TS-88 | NFR-17 | E2E | Trigger a validation error and a failed request; start a deletion, a sign-out-of-all and an archive | A clear message for each; a confirm dialog precedes every deletion, sign-out-of-all-sessions and archive | `j8-account-delete.spec.ts`, `j4-issue.spec.ts`, `j5-community.spec.ts` |
+| TS-89 | NFR-18 | E2E | Run the axe-core check on each main journey screen | No serious or critical WCAG 2.1 AA violations; a finding fails the journey | `tests/e2e/fixtures/axe.ts` (gated in J4–J7) |
+| TS-90 | NFR-20 | E2E | Run the E2E suite in Chromium, Firefox and WebKit | The journeys pass in all three engines (desktop, plus the 375 px mobile project) | `.github/workflows/ci.yml` (e2e job), `tests/e2e/playwright.config.ts` |
+| TS-91 | NFR-21 | Integ | Query `/health`; stop a dependency and a service | `/health` reports each dependency's state and returns 503 when the DB is down while `/ping` stays up; a stopped service restarts itself | `core/test_health.py`; `docker-compose.yml` (healthchecks + `restart`) |
+| TS-92 | NFR-23 | Sec | Take media storage, the session store, then the database down and exercise the affected paths | Non-attachment ops keep working and uploads fail with a 503; sign-in/refresh refused rather than accepting possibly revoked tokens; DB down → service-unavailable | `account/test_sessions.py`, `account/test_profiles.py`, `core/test_health.py`, `core/test_errors_and_logging.py` |
+| TS-93 | NFR-25 | Integ | Apply every migration to an empty database, then downgrade to base and upgrade again | Migrations apply to an empty DB and revert cleanly; the models match the migrations/schema | `.github/workflows/ci.yml` (alembic upgrade/check/downgrade), `core/test_schema.py` |
+| TS-94 | NFR-26 | Unit | Scan cross-module imports and export the API contract | Modules import only via service interfaces/events; one OpenAPI tag per module; the committed contract matches the routes | `core/test_module_boundaries.py`, `scripts/test_export_openapi.py`, `.github/workflows/ci.yml` (OpenAPI check) |
+| TS-95 | NFR-29 | E2E | Delete authored content, then delete the account | The content is removed; the account is deleted and its public profile returns 404 | `j8-account-delete.spec.ts`, `account/test_profiles.py`, `core/test_delete_cascades.py` |
+| TS-96 | NFR-30 | — | Build the images and start the full system with a single command on a 16 GB laptop | Compose validates and the images build in CI; `make demo` starts every service from a clean clone, verified before release (WBS-13.1) | `.github/workflows/ci.yml` (`docker` job), release check (WBS-13.1) |
 
 ---
 
