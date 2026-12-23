@@ -110,6 +110,7 @@ export function ActionGroup({ children }: { children: ReactNode }) {
 }
 
 const ACTION_CLASSES = {
+  primary: 'btn btn-sm btn-primary',
   surface: 'btn btn-sm aic-btn-surface',
   danger: 'btn btn-sm aic-btn-danger-soft',
   quietDanger: 'btn btn-sm aic-btn-danger-quiet',

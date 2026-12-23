@@ -599,60 +599,106 @@
   }
 }
 
-// ---------------------------------------------------------------- Taxonomy Admin (Board 13)
+// ---------------------------------------------------------------- Admin pages
+// Review queue and Topics & tags: the same white canvas and hairlines as the other pages.
+
+.aic-admin-head {
+  padding-bottom: 1.5rem;
+
+  p {
+    margin: 0.375rem 0 0;
+    color: var(--aic-muted);
+  }
+}
+
+.aic-admin-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
 
 .aic-taxonomy-page {
   width: 100%;
-  max-width: 68rem;
+  max-width: 64rem;
+  margin-inline: auto;
 }
 
 .aic-taxonomy-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1rem;
+  gap: 3.5rem;
   align-items: start;
-}
-
-.aic-taxonomy-single {
-  display: block;
 }
 
 .aic-taxonomy-panel {
   min-width: 0;
-  max-width: 100%;
 }
 
 .aic-taxonomy-panel-head {
   display: flex;
   flex-wrap: wrap;
+  gap: 0.75rem;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--aic-line);
+}
+
+.aic-taxonomy-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+
+  span {
+    margin-left: 0.5rem;
+    color: var(--aic-muted);
+    font-weight: 400;
+  }
+}
+
+.aic-taxonomy-new {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
 }
 
 .aic-taxonomy-form {
-  padding: 0.875rem;
-  border: 1px solid var(--aic-line);
-  border-radius: var(--aic-radius-lg);
-  background-color: var(--aic-panel);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0.75rem 0;
+
+  .aic-taxonomy-field {
+    flex: 1 1 14rem;
+    margin: 0;
+  }
 }
 
-.aic-taxonomy-form-title {
-  margin: 0 0 0.625rem;
-  font-size: var(--aic-text-small);
-  font-weight: 700;
+// Level with the input, under its label.
+.aic-taxonomy-form-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1.875rem;
 }
 
 .aic-taxonomy-refusal {
-  padding: 0.875rem;
-  border: 1px solid var(--aic-critical-line);
+  margin-top: 0.75rem;
+  padding: 0.875rem 1rem;
   border-radius: var(--aic-radius-lg);
   background-color: var(--aic-critical-soft);
   color: var(--aic-critical-on-soft);
-}
-
-.aic-taxonomy-refusal-title {
   font-size: var(--aic-text-small);
+
+  p {
+    margin: 0.25rem 0 0;
+  }
+
+  .btn {
+    margin-top: 0.75rem;
+  }
 }
 
 .aic-taxonomy-list {
@@ -663,22 +709,15 @@
 
 .aic-taxonomy-row {
   display: flex;
-  flex-wrap: wrap;
+  gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.625rem 0;
+  min-height: 3.25rem;
   border-bottom: 1px solid var(--aic-line);
-
-  &:last-child {
-    border-bottom: 0;
-    padding-bottom: 0;
-  }
 }
 
 .aic-taxonomy-row-name {
   min-width: 0;
-  font-size: var(--aic-text-small);
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -686,10 +725,36 @@
 .aic-taxonomy-row-actions {
   display: flex;
   flex-shrink: 0;
-  gap: 0.375rem;
+}
 
-  .btn {
-    min-height: 2.25rem;
+.aic-taxonomy-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--aic-muted);
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+  @include aic-focus-ring;
+
+  &:hover:not(:disabled) {
+    background-color: var(--aic-wash);
+    color: var(--aic-text);
+  }
+
+  &.is-danger:hover:not(:disabled) {
+    background-color: var(--aic-critical-soft);
+    color: var(--aic-critical);
+  }
+
+  &:disabled {
+    opacity: 0.5;
   }
 }
 

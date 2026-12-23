@@ -4,11 +4,11 @@
 // column, and type is a step larger than elsewhere. Only the composer keeps a frame.
 // =============================================================================
 
-.aic-app:has(.aic-home) {
+.aic-app:has(.aic-home, .aic-taxonomy-page) {
   background-color: var(--aic-bg);
 }
 
-.aic-app-main:has(> .aic-home) {
+.aic-app-main:has(> .aic-home, > .aic-taxonomy-page) {
   @include media-breakpoint-up(md) {
     padding-top: 1.75rem;
   }

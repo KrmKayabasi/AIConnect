@@ -160,7 +160,8 @@ it('requires a nonblank rejection reason and sends the trimmed reason', async ()
     items: [{ ...detail, status: 'pending', created_at: '2026-12-01' }],
   });
   openPage('/admin/communities');
-  const reason = await screen.findByLabelText('Rejection reason');
+  fireEvent.click(await button('Reject…'));
+  const reason = screen.getByLabelText('Rejection reason');
   fireEvent.change(reason, { target: { value: '   ' } });
   expect(await button('Reject')).toBeDisabled();
   fireEvent.change(reason, { target: { value: '  Already covered by Atlas.  ' } });
@@ -254,6 +255,7 @@ it('serializes queue decisions and clamps the page when its final request is app
   await screen.findByText('First request');
   fireEvent.click(await button('Next'));
   await screen.findByText('Last request');
+  fireEvent.click(await button('Reject…'));
   fireEvent.change(screen.getByLabelText('Rejection reason'), { target: { value: 'Duplicate' } });
   fireEvent.click(await button('Approve'));
   expect(await button('Delete community')).toBeDisabled();

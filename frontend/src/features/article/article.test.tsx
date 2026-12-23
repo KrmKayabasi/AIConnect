@@ -1047,7 +1047,7 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
 
       // Topics panel: create & attempt delete on in-use topic (409)
       const topicsPanel = await screen.findByRole('region', { name: 'Topics' });
-      fireEvent.click(within(topicsPanel).getByRole('button', { name: '+ New topic' }));
+      fireEvent.click(within(topicsPanel).getByRole('button', { name: 'New topic' }));
       fireEvent.change(within(topicsPanel).getByRole('textbox', { name: /name/i }), {
         target: { value: 'Safety & Alignment' },
       });
@@ -1064,7 +1064,7 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
 
       // Tags panel: duplicate 409 focuses name input, then retry creates, rename, delete in-use vs unused
       const tagsPanel = screen.getByRole('region', { name: 'Tags' });
-      fireEvent.click(within(tagsPanel).getByRole('button', { name: '+ New tag' }));
+      fireEvent.click(within(tagsPanel).getByRole('button', { name: 'New tag' }));
       const tagNameInput = within(tagsPanel).getByRole('textbox', { name: /name/i });
       fireEvent.change(tagNameInput, { target: { value: 'LLM' } });
       fireEvent.click(within(tagsPanel).getByRole('button', { name: 'Create tag' }));

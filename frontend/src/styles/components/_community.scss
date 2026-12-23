@@ -522,3 +522,88 @@
     color: var(--aic-accent-on-soft);
   }
 }
+
+// ------------------------------------------------------------- review queue
+
+.aic-review-row {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--aic-line);
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .aic-action-group {
+    margin-top: 1rem;
+  }
+}
+
+.aic-review-name {
+  margin: 0 0 0.125rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+
+  a {
+    color: inherit;
+  }
+}
+
+.aic-review-meta {
+  color: var(--aic-muted);
+  font-size: var(--aic-text-small);
+}
+
+.aic-review-row .aic-review-description,
+.aic-review-row .aic-review-reason {
+  max-width: 65ch;
+  margin-top: 0.625rem;
+}
+
+.aic-review-row .aic-review-reason {
+  color: var(--aic-muted);
+}
+
+.aic-review-reject {
+  flex: 0 0 100%;
+
+  .form-control {
+    max-width: 32rem;
+  }
+}
+
+// Kept apart from the everyday decisions.
+.aic-review-delete {
+  margin-left: auto;
+}
+
+.aic-review-empty {
+  margin: 0;
+  padding: 2rem 0;
+  border-top: 1px solid var(--aic-line);
+  color: var(--aic-muted);
+}
+
+.aic-review-pages {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding-top: 1rem;
+  border-top: 1px solid var(--aic-line);
+}
+
+.aic-review-help {
+  margin: 0.5rem 0 0;
+  font-size: var(--aic-text-small);
+
+  dt {
+    margin-top: 0.875rem;
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0.125rem 0 0;
+    color: var(--aic-muted);
+  }
+}
