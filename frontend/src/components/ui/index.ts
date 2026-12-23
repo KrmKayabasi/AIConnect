@@ -50,8 +50,12 @@ export type { PostAuthor, PostCardLayout, PostCardProps } from './PostCard';
 
 export { PendingLabel } from './PendingLabel';
 export type { PendingLabelProps } from './PendingLabel';
+export { RowSkeleton } from './RowSkeleton';
+export type { RowSkeletonProps } from './RowSkeleton';
 export { SubmitActions } from './SubmitActions';
 export type { SubmitActionsProps } from './SubmitActions';
+export { TagChip } from './TagChip';
+export type { TagChipProps } from './TagChip';
 export { TagList } from './TagList';
 export type { TagListProps } from './TagList';
 

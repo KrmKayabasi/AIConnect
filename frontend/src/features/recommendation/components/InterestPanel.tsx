@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
-import { ErrorAlert } from '@/components/ui';
+import { ErrorAlert, RowSkeleton } from '@/components/ui';
 import { articleListFilterPath, useArticles } from '@features/article';
 import { issueListFilterPath, useIssues } from '@features/issue';
 import type { TagResponse } from '@/types/article';
 import { flattenPages } from '@shared/utils/pages';
-import { ArticleRow, ExploreSection, ExploreSkeleton, IssueRow } from './ExploreItems';
+import { ArticleRow, ExploreSection, IssueRow } from './ExploreItems';
 
 const ROWS = 5;
 
@@ -26,7 +26,7 @@ function ListState({ query, noun, tagName, count, children }: ListStateProps) {
   if (query.isPending) {
     return (
       <div aria-busy="true" aria-label={`Loading ${noun}`}>
-        <ExploreSkeleton rows={2} />
+        <RowSkeleton rows={2} />
       </div>
     );
   }

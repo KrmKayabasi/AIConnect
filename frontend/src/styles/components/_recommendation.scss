@@ -60,9 +60,15 @@
   background-color: var(--aic-accent-soft);
   color: var(--aic-accent-text);
 
-  .is-issue > & {
+  .is-issue > &,
+  &.is-issue {
     background-color: var(--aic-positive-soft);
     color: var(--aic-positive);
+  }
+
+  &.is-community {
+    background-color: var(--aic-wash);
+    color: var(--aic-text);
   }
 }
 

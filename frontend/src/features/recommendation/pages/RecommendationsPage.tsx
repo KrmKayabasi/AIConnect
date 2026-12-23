@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { EditIcon, EmptyState, ErrorAlert, LoadMore } from '@/components/ui';
+import { EditIcon, EmptyState, ErrorAlert, LoadMore, RowSkeleton } from '@/components/ui';
 import {
   RECOMMENDATION_CONTENT_PAGE_SIZE,
   RECOMMENDATION_USERS_PAGE_SIZE,
@@ -11,13 +11,7 @@ import { issueListFilterPath } from '@features/issue';
 import type { ArticleRecommendation, IssueRecommendation } from '@/types/recommendation';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { flattenPages } from '@shared/utils/pages';
-import {
-  ArticleRow,
-  ExploreSection,
-  ExploreSkeleton,
-  IssueRow,
-  LeadArticle,
-} from '../components/ExploreItems';
+import { ArticleRow, ExploreSection, IssueRow, LeadArticle } from '../components/ExploreItems';
 import { InterestPanel } from '../components/InterestPanel';
 import { WhoToFollowWidget } from '../components/WhoToFollowWidget';
 import { useInfiniteContentRecommendations } from '../hooks/recommendationQueries';
@@ -100,7 +94,7 @@ export function RecommendationsPage() {
     <>
       {contentQuery.isPending ? (
         <div aria-busy="true" aria-label="Loading recommendations">
-          <ExploreSkeleton rows={4} />
+          <RowSkeleton rows={4} />
         </div>
       ) : null}
 
@@ -210,7 +204,7 @@ export function RecommendationsPage() {
 
         {resolvingTag ? (
           <div aria-busy="true" aria-label="Loading recommendations">
-            <ExploreSkeleton rows={4} />
+            <RowSkeleton rows={4} />
           </div>
         ) : activeTag ? (
           <>

@@ -33,8 +33,6 @@
 @import './components/code';
 @import './components/feed';
 @import './components/article';
-@import './components/issue';
-@import './components/search';
 @import './components/ai';
 @import './components/recommendation';
 @import './components/community';
@@ -42,6 +40,9 @@
 @import './components/post-detail';
 @import './components/composer';
 @import './components/explore';
+@import './components/row';
+@import './components/issue';
+@import './components/search';
 @import './components/editor';
 
 @import './dev/style-guide';

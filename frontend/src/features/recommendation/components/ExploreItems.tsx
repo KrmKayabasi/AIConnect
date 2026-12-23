@@ -30,10 +30,10 @@ interface ByLineProps {
 
 function ByLine({ tag, tagHref, author, date, note }: ByLineProps) {
   return (
-    <p className="aic-explore-by">
+    <p className="aic-row-by">
       {tag ? (
         <>
-          <Link to={tagHref(tag.id)} className="aic-explore-tag">
+          <Link to={tagHref(tag.id)} className="aic-row-tag">
             #{tag.name}
           </Link>{' '}
         </>
@@ -66,14 +66,14 @@ export function LeadArticle({ item, interestIds }: ItemProps<ArticleSummary>) {
           <>
             {' '}
             in{' '}
-            <Link to={articleTagHref(tag.id)} className="aic-explore-tag">
+            <Link to={articleTagHref(tag.id)} className="aic-row-tag">
               #{tag.name}
             </Link>
           </>
         ) : null}
       </p>
       <h2 className="aic-explore-lead-title">
-        <Link to={articlePath(item.id)} className="aic-explore-link">
+        <Link to={articlePath(item.id)} className="aic-row-link">
           {item.title}
         </Link>
       </h2>
@@ -103,7 +103,7 @@ interface RowProps {
 function Row({ kind, children }: RowProps) {
   const TypeIcon = kind === 'article' ? ArticleIcon : IssueIcon;
   return (
-    <article className={`aic-explore-row is-${kind}`}>
+    <article className={`aic-row is-${kind}`}>
       <span className="aic-rec-item-tile">
         <TypeIcon size={20} aria-hidden="true" />
         <span className="visually-hidden">{kind === 'article' ? 'Article' : 'Issue'}</span>
@@ -116,13 +116,13 @@ function Row({ kind, children }: RowProps) {
 export function ArticleRow({ item, interestIds }: ItemProps<ArticleSummary>) {
   return (
     <Row kind="article">
-      <div className="aic-explore-text">
-        <h3 className="aic-explore-title">
-          <Link to={articlePath(item.id)} className="aic-explore-link">
+      <div className="aic-row-text">
+        <h3 className="aic-row-title">
+          <Link to={articlePath(item.id)} className="aic-row-link">
             {item.title}
           </Link>
         </h3>
-        {item.excerpt ? <p className="aic-explore-excerpt">{item.excerpt}</p> : null}
+        {item.excerpt ? <p className="aic-row-excerpt">{item.excerpt}</p> : null}
         <ByLine
           tag={reasonTag(item.tags, interestIds)}
           tagHref={articleTagHref}
@@ -139,9 +139,9 @@ export function ArticleRow({ item, interestIds }: ItemProps<ArticleSummary>) {
 export function IssueRow({ item, interestIds }: ItemProps<IssueSummary>) {
   return (
     <Row kind="issue">
-      <div className="aic-explore-text">
-        <h3 className="aic-explore-title">
-          <Link to={issuePath(item.id)} className="aic-explore-link">
+      <div className="aic-row-text">
+        <h3 className="aic-row-title">
+          <Link to={issuePath(item.id)} className="aic-row-link">
             {item.title}
           </Link>
         </h3>
@@ -155,23 +155,6 @@ export function IssueRow({ item, interestIds }: ItemProps<IssueSummary>) {
       </div>
       <IssueCounts issue={item} />
     </Row>
-  );
-}
-
-export function ExploreSkeleton({ rows = 3 }: { rows?: number }) {
-  return (
-    <div aria-hidden="true">
-      {Array.from({ length: rows }, (_, index) => (
-        <div key={index} className="aic-explore-row">
-          <span className="aic-skeleton aic-explore-skeleton-tile" />
-          <div className="aic-explore-text">
-            <span className="aic-skeleton" style={{ width: '64%', height: '1.25rem' }} />
-            <span className="aic-skeleton" style={{ width: '92%' }} />
-            <span className="aic-skeleton" style={{ width: '38%' }} />
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }
 
