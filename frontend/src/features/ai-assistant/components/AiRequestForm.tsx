@@ -121,13 +121,14 @@ export function AiRequestForm({
               type="button"
               disabled={disabled}
               aria-pressed={active}
-              aria-label={option.label}
               aria-describedby={detailId}
               className={`aic-ai-kind-btn ${active ? 'is-active' : ''}`.trim()}
               onClick={() => onSelectKind(option.kind)}
             >
               <span className="aic-ai-kind-label">{option.label}</span>
-              <span id={detailId} className="aic-ai-kind-detail">
+              {/* Hidden from the name so it stays "Improve my text" (axe
+                  label-content-name-mismatch); screen readers hear it as the description. */}
+              <span id={detailId} className="aic-ai-kind-detail" aria-hidden="true">
                 {disabled && option.disabledDetail ? option.disabledDetail : option.detail}
               </span>
             </button>

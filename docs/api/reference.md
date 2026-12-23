@@ -16,6 +16,7 @@ adds ownership and role rules. Members use a bearer token. Paths include the API
 | Method | Path | Summary | Who may call it |
 | --- | --- | --- | --- |
 | POST | `/api/v1/auth/register` | Register a member account (FR-01) | Guest |
+| GET | `/api/v1/auth/stats` | Public member and community counts | Public |
 | POST | `/api/v1/auth/login` | Sign in with username or email (FR-02) | Guest with a registered account |
 | POST | `/api/v1/auth/refresh` | Refresh the access token (FR-03) | Valid refresh-cookie holder; no bearer required |
 | POST | `/api/v1/auth/logout` | Sign out of the current session (FR-04) | Member, current session only |
