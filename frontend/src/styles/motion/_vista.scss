@@ -1,0 +1,318 @@
+// Colours are shared by the full-width panorama and the scene picker.
+.vista {
+  --zenith: #5067e3;
+  --dawn: #ecaae2;
+  --glow: #ffcd8a;
+  --sun: #fff8cb;
+  --far: #cf84af;
+  --ridge: #8b75cc;
+  --snow: #ffd8d7;
+  --middle: #5a56b7;
+  --near: #303e94;
+  --ink: #152462;
+  --water: #ffa886;
+  --deep: #365fd9;
+  display: block;
+  width: 100%;
+  height: 100%;
+  &[data-scene='coast'] {
+    --zenith: #3275ce;
+    --dawn: #81cce1;
+    --glow: #ffdbb1;
+    --water: #80dae2;
+    --deep: #326ac8;
+    --far: #84a7c2;
+    --middle: #537ab5;
+    --near: #235380;
+    --ink: #152f60;
+  }
+  &[data-scene='city'] {
+    --zenith: #292886;
+    --dawn: #9466d7;
+    --glow: #ff9788;
+    --far: #a56fb2;
+    --ridge: #6751ae;
+    --near: #353083;
+    --ink: #16174c;
+    --water: #e794da;
+  }
+  :root[data-bs-theme='dark'] & {
+    --zenith: #101137;
+    --dawn: #4047ac;
+    --glow: #c58adc;
+    --sun: #e0f7ff;
+    --water: #929bef;
+    --deep: #192983;
+    --far: #6865b3;
+    --ridge: #414293;
+    --snow: #ada4fa;
+    --middle: #292a75;
+    --near: #181f55;
+    --ink: #0b1036;
+    .clouds {
+      opacity: 0.12;
+    }
+    .stars {
+      opacity: 1;
+    }
+  }
+  .stars {
+    opacity: 0.44;
+  }
+  .train {
+    translate: 660px 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-vista > .vista {
+    scale: 1.07;
+    translate: var(--pan-x, 0) var(--pan-y, 0);
+    transition: translate 0.55s ease-out;
+    .near-plane {
+      transition: translate 0.45s ease-out;
+      translate: var(--pan-x, 0) 0;
+    }
+  }
+  :is(.focus-cover, .home-vista) > .vista {
+    animation: scene-reveal 0.48s ease-out;
+    .ripples {
+      animation: water-light 2.6s ease-in-out infinite alternate;
+    }
+    .clouds {
+      animation: high-wind 26s ease-in-out infinite alternate;
+    }
+    .birds {
+      animation: glide 6s ease-in-out infinite alternate;
+    }
+    .sail {
+      animation: float-boat 7s ease-in-out infinite alternate;
+    }
+    .train {
+      animation: cross-bridge 18s linear infinite;
+      animation-delay: -12s;
+    }
+    .beacon {
+      animation: coast-light 4s ease-in-out infinite alternate;
+    }
+  }
+}
+@keyframes scene-reveal {
+  from {
+    opacity: 0.28;
+    scale: 1.06;
+  }
+}
+@keyframes water-light {
+  to {
+    opacity: 0.42;
+    translate: 5px 0;
+  }
+}
+@keyframes high-wind {
+  from {
+    translate: -40px 0;
+  }
+  to {
+    translate: 65px 0;
+  }
+}
+@keyframes glide {
+  to {
+    translate: 42px -14px;
+  }
+}
+@keyframes float-boat {
+  to {
+    translate: -31px 3px;
+    rotate: -1deg;
+  }
+}
+@keyframes cross-bridge {
+  from {
+    translate: -250px 0;
+  }
+  to {
+    translate: 1030px 0;
+  }
+}
+@keyframes coast-light {
+  to {
+    opacity: 0.06;
+    translate: 0 -5px;
+  }
+}
+
+.home-vista,
+.focus-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #263cb7;
+  color: white;
+  > .vista,
+  &::after {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+  }
+  &::after {
+    content: '';
+    background: linear-gradient(95deg, #122063e6 0%, #182875ad 33%, transparent 65%);
+  }
+}
+.home-vista {
+  border-radius: 1.35rem;
+  box-shadow: 0 9px 25px -12px #213a9c66;
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(11.75rem, 16vw, 14rem);
+  padding: 1.55rem 1.6rem 1.25rem;
+  margin-bottom: 0.35rem;
+  h1 {
+    color: white;
+    letter-spacing: -0.03em;
+    font-size: clamp(1.6rem, 2.1vw, 2.2rem);
+    font-weight: 700;
+    max-width: 68%;
+    margin: 0.52rem 0 1.25rem;
+    text-shadow: 0 2px 14px #17266b88;
+    overflow-wrap: anywhere;
+  }
+}
+.vista-date {
+  font-size: 0.71rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.105em;
+  display: flex;
+  align-items: center;
+  gap: 0.64rem;
+  b {
+    display: flex;
+    align-items: center;
+    gap: 0.64rem;
+  }
+  b::after {
+    content: '';
+    width: 4px;
+    height: 4px;
+    background: #bccdff;
+    border-radius: 100%;
+  }
+}
+.vista-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  button {
+    border: none;
+    background: none;
+    color: white;
+    transition:
+      background 0.2s,
+      transform 0.25s var(--spring);
+    &:hover {
+      background: #ffffff30;
+      transform: translateY(-2px);
+    }
+    &:active {
+      transform: scale(0.94);
+    }
+    &:focus-visible {
+      outline: 2px solid white;
+      outline-offset: 1px;
+    }
+  }
+  .vista-launch,
+  .vista-switch {
+    display: inline-flex;
+    align-items: center;
+    font-weight: 600;
+    font-size: 0.8rem;
+    border-radius: 3rem;
+    background: #10195380;
+    border: 1px solid #ffffff54;
+    backdrop-filter: blur(12px);
+    height: 2.42rem;
+  }
+  .vista-launch {
+    padding: 0 1rem;
+    gap: 0.56rem;
+    background: #ffffff21;
+    &:hover {
+      background: #ffffff38;
+    }
+  }
+  .vista-switch {
+    font-weight: 500;
+    font-size: 0.75rem;
+    button {
+      width: 2.26rem;
+      height: 2.26rem;
+      border-radius: 50%;
+    }
+  }
+}
+.equalizer {
+  height: 1.1rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  i {
+    width: 2.5px;
+    background: currentColor;
+    border-radius: 3px;
+    height: 52%;
+    animation: wave-beat 0.68s ease-in-out infinite alternate;
+  }
+  i:nth-child(2) {
+    height: 100%;
+    animation-delay: -0.5s;
+  }
+  i:nth-child(3) {
+    height: 72%;
+    animation-delay: -0.22s;
+  }
+  i:nth-child(4) {
+    height: 36%;
+    animation-delay: -0.34s;
+  }
+}
+@keyframes wave-beat {
+  from {
+    scale: 1 0.45;
+  }
+  to {
+    scale: 1 1.2;
+  }
+}
+@media (max-width: 575.98px) {
+  .home-vista {
+    min-height: 11rem;
+    padding: 1.2rem 0.95rem 0.95rem;
+    > .vista {
+      width: 134%;
+      left: -21%;
+    }
+    &::after {
+      background: linear-gradient(100deg, #111c62de, #11226378 48%, transparent 80%);
+    }
+    h1 {
+      max-width: 65%;
+      font-size: 1.47rem;
+    }
+  }
+  .vista-controls {
+    .vista-launch {
+      padding: 0 0.7rem;
+      font-size: 0.73rem;
+    }
+    .vista-switch {
+      font-size: 0.7rem;
+      button {
+        width: 2rem;
+      }
+    }
+  }
+}

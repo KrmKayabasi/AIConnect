@@ -1,7 +1,9 @@
+import { StudioControls, StudioProvider } from '@/components/studio/StudioProvider';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArticleIcon,
+  BookmarkIcon,
   CommunityIcon,
   ExploreIcon,
   HomeIcon,
@@ -38,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Articles', to: '/articles', icon: <ArticleIcon size={22} /> },
   { label: 'Issues', to: '/issues', icon: <IssueIcon size={22} /> },
   { label: 'Communities', to: '/communities', icon: <CommunityIcon size={22} /> },
+  { label: 'Saved', to: '/saved', icon: <BookmarkIcon size={22} /> },
   { label: 'Profile', to: '/profile', icon: <ProfileIcon size={22} /> },
 ];
 
@@ -163,7 +166,7 @@ export function MainLayout() {
     </li>
   );
 
-  return (
+  const shell = (
     <div className={`aic-app ${isRail ? 'is-nav-collapsed' : ''}`.trim()}>
       <a href="#aic-main" className="aic-skip-link">
         Skip to content
@@ -192,6 +195,7 @@ export function MainLayout() {
         <TopbarSearch className="aic-topbar-search" icon={<SearchIcon />} />
 
         <div className="aic-topbar-end">
+          <StudioControls />
           <ThemeSwitch />
           <Link to="/search" className="aic-topbar-icon aic-topbar-search-icon" aria-label="Search">
             <SearchIcon size={20} />
@@ -298,4 +302,5 @@ export function MainLayout() {
       ) : null}
     </div>
   );
+  return <StudioProvider userId={isAuthenticated ? user?.id : undefined}>{shell}</StudioProvider>;
 }

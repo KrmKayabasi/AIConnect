@@ -1,3 +1,4 @@
+import { SavedPage } from '@/pages/SavedPage';
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { env } from '@/config/env';
 import { AuthLayout } from '@/layouts/AuthLayout';
@@ -52,6 +53,7 @@ export const appRoutes: RouteObject[] = [
         element: <ProtectedRoute />,
         // Backend APIs for search, profiles, posts, articles, and taxonomy require a signed-in member.
         children: [
+          { path: '/saved', element: <SavedPage /> },
           { path: '/search', element: <SearchPage /> },
           { path: '/explore', element: <RecommendationsPage /> },
           { path: '/recommendations', element: <Navigate to="/explore" replace /> },

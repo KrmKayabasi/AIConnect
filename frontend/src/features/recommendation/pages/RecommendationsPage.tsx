@@ -1,3 +1,4 @@
+import { SaveButton } from '@/components/studio/SaveButton';
 import { SectionArt } from '@/components/motion/SectionArt';
 import { Link } from 'react-router-dom';
 import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
@@ -34,7 +35,10 @@ function ContentRecommendationCard({ item }: { item: ContentRecommendation }) {
             </span>
           ) : null}
         </div>
-        <span className="text-body-secondary small">{formatPostAge(timestamp)}</span>
+        <div className="d-flex gap-1 align-items-center">
+          <span className="text-body-secondary small">{formatPostAge(timestamp)}</span>
+          <SaveButton kind={isArticle ? 'article' : 'issue'} id={item.id} />
+        </div>
       </div>
 
       <h3 className="aic-rec-card-title">

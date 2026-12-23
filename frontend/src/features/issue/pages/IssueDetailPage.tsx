@@ -1,3 +1,4 @@
+import { SaveButton } from '@/components/studio/SaveButton';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -179,6 +180,7 @@ export function IssueDetailPage() {
                 {tag.name}
               </Link>
             ))}
+            <SaveButton kind="issue" id={issue.id} />
           </div>
 
           <h1 className="aic-article-detail-title">{issue.title}</h1>

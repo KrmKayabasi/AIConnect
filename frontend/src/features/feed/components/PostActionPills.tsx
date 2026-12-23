@@ -1,3 +1,4 @@
+import { SaveButton } from '@/components/studio/SaveButton';
 import { useState } from 'react';
 import { ActionBar } from '@/components/ui';
 import { useLikeToggle } from '../hooks/useLikeToggle';
@@ -33,16 +34,19 @@ export function PostActionPills({
 
   return (
     <div className="aic-post-actions">
-      <ActionBar
-        comments={commentCount}
-        likes={like.likeCount}
-        liked={like.liked}
-        likePending={like.pending}
-        onLike={() => void like.toggle()}
-        commentsHref={onCommentsClick ? undefined : `${postUrl}#comments`}
-        onComments={onCommentsClick}
-        onShare={() => setSharing(true)}
-      />
+      <div className="studio-actions">
+        <ActionBar
+          comments={commentCount}
+          likes={like.likeCount}
+          liked={like.liked}
+          likePending={like.pending}
+          onLike={() => void like.toggle()}
+          commentsHref={onCommentsClick ? undefined : `${postUrl}#comments`}
+          onComments={onCommentsClick}
+          onShare={() => setSharing(true)}
+        />
+        <SaveButton kind="post" id={postId} />
+      </div>
 
       {like.error ? (
         <div className="aic-like-error" role="alert">

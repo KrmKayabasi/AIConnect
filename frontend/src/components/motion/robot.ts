@@ -31,8 +31,8 @@ function makeDisplay() {
   glass.addColorStop(0.84, '#070c23');
   glass.addColorStop(1, '#222e62');
   let previous = '';
-  function draw(blink: number, anger: number, gaze: number, wink: boolean) {
-    const state = [blink, anger, gaze, wink].join('/');
+  function draw(blink: number, anger: number, gaze: number, wink: boolean, happy: boolean) {
+    const state = [blink, anger, gaze, wink, happy].join('/');
     if (state === previous) return;
     previous = state;
     ctx.fillStyle = glass;
@@ -41,7 +41,7 @@ function makeDisplay() {
     ctx.beginPath();
     ctx.ellipse(100, 0, 420, 100, -0.23, 0, Math.PI * 2);
     ctx.fill();
-    const glow = ['#69ecff', '#ffb278', '#ff826a', '#ff4a54'][anger];
+    const glow = happy ? '#ff91c8' : ['#69ecff', '#ffb278', '#ff826a', '#ff4a54'][anger];
     ctx.shadowBlur = 24;
     ctx.shadowColor = glow;
     ctx.lineCap = 'round';
@@ -51,7 +51,13 @@ function makeDisplay() {
       ctx.save();
       ctx.translate(320 + side * 127 + gaze, 178);
       ctx.fillStyle = glow;
-      if (blink === 0 || (wink && side > 0)) {
+      if (happy) {
+        ctx.beginPath();
+        ctx.moveTo(0, 49);
+        ctx.bezierCurveTo(-105, -18, -35, -76, 0, -33);
+        ctx.bezierCurveTo(35, -76, 105, -18, 0, 49);
+        ctx.fill();
+      } else if (blink === 0 || (wink && side > 0)) {
         ctx.beginPath();
         ctx.moveTo(-39, -3);
         ctx.quadraticCurveTo(0, wink ? -41 : 21, 39, -3);
@@ -95,7 +101,9 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
   const scene = new Scene();
   const figure = new Group();
   const head = new Group();
-  scene.add(figure);
+  const spin = new Group();
+  scene.add(spin);
+  spin.add(figure);
   figure.add(head);
   head.position.y = 0.54;
   const display = makeDisplay();
@@ -236,7 +244,8 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
   let focus = false,
     failures = 0,
     hover = false,
-    shake = 0;
+    shake = 0,
+    saluteStart: number | null = null;
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const draw = (ms: number) => {
     frame = 0;
@@ -254,7 +263,12 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
       hover = false;
     }
     const t = still ? 0 : ms / 1000;
-    const anger = focus ? 0 : Math.min(failures, 3);
+    const happy = saluteStart !== null && !focus;
+    const turn =
+      still || focus || saluteStart === null ? 1 : MathUtils.clamp((ms - saluteStart) / 980, 0, 1);
+    spin.rotation.y = Math.PI * 2 * turn * turn * (3 - 2 * turn);
+    spin.position.y = 0.26 * Math.sin(turn * Math.PI);
+    const anger = focus || happy ? 0 : Math.min(failures, 3);
     cover = still ? Number(focus) : MathUtils.damp(cover, Number(focus), 13, dt);
     const wave =
       focus || anger || still ? 0 : Math.max(0, Math.min(1, (Math.sin(t * 0.92) - 0.66) * 4));
@@ -271,8 +285,9 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
       9,
       dt,
     );
-    left(t, cover, 0);
-    right(t, cover, wave);
+    const cheer = happy && !still ? Math.sin(turn * Math.PI) : 0;
+    left(t, cover, cheer);
+    right(t, cover, Math.max(cheer, wave));
     lamp.emissive.lerpColors(cool, hot, anger / 3);
     const blink = t % 4.9;
     display.draw(
@@ -280,6 +295,7 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
       anger,
       Math.round(x * 17),
       hover && !anger,
+      happy,
     );
     renderer.render(scene, camera);
     if (!still && !document.hidden) frame = requestAnimationFrame(draw);
@@ -314,7 +330,12 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
   motion.addEventListener('change', invalidate);
   resize();
   return {
+    salute(active: boolean) {
+      saluteStart = active ? performance.now() : null;
+      invalidate();
+    },
     update(hidden: boolean, count: number) {
+      if (hidden || count > failures) saluteStart = null;
       if (count > failures) shake = performance.now();
       focus = hidden;
       failures = count;

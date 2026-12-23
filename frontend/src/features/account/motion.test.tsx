@@ -91,3 +91,12 @@ it('still changes theme when browser storage is unavailable', () => {
   fireEvent.click(screen.getByRole('switch'));
   expect(document.documentElement.dataset.bsTheme).toBe('dark');
 });
+
+it('greets a click and still protects the password field during the animation', () => {
+  const root = renderForm();
+  const stage = root.querySelector('.orbit-stage');
+  fireEvent.click(screen.getByRole('button', { name: 'Say hi to the mascot' }));
+  expect(stage).toHaveAttribute('data-cheering', 'true');
+  fireEvent.focus(root.querySelector('#login-password')!);
+  expect(stage).toHaveAttribute('data-mood', 'private');
+});

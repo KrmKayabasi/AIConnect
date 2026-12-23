@@ -1,3 +1,4 @@
+import { SaveButton } from '@/components/studio/SaveButton';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/ui';
 import type { IssueSummary } from '@/types/issue';
@@ -55,6 +56,7 @@ export function IssueSummaryCard({ issue, headingLevel = 'h2' }: IssueSummaryCar
             </Link>
           ))}
         </div>
+        <SaveButton kind="issue" id={issue.id} />
       </div>
 
       <Heading className="aic-article-card-title">

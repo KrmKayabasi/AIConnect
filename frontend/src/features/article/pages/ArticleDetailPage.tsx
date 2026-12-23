@@ -1,3 +1,5 @@
+import { Reader } from '@/components/studio/Reader';
+import { SaveButton } from '@/components/studio/SaveButton';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -189,6 +191,11 @@ export function ArticleDetailPage() {
               </Link>
             </>
           ) : null}
+          <Reader
+            title={article.title}
+            content={article.body_md}
+            byline={authorName + ' · ' + minutes + ' min read'}
+          />
         </nav>
 
         {deleteError ? (
@@ -238,6 +245,7 @@ export function ArticleDetailPage() {
               </div>
 
               <div className="aic-article-byline-actions">
+                <SaveButton kind="article" id={article.id} />
                 <button
                   type="button"
                   className="aic-pill-button"

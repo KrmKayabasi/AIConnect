@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, ImagePlusIcon, LoadingSpinner, SparkleIcon } from '@/components/ui';
+import { SendIcon, Avatar, ImagePlusIcon, LoadingSpinner, SparkleIcon } from '@/components/ui';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
 import { createPost } from '../api/feedApi';
@@ -112,7 +112,14 @@ export function InlineComposer() {
             Ask AI
           </button>
           <span id={`${fieldId}-status`} className="aic-inline-composer-status" role="status">
-            {error ? <span className="text-danger">{error}</span> : posted ? 'Posted.' : null}
+            {error ? (
+              <span className="text-danger">{error}</span>
+            ) : posted ? (
+              <span className="studio-sent">
+                <SendIcon />
+                Posted.
+              </span>
+            ) : null}
           </span>
           {body.length > 0 ? <BodyCounter id={`${fieldId}-counter`} body={body} /> : null}
           <button

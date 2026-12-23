@@ -1,3 +1,4 @@
+import { ProfilePlanet } from '@/components/studio/ProfilePlanet';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
@@ -181,6 +182,7 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
                     {isOwn ? ' · Your profile' : ' · Member profile'}
                   </span>
                 </div>
+                {profile && <ProfilePlanet profile={profile} />}
               </div>
             </>
           ) : (

@@ -22,6 +22,16 @@ export function Mascot({ hidden, failures }: { hidden: boolean; failures: number
   const canvas = useRef<HTMLCanvasElement>(null);
   const bot = useRef<Robot | null>(null);
   const [ready, setReady] = useState(false);
+  const [cheering, setCheering] = useState(false);
+  useEffect(() => {
+    if (!cheering) return;
+    bot.current?.salute(true);
+    const timeout = window.setTimeout(() => setCheering(false), 1750);
+    return () => {
+      window.clearTimeout(timeout);
+      bot.current?.salute(false);
+    };
+  }, [cheering, ready]);
   useEffect(() => {
     const element = canvas.current;
     if (!element || !window.WebGL2RenderingContext) return;
@@ -49,7 +59,7 @@ export function Mascot({ hidden, failures }: { hidden: boolean; failures: number
     <div
       className="orbit-stage"
       data-mood={hidden ? 'private' : Math.min(3, failures)}
-      aria-hidden="true"
+      data-cheering={cheering}
     >
       <div className="orbit-lines">
         <i />
@@ -70,7 +80,22 @@ export function Mascot({ hidden, failures }: { hidden: boolean; failures: number
           <i />
         </div>
       )}
-      <canvas className="orbit-robot" ref={canvas} hidden={!ready} />
+      <canvas aria-hidden="true" className="orbit-robot" ref={canvas} hidden={!ready} />
+      <button
+        type="button"
+        aria-label="Say hi to the mascot"
+        title="Say hi!"
+        className="orbit-hi"
+        onClick={() => setCheering(true)}
+      >
+        {cheering && (
+          <span aria-hidden="true" className="orbit-sparks">
+            {Array.from({ length: 10 }, (_, i) => (
+              <i key={i} style={{ rotate: i * 36 + 'deg' }} />
+            ))}
+          </span>
+        )}
+      </button>
       {!ready && <PilotBadge hidden={hidden} anger={hidden ? 0 : failures} />}
     </div>
   );

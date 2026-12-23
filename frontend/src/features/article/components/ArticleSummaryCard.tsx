@@ -1,3 +1,4 @@
+import { SaveButton } from '@/components/studio/SaveButton';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/ui';
 import type { ArticleSummary } from '@/types/article';
@@ -58,6 +59,7 @@ export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSumm
         {article.edited_at ? (
           <span title={formatArticleEditedTooltip(article.edited_at)}>· edited</span>
         ) : null}
+        <SaveButton kind="article" id={article.id} />
       </div>
 
       <Heading className="aic-article-row-title">
