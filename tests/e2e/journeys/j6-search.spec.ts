@@ -53,14 +53,16 @@ test.describe('J6 — search journey', () => {
     await page.goto('/search');
     await expectNoSeriousA11yViolations(page, 'search page (J6)');
 
-    await page.locator('#search-keywords').fill(keyword);
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    // The only search box is the one in the top bar; Enter opens the results.
+    const searchBox = page.getByRole('combobox', { name: 'Search', exact: true });
+    await searchBox.fill(keyword);
+    await searchBox.press('Enter');
 
     await page.getByRole('tab', { name: 'Articles' }).click();
     // The tag filter is a combobox: type the tag's name and pick it from the list.
     await page.locator('#search-tag-filter').fill(chosenTag.name);
     await page
-      .getByRole('listbox', { name: 'Filter by tag options' })
+      .getByRole('listbox', { name: 'Narrow by tag options' })
       .getByRole('option', { name: chosenTag.name, exact: true })
       .click();
 
@@ -73,8 +75,8 @@ test.describe('J6 — search journey', () => {
 
     // Empty state check with a non-matching keyword
     await page.goto('/search');
-    await page.locator('#search-keywords').fill(`nomatch_${uniqueSuffix()}`);
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'No results' })).toBeVisible();
+    await searchBox.fill(`nomatch_${uniqueSuffix()}`);
+    await searchBox.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Nothing matches this search' })).toBeVisible();
   });
 });

@@ -8,13 +8,19 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Avatar, ClockIcon, CommunityIcon, SearchIcon } from '@/components/ui';
+import { Avatar, ClockIcon, CloseIcon, CommunityIcon, SearchIcon } from '@/components/ui';
 import { SEARCH_QUERY_MAX_LENGTH } from '@/config/search';
 import type { SearchHit } from '@/types/search';
 import { searchContent } from '../api/searchApi';
-import { buildSearchUrl, searchHitPath, validateQuery } from '../utils/searchState';
+import {
+  buildSearchUrl,
+  readSearchUrl,
+  searchHitPath,
+  validateQuery,
+  type SearchUrlState,
+} from '../utils/searchState';
 import { HighlightedText } from './HighlightedText';
-import { clearRecentSearches, readRecentSearches, rememberSearch } from '../utils/recentSearches';
+import { clearRecentSearches, rememberSearch, useRecentSearches } from '../utils/recentSearches';
 
 export interface TopbarSearchProps {
   icon: ReactNode;
@@ -138,23 +144,34 @@ function IconRow({ icon, title, meta }: { icon: ReactNode; title: ReactNode; met
   );
 }
 
-function TopbarSearchForm({
-  initialQuery,
-  icon,
-  className,
-}: TopbarSearchProps & { initialQuery: string }) {
+interface TopbarSearchFormProps extends TopbarSearchProps {
+  /** The state of the search page, or null on every other page. */
+  current: SearchUrlState | null;
+}
+
+function TopbarSearchForm({ current, icon, className }: TopbarSearchFormProps) {
   const navigate = useNavigate();
+  const initialQuery = current?.q ?? '';
+  // `/search` without a keyword lists the recent searches itself, and waits for typing.
+  const onStartPage = current !== null && initialQuery === '';
   const listId = useId();
   const rootRef = useRef<HTMLFormElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(initialQuery);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [recent, setRecent] = useState<string[]>(() => readRecentSearches());
+  const recent = useRecentSearches();
 
   const keyword = useDebounced(draft.trim(), TYPEAHEAD_DELAY_MS);
   const suggest = open && keyword.length > 0 && !validateQuery(keyword);
 
   const suggestions = useSuggestions(suggest ? keyword : '');
+
+  useEffect(() => {
+    if (onStartPage) {
+      inputRef.current?.focus();
+    }
+  }, [onStartPage]);
 
   // Close on a click outside the search.
   useEffect(() => {
@@ -171,7 +188,10 @@ function TopbarSearchForm({
   }, [open]);
 
   const trimmed = draft.trim();
-  const searchAll = (q: string) => `/search?${buildSearchUrl({ q, type: null, tagId: null })}`;
+  // On the search page a new keyword keeps the type and tag in view; elsewhere it starts from All.
+  const searchAll = (q: string) =>
+    `/search?${buildSearchUrl({ q, type: current?.type ?? null, tagId: current?.tagId ?? null })}`;
+  const recentHref = (q: string) => `/search?${buildSearchUrl({ q, type: null, tagId: null })}`;
 
   const peopleHits = suggest ? suggestions.people : [];
   const communityHits = suggest ? suggestions.communities : [];
@@ -179,7 +199,7 @@ function TopbarSearchForm({
 
   const groups: { label: string; options: Option[]; action?: ReactNode }[] = [];
   if (trimmed.length === 0) {
-    if (recent.length > 0) {
+    if (recent.length > 0 && !onStartPage) {
       groups.push({
         label: 'Recent',
         action: (
@@ -188,7 +208,6 @@ function TopbarSearchForm({
             className="aic-typeahead-clear"
             onClick={() => {
               clearRecentSearches();
-              setRecent([]);
               setActive(-1);
             }}
           >
@@ -197,7 +216,7 @@ function TopbarSearchForm({
         ),
         options: recent.map((q) => ({
           key: `recent-${q}`,
-          href: searchAll(q),
+          href: recentHref(q),
           search: q,
           node: <IconRow icon={<ClockIcon size={16} />} title={q} />,
         })),
@@ -259,7 +278,7 @@ function TopbarSearchForm({
 
   const go = (option: Option) => {
     if (option.search) {
-      setRecent(rememberSearch(option.search));
+      rememberSearch(option.search);
     }
     setOpen(false);
     setActive(-1);
@@ -275,13 +294,14 @@ function TopbarSearchForm({
     if (validateQuery(draft)) {
       return;
     }
-    // A new search from the top bar starts from All, without a tag.
-    setRecent(rememberSearch(trimmed));
+    rememberSearch(trimmed);
     setOpen(false);
-    navigate({
-      pathname: '/search',
-      search: `?${buildSearchUrl({ q: trimmed, type: null, tagId: null })}`,
-    });
+    if (current && trimmed === initialQuery) {
+      // The same search again: the page asks the server once more, without a new history entry.
+      navigate(searchAll(trimmed), { replace: true, state: { searchAgain: true } });
+      return;
+    }
+    navigate(searchAll(trimmed));
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -326,6 +346,7 @@ function TopbarSearchForm({
     >
       {icon}
       <input
+        ref={inputRef}
         type="search"
         name="q"
         role="combobox"
@@ -348,6 +369,20 @@ function TopbarSearchForm({
           setActive(-1);
         }}
       />
+      {draft ? (
+        <button
+          type="button"
+          className="aic-topbar-search-clear"
+          aria-label="Clear search"
+          onClick={() => {
+            setDraft('');
+            setActive(-1);
+            inputRef.current?.focus();
+          }}
+        >
+          <CloseIcon size={16} />
+        </button>
+      ) : null}
       <div className="aic-typeahead" hidden={!expanded}>
         <ul
           id={listId}
@@ -407,9 +442,7 @@ function TopbarSearchForm({
  */
 export function TopbarSearch(props: TopbarSearchProps) {
   const location = useLocation();
-  const currentQuery =
-    location.pathname === '/search'
-      ? (new URLSearchParams(location.search).get('q') ?? '').trim()
-      : '';
-  return <TopbarSearchForm key={currentQuery} initialQuery={currentQuery} {...props} />;
+  const current =
+    location.pathname === '/search' ? readSearchUrl(new URLSearchParams(location.search)) : null;
+  return <TopbarSearchForm key={current?.q ?? ''} current={current} {...props} />;
 }

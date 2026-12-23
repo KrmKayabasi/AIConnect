@@ -111,7 +111,7 @@ the current taxonomy API does not expose related article, issue or profile total
 | 17 Community page & feed | Wrap header actions | Stack composer and feed | Wide feed with compact actions |
 | 18 Member management | Stack member cards | Role below member name | Align name, role and actions |
 | 19 Admin review queue | Stack list and decision | Stack selected request detail | Queue and decision side by side |
-| 20 Search results | Scrollable type tabs | Search and submit share a row | Wide result list |
+| 20 Search results | Search fills the top bar; scrollable type chips | Search stays in the top bar | Result list with tag filter and recent searches in the rail |
 | 21 Home with recommendations | Stack both widgets after first post | Pair widgets after first post | Sidebar beside feed |
 | 22 AI suggestion review | Stack notice, history and review | Stack review with inline actions | History beside suggestion |
 

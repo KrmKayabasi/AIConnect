@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArticleIcon,
+  BackIcon,
   CommunityIcon,
   ExploreIcon,
   HomeIcon,
@@ -156,6 +157,8 @@ export function MainLayout() {
     }
   };
 
+  // On phones the search page turns the top bar into Back and a full-width search box.
+  const isSearchPage = location.pathname === '/search';
   const isRail = isDesktop && collapsed;
   const isAdmin = isAuthenticated && user?.role === 'admin';
 
@@ -183,7 +186,17 @@ export function MainLayout() {
         Skip to content
       </a>
 
-      <header className="aic-topbar">
+      <header className={`aic-topbar ${isSearchPage ? 'is-search' : ''}`.trim()}>
+        {isSearchPage ? (
+          <button
+            type="button"
+            className="aic-topbar-icon aic-topbar-back"
+            aria-label="Go back"
+            onClick={() => (location.key === 'default' ? navigate('/') : navigate(-1))}
+          >
+            <BackIcon size={20} />
+          </button>
+        ) : null}
         <div className="aic-topbar-start">
           {isDesktop ? null : (
             <button

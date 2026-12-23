@@ -224,6 +224,57 @@ $aic-nav-exit-duration: 180ms;
   }
 }
 
+// Our own Clear button instead of the browser's, which phones do not show.
+.aic-topbar-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.aic-topbar-search-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-right: -0.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--aic-text-2);
+  @include aic-focus-ring;
+
+  &:hover {
+    background-color: var(--aic-line);
+    color: var(--aic-text);
+  }
+}
+
+// Phones, on the search page: Back and the search box take the whole bar.
+.aic-topbar-icon.aic-topbar-back {
+  @include media-breakpoint-up(md) {
+    display: none;
+  }
+}
+
+.aic-topbar.is-search {
+  @include media-breakpoint-down(md) {
+    gap: 0.25rem;
+    padding-left: 0.25rem;
+
+    .aic-topbar-start,
+    .aic-topbar-end {
+      display: none;
+    }
+
+    .aic-topbar-search {
+      display: flex;
+      flex: 1;
+      font-size: 1rem; // below 16px iOS zooms into the field
+    }
+  }
+}
+
 // The search box anchors its suggestion list (Paper "Search typeahead").
 .aic-topbar-search {
   position: relative;
