@@ -106,6 +106,7 @@ export {
   SearchIcon,
   SettingsIcon,
   ShareIcon,
+  SolutionIcon,
   SparkleIcon,
   TagIcon,
   TextIcon,

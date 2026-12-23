@@ -405,6 +405,25 @@ describe('WBS-9.4 Recommendation widgets and T-11 removal', () => {
       expect(container.querySelector('.aic-cover')).toBeNull();
     });
 
+    it('puts the two newest articles side by side and lists the third below', async () => {
+      const article = (id: string, title: string) => ({ ...CONTENT_ITEMS[0], id, title });
+      stubExplore([RAG], (url) =>
+        url.includes('/recommendations/content')
+          ? jsonResponse({
+              items: [article('a1', 'First'), article('a2', 'Second'), article('a3', 'Third')],
+              next_cursor: null,
+            })
+          : undefined,
+      );
+      const { container } = renderWithApp(<RecommendationsPage />, '/explore');
+
+      const more = await screen.findByRole('region', { name: 'More for you' });
+      expect(within(more).getAllByRole('link', { name: /First|Second|Third/ })).toHaveLength(1);
+      expect(within(more).getByRole('link', { name: 'Third' })).toBeInTheDocument();
+      const leads = container.querySelector<HTMLElement>('.aic-explore-leads')!;
+      expect(within(leads).getAllByRole('article')).toHaveLength(2);
+    });
+
     it('narrows to one interest and keeps it in the URL', async () => {
       const fetchMock = stubExplore([RAG, LLM], (url) => {
         if (url.includes('/articles?')) {
@@ -430,7 +449,7 @@ describe('WBS-9.4 Recommendation widgets and T-11 removal', () => {
       ).toBe(true);
 
       fireEvent.click(screen.getByRole('button', { name: 'For you' }));
-      expect(await screen.findByText(/New article/)).toBeInTheDocument();
+      expect((await screen.findAllByText(/New article/))[0]).toBeInTheDocument();
     });
 
     it('lets a new member pick interests in place, and keeps the picks when saving fails', async () => {

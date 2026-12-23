@@ -17,18 +17,18 @@ import {
   ExploreSkeleton,
   IssueRow,
   LeadArticle,
-  MixedIssueRow,
 } from '../components/ExploreItems';
 import { InterestPanel } from '../components/InterestPanel';
 import { WhoToFollowWidget } from '../components/WhoToFollowWidget';
 import { useInfiniteContentRecommendations } from '../hooks/recommendationQueries';
 
+const LEAD_ARTICLES = 2;
 const OPEN_ISSUE_ROWS = 3;
 
 /**
  * Explore (`/explore`, WBS-9.4, FR-54 to FR-56). Source: Paper > AIConnect > "Explore — yeni
- * yorum". One list of suggestions, laid out by use: the newest article large, open issues the
- * member could answer, then the rest in order. The member's interests narrow the page to one
+ * yorum". One list of suggestions, laid out by use: the two newest articles side by side, open
+ * issues the member could answer, then the rest in order. The member's interests narrow the page to one
  * topic (`?tag=`) and can be edited in place.
  */
 export function RecommendationsPage() {
@@ -53,11 +53,13 @@ export function RecommendationsPage() {
   const items = flattenPages(contentQuery.data);
   // Both come from the first page, so "Load more" only ever adds rows at the end.
   const firstPage = contentQuery.data?.pages[0]?.items ?? [];
-  const lead = firstPage.find((item): item is ArticleRecommendation => item.type === 'article');
+  const leads = firstPage
+    .filter((item): item is ArticleRecommendation => item.type === 'article')
+    .slice(0, LEAD_ARTICLES);
   const openIssues = firstPage
     .filter((item): item is IssueRecommendation => item.type === 'issue' && item.status === 'open')
     .slice(0, OPEN_ISSUE_ROWS);
-  const placed = new Set([lead?.id, ...openIssues.map((item) => item.id)]);
+  const placed = new Set([...leads, ...openIssues].map((item) => item.id));
   const rest = items.filter((item) => !placed.has(item.id));
 
   const selectTag = (id: string | null) => setSearchParams(id ? { tag: id } : {});
@@ -128,7 +130,13 @@ export function RecommendationsPage() {
         />
       ) : null}
 
-      {lead ? <LeadArticle item={lead} interestIds={interestIds} /> : null}
+      {leads.length > 0 ? (
+        <div className="aic-explore-leads">
+          {leads.map((item) => (
+            <LeadArticle key={item.id} item={item} interestIds={interestIds} />
+          ))}
+        </div>
+      ) : null}
 
       {openIssues.length > 0 ? (
         <ExploreSection
@@ -154,7 +162,7 @@ export function RecommendationsPage() {
             item.type === 'article' ? (
               <ArticleRow key={item.id} item={item} interestIds={interestIds} />
             ) : (
-              <MixedIssueRow key={item.id} item={item} interestIds={interestIds} />
+              <IssueRow key={item.id} item={item} interestIds={interestIds} />
             ),
           )}
         </ExploreSection>

@@ -3,12 +3,8 @@ import { Avatar } from '@/components/ui';
 import type { IssueSummary } from '@/types/issue';
 import { profilePath } from '@shared/utils/paths';
 import { formatDate } from '@shared/utils/date';
-import {
-  formatCountLabel,
-  formatIssueEditedTooltip,
-  issueListFilterPath,
-  issuePath,
-} from '../utils/issueFormat';
+import { formatIssueEditedTooltip, issueListFilterPath, issuePath } from '../utils/issueFormat';
+import { IssueCounts } from './IssueCounts';
 import { IssueStatusBadge } from './IssueStatusBadge';
 
 export interface IssueSummaryCardProps {
@@ -94,11 +90,7 @@ export function IssueSummaryCard({ issue, headingLevel = 'h2' }: IssueSummaryCar
           </span>
         </div>
 
-        <div className="aic-issue-card-counts">
-          <span>{formatCountLabel(issue.reply_count, 'reply', 'replies')}</span>
-          <span aria-hidden="true">·</span>
-          <span>{formatCountLabel(issue.solution_count, 'solution', 'solutions')}</span>
-        </div>
+        <IssueCounts issue={issue} />
       </footer>
     </article>
   );

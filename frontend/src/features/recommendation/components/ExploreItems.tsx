@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArticleIcon, Avatar, IssueIcon } from '@/components/ui';
 import { ArticleCover, articleListFilterPath, articlePath } from '@features/article';
-import { formatCountLabel, issueListFilterPath, issuePath } from '@features/issue';
+import { IssueCounts, issueListFilterPath, issuePath } from '@features/issue';
 import type { ArticleSummary, TagResponse } from '@/types/article';
 import type { UserSummary } from '@/types/feed';
 import type { IssueSummary } from '@/types/issue';
@@ -16,19 +16,19 @@ function reasonTag(tags: TagResponse[], interestIds: ReadonlySet<string>): TagRe
 
 const nameOf = (author: UserSummary) => author.display_name || author.username;
 
-const solutionLabel = (count: number) =>
-  count === 0 ? 'No solutions' : formatCountLabel(count, 'solution', 'solutions');
-const replyLabel = (count: number) =>
-  count === 0 ? 'No replies' : formatCountLabel(count, 'reply', 'replies');
+// The API cuts excerpts at a fixed length; a wide lead shows its excerpt whole, so mark the cut.
+const withEllipsis = (excerpt: string) =>
+  /[.!?…]$/.test(excerpt) ? excerpt : `${excerpt.replace(/[\s,;:]+$/, '')}…`;
 
 interface ByLineProps {
   tag: TagResponse | undefined;
   tagHref: (tagId: string) => string;
   author: UserSummary;
   date: string;
+  note?: string;
 }
 
-function ByLine({ tag, tagHref, author, date }: ByLineProps) {
+function ByLine({ tag, tagHref, author, date, note }: ByLineProps) {
   return (
     <p className="aic-explore-by">
       {tag ? (
@@ -39,6 +39,7 @@ function ByLine({ tag, tagHref, author, date }: ByLineProps) {
         </>
       ) : null}
       by {nameOf(author)}, <time dateTime={date}>{formatDay(date)}</time>
+      {note ? `, ${note}` : null}
     </p>
   );
 }
@@ -51,7 +52,7 @@ interface ItemProps<T> {
   interestIds: ReadonlySet<string>;
 }
 
-/** The newest suggested article, set large, with its cover when it has one. */
+/** One of the newest suggested articles at the top, with its cover when it has one. */
 export function LeadArticle({ item, interestIds }: ItemProps<ArticleSummary>) {
   const tag = reasonTag(item.tags, interestIds);
   const date = item.published_at ?? item.created_at;
@@ -76,7 +77,7 @@ export function LeadArticle({ item, interestIds }: ItemProps<ArticleSummary>) {
           {item.title}
         </Link>
       </h2>
-      {item.excerpt ? <p className="aic-explore-lead-text">{item.excerpt}</p> : null}
+      {item.excerpt ? <p className="aic-explore-lead-text">{withEllipsis(item.excerpt)}</p> : null}
       <div className="aic-explore-lead-foot">
         <Link to={profilePath(item.author.username)} className="aic-explore-author">
           <Avatar
@@ -90,33 +91,6 @@ export function LeadArticle({ item, interestIds }: ItemProps<ArticleSummary>) {
         </Link>
         <time dateTime={date}>{formatDay(date)}</time>
       </div>
-    </article>
-  );
-}
-
-/** One issue: the question on the left, how far its answers are on the right. */
-export function IssueRow({ item, interestIds }: ItemProps<IssueSummary>) {
-  return (
-    <article className="aic-explore-issue">
-      <div className="aic-explore-text">
-        <h3 className="aic-explore-title">
-          <Link to={issuePath(item.id)} className="aic-explore-link">
-            {item.title}
-          </Link>
-        </h3>
-        <ByLine
-          tag={reasonTag(item.tags, interestIds)}
-          tagHref={issueTagHref}
-          author={item.author}
-          date={item.created_at}
-        />
-      </div>
-      <p className="aic-explore-issue-state">
-        <span className={item.solution_count === 0 ? 'is-unsolved' : undefined}>
-          {item.status === 'closed' ? 'Closed' : solutionLabel(item.solution_count)}
-        </span>
-        <span>{replyLabel(item.reply_count)}</span>
-      </p>
     </article>
   );
 }
@@ -161,8 +135,8 @@ export function ArticleRow({ item, interestIds }: ItemProps<ArticleSummary>) {
   );
 }
 
-/** An issue among articles in the mixed list. */
-export function MixedIssueRow({ item, interestIds }: ItemProps<IssueSummary>) {
+/** One issue: the question, then its solutions and replies as icons at the end of the row. */
+export function IssueRow({ item, interestIds }: ItemProps<IssueSummary>) {
   return (
     <Row kind="issue">
       <div className="aic-explore-text">
@@ -171,17 +145,15 @@ export function MixedIssueRow({ item, interestIds }: ItemProps<IssueSummary>) {
             {item.title}
           </Link>
         </h3>
-        <p className="aic-explore-excerpt">
-          {item.status === 'closed' ? 'Closed, ' : ''}
-          {solutionLabel(item.solution_count)}, {replyLabel(item.reply_count).toLowerCase()}
-        </p>
         <ByLine
           tag={reasonTag(item.tags, interestIds)}
           tagHref={issueTagHref}
           author={item.author}
           date={item.created_at}
+          note={item.status === 'closed' ? 'closed' : undefined}
         />
       </div>
+      <IssueCounts issue={item} />
     </Row>
   );
 }
