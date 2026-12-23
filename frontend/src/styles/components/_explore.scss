@@ -27,8 +27,8 @@
     background-color: var(--aic-line);
   }
 
-  &:is([aria-pressed='true'], [aria-selected='true']),
-  &:is([aria-pressed='true'], [aria-selected='true']):hover:not(:disabled) {
+  &:is([aria-pressed='true'], [aria-selected='true'], [aria-current='page']),
+  &:is([aria-pressed='true'], [aria-selected='true'], [aria-current='page']):hover:not(:disabled) {
     background-color: var(--aic-text);
     color: var(--aic-bg);
   }

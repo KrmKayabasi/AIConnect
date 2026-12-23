@@ -34,7 +34,7 @@ import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { useMediaUploads } from '../hooks/useMediaUploads';
 import type { MediaRejection } from '../utils/mediaRules';
 import { isPostBodyTooLong, postBodyLimitMessage } from '../utils/bodyLimit';
-import { prependPostToFeedCache } from '../utils/cacheHelpers';
+import { prependPostToFeedCache, refreshCommunityFeed } from '../utils/cacheHelpers';
 import { postPath } from '../utils/postFormat';
 
 const ACCEPTED_MEDIA_INPUT = `${ACCEPTED_IMAGE_INPUT},${ACCEPTED_VIDEO_INPUT}`;
@@ -176,13 +176,7 @@ export function PostComposerPage({
       uploads.releaseAll();
       queryClient.setQueryData(feedKeys.post(post.id), post);
       if (community) {
-        void queryClient.invalidateQueries({
-          queryKey: [
-            'communities',
-            user?.id,
-            '/communities/' + encodeURIComponent(community.id) + '/posts',
-          ],
-        });
+        void refreshCommunityFeed(queryClient, community.id);
       } else {
         prependPostToFeedCache(queryClient, post);
       }

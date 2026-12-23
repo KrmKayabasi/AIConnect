@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ACCEPTED_IMAGE_INPUT, formatBytes, POST_LIMITS } from '@/config/posts';
 import type { MediaResponse } from '@/types/feed';
-import { deleteMedia, uploadMedia } from '@features/feed';
+import { deleteMedia, imageProblem, uploadMedia } from '@features/feed';
 import { isAbortError } from '@shared/api/upload';
 import type { EditorImages, ReplaceTarget } from '@shared/editor';
 import { articleImageUrls } from '../utils/articleFormat';
@@ -18,15 +18,6 @@ interface Upload {
 
 const MAX_SIZE = formatBytes(POST_LIMITS.imageMaxBytes);
 let counter = 0;
-
-function checkImage(file: File): string | null {
-  if (!(POST_LIMITS.imageTypes as readonly string[]).includes(file.type.toLowerCase())) {
-    return 'This file type is not supported. Use JPEG, PNG or WebP.';
-  }
-  return file.size > POST_LIMITS.imageMaxBytes
-    ? `This image is ${formatBytes(file.size)}. Images can be up to ${MAX_SIZE}.`
-    : null;
-}
 
 const removeUpload = (media: MediaResponse) => void deleteMedia(media.id).catch(() => undefined);
 
@@ -153,7 +144,7 @@ export function useArticleImages(saved: MediaResponse[] | undefined) {
         })),
       accept: ACCEPTED_IMAGE_INPUT,
       rules: `JPEG, PNG or WebP, up to ${MAX_SIZE}`,
-      check: checkImage,
+      check: imageProblem,
       start,
       retry,
     };

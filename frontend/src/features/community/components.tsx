@@ -1,5 +1,12 @@
-import { createContext, useContext, useId, useState, type ReactNode } from 'react';
-import { ConfirmModal, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import { createContext, useContext, useState, type ReactNode } from 'react';
+import {
+  ConfirmModal,
+  ErrorAlert,
+  FormField,
+  LoadingSpinner,
+  LoadMore,
+  PendingLabel,
+} from '@/components/ui';
 import { ApiError } from '@shared/api/client';
 import { dedupeById } from '@shared/utils/pages';
 import { useCommunityAction } from './api/community';
@@ -15,26 +22,6 @@ export function Problem({ error, retry }: { error: unknown; retry?: () => void }
   return <ErrorAlert message={detail} onRetry={retry} className="mb-0" />;
 }
 
-/** A two-letter tile for a community, tinted by its name so each one is easy to spot. */
-const MONOGRAM_TONES = ['accent', 'positive', 'caution', 'info', 'critical'] as const;
-export function Monogram({ name, size = 'md' }: { name: string; size?: 'md' | 'lg' }) {
-  const letters =
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((word) => word[0]!.toUpperCase())
-      .join('') || '?';
-  let hash = 0;
-  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  const tone = MONOGRAM_TONES[hash % MONOGRAM_TONES.length];
-  return (
-    <span className={`aic-monogram is-${tone} is-${size}`} aria-hidden="true">
-      {letters}
-    </span>
-  );
-}
-
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="aic-card aic-community-panel">
@@ -47,62 +34,61 @@ export function CommunityForm({
   initial,
   submit,
   label,
+  disabled = false,
+  onDone,
+  onCancel,
 }: {
   initial?: { name: string; description: string | null };
   submit: (name: string, description: string) => Promise<unknown>;
   label: string;
+  /** Something else has to finish first, such as an upload. */
+  disabled?: boolean;
+  onDone: () => void;
+  onCancel: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? '');
   const [desc, setDesc] = useState(initial?.description ?? '');
   const action = useCommunityAction();
-  const id = useId();
   return (
     <form
+      className="aic-community-form"
       onSubmit={(e) => {
         e.preventDefault();
-        action.mutate(() => submit(name.trim(), desc.trim()), {
-          onSuccess: () => {
-            if (!initial) {
-              setName('');
-              setDesc('');
-            }
-          },
-        });
+        action.mutate(() => submit(name.trim(), desc.trim()), { onSuccess: onDone });
       }}
     >
-      <label htmlFor={id} className="form-label">
-        Name
-      </label>
-      <input
-        className="form-control mb-3"
-        id={id}
-        required
+      <FormField
+        label="Name"
         minLength={3}
         maxLength={80}
         value={name}
         onChange={(e) => setName(e.target.value)}
+        wrapperClassName=""
+        autoFocus
       />
-      <label htmlFor={id + '-description'} className="form-label">
-        Description
-      </label>
-      <textarea
-        className="form-control mb-3"
+      <FormField
+        as="textarea"
+        label="Description"
         rows={3}
-        id={id + '-description'}
         maxLength={500}
         value={desc}
         onChange={(e) => setDesc(e.target.value)}
+        wrapperClassName=""
       />
       <Problem error={action.error} />
-      <div className="d-flex align-items-center gap-2 mt-2">
-        <button className="btn btn-primary" disabled={action.isPending || name.trim().length < 3}>
-          {label}
+      <div className="aic-community-form-actions">
+        <button type="button" className="btn btn-quiet" onClick={onCancel}>
+          Cancel
         </button>
-        {action.isSuccess && (
-          <span role="status" className="aic-community-saved">
-            Saved
-          </span>
-        )}
+        <button
+          className="btn btn-primary"
+          disabled={disabled || action.isPending || name.trim().length < 3}
+          aria-busy={action.isPending || undefined}
+        >
+          <PendingLabel pending={action.isPending} pendingLabel="Saving…">
+            {label}
+          </PendingLabel>
+        </button>
       </div>
     </form>
   );
@@ -124,9 +110,9 @@ export function ActionGroup({ children }: { children: ReactNode }) {
 }
 
 const ACTION_CLASSES = {
-  primary: 'btn btn-sm btn-primary',
   surface: 'btn btn-sm aic-btn-surface',
   danger: 'btn btn-sm aic-btn-danger-soft',
+  quietDanger: 'btn btn-sm aic-btn-danger-quiet',
 } as const;
 
 export function Action({
@@ -135,16 +121,16 @@ export function Action({
   run,
   disabled = false,
   variant,
-  children,
+  subject,
 }: {
   label: string;
   confirm?: string;
   disabled?: boolean;
   run: () => Promise<unknown>;
-  /** Join is primary; a confirmed action defaults to danger, others to surface. */
+  /** A confirmed action defaults to danger, others to surface. */
   variant?: keyof typeof ACTION_CLASSES;
-  /** Visible content when it differs from `label`, which stays the accessible name. */
-  children?: ReactNode;
+  /** Whom the action is about, for the accessible name when a list repeats the label. */
+  subject?: string;
 }) {
   const [open, setOpen] = useState(false);
   const action = useContext(ActionContext);
@@ -155,15 +141,15 @@ export function Action({
       <button
         type="button"
         className={ACTION_CLASSES[variant ?? (confirm ? 'danger' : 'surface')]}
-        aria-label={children ? label : undefined}
+        aria-label={subject ? `${label} ${subject}` : undefined}
         disabled={disabled || action.isPending}
         onClick={() => (confirm ? setOpen(true) : apply())}
       >
-        {children ?? label}
+        {label}
       </button>
       <ConfirmModal
         isOpen={open}
-        title={label + '?'}
+        title={(subject ? `${label} ${subject}` : label) + '?'}
         description={confirm}
         confirmLabel={label}
         isConfirming={action.isPending}
@@ -176,6 +162,7 @@ export function Action({
 export function Collection<T extends { id: string }>({
   query,
   empty,
+  loading,
   render,
 }: {
   query: {
@@ -189,6 +176,8 @@ export function Collection<T extends { id: string }>({
     refetch: () => unknown;
   };
   empty: string;
+  /** Placeholder in the shape of the list; a spinner without one. */
+  loading?: ReactNode;
   render: (item: T) => ReactNode;
 }) {
   const items = dedupeById(query.data?.pages.flatMap((p) => p.items) ?? []);
@@ -196,25 +185,17 @@ export function Collection<T extends { id: string }>({
     <>
       <Problem error={query.isFetchNextPageError ? null : query.error} retry={query.refetch} />
       {query.isPending ? (
-        <div className="py-3">
-          <LoadingSpinner size="sm" label="Loading…" showLabel />
-        </div>
+        (loading ?? (
+          <div className="py-3">
+            <LoadingSpinner size="sm" label="Loading…" showLabel />
+          </div>
+        ))
       ) : !items.length && !query.error ? (
         <p className="aic-community-empty">{empty}</p>
       ) : (
         items.map(render)
       )}
-      {query.isFetchNextPageError && <Problem error={query.error} retry={query.fetchNextPage} />}
-      {query.hasNextPage && !query.isFetchNextPageError && (
-        <button
-          type="button"
-          className="btn aic-btn-surface align-self-center mt-2"
-          disabled={query.isFetchingNextPage}
-          onClick={() => query.fetchNextPage()}
-        >
-          {query.isFetchingNextPage ? 'Loading more...' : 'Load more'}
-        </button>
-      )}
+      <LoadMore query={query} errorMessage="The rest did not load." className="aic-home-more" />
     </>
   );
 }

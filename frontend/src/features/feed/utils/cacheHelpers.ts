@@ -17,6 +17,14 @@ function isPostListQuery(query: Query): boolean {
   );
 }
 
+/** A new post in a community appears at the top of its feed. */
+export function refreshCommunityFeed(client: QueryClient, communityId: string) {
+  const path = `/communities/${encodeURIComponent(communityId)}/posts`;
+  return client.invalidateQueries({
+    predicate: ({ queryKey }) => queryKey[0] === 'communities' && queryKey[2] === path,
+  });
+}
+
 /** Archiving or deleting a community also changes profile lists and post availability. */
 export function invalidateCommunityPosts(client: QueryClient, communityId: string) {
   return client.invalidateQueries({

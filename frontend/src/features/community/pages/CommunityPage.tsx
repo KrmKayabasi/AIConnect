@@ -2,262 +2,283 @@ import { useState } from 'react';
 import { Link, NavLink, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@features/account';
-import { FeedPostCard, PostComposerPage, deletePost, removePostFromCaches } from '@features/feed';
-import type { PostResponse } from '@/types/feed';
-import { Avatar, EmptyState, ImagePlusIcon, LoadingSpinner, SettingsIcon } from '@/components/ui';
-import { ApiError } from '@shared/api/client';
 import {
-  Collection,
-  CommunityForm,
-  Action,
-  ActionGroup,
-  Monogram,
-  Problem,
-  Panel,
-} from '../components';
+  FeedPostCard,
+  InlineComposer,
+  PostCardSkeleton,
+  PostComposerPage,
+  PostOwnerMenu,
+  deletePost,
+  removePostFromCaches,
+} from '@features/feed';
+import type { PostResponse } from '@/types/feed';
+import { Avatar, ConfirmModal, EmptyState, RowSkeleton } from '@/components/ui';
+import { ApiError } from '@shared/api/client';
+import { useMediaQuery } from '@shared/hooks/useMediaQuery';
+import { flattenPages } from '@shared/utils/pages';
+import { profilePath } from '@shared/utils/paths';
+import { Collection, Action, ActionGroup, Problem } from '../components';
+import { CommunityCover } from '../components/CommunityCover';
+import { CommunityEditor } from '../components/CommunityEditor';
+import { JoinButton } from '../components/JoinButton';
 import {
   useCommunity,
   useCollection,
+  useCommunityAction,
   pathFor,
   write,
-  memberLabel,
   type Community,
   type Member,
 } from '../api/community';
 
-/**
- * The community header (Paper R10): a tinted cover, the two-letter tile, name, member count and
- * your role, Join or Joined (hover reads Leave), settings for admins, and Posts / Members tabs.
- */
-function CommunityHeader({
-  c,
-  editing,
-  onToggleEdit,
-}: {
-  c: Community;
-  editing: boolean;
-  onToggleEdit: () => void;
-}) {
-  const { user } = useAuth();
-  const path = pathFor(c.id);
-  const canEdit = c.my_role === 'admin' || user?.role === 'admin';
-  const role =
-    c.my_role === 'admin' ? 'You’re an admin' : c.joined_by_me ? 'You’re a member' : null;
+const RAIL_MEMBERS = 4;
+const nameOf = (member: Member) => member.display_name || member.username;
 
+function CommunityHead({ c, onEdit }: { c: Community; onEdit?: () => void }) {
   return (
-    <header className="aic-community-hero">
-      <div className="aic-community-cover" aria-hidden="true" />
-      <div className="aic-community-hero-body">
-        <Monogram name={c.name} size="lg" />
-        <div className="aic-community-hero-text">
-          <Link to="/communities" className="aic-community-hero-back">
-            Communities
-          </Link>
-          <h1 className="aic-community-hero-name">{c.name}</h1>
-          <p className="aic-community-hero-meta">
-            <Link to={path + '/members'}>{memberLabel(c.member_count)}</Link>
-            {role ? <span> · {role}</span> : null}
-          </p>
+    <header>
+      <CommunityCover name={c.name} url={c.cover_image_url} className="is-page" eager />
+      <div className="aic-community-head">
+        <div className="aic-community-head-text">
+          <h1 className="aic-explore-heading">{c.name}</h1>
+          {c.description ? <p>{c.description}</p> : null}
         </div>
-        <div className="aic-community-hero-actions">
-          <ActionGroup>
-            {c.joined_by_me ? (
-              <Action
-                label="Leave"
-                confirm={'Leave ' + c.name + '? You can join again to post.'}
-                run={() => write(path + '/members/me', 'DELETE')}
-                variant="surface"
-              >
-                <span className="aic-joined-idle">Joined</span>
-                <span className="aic-joined-hover" aria-hidden="true">
-                  Leave
-                </span>
-              </Action>
-            ) : (
-              <Action
-                label="Join"
-                run={() => write(path + '/members/me', 'PUT')}
-                variant="primary"
-              />
-            )}
-            {canEdit ? (
-              <button
-                type="button"
-                className={`aic-icon-button ${editing ? 'is-open' : ''}`.trim()}
-                aria-label="Edit community"
-                aria-expanded={editing}
-                onClick={onToggleEdit}
-              >
-                <SettingsIcon size={18} aria-hidden="true" />
-              </button>
-            ) : null}
-          </ActionGroup>
+        <div className="aic-community-head-actions">
+          <JoinButton community={c} primary />
+          {onEdit ? (
+            <button type="button" className="btn aic-community-edit-btn" onClick={onEdit}>
+              Edit community
+            </button>
+          ) : null}
         </div>
       </div>
-      <nav className="aic-community-tabs" aria-label="Community sections">
-        <NavLink to={path} end>
-          Posts
-        </NavLink>
-        <NavLink to={path + '/members'}>Members</NavLink>
-      </nav>
     </header>
   );
 }
 
-function AboutCard({ c }: { c: Community }) {
-  return (
-    <section className="aic-card aic-community-panel" aria-labelledby="community-about-title">
-      <h2 id="community-about-title" className="aic-community-panel-title">
-        About
-      </h2>
-      <p className="aic-community-panel-text">{c.description || 'No description yet.'}</p>
-      <Link to={pathFor(c.id) + '/members'} className="aic-community-panel-link">
-        See all {memberLabel(c.member_count)}
-      </Link>
-    </section>
-  );
-}
-
-function CommunityFeed({ c, editing }: { c: Community; editing: boolean }) {
+function CommunityFeed({ c }: { c: Community }) {
   const { user } = useAuth();
-  const path = pathFor(c.id);
-  const feed = useCollection<PostResponse>(path + '/posts');
   const client = useQueryClient();
-  const canEdit = c.my_role === 'admin' || user?.role === 'admin';
-  const name = user?.displayName || user?.username || '';
+  const feed = useCollection<PostResponse>(pathFor(c.id) + '/posts');
+  const isDesktop = useMediaQuery('(min-width: 1200px)');
+  const [target, setTarget] = useState<PostResponse | null>(null);
+  const removal = useCommunityAction();
+
   return (
     <div className="aic-page-grid">
       <div className="aic-page-main">
-        {editing && canEdit ? (
-          <Panel title="Edit community">
-            <CommunityForm
-              initial={c}
-              label="Save changes"
-              submit={(nextName, description) =>
-                write(path, 'PATCH', { name: nextName, description })
-              }
-            />
-          </Panel>
-        ) : null}
-
-        {c.joined_by_me ? (
-          <Link to={path + '/new'} className="aic-card aic-community-composer">
-            <Avatar name={name} src={user?.avatarUrl} size="md" tone="accent" decorative />
-            <span className="aic-community-composer-prompt">Post to {c.name}</span>
-            <span className="aic-community-composer-media" aria-hidden="true">
-              <ImagePlusIcon size={18} />
-            </span>
-          </Link>
-        ) : (
-          <p className="aic-community-join-hint">Join {c.name} to post here.</p>
-        )}
-
         <h2 className="visually-hidden">Community feed</h2>
-        <div className="aic-community-feed d-flex flex-column gap-3">
+        {c.joined_by_me ? <InlineComposer community={c} /> : null}
+        <Problem error={removal.error} />
+        <div className={`aic-home-feed ${c.joined_by_me ? '' : 'is-reader'}`.trim()}>
           <Collection
             query={feed}
-            empty="No posts yet."
-            render={(post) => (
-              <FeedPostCard
-                key={post.id}
-                post={post}
-                headerActions={
-                  (c.my_role === 'admin' || user?.id === post.author.id) && (
-                    <ActionGroup>
-                      <Action
-                        label="Delete post"
-                        confirm="Permanently delete this post and its comments and media?"
-                        run={async () => {
-                          await deletePost(post.id);
-                          removePostFromCaches(client, post.id);
-                        }}
+            empty={c.joined_by_me ? 'No posts yet. Write the first one.' : 'No posts yet.'}
+            loading={
+              <div aria-busy="true" aria-label="Loading posts">
+                <PostCardSkeleton />
+                <PostCardSkeleton />
+              </div>
+            }
+            render={(post) => {
+              const own = user?.id === post.author.id;
+              return (
+                <FeedPostCard
+                  key={post.id}
+                  post={post}
+                  headerActions={
+                    own || c.my_role === 'admin' ? (
+                      <PostOwnerMenu
+                        postId={post.id}
+                        canEdit={own}
+                        onDelete={() => setTarget(post)}
                       />
-                    </ActionGroup>
-                  )
-                }
-              />
-            )}
+                    ) : undefined
+                  }
+                />
+              );
+            }}
           />
         </div>
+        <ConfirmModal
+          isOpen={target !== null}
+          title="Delete this post?"
+          description="The post, its comments and its media are removed for everyone. This can't be undone."
+          confirmLabel="Delete post"
+          isConfirming={removal.isPending}
+          onCancel={() => setTarget(null)}
+          onConfirm={() => {
+            if (!target) return;
+            removal.mutate(
+              async () => {
+                await deletePost(target.id);
+                removePostFromCaches(client, target.id);
+              },
+              { onSettled: () => setTarget(null) },
+            );
+          }}
+        />
       </div>
-      <aside className="aic-page-rail" aria-label={`About ${c.name}`}>
-        <AboutCard c={c} />
-      </aside>
+      {isDesktop ? (
+        <aside className="aic-page-rail" aria-label={`Members of ${c.name}`}>
+          <SomeMembers c={c} />
+        </aside>
+      ) : null}
     </div>
   );
 }
 
+function MemberName({ member }: { member: Member }) {
+  return (
+    <>
+      <Avatar name={nameOf(member)} src={member.avatar_url} size="md" tone="accent" decorative />
+      <div className="aic-user-row-text">
+        <span className="aic-community-member-name">
+          <Link to={profilePath(member.username)} className="aic-user-row-name">
+            {nameOf(member)}
+          </Link>
+          {member.role === 'admin' ? <span className="aic-status-pill is-admin">Admin</span> : null}
+        </span>
+        <span className="aic-user-row-handle">@{member.username}</span>
+      </div>
+    </>
+  );
+}
+
+/** The rail's glimpse of who is here, admins first. An extra: hidden while loading or on error. */
+function SomeMembers({ c }: { c: Community }) {
+  const path = pathFor(c.id) + '/members';
+  const members = flattenPages(useCollection<Member>(path).data);
+  if (members.length === 0) return null;
+  const shown = [
+    ...members.filter((member) => member.role === 'admin'),
+    ...members.filter((member) => member.role !== 'admin'),
+  ].slice(0, RAIL_MEMBERS);
+  return (
+    <section className="aic-card" aria-labelledby="community-some-members">
+      <div className="aic-rec-widget-header">
+        <h2 id="community-some-members" className="aic-card-title mb-0">
+          Members
+        </h2>
+        <Link to={path} className="aic-rec-see-all">
+          See all
+        </Link>
+      </div>
+      <ul className="aic-user-list">
+        {shown.map((member) => (
+          <li key={member.id} className="aic-user-row">
+            <MemberName member={member} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function MemberActions({ c, member }: { c: Community; member: Member }) {
+  const { user } = useAuth();
+  const path = `${pathFor(c.id)}/members/${encodeURIComponent(member.id)}`;
+  const setRole = (role: Member['role']) => () => write(path + '/role', 'PUT', { role });
+  const name = nameOf(member);
+  return (
+    <ActionGroup>
+      {member.role === 'admin' ? (
+        <Action
+          label="Remove admin"
+          subject={name}
+          variant="surface"
+          confirm={
+            user?.id === member.id
+              ? `You stay a member of ${c.name}, but you can no longer edit it or manage its members.`
+              : undefined
+          }
+          run={setRole('member')}
+        />
+      ) : (
+        <>
+          <Action label="Make admin" subject={name} run={setRole('admin')} />
+          <Action
+            label="Remove"
+            subject={name}
+            variant="quietDanger"
+            confirm={`${name} leaves ${c.name} but can join again. Their posts stay.`}
+            run={() => write(path, 'DELETE')}
+          />
+        </>
+      )}
+    </ActionGroup>
+  );
+}
+
 function Members({ c }: { c: Community }) {
-  const path = pathFor(c.id);
-  const members = useCollection<Member>(path + '/members');
+  const members = useCollection<Member>(pathFor(c.id) + '/members');
+  const manages = c.my_role === 'admin';
   return (
     <div className="aic-page-grid">
       <section className="aic-page-main" aria-labelledby="community-members-title">
         <h2 id="community-members-title" className="visually-hidden">
           Members
         </h2>
-        <div className="aic-community-list">
-          <Collection
-            query={members}
-            empty="No members yet."
-            render={(m) => {
-              const memberPath = path + '/members/' + encodeURIComponent(m.id);
-              const admin = m.role === 'admin';
-              return (
-                <article key={m.id} className="aic-community-row">
-                  <Avatar
-                    name={m.display_name || m.username}
-                    src={m.avatar_url}
-                    size="md"
-                    tone="accent"
-                    decorative
-                  />
-                  <div className="aic-community-row-text">
-                    <h3 className="aic-community-row-name">
-                      <Link to={'/u/' + encodeURIComponent(m.username)}>{m.display_name}</Link>
-                      <span className="aic-community-row-count">@{m.username}</span>
-                      {admin ? <span className="aic-status-pill is-approved">admin</span> : null}
-                    </h3>
-                  </div>
-                  {c.my_role === 'admin' ? (
-                    <div className="aic-community-row-action">
-                      <ActionGroup>
-                        <Action
-                          label={admin ? 'Demote' : 'Promote'}
-                          run={() =>
-                            write(memberPath + '/role', 'PUT', {
-                              role: admin ? 'member' : 'admin',
-                            })
-                          }
-                        />
-                        <Action
-                          label="Remove"
-                          confirm={'Remove ' + m.display_name + ' from ' + c.name + '?'}
-                          run={() => write(memberPath, 'DELETE')}
-                        />
-                      </ActionGroup>
-                    </div>
-                  ) : null}
-                </article>
-              );
-            }}
-          />
-        </div>
+        <Collection
+          query={members}
+          empty="No members yet."
+          loading={
+            <div aria-busy="true" aria-label="Loading members">
+              <RowSkeleton rows={5} round short />
+            </div>
+          }
+          render={(member) => (
+            <article key={member.id} className="aic-user-row aic-community-member">
+              <MemberName member={member} />
+              {manages ? <MemberActions c={c} member={member} /> : null}
+            </article>
+          )}
+        />
       </section>
-      <aside className="aic-page-rail" aria-label={`About ${c.name}`}>
-        <AboutCard c={c} />
-      </aside>
+      {manages ? (
+        <aside className="aic-page-rail" aria-label="For admins">
+          <section className="aic-card" aria-labelledby="community-admins-title">
+            <h2 id="community-admins-title" className="aic-card-title">
+              What admins can do
+            </h2>
+            <p className="aic-community-side-text">
+              Change the name, description and cover, remove posts and members, and make other
+              members admins. To remove an admin, first take the role back. A community always keeps
+              at least one admin.
+            </p>
+          </section>
+        </aside>
+      ) : null}
     </div>
   );
 }
 
+function HeadSkeleton() {
+  return (
+    <div className="aic-home aic-community" aria-busy="true" aria-label="Loading community">
+      <span className="aic-skeleton aic-community-cover is-page" />
+      <div className="aic-community-head" aria-hidden="true">
+        <div className="aic-community-head-text">
+          <span className="aic-skeleton" style={{ width: '14rem', height: '2rem' }} />
+          <span className="aic-skeleton" style={{ width: '20rem', maxWidth: '100%' }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One community (FR-46). Source: Paper > AIConnect > "Communities — yeni yorum": the cover across
+ * the page, the name with Join, then its posts or its members. Editing replaces the head.
+ */
 export function CommunityPage({ view = 'feed' }: { view?: 'feed' | 'members' | 'compose' }) {
   const { communityId = '' } = useParams();
+  const { user } = useAuth();
   const q = useCommunity(communityId);
-  const [editing, setEditing] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   if (q.error instanceof ApiError && [404, 422].includes(q.error.status))
     return (
-      <div className="aic-card">
+      <div className="aic-home">
         <EmptyState
           title="Not available"
           description="This community does not exist or is not open yet."
@@ -265,31 +286,40 @@ export function CommunityPage({ view = 'feed' }: { view?: 'feed' | 'members' | '
         />
       </div>
     );
-  if (q.error) return <Problem error={q.error} retry={q.refetch} />;
-  if (!q.data)
-    return (
-      <div className="py-4">
-        <LoadingSpinner size="md" label="Loading community…" showLabel />
-      </div>
-    );
+  if (q.error && !q.data) return <Problem error={q.error} retry={q.refetch} />;
+  if (!q.data) return <HeadSkeleton />;
+  const c = q.data;
   if (view === 'compose')
-    return q.data.joined_by_me ? (
-      <PostComposerPage key={communityId} community={{ id: q.data.id, name: q.data.name }} />
+    return c.joined_by_me ? (
+      <PostComposerPage key={communityId} community={{ id: c.id, name: c.name }} />
     ) : (
-      <div className="aic-card">
+      <div className="aic-home">
         <EmptyState
-          title={`Join ${q.data.name} first`}
-          action={<Link to={pathFor(q.data.id)}>Join this community to post</Link>}
+          title={`Join ${c.name} first`}
+          action={<Link to={pathFor(c.id)}>Join this community to post</Link>}
         />
       </div>
     );
+  const canEdit = c.my_role === 'admin' || user?.role === 'admin';
   return (
-    <div className="aic-community-page">
-      <CommunityHeader c={q.data} editing={editing} onToggleEdit={() => setEditing(!editing)} />
-      {view === 'members' ? (
-        <Members key={communityId} c={q.data} />
+    <div className="aic-home aic-community">
+      {canEdit && editingId === c.id ? (
+        <CommunityEditor community={c} onClose={() => setEditingId(null)} />
       ) : (
-        <CommunityFeed key={communityId} c={q.data} editing={editing} />
+        <CommunityHead c={c} onEdit={canEdit ? () => setEditingId(c.id) : undefined} />
+      )}
+      <nav className="aic-community-nav" aria-label="Community sections">
+        <NavLink to={pathFor(c.id)} end className="aic-chip">
+          Posts
+        </NavLink>
+        <NavLink to={pathFor(c.id) + '/members'} className="aic-chip">
+          Members <span>{c.member_count.toLocaleString('en')}</span>
+        </NavLink>
+      </nav>
+      {view === 'members' ? (
+        <Members key={communityId} c={c} />
+      ) : (
+        <CommunityFeed key={communityId} c={c} />
       )}
     </div>
   );

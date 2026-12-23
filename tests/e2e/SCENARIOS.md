@@ -167,9 +167,9 @@ unit layer (TS-34, TS-36) and are listed here for completeness.
 | 2 | Requester logs out; **administrator** logs in and opens `/admin/communities`. | The pending request appears in the review queue as its own panel (FR-40/FR-43, admin-only). |
 | 3 | Admin clicks **Approve** on that request's panel. | The request leaves the default **pending** queue (approved; requester becomes first member + community admin) (FR-43). |
 | 4 | Admin logs out; poster logs in, opens `/communities`, clicks the community in the **Directory**. | Opens `/communities/{id}`; the community title is shown (FR-42, FR-45). |
-| 5 | Poster clicks **Join**. | **Create post** and **Leave** appear (membership granted, *member* role) (FR-47). |
+| 5 | Poster clicks **Join to post here**. | The composer and **Joined** appear (membership granted, *member* role) (FR-47). |
 | 6 | **A11y gate** on the joined, empty community feed. | No serious/critical violations in `#aic-main` (NFR-18). |
-| 7 | Poster clicks **Create post**, composes a post, submits **Post**. | Navigates back to `/communities/{id}`; the post appears in the **community feed** (FR-46, FR-48). |
+| 7 | Poster writes in the community's composer and submits **Post**. | The composer empties; the post appears in the **community feed** (FR-46, FR-48). |
 | 8 | Poster opens the home feed `/`. | The community post is **not** present in the global home feed (FR-48). |
 
 **Confirmations (NFR-17):** Join / approve are **direct**. **Leave** shows

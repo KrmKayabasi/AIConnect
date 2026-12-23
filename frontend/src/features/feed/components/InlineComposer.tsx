@@ -8,14 +8,19 @@ import { createPost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { BodyCounter } from './BodyCounter';
 import { isPostBodyTooLong } from '../utils/bodyLimit';
-import { prependPostToFeedCache } from '../utils/cacheHelpers';
+import { prependPostToFeedCache, refreshCommunityFeed } from '../utils/cacheHelpers';
+
+export interface InlineComposerProps {
+  /** Post to this community instead of the member's own feed. */
+  community?: { id: string; name: string };
+}
 
 /**
- * The composer at the top of the home feed, as on X: type and post without leaving the feed.
+ * The composer at the top of the home feed or a community, as on X: type and post without leaving the feed.
  * Media and Ask AI open the full composer and carry the text over, since uploads and the AI
  * assistant live there.
  */
-export function InlineComposer() {
+export function InlineComposer({ community }: InlineComposerProps = {}) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -33,7 +38,10 @@ export function InlineComposer() {
   const tooLong = isPostBodyTooLong(body);
   const canPost = body.trim().length > 0 && !tooLong && !submitting;
 
-  const openFullComposer = () => navigate('/posts/new', { state: { body } });
+  const openFullComposer = () =>
+    navigate(community ? `/communities/${encodeURIComponent(community.id)}/new` : '/posts/new', {
+      state: { body },
+    });
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -45,9 +53,17 @@ export function InlineComposer() {
     setError(null);
     setPosted(false);
     try {
-      const post = await createPost({ body, media_ids: [] });
+      const post = await createPost({
+        body,
+        media_ids: [],
+        ...(community ? { community_id: community.id } : {}),
+      });
       queryClient.setQueryData(feedKeys.post(post.id), post);
-      prependPostToFeedCache(queryClient, post);
+      if (community) {
+        void refreshCommunityFeed(queryClient, community.id);
+      } else {
+        prependPostToFeedCache(queryClient, post);
+      }
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       setBody('');
       setPosted(true);
@@ -88,7 +104,9 @@ export function InlineComposer() {
             className="aic-inline-composer-field"
             rows={1}
             value={body}
-            placeholder="What did you build, measure or break?"
+            placeholder={
+              community ? `Post to ${community.name}` : 'What did you build, measure or break?'
+            }
             onChange={(event) => {
               setBody(event.target.value);
               setPosted(false);

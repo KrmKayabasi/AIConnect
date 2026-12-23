@@ -1,97 +1,281 @@
 // =============================================================================
-// Communities: directory (Paper R9) and community page (Paper R10).
+// Communities: directory, one community and its members.
+// Source: Paper > AIConnect > "Communities — yeni yorum". Sits on `.aic-home` (white canvas,
+// hairlines, rail type). `.aic-cover` is in _article.scss, `.aic-chip` in _explore.scss.
 // =============================================================================
 
-// Two-letter tile, tinted by the community's name.
-.aic-monogram {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: var(--aic-radius-lg);
-  font-size: var(--aic-text-small);
-  font-weight: 700;
-  letter-spacing: 0.01em;
+// ------------------------------------------------------------------- cover
 
-  &.is-lg {
-    width: 5.5rem;
-    height: 5.5rem;
-    border: 4px solid var(--aic-bg);
-    border-radius: 1.25rem;
-    font-size: 1.75rem;
+.aic-community-cover {
+  position: relative;
+  aspect-ratio: 2 / 1;
+  width: 100%;
+  background-color: var(--aic-accent-soft);
+
+  &.aic-skeleton {
+    height: auto;
+    border-radius: var(--aic-radius-lg);
+    background-color: var(--aic-wash);
   }
 
-  &.is-accent {
-    background-color: var(--aic-accent-soft);
-    color: var(--aic-accent-on-soft);
-  }
+  // The head of a community's own page: edge to edge on phones.
+  &.is-page {
+    aspect-ratio: auto;
+    height: 11rem;
 
-  &.is-positive {
-    background-color: var(--aic-positive-soft);
-    color: var(--aic-positive-on-soft);
-  }
+    @include media-breakpoint-down(md) {
+      width: auto;
+      margin: -1rem -0.75rem 0;
+      border-radius: 0;
+    }
 
-  &.is-caution {
-    background-color: var(--aic-caution-soft);
-    color: var(--aic-caution-on-soft);
-  }
-
-  &.is-info {
-    background-color: var(--aic-info-soft);
-    color: var(--aic-info-on-soft);
-  }
-
-  &.is-critical {
-    background-color: var(--aic-critical-soft);
-    color: var(--aic-critical-on-soft);
+    @include media-breakpoint-up(md) {
+      height: clamp(12rem, 22vw, 17rem);
+      border-radius: var(--aic-radius-xl);
+    }
   }
 }
 
-// One white surface; rows split by hairlines.
-.aic-community-list {
+.aic-community-initials {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 1.25rem;
+  color: var(--aic-accent-on-soft);
+  font-size: 3.25rem;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.aic-community-cover-actions {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  display: flex;
+  gap: 0.5rem;
+}
+
+// On top of any picture, so the colours stay the same in both themes.
+.aic-cover-btn {
+  --bs-btn-color: #0e0e10;
+  --bs-btn-bg: #fff;
+  --bs-btn-border-color: transparent;
+  --bs-btn-hover-color: #0e0e10;
+  --bs-btn-hover-bg: #e4e4e7;
+  --bs-btn-hover-border-color: transparent;
+  --bs-btn-active-color: #0e0e10;
+  --bs-btn-active-bg: #e4e4e7;
+  --bs-btn-active-border-color: transparent;
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: var(--aic-text-post);
+  font-weight: 600;
+
+  &.is-dark {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: #0e0e10;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #2b2b31;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #2b2b31;
+  }
+}
+
+.aic-community-cover-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.25rem;
+  background-color: rgb(255 255 255 / 60%);
+
+  span {
+    display: block;
+    height: 100%;
+    background-color: var(--aic-accent);
+    transform-origin: left;
+    transition: transform 200ms ease-out;
+  }
+}
+
+.aic-community-cover-hint,
+.aic-community-cover-error {
+  margin: 0.75rem 0 0;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-small);
+}
+
+.aic-community-cover-error {
+  color: var(--aic-critical);
+
+  .btn-link {
+    color: inherit;
+    font-size: inherit;
+    font-weight: 600;
+    vertical-align: baseline;
+  }
+}
+
+// ------------------------------------------------------------------- directory
+
+.aic-communities-head {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  border-radius: var(--aic-radius-xl);
-  background-color: var(--aic-bg);
-
-  > .aic-community-empty,
-  > .py-3 {
-    padding: 1.25rem 1.5rem;
-  }
-}
-
-.aic-community-row {
-  display: flex;
-  align-items: center;
-  gap: 0.875rem;
-  padding: 0.875rem 1rem;
-  border-bottom: 1px solid var(--aic-line);
-
-  &:last-of-type {
-    border-bottom: 0;
-  }
+  gap: 0.375rem;
+  padding-bottom: 1.5rem;
 
   @include media-breakpoint-up(md) {
-    padding: 0.875rem 1.25rem;
+    padding-bottom: 1.75rem;
+  }
+
+  > p {
+    margin: 0;
+    color: var(--aic-muted);
+    font-size: 1rem;
+    text-wrap: pretty;
   }
 }
 
-.aic-community-row-text {
-  flex: 1 1 auto;
+.aic-communities-request {
+  padding-top: 0.75rem;
+}
+
+.aic-community-grid {
+  display: grid;
+  gap: 1.875rem 1.5rem;
+
+  @include media-breakpoint-up(sm) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 2.5rem;
+  }
+
+  > :not(.aic-community-card) {
+    grid-column: 1 / -1;
+  }
+
+  > .aic-home-more {
+    padding-top: 0;
+  }
+}
+
+.aic-community-card {
+  display: grid;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem 1rem;
+  align-content: start;
+  align-items: start;
+
+  > .aic-community-cover {
+    grid-column: 1 / -1;
+  }
+
+  // Above the name's link, which covers the card.
+  > .aic-join {
+    position: relative;
+    z-index: 1;
+  }
+
+  &:hover .aic-row-link {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+  }
+}
+
+.aic-community-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
   min-width: 0;
 }
 
-.aic-community-row-name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.5rem;
+.aic-community-card-name {
   margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.aic-community-card-description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--aic-text-2);
   font-size: var(--aic-text-post);
-  font-weight: 700;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.aic-community-card-count {
+  margin: 0;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-small);
+}
+
+// Follow's look and motion with the shorter label.
+.aic-join {
+  max-width: 100%;
+
+  .aic-follow-btn {
+    min-width: 5.5rem;
+  }
+
+  // Ends where the picture above it ends.
+  .aic-follow-btn-following {
+    justify-content: flex-end;
+    padding-inline: 0;
+  }
+
+  .alert {
+    margin-top: 0.5rem;
+  }
+}
+
+.aic-community-side-text {
+  margin: 0;
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-post);
+  line-height: 1.55;
+
+  + div {
+    padding-top: 1rem;
+  }
+}
+
+.aic-community-sent {
+  margin: 0;
+  color: var(--aic-positive);
+  font-size: var(--aic-text-small);
+
+  &:not(:empty) {
+    padding-top: 0.75rem;
+  }
+}
+
+.aic-community-request {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 0;
+  border-top: 1px solid var(--aic-line);
+}
+
+.aic-community-request-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: var(--aic-text-post);
+
+  strong {
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
 
   a {
     border-radius: var(--aic-radius-sm);
@@ -105,28 +289,188 @@
   }
 }
 
-.aic-community-row-count {
+.aic-community-request-reason,
+.aic-community-empty {
+  margin: 0;
   color: var(--aic-muted);
-  font-size: var(--aic-text-meta);
-  font-weight: 400;
+  font-size: var(--aic-text-post);
 }
 
-.aic-community-row-description {
-  margin: 0.125rem 0 0;
-  overflow: hidden;
-  color: var(--aic-text-2);
-  font-size: var(--aic-text-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+// ------------------------------------------------------------------- one community
 
-.aic-community-row-action {
-  flex: none;
+.aic-community {
+  .aic-page-grid {
+    @include media-breakpoint-up(xl) {
+      grid-template-columns: minmax(0, 1fr) 20rem;
+      gap: 3.5rem;
+    }
+  }
 
-  .aic-action-group .alert {
-    margin-top: 0.5rem;
+  .aic-home-feed > .aic-community-empty {
+    padding: 1.75rem 0;
+  }
+
+  // Without a composer above it, the first post needs the line.
+  .aic-home-feed.is-reader {
+    border-top: 1px solid var(--aic-line);
   }
 }
+
+.aic-community-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-top: 1.25rem;
+
+  @include media-breakpoint-up(md) {
+    padding-top: 1.5rem;
+  }
+}
+
+.aic-community-head-text {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+
+  .aic-explore-heading {
+    overflow-wrap: anywhere;
+  }
+
+  p {
+    max-width: 44rem;
+    margin: 0;
+    color: var(--aic-text-2);
+    font-size: 1rem;
+    line-height: 1.5;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+}
+
+.aic-community-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: center;
+
+  .aic-follow-btn {
+    min-width: 0;
+  }
+
+  // The main action is as wide as the screen on phones.
+  @include media-breakpoint-down(sm) {
+    &:has(.aic-join-main),
+    .aic-join:has(> .aic-join-main),
+    .aic-join-main {
+      flex: 1 1 100%;
+      width: 100%;
+    }
+  }
+}
+
+.aic-join-main {
+  min-height: 2.5rem;
+  padding-inline: 1.25rem;
+  font-weight: 600;
+}
+
+.aic-community-edit-btn {
+  --bs-btn-color: var(--aic-text);
+  --bs-btn-border-color: var(--aic-text);
+  --bs-btn-hover-color: var(--aic-text);
+  --bs-btn-hover-bg: var(--aic-wash);
+  --bs-btn-hover-border-color: var(--aic-text);
+  --bs-btn-active-color: var(--aic-text);
+  --bs-btn-active-bg: var(--aic-wash);
+  --bs-btn-active-border-color: var(--aic-text);
+  min-height: 2.5rem;
+  font-size: var(--aic-text-post);
+  font-weight: 600;
+}
+
+.aic-community-nav {
+  display: flex;
+  gap: 0.5rem;
+  padding: 1.25rem 0 1.75rem;
+
+  .aic-chip {
+    text-decoration: none;
+
+    span {
+      color: var(--aic-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    &[aria-current='page'] span {
+      color: inherit;
+      opacity: 0.75;
+    }
+  }
+}
+
+.aic-community-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  .aic-community-edit & {
+    padding-top: 1.25rem;
+
+    // As wide as the feed under it.
+    @include media-breakpoint-up(xl) {
+      max-width: calc(100% - 23.5rem);
+    }
+  }
+}
+
+.aic-community-form-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+// ------------------------------------------------------------------- members
+
+.aic-community-member-name {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.aic-home .aic-community-member {
+  flex-wrap: wrap;
+
+  &:last-of-type {
+    border-bottom: 1px solid var(--aic-line);
+  }
+
+  .aic-user-row-text {
+    flex: 1 1 10rem;
+  }
+
+  // Under the name on phones.
+  .aic-action-group {
+    @include media-breakpoint-down(sm) {
+      flex-basis: 100%;
+      padding-left: 3.25rem;
+    }
+  }
+}
+
+.aic-btn-danger-quiet {
+  --bs-btn-color: var(--aic-critical);
+  --bs-btn-hover-color: var(--aic-critical-on-soft);
+  --bs-btn-hover-bg: var(--aic-critical-soft);
+  --bs-btn-active-color: var(--aic-critical-on-soft);
+  --bs-btn-active-bg: var(--aic-critical-soft);
+}
+
+// ------------------------------------------------------------------- review queue
 
 .aic-community-panel {
   display: flex;
@@ -144,60 +488,6 @@
   margin: 0;
   font-size: var(--aic-text-body);
   font-weight: 700;
-}
-
-.aic-community-panel-text {
-  margin: 0;
-  color: var(--aic-text-2);
-  font-size: var(--aic-text-meta);
-  line-height: 1.5;
-}
-
-.aic-community-panel-link {
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--aic-line);
-  align-self: stretch;
-  color: var(--aic-accent-text);
-  font-size: var(--aic-text-meta);
-  font-weight: 600;
-  text-decoration: none;
-
-  &:hover {
-    text-decoration: underline;
-  }
-}
-
-.aic-community-empty {
-  margin: 0;
-  color: var(--aic-muted);
-  font-size: var(--aic-text-small);
-}
-
-.aic-community-saved {
-  color: var(--aic-positive);
-  font-size: var(--aic-text-meta);
-  font-weight: 600;
-}
-
-.aic-community-request {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  align-self: stretch;
-}
-
-.aic-community-request-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  font-size: var(--aic-text-small);
-}
-
-.aic-community-request-reason {
-  margin: 0;
-  color: var(--aic-muted);
-  font-size: var(--aic-text-meta);
 }
 
 .aic-status-pill {
@@ -226,203 +516,9 @@
     background-color: var(--aic-critical-soft);
     color: var(--aic-critical-on-soft);
   }
-}
 
-// ---------------------------------------------------------------- community page
-
-.aic-community-page {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-}
-
-.aic-community-hero {
-  overflow: hidden;
-  border-radius: var(--aic-radius-xl);
-  background-color: var(--aic-bg);
-}
-
-.aic-community-cover {
-  height: 5.5rem;
-  background:
-    radial-gradient(120% 140% at 0% 0%, var(--aic-accent-soft-strong), transparent 60%),
-    var(--aic-accent-soft);
-
-  @include media-breakpoint-up(md) {
-    height: 7.5rem;
+  &.is-admin {
+    background-color: var(--aic-accent-soft);
+    color: var(--aic-accent-on-soft);
   }
-}
-
-.aic-community-hero-body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0.75rem 1rem;
-  padding: 0 1rem;
-
-  @include media-breakpoint-up(md) {
-    padding: 0 1.5rem;
-  }
-
-  // Only the tile overlaps the cover.
-  > .aic-monogram {
-    margin-top: -2.75rem;
-  }
-}
-
-.aic-community-hero-text {
-  display: flex;
-  flex: 1 1 14rem;
-  flex-direction: column;
-  min-width: 0;
-  padding-top: 0.75rem;
-}
-
-.aic-community-hero-back {
-  align-self: flex-start;
-  border-radius: var(--aic-radius-sm);
-  color: var(--aic-muted);
-  font-size: var(--aic-text-meta);
-  text-decoration: none;
-  @include aic-focus-ring;
-
-  &:hover {
-    color: var(--aic-text);
-  }
-}
-
-.aic-community-hero-name {
-  margin: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-
-  @include media-breakpoint-up(md) {
-    font-size: 1.75rem;
-  }
-}
-
-.aic-community-hero-meta {
-  margin: 0.125rem 0 0;
-  color: var(--aic-muted);
-  font-size: var(--aic-text-meta);
-
-  a {
-    color: var(--aic-text);
-    font-weight: 600;
-    text-decoration: none;
-
-    &:hover {
-      text-decoration: underline;
-    }
-  }
-}
-
-.aic-community-hero-actions {
-  align-self: center;
-  padding-top: 0.75rem;
-
-  .aic-action-group .alert {
-    margin-top: 0.5rem;
-  }
-}
-
-// Joined reads Leave on hover and focus, like Following → Unfollow.
-.aic-joined-hover {
-  display: none;
-}
-
-.btn:hover,
-.btn:focus-visible {
-  > .aic-joined-idle {
-    display: none;
-  }
-
-  > .aic-joined-hover {
-    display: inline;
-  }
-}
-
-.aic-community-tabs {
-  display: flex;
-  gap: 0.25rem;
-  margin-top: 0.75rem;
-  padding: 0 0.75rem;
-  border-top: 1px solid var(--aic-line);
-
-  @include media-breakpoint-up(md) {
-    padding: 0 1.25rem;
-  }
-
-  a {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    height: 2.75rem;
-    padding: 0 0.75rem;
-    border-radius: var(--aic-radius-md);
-    color: var(--aic-muted);
-    font-size: var(--aic-text-small);
-    font-weight: 600;
-    text-decoration: none;
-    @include aic-focus-ring;
-
-    &:hover {
-      color: var(--aic-text);
-    }
-
-    &.active {
-      color: var(--aic-text);
-
-      &::after {
-        content: '';
-        position: absolute;
-        right: 0.75rem;
-        bottom: 0;
-        left: 0.75rem;
-        height: 2px;
-        border-radius: 2px;
-        background-color: var(--aic-text);
-      }
-    }
-  }
-}
-
-// Composer entry: reads like the home composer, opens the full composer for this community.
-.aic-community-composer {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  color: var(--aic-muted);
-  text-decoration: none;
-  @include aic-focus-ring;
-
-  &:hover {
-    color: var(--aic-text-2);
-  }
-}
-
-.aic-community-composer-prompt {
-  flex: 1 1 auto;
-  font-size: var(--aic-text-body);
-}
-
-.aic-community-composer-media {
-  display: inline-flex;
-  color: var(--aic-accent-text);
-}
-
-.aic-community-join-hint {
-  margin: 0;
-  padding: 0.25rem;
-  color: var(--aic-muted);
-  font-size: var(--aic-text-small);
-}
-
-.aic-community-feed > .aic-community-empty {
-  padding: 1.25rem 1.5rem;
-  border-radius: var(--aic-radius-xl);
-  background-color: var(--aic-bg);
 }

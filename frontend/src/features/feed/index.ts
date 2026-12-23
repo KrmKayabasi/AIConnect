@@ -6,6 +6,8 @@ export { PostEditPage } from './pages/PostEditPage';
 // Building blocks the account module uses on profile pages (WBS-5.5).
 export { FeedPostCard } from './components/FeedPostCard';
 export { FollowButton } from './components/FollowButton';
+export { InlineComposer } from './components/InlineComposer';
+export { PostOwnerMenu } from './components/PostOwnerMenu';
 export type { FollowButtonProps } from './components/FollowButton';
 export { ProfileCard } from './components/ProfileCard';
 export { ShareDialog } from './components/ShareDialog';
@@ -39,6 +41,6 @@ export {
   updatePost,
   uploadMedia,
 } from './api/feedApi';
-export { validateMediaSelection } from './utils/mediaRules';
+export { imageProblem, validateMediaSelection } from './utils/mediaRules';
 export { invalidateCommunityPosts, removePostFromCaches } from './utils/cacheHelpers';
 export { formatPostAge } from './utils/postFormat';
