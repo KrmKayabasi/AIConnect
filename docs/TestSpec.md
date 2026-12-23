@@ -31,6 +31,7 @@
 | 1.0 (Part 3 — E2E & perf) | 2026-12-23 | Pentabytes | §2.1, §3.2–§3.4, §4 | Updated | All eight Playwright journeys (WBS-12.2c) implemented; load-test and timing results recorded (WBS-12.3b); CI job list brought current. |
 | 1.0 (Part 3 — NFR coverage) | 2026-12-23 | Pentabytes | §3 | Added | Cases for the remaining measurable NFRs (NFR-01, NFR-02, NFR-15–18, NFR-20, NFR-21, NFR-23, NFR-25, NFR-26, NFR-29, NFR-30), so every measurable NFR has a mapped case. |
 | 1.0 (Part 3 — template) | 2026-12-23 | Pentabytes | All | Updated | Restructured the document onto the course Test Specification template: Cover Page, Test Plan with black-box equivalence partitioning and white-box sections, Additional Tests, and Test Results with execution Run IDs. All Part 1–3 content preserved. |
+| 1.0 (Part 3 — fault injection) | 2026-12-23 | Pentabytes | §4.1–§4.3 | Added | Manual fault injection results for NFR-21–23 (WBS-12.2d), run on the demo overlay at `8b974b4` on 2026-12-20. |
 
 ---
 
@@ -458,12 +459,13 @@ usability, accessibility, compatibility and privacy NFR cases.
 **Build:** `main` at the Part-2 CI run
 [50059619391](https://github.com/KrmKayabasi/AIConnect/actions/runs/50059619391)
 (commit `d462e85`) for the unit/integration/frontend/docker suites; security on
-`main` `8b974b4`; performance on `67f2676`.
+`main` `8b974b4`; performance on `67f2676`; fault injection on demo images built
+from `8b974b4`.
 **Test environment:** the `full` / `make demo` Docker Compose stack (PostgreSQL
 16.4, Redis 7.4.1, Kafka 4.1.2, Elasticsearch 8.19.24, MinIO), Python 3.12; the
 performance run on a MacBook (Apple M5, 32 GiB; Docker allotted 10 CPUs / 11.6 GiB).
 **Execution period and testers:** 2026-12-17 (CI suites), 2026-12-19 (security and
-performance); Pentabytes QA.
+performance), 2026-12-20 (fault injection); Pentabytes QA.
 
 Each distinct `TS-##` ID is counted once, by its primary level, at its latest
 status for this build.
@@ -471,12 +473,12 @@ status for this build.
 | Test group | Planned | Implemented | Passed | Failed | Blocked | Not run |
 |---|---:|---:|---:|---:|---:|---:|
 | Unit | 59 | 59 | 59 | 0 | 0 | 0 |
-| Integration | 11 | 11 | 11 | 0 | 0 | 0 |
-| Security | 12 | 12 | 12 | 0 | 0 | 0 |
+| Integration | 11 | 11 | 10 | 1 | 0 | 0 |
+| Security | 12 | 12 | 11 | 1 | 0 | 0 |
 | End-to-end (black box) | 9 | 9 | 9 | 0 | 0 | 0 |
 | Performance | 3 | 3 | 3 | 0 | 0 | 0 |
 | CI / process | 2 | 2 | 1 | 0 | 0 | 1 |
-| **Total** | **96** | **96** | **95** | **0** | **0** | **1** |
+| **Total** | **96** | **96** | **93** | **2** | **0** | **1** |
 
 > **Not run / partial:** TS-96 (single-command start) — only the CI `docker`
 > validate+build portion is automated; the full clean-clone start-up is a release
@@ -484,6 +486,11 @@ status for this build.
 > timeout path; its real-provider timing sub-measurement is **Not run** (no
 > free-tier key, R-10). The underlying automated backend suite reports **1063
 > passed, 3 skipped** in CI.
+>
+> **Failed:** TS-91 (NFR-21) and TS-92 (NFR-23) pass their automated suites but
+> failed the manual fault injection run (RUN-14, RUN-16): killed containers did
+> not restart, and a PostgreSQL outage showed the sign-in page instead of the
+> service-unavailable page.
 
 **Coverage method — Option 1 (code coverage using a test tool).**
 **Tool, version and command:** `pytest --cov=app --cov-report=term-missing
@@ -514,16 +521,24 @@ than restating the procedure.
 | RUN-11 | TS-77 (NFR-13, timeout) | No answer in 60 s → *failed* | failed / `timeout` at 60.57 s | Passed | `RESULTS.md` (ai-timeout) |
 | RUN-12 | TS-77 (NFR-13, real provider) | Text/image ≤ 10 s, video ≤ 30 s | — | Not run | No free-tier key (R-10) |
 | RUN-13 | TS-96 (NFR-30, clean-clone) | One-command start from a clean clone | CI `docker` validate+build only | Not run | Full check at release (WBS-13.1) |
+| RUN-14 | TS-91 (NFR-21, restarts) | A killed long-running container restarts and is healthy within 60 s | 0/10 healthy within 60 s of `docker kill`; all recovered after a manual start | Failed | `tests/e2e/fault/README.md` (`8b974b4`) |
+| RUN-15 | TS-78 (NFR-22) | Core features keep working with search, the broker or the model API down; the outbox backfills | J1–J5 passed for all four outages; Search offered Retry; the Kafka-outage post was found 129 ms after broker health | Passed | `tests/e2e/fault/README.md` (`8b974b4`) |
+| RUN-16 | TS-92 (NFR-23) | Uploads fail with 503; sign-in/refresh refused; DB down → service-unavailable | Redis passed; MinIO passed on rerun; PostgreSQL down showed the sign-in page instead of the unavailable page | Failed | `tests/e2e/fault/README.md` (`8b974b4`) |
 
 **Failures, blockers and retests:**
 
 | Issue ID | Affected test(s) | Observed problem and impact | Corrective action | Status |
 |---|---|---|---|---|
 | PERF-01 | — (sign-in, not in the measured mix) | Concurrent sign-ins (Argon2id, 64 MiB each) exhaust the demo backend's 512 MiB limit → ~28 s swap stall and some 503s in the first 90 s of the load run | Filed as its own `bug` issue; not a target miss (every measured bucket met its NFR) | Open |
+| FAULT-01 | TS-91 (RUN-14) | All ten long-running containers stayed stopped after `docker kill` under the demo's `unless-stopped` policy, so no service recovers on its own from that command | To be tracked as a `bug` issue; the result covers the explicit Docker kill only | Open |
+| FAULT-02 | TS-78 (RUN-15) | With the failing AI mock the request said "The AI service is currently unavailable. Please try again later."; with the AI worker stopped it stayed Pending for 30 s with no warning. The draft was kept in both, but the required message ("AI is unavailable. Your draft is kept.") was missing | To be tracked as a `bug` issue | Open |
+| FAULT-03 | TS-92 (RUN-16) | With PostgreSQL stopped, opening `/articles` sent the signed-in user to the sign-in page instead of the service-unavailable page | To be tracked as a `bug` issue | Open |
+| FAULT-04 | TS-92 (RUN-16) | The first MinIO attempt hit Playwright's 15 s response timeout during SDK retries | Retest allowed 60 s for the response; completed in 31.1 s (503, "Upload failed") | Closed |
 
 No planned target of NFR-09, NFR-10, NFR-11 or the NFR-13 timeout path was missed.
-The two outstanding items are the real-provider AI timing (RUN-12) and the
-clean-clone release check (RUN-13).
+The fault injection run missed NFR-21 (FAULT-01), the AI message of NFR-22
+(FAULT-02) and the database case of NFR-23 (FAULT-03). The other outstanding items
+are the real-provider AI timing (RUN-12) and the clean-clone release check (RUN-13).
 
 ### 4.3 Additional Test Results
 
@@ -558,8 +573,19 @@ tables in [`tests/performance/RESULTS.md`](../tests/performance/RESULTS.md):
 check on `main` (Chromium on PRs; Chromium + Firefox + WebKit on pushes), so every
 merged commit has J1–J8 passing. The axe-core gate (NFR-18) runs on J4–J7.
 
+**Fault injection (WBS-12.2d)** — 2026-12-20, Chromium against the demo overlay
+built from `8b974b4`, mock AI provider; full table and method in
+[`tests/e2e/fault/README.md`](../tests/e2e/fault/README.md) (`make fault-test`):
+
+| Requirement | Result |
+| --- | --- |
+| NFR-21 | 0/10 healthy within 60 s of an explicit Docker kill. All recovered after manual start. |
+| TS-78 / NFR-22 | J1–J5 passed for all four outages. Search offered Retry. The Kafka outage post was found 129 ms after broker health. Both AI cases kept the draft but missed the required message. |
+| NFR-23 | Redis passed. MinIO passed on rerun after extending the test's upload wait. PostgreSQL showed login instead of the unavailable page. |
+
 **Interpretation and next steps:** every Must FR and every measurable NFR has at
-least one implemented, passing case; backend coverage is 94.92 % (≥ 70 %). The two
-items left for the release are the real-provider AI timing (needs a free-tier key,
-R-10) and the clean-clone single-command start check (WBS-13.1), after which the
-`test-spec-v1.0` release is tagged.
+least one implemented case, and all pass except the fault injection runs of NFR-21
+(TS-91) and NFR-23 (TS-92); backend coverage is 94.92 % (≥ 70 %). Left for the
+release: the fixes for FAULT-01–03 and their retest, the real-provider AI timing
+(needs a free-tier key, R-10) and the clean-clone single-command start check
+(WBS-13.1), after which the `test-spec-v1.0` release is tagged.
