@@ -8,7 +8,7 @@
 import { test, expect, register, newCredentials, uniqueSuffix } from '../fixtures/api';
 import { logInViaUi } from '../fixtures/ui';
 
-test.describe('J3 — article journey', () => {
+test.describe('J3 — article journey', { tag: '@core' }, () => {
   test('member publishes an article, reads it, and filters the list by its topic', async ({
     page,
     api,

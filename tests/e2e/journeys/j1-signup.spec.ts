@@ -8,7 +8,7 @@
 import { test, expect, newCredentials } from '../fixtures/api';
 import { signUpViaUi, logInViaUi, logOutViaUi } from '../fixtures/ui';
 
-test.describe('J1 — sign-up journey', () => {
+test.describe('J1 — sign-up journey', { tag: '@core' }, () => {
   test('a new member registers, signs in, reaches the feed, and signs out', async ({ page }) => {
     const creds = newCredentials('j1');
 

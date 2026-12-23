@@ -11,6 +11,8 @@ provider**. It does not build or start the app itself; `make e2e` does that.
 The behavioural spec for every journey — starting data, steps, expected state and
 the TS/FR coverage — is in [`SCENARIOS.md`](./SCENARIOS.md).
 
+For the isolated demo outage and restart checks, see [Fault injection](fault/README.md).
+
 ## Prerequisites
 
 - Docker + Docker Compose v2 (the `full` profile needs ~6 GB of RAM free).
