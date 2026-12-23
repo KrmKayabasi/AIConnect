@@ -8921,6 +8921,17 @@
             "type": "string",
             "title": "Excerpt"
           },
+          "cover_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image Url"
+          },
           "type": {
             "type": "string",
             "const": "article",
@@ -8939,7 +8950,8 @@
           "published_at",
           "created_at",
           "edited_at",
-          "excerpt"
+          "excerpt",
+          "cover_image_url"
         ],
         "title": "ArticleRecommendation",
         "description": "Recommended published article summary with type discriminator (FR-54, FR-56)."
@@ -9102,6 +9114,17 @@
           "excerpt": {
             "type": "string",
             "title": "Excerpt"
+          },
+          "cover_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image Url"
           }
         },
         "type": "object",
@@ -9115,7 +9138,8 @@
           "published_at",
           "created_at",
           "edited_at",
-          "excerpt"
+          "excerpt",
+          "cover_image_url"
         ],
         "title": "ArticleSummary"
       },

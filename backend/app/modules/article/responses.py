@@ -29,3 +29,5 @@ class ArticleResponse(ArticleMetadata):
 
 class ArticleSummary(ArticleMetadata):
     excerpt: str
+    # First http(s) image of the body; nothing is stored for it.
+    cover_image_url: str | None

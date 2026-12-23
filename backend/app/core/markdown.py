@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from html.parser import HTMLParser
 from itertools import groupby
+from urllib.parse import urlsplit
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
@@ -58,3 +59,22 @@ def markdown_to_text(value: str) -> str:
         elif token.type in {"code_block", "fence"}:
             parts.append(token.content)
     return " ".join(" ".join(parts).split())
+
+
+def _is_web_url(value: str) -> bool:
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        return False
+    return parts.scheme in {"http", "https"} and bool(parts.hostname)
+
+
+def first_image_url(value: str) -> str | None:
+    """Address of the first Markdown image with an http(s) target, as rendered under NFR-04."""
+    for token in _parser.parse(value):
+        for child in token.children or []:
+            if child.type == "image":
+                url = str(child.attrGet("src") or "")
+                if _is_web_url(url):
+                    return url
+    return None

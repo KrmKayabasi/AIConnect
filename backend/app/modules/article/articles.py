@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import NotFoundError, ServiceUnavailableError, validation_error
-from app.core.markdown import markdown_to_text
+from app.core.markdown import first_image_url, markdown_to_text
 from app.core.outbox import record_event
 from app.core.pagination import CursorPage, KeysetCursor, decode_cursor, encode_cursor
 from app.modules.account import ensure_author
@@ -178,7 +178,11 @@ def _summaries(db: Session, viewer_id: uuid.UUID, rows: Sequence[Article]) -> li
         return []
     authors = build_user_summaries(db, viewer_id, [row.author_id for row in rows])
     return [
-        ArticleSummary(**_metadata(row, authors[row.author_id]), excerpt=_excerpt(row.body_md))
+        ArticleSummary(
+            **_metadata(row, authors[row.author_id]),
+            excerpt=_excerpt(row.body_md),
+            cover_image_url=first_image_url(row.body_md),
+        )
         for row in rows
         if row.author_id in authors
     ]

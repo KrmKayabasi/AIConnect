@@ -1,7 +1,7 @@
 import pytest
 
 from app.core.config import get_settings
-from app.core.markdown import markdown_to_text
+from app.core.markdown import first_image_url, markdown_to_text
 from app.modules.article.articles import _excerpt
 
 
@@ -36,3 +36,21 @@ def test_extracts_visible_text_and_code(source, expected):
 def test_word_boundary(source, expected, monkeypatch):
     monkeypatch.setattr(get_settings(), "ARTICLE_EXCERPT_LENGTH", 8)
     assert _excerpt(source) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("Text\n\n![a](https://x.test/1.png) ![b](https://x.test/2.png)", "https://x.test/1.png"),
+        ("[![a](http://x.test/1.png)](https://x.test)", "http://x.test/1.png"),
+        ("![a][ref]\n\n[ref]: https://x.test/ref.png", "https://x.test/ref.png"),
+        ("![a](data:image/png;base64,AA) ![b](https://x.test/2.png)", "https://x.test/2.png"),
+        ("![a](javascript:alert) ![b](/local.png) ![c](//x.test/3.png)", None),
+        ("![a](https://)", None),
+        ('<img src="https://x.test/raw.png">', None),
+        ("`![a](https://x.test/code.png)`\n\n```\n![a](https://x.test/code.png)\n```", None),
+        ("No image, only [a link](https://x.test/1.png).", None),
+    ],
+)
+def test_first_image_url(source, expected):
+    assert first_image_url(source) == expected

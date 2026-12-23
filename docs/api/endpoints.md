@@ -1,6 +1,6 @@
 # Endpoint catalogue — WBS-3.3b
 
-AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04) · **Review draft**
+AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04) and 23 December 2026 (article covers) · **Review draft**
 
 This catalogue connects the [Requirements Specification](../requirement_spec_v1.0.md#21-functional-requirements)
 to resource endpoints for the nine backend modules. Read it with the
@@ -303,7 +303,10 @@ administrator does not confer article edit/delete rights.
   for its plain-text excerpt. `ArticleResponse` includes `{id, author, title, body_md, topic,
   tags, status, published_at, created_at, edited_at}`; the UI renders the
   Markdown as described in [Rendering user text](#rendering-user-text-nfr-04).
-  Lists contain summaries/excerpts rather than full bodies. Applying
+  Lists contain summaries/excerpts rather than full bodies. `ArticleSummary` replaces
+  `body_md` with `excerpt` and `cover_image_url`: the first image in the Markdown with an
+  `http` or `https` target, or null. It is read from the body on each request and not
+  stored, so the ERD is unchanged. Applying
   both topic and tag filters means intersection. Lists are newest published first,
   using `(published_at, id)` as their publication-order cursor key; the same
   no-duplicate cursor principle applies as for creation-time lists.
