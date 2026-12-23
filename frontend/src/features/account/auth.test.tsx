@@ -1738,7 +1738,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       );
 
     await waitFor(() => {
-      expect(screen.getByRole('link', { name: /create a post/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /new post/i })).toBeInTheDocument();
       expect(mainImageSources()).toEqual(['https://cdn.example.com/kerem.png']);
     });
 

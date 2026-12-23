@@ -15,7 +15,6 @@ import {
   SearchIcon,
   TagIcon,
 } from '@/components/ui';
-import { env } from '@/config/env';
 import { useAuth } from '@features/account';
 import { TopbarSearch } from '@features/search';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
@@ -96,6 +95,19 @@ export function MainLayout() {
     setMenuOpen(false);
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (!menuOpen) {
+      return undefined;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeMenu();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [menuOpen, closeMenu]);
+
   // Redirect active users on public routes once when background token refresh fails.
   useEffect(() => {
     if (!sessionExpired || isAuthRoutePath(location.pathname)) {
@@ -147,17 +159,20 @@ export function MainLayout() {
   const isRail = isDesktop && collapsed;
   const isAdmin = isAuthenticated && user?.role === 'admin';
 
+  // The rail hides the labels, so each control gets a tooltip on hover and keyboard focus.
+  const railTip = (label: string) =>
+    isRail ? (
+      <span className="aic-sidenav-tip" aria-hidden="true">
+        {label}
+      </span>
+    ) : null;
+
   const renderLink = (item: NavItem) => (
     <li key={item.to}>
-      <NavLink
-        to={item.to}
-        end={item.end}
-        onClick={closeMenu}
-        className={navClass}
-        title={isRail ? item.label : undefined}
-      >
+      <NavLink to={item.to} end={item.end} onClick={closeMenu} className={navClass}>
         {item.icon}
         <span className="aic-sidenav-label">{item.label}</span>
+        {railTip(item.label)}
       </NavLink>
     </li>
   );
@@ -170,21 +185,20 @@ export function MainLayout() {
 
       <header className="aic-topbar">
         <div className="aic-topbar-start">
-          <button
-            type="button"
-            className="aic-topbar-icon"
-            aria-controls="aic-sidenav"
-            aria-expanded={isDesktop ? !collapsed : menuOpen}
-            aria-label={isDesktop ? 'Collapse navigation' : 'Toggle navigation'}
-            title={
-              isDesktop ? (collapsed ? 'Expand navigation' : 'Collapse navigation') : undefined
-            }
-            onClick={toggleNavigation}
-          >
-            {isDesktop ? <PanelIcon /> : <MenuIcon />}
-          </button>
+          {isDesktop ? null : (
+            <button
+              type="button"
+              className="aic-topbar-icon"
+              aria-controls="aic-sidenav"
+              aria-expanded={menuOpen}
+              aria-label="Toggle navigation"
+              onClick={toggleNavigation}
+            >
+              <MenuIcon />
+            </button>
+          )}
           <Link to="/" className="aic-brand" aria-label="AI Connect home" onClick={closeMenu}>
-            <Logo size={30} />
+            <Logo size={34} />
           </Link>
         </div>
 
@@ -230,13 +244,12 @@ export function MainLayout() {
             {isAuthenticated ? (
               <Link
                 to="/posts/new"
-                className="aic-sidenav-create"
+                className="aic-sidenav-link aic-sidenav-create"
                 onClick={closeMenu}
-                aria-label="Create a post"
-                title={isRail ? 'Create a post' : undefined}
               >
-                <PlusIcon size={20} strokeWidth={2.5} />
-                <span className="aic-sidenav-label">Post</span>
+                <PlusIcon size={22} strokeWidth={2.5} />
+                <span className="aic-sidenav-label">New post</span>
+                {railTip('New post')}
               </Link>
             ) : null}
 
@@ -248,24 +261,33 @@ export function MainLayout() {
             ) : null}
           </div>
 
-          <div className="aic-sidenav-meta">
-            <span>AI Connect · BLG 411E</span>
-            {env.isDev ? (
-              <Link to="/style-guide" className="aic-sidenav-dev">
-                Dev: Style guide
-              </Link>
-            ) : null}
-          </div>
+          {isDesktop ? (
+            <div className="aic-sidenav-footer">
+              <button
+                type="button"
+                className="aic-topbar-icon aic-sidenav-collapse"
+                aria-controls="aic-sidenav"
+                aria-expanded={!collapsed}
+                aria-label="Collapse navigation"
+                onClick={toggleNavigation}
+              >
+                <PanelIcon />
+                {railTip('Expand navigation')}
+              </button>
+            </div>
+          ) : null}
         </nav>
 
-        {menuOpen ? (
+        {isDesktop ? null : (
           <button
             type="button"
-            className="aic-sidenav-scrim"
+            className={`aic-sidenav-scrim ${menuOpen ? 'is-open' : ''}`.trim()}
             aria-label="Close navigation"
+            aria-hidden={!menuOpen}
+            tabIndex={menuOpen ? undefined : -1}
             onClick={closeMenu}
           />
-        ) : null}
+        )}
 
         <main id="aic-main" className="aic-app-main" tabIndex={-1}>
           <Outlet />
@@ -281,7 +303,9 @@ export function MainLayout() {
                 to={item.to}
                 end={item.end}
                 aria-label={item.label}
-                className={({ isActive }) => `aic-tab ${isActive ? 'is-active' : ''}`.trim()}
+                className={({ isActive }) =>
+                  `aic-tabbar-link ${isActive ? 'is-active' : ''}`.trim()
+                }
               >
                 {item.icon}
               </NavLink>

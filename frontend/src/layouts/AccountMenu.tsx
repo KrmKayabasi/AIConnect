@@ -38,7 +38,7 @@ export function AccountMenu({ user, isLoggingOut, onLogout }: AccountMenuProps) 
           initials={user.initials}
           src={user.avatarUrl}
           size="sm"
-          tone="accent"
+          tone="ink"
           decorative
         />
       </button>
