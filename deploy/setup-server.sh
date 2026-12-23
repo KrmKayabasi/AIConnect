@@ -74,6 +74,8 @@ fi
 echo "== nightly database backup (03:30 UTC)"
 cron_line="30 3 * * * ${repo_dir}/deploy/backup-db.sh >>\$HOME/backups/backup.log 2>&1"
 mkdir -p "$HOME/backups"
-( crontab -l 2>/dev/null | grep -v 'deploy/backup-db.sh' ; echo "$cron_line" ) | crontab -
+# `crontab -l` fails while the user has no crontab yet, so keep the old lines only if any.
+existing="$(crontab -l 2>/dev/null | grep -v 'deploy/backup-db.sh' || true)"
+printf '%s\n%s\n' "$existing" "$cron_line" | sed '/^$/d' | crontab -
 
 echo "setup-server: done. Log out and back in once so the docker group applies."
