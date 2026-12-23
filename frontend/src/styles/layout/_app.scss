@@ -91,11 +91,13 @@ $aic-tabbar-height: 3.5rem; // 56px
   }
 
   // Keep room for search and the account menu on narrow phones.
-  .aic-logo-wordmark {
-    display: none;
+  @include media-breakpoint-down(sm) {
+    .aic-logo-full {
+      display: none;
+    }
 
-    @include media-breakpoint-up(sm) {
-      display: inline;
+    .aic-logo-full + .aic-logo-mark {
+      display: block;
     }
   }
 }
@@ -105,19 +107,17 @@ $aic-tabbar-height: 3.5rem; // 56px
 .aic-logo {
   display: inline-flex;
   align-items: center;
-  gap: 0.5em;
   line-height: 1;
 }
 
+.aic-logo-full,
 .aic-logo-mark {
   display: block;
   flex-shrink: 0;
 }
 
-.aic-logo-wordmark {
-  color: var(--aic-text);
-  font-weight: 700;
-  letter-spacing: -0.035em;
+.aic-logo-full + .aic-logo-mark {
+  display: none;
 }
 
 // ---------------------------------------------------------------- account menu
