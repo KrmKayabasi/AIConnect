@@ -40,7 +40,9 @@ export function ActionBar({
   const commentContent = (
     <>
       <ReplyIcon />
-      <span aria-hidden="true">{formatCompactCount(comments)}</span>
+      <span className="aic-action-count" aria-hidden="true">
+        {formatCompactCount(comments)}
+      </span>
     </>
   );
 
@@ -72,7 +74,9 @@ export function ActionBar({
         aria-label={`Like, ${pluralize(likes, 'like')}`}
       >
         <HeartIcon filled={liked} />
-        <span aria-hidden="true">{formatCompactCount(likes)}</span>
+        <span className="aic-action-count" aria-hidden="true">
+          {formatCompactCount(likes)}
+        </span>
       </button>
 
       <button type="button" className="aic-action" onClick={onShare}>
