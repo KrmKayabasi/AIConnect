@@ -22,6 +22,8 @@ export interface IssueTextFormProps {
   autoFocus?: boolean;
   compact?: boolean;
   clearOnSuccess?: boolean;
+  /** A short note under the box; the counter takes its place near the limit. */
+  hint?: string;
 }
 
 /** Shared Markdown composer for proposing/editing solutions and creating/editing issue replies. */
@@ -41,6 +43,7 @@ export function IssueTextForm({
   autoFocus = false,
   compact = false,
   clearOnSuccess = true,
+  hint,
 }: IssueTextFormProps) {
   const fieldId = useId();
   const form = useTextForm({
@@ -68,6 +71,7 @@ export function IssueTextForm({
   });
   const { value, submitting, tooLong, fieldError, formError } = form;
   const charCount = codePointLength(value);
+  const nearLimit = charCount > maxLength * 0.8;
 
   const counterId = `${fieldId}-counter`;
   const errorId = `${fieldId}-error`;
@@ -119,7 +123,7 @@ export function IssueTextForm({
 
       <div className="aic-comment-form-footer mt-2">
         <span id={counterId} className={`aic-editor-counter ${tooLong ? 'is-over' : ''}`.trim()}>
-          {charCount} / {maxLength}
+          {nearLimit ? `${charCount} / ${maxLength}` : hint}
         </span>
 
         <div className="aic-comment-form-meta">

@@ -105,8 +105,8 @@ the current taxonomy API does not expose related article, issue or profile total
 | 11 Article detail | One reading column; wrap author/actions and tags; constrain code/tables to local scrolling. | Centered reading column and wrapped metadata. | Capped reading width with author actions aligned beside identity. |
 | 12 Article editor | Write/Preview tabs preserve text; formatting buttons fixed to the bottom. | Retain Write/Preview tabs for usable editor width. | Side-by-side Markdown/preview by default; Write and Preview alone on request. |
 | 13 Taxonomy admin | Topics/Tags tabs; name/actions stack; dialogs fit the viewport. | One selected list at a time; dialogs remain centered. | Topic and tag lists side by side; names/actions align by row. |
-| 14 Issue list | Stack filters | Paired filters | Wide summary cards |
-| 15 Issue detail | Stack thread below solutions | Limit thread indentation | Solutions and replies side by side |
+| 14 Issue list | Status chips and tag filter share a row; no avatars | Same row, avatars shown | List with your issues and interests in the rail |
+| 15 Issue detail | Question, solutions, then replies; no indentation | Same single column | Single column with asker and related issues in the rail |
 | 16 Community directory & requests | Stack directory, form and history | Full-width request form | Directory beside request tools |
 | 17 Community page & feed | Wrap header actions | Stack composer and feed | Wide feed with compact actions |
 | 18 Member management | Stack member cards | Role below member name | Align name, role and actions |

@@ -76,7 +76,7 @@ export function InterestPanel({ tag }: { tag: TagResponse }) {
       <ExploreSection
         id="explore-issues"
         title="Issues"
-        linkTo={issueListFilterPath({ tagId: tag.id })}
+        linkTo={issueListFilterPath({ tagId: tag.id, status: 'all' })}
         linkLabel={`All ${tag.name} issues`}
       >
         <ListState query={issuesQuery} noun="issues" tagName={tag.name} count={issues.length}>

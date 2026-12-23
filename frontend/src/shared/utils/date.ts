@@ -23,6 +23,18 @@ export function formatDay(isoDate: string): string {
   }).format(parsed);
 }
 
+/** Day and clock time for a header, e.g. "21 Dec, 14:05"; another year is spelled out. */
+export function formatDayTime(isoDate: string): string {
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) {
+    return isoDate;
+  }
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(
+    parsed,
+  );
+  return `${formatDay(isoDate)}, ${time}`;
+}
+
 /** Exact time for article and issue headers, e.g. "19 Nov 2026, 14:32 UTC". */
 export function formatTimestampUtc(isoDate: string): string {
   const parsed = new Date(isoDate);

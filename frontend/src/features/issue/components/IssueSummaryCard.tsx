@@ -44,7 +44,7 @@ export function IssueSummaryCard({ issue, headingLevel = 'h2' }: IssueSummaryCar
           {issue.tags.map((tag) => (
             <Link
               key={tag.id}
-              to={issueListFilterPath({ tagId: tag.id })}
+              to={issueListFilterPath({ tagId: tag.id, status: 'all' })}
               className="aic-tag aic-tag-link"
             >
               {tag.name}

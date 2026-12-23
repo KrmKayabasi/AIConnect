@@ -3,6 +3,9 @@ import type { UserSummary } from '@/types/feed';
 
 export type IssueStatus = 'open' | 'closed';
 
+/** What a list of issues shows; `all` is both statuses. */
+export type IssueListStatus = IssueStatus | 'all';
+
 export interface IssueSummary {
   id: string;
   author: UserSummary;

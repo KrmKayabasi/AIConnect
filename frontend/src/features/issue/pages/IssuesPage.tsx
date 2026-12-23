@@ -1,193 +1,256 @@
-import type { ChangeEvent } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { EmptyState, ErrorAlert, FormField, LoadMore } from '@/components/ui';
-import type { IssueStatus } from '@/types/issue';
+import {
+  ChevronDownIcon,
+  EmptyState,
+  ErrorAlert,
+  LoadMore,
+  PlusIcon,
+  RowSkeleton,
+  TagChip,
+} from '@/components/ui';
+import { useAuth, useProfile } from '@features/account';
+import type { IssueListStatus } from '@/types/issue';
 import { flattenPages } from '@shared/utils/pages';
-import { IssueCardSkeleton, IssueSummaryCard } from '../components/IssueSummaryCard';
-import { useIssues, useIssueTags } from '../hooks/issueQueries';
-import { formatIssueError } from '../utils/issueFormat';
+import { IssueMiniList } from '../components/IssueMiniList';
+import { IssueRow } from '../components/IssueRow';
+import { useIssues, useIssueTags, useUserIssues } from '../hooks/issueQueries';
+import { formatIssueError, issueListFilterPath, readIssueListStatus } from '../utils/issueFormat';
 
-function normalizeStatus(raw: string | null): IssueStatus | null {
-  if (raw === 'open' || raw === 'closed') {
-    return raw;
+const STATUS_CHIPS: ReadonlyArray<{ status: IssueListStatus; label: string }> = [
+  { status: 'open', label: 'Open' },
+  { status: 'closed', label: 'Closed' },
+  { status: 'all', label: 'All' },
+];
+
+const OWN_ISSUES = 3;
+
+function OwnIssues({ userId }: { userId: string }) {
+  const query = useUserIssues(userId);
+  return (
+    <IssueMiniList
+      id="own-issues-title"
+      title="Your issues"
+      issues={flattenPages(query.data).slice(0, OWN_ISSUES)}
+      seeAllHref="/profile/issues"
+      showStatus
+    />
+  );
+}
+
+interface InterestTagsProps {
+  username: string;
+  tagId: string | null;
+  onSelect: (tagId: string | null) => void;
+}
+
+function InterestTags({ username, tagId, onSelect }: InterestTagsProps) {
+  const interests = useProfile(username).data?.interest_tags;
+  if (!interests) {
+    return null;
   }
-  return null;
+  return (
+    <section className="aic-card" aria-labelledby="issue-interests-title">
+      <div className="aic-rec-widget-header">
+        <h2 id="issue-interests-title" className="aic-card-title mb-0">
+          Issues in your interests
+        </h2>
+      </div>
+      {interests.length > 0 ? (
+        <div className="aic-issue-interests">
+          {interests.map((tag) => (
+            <button
+              key={tag.id}
+              type="button"
+              className="aic-chip"
+              aria-pressed={tag.id === tagId}
+              onClick={() => onSelect(tag.id === tagId ? null : tag.id)}
+            >
+              {tag.name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="aic-issue-side-text">
+          <Link to="/explore">Choose your interests</Link> and they show up here as filters.
+        </p>
+      )}
+    </section>
+  );
 }
 
 /**
- * Technical issues list with URL-persisted tag + status filters and cursor
- * pagination (board 14, FR-30, FR-40).
+ * Technical issues (FR-30, FR-40). Source: Paper > AIConnect > "Issues — yeni yorum". The URL
+ * keeps the filters: `?tag=` and `?status=closed|all`; without a status the list shows the open
+ * issues, the ones that wait for an answer.
  */
 export function IssuesPage() {
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const rawTagId = searchParams.get('tag')?.trim() || null;
-  const rawStatus = normalizeStatus(searchParams.get('status')?.trim() ?? null);
+  const tagId = searchParams.get('tag')?.trim() || null;
+  const status = readIssueListStatus(searchParams.get('status'));
 
   const tagsQuery = useIssueTags();
-  const issuesQuery = useIssues({ tagId: rawTagId, status: rawStatus });
+  const issuesQuery = useIssues({ tagId, status: status === 'all' ? null : status });
 
   const tags = tagsQuery.data ?? [];
-  const hasFilters = Boolean(rawTagId || rawStatus);
-  const tagMissingFromOptions = Boolean(rawTagId) && !tags.some((tag) => tag.id === rawTagId);
+  const tagName = tagId ? (tags.find((tag) => tag.id === tagId)?.name ?? 'Selected tag') : null;
 
-  const updateFilters = (nextTagId: string | null, nextStatus: IssueStatus | null) => {
-    const next = new URLSearchParams();
-    if (nextTagId) {
-      next.set('tag', nextTagId);
+  const update = (next: { tagId?: string | null; status?: IssueListStatus }) => {
+    const path = issueListFilterPath({ tagId, status, ...next });
+    setSearchParams(new URLSearchParams(path.split('?')[1] ?? ''));
+  };
+
+  // The tag list and the chosen tag swap places, so keyboard focus moves to the new control.
+  const tagFilterRef = useRef<HTMLDivElement>(null);
+  const tagChangedHere = useRef(false);
+  const setTagHere = (next: string | null) => {
+    tagChangedHere.current = true;
+    update({ tagId: next });
+  };
+  useEffect(() => {
+    if (tagChangedHere.current) {
+      tagChangedHere.current = false;
+      tagFilterRef.current?.querySelector<HTMLElement>('button, select')?.focus();
     }
-    if (nextStatus) {
-      next.set('status', nextStatus);
-    }
-    setSearchParams(next);
-  };
-
-  const handleTagChange = (event: ChangeEvent<HTMLSelectElement>) => {
-    updateFilters(event.target.value || null, rawStatus);
-  };
-
-  const handleStatusChange = (event: ChangeEvent<HTMLSelectElement>) => {
-    updateFilters(rawTagId, normalizeStatus(event.target.value || null));
-  };
-
-  const handleClearFilters = () => {
-    updateFilters(null, null);
-  };
+  }, [tagId]);
 
   const issues = flattenPages(issuesQuery.data);
-  const isInitialLoading = issuesQuery.isPending;
-  const isInitialError = issuesQuery.isError && !issuesQuery.data;
+  const newIssue = (
+    <Link to="/issues/new" className="btn btn-primary aic-issues-new">
+      <PlusIcon size={18} strokeWidth={2.25} aria-hidden="true" />
+      New issue
+    </Link>
+  );
 
   return (
-    <div className="aic-page-main aic-reading-column">
-      <header className="aic-page-header">
-        <div>
-          <h1 className="aic-page-title">Issues</h1>
-          <p className="aic-card-text mb-0">Questions and proposed solutions from members.</p>
-        </div>
-        <Link to="/issues/new" className="btn btn-primary">
-          Open issue
-        </Link>
-      </header>
-
-      <section className="aic-card" aria-label="Issue filters">
-        <search aria-label="Filter issues">
-          <div className="aic-article-filters">
-            <FormField
-              as="select"
-              id="issues-tag-filter"
-              name="tag"
-              label="Tag"
-              wrapperClassName="mb-0 aic-article-filter-field"
-              value={rawTagId ?? ''}
-              onChange={handleTagChange}
-            >
-              <option value="">{tagsQuery.isPending ? 'Loading tags…' : 'All tags'}</option>
-              {tagMissingFromOptions && rawTagId ? (
-                <option value={rawTagId}>Selected tag</option>
-              ) : null}
-              {tags.map((tag) => (
-                <option key={tag.id} value={tag.id}>
-                  {tag.name}
-                </option>
-              ))}
-            </FormField>
-
-            <FormField
-              as="select"
-              id="issues-status-filter"
-              name="status"
-              label="Status"
-              wrapperClassName="mb-0 aic-article-filter-field"
-              value={rawStatus ?? ''}
-              onChange={handleStatusChange}
-            >
-              <option value="">All statuses</option>
-              <option value="open">Open</option>
-              <option value="closed">Closed</option>
-            </FormField>
-
-            <div className="aic-article-filter-actions">
+    <div className="aic-page-grid aic-home aic-issues">
+      <div className="aic-page-main">
+        <header className="aic-issues-head">
+          <h1 className="aic-explore-heading">Issues</h1>
+          {newIssue}
+          <div className="aic-issues-status" role="group" aria-label="Status">
+            {STATUS_CHIPS.map((chip) => (
               <button
+                key={chip.status}
                 type="button"
-                className="btn aic-btn-surface btn-sm"
-                onClick={handleClearFilters}
-                disabled={!hasFilters}
+                className="aic-chip"
+                aria-pressed={chip.status === status}
+                onClick={() => update({ status: chip.status })}
               >
-                Clear filters
+                {chip.label}
               </button>
-            </div>
+            ))}
           </div>
-        </search>
+          <div ref={tagFilterRef} className="aic-issues-tag">
+            {tagName ? (
+              <TagChip name={tagName} onRemove={() => setTagHere(null)} />
+            ) : (
+              <span className="aic-issues-tag-select">
+                <select
+                  id="issues-tag-filter"
+                  aria-label="Tag"
+                  value=""
+                  onChange={(event) => setTagHere(event.target.value || null)}
+                >
+                  <option value="">All tags</option>
+                  {tags.map((tag) => (
+                    <option key={tag.id} value={tag.id}>
+                      {tag.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDownIcon aria-hidden="true" />
+              </span>
+            )}
+          </div>
+        </header>
 
         {tagsQuery.isError ? (
           <ErrorAlert
-            className="mt-3 mb-0"
             title="Filter tags unavailable"
             message="Tags could not be loaded. Active filter selections are kept."
             onRetry={() => void tagsQuery.refetch()}
             isRetrying={tagsQuery.isRefetching}
           />
         ) : null}
-      </section>
 
-      {isInitialLoading ? (
-        <div className="d-flex flex-column gap-3" aria-busy="true" aria-label="Loading issues">
-          <IssueCardSkeleton />
-          <IssueCardSkeleton />
-          <IssueCardSkeleton />
-        </div>
-      ) : null}
+        {issuesQuery.isPending ? (
+          <div aria-busy="true" aria-label="Loading issues">
+            <RowSkeleton rows={5} round short />
+          </div>
+        ) : null}
 
-      {isInitialError ? (
-        <ErrorAlert
-          title="Could not load issues"
-          message={formatIssueError(
-            issuesQuery.error,
-            'Check your connection and try again with your filters intact.',
-          )}
-          onRetry={() => void issuesQuery.refetch()}
-          isRetrying={issuesQuery.isRefetching}
-        />
-      ) : null}
+        {issuesQuery.isError && !issuesQuery.data ? (
+          <ErrorAlert
+            title="Could not load issues"
+            message={formatIssueError(
+              issuesQuery.error,
+              'Check your connection and try again with your filters intact.',
+            )}
+            onRetry={() => void issuesQuery.refetch()}
+            isRetrying={issuesQuery.isRefetching}
+          />
+        ) : null}
 
-      {!isInitialLoading && !isInitialError && issues.length === 0 ? (
-        <div className="aic-card">
-          {hasFilters ? (
-            <EmptyState
-              title="No issues match these filters"
-              description="Try clearing the tag or status filter to view all technical issues."
-              action={
-                <button
-                  type="button"
-                  className="btn aic-btn-surface btn-sm"
-                  onClick={handleClearFilters}
-                >
-                  Clear filters
-                </button>
-              }
+        {issuesQuery.data && issues.length === 0 && !issuesQuery.hasNextPage ? (
+          <div className="aic-issues-none">
+            {tagId || status !== 'all' ? (
+              <EmptyState
+                title={
+                  status === 'all'
+                    ? `No issues with #${tagName}`
+                    : `No ${status} issues${tagName ? ` with #${tagName}` : ''}`
+                }
+                description={
+                  tagId
+                    ? 'Take the tag off, or ask the first question yourself.'
+                    : status === 'open'
+                      ? 'Every question so far is closed.'
+                      : 'No question has been closed yet.'
+                }
+                action={
+                  <button
+                    type="button"
+                    className="btn aic-btn-surface btn-sm"
+                    onClick={() => update({ tagId: null, status: tagId ? status : 'all' })}
+                  >
+                    {tagId ? 'Clear tag' : 'Show all issues'}
+                  </button>
+                }
+              />
+            ) : (
+              <EmptyState
+                title="No issues yet"
+                description="Ask a technical question so the community can discuss and propose solutions."
+              />
+            )}
+          </div>
+        ) : null}
+
+        {issues.length > 0 ? (
+          <div className="aic-issue-list" role="region" aria-label="Issue list">
+            {issues.map((issue) => (
+              <IssueRow key={issue.id} issue={issue} listStatus={status} />
+            ))}
+            <LoadMore
+              query={issuesQuery}
+              errorMessage="More issues did not load."
+              className="aic-home-more"
             />
-          ) : (
-            <EmptyState
-              title="No issues yet"
-              description="Ask a technical question so the community can discuss and propose solutions."
-              action={
-                <Link to="/issues/new" className="btn btn-primary btn-sm">
-                  Open issue
-                </Link>
-              }
-            />
-          )}
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </div>
 
-      {issues.length > 0 ? (
-        <div className="d-flex flex-column gap-3" aria-label="Issue list">
-          {issues.map((issue) => (
-            <IssueSummaryCard key={issue.id} issue={issue} />
-          ))}
-
-          <LoadMore query={issuesQuery} errorMessage="More issues did not load." />
-        </div>
+      {user ? (
+        <aside className="aic-page-rail" aria-label="Your issues and interests">
+          <OwnIssues userId={user.id} />
+          <InterestTags
+            username={user.username}
+            tagId={tagId}
+            onSelect={(next) => update({ tagId: next })}
+          />
+        </aside>
       ) : null}
     </div>
   );

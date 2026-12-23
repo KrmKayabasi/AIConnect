@@ -1,11 +1,8 @@
 // =============================================================================
-// Issues, solutions, and threaded replies (WBS-7.2, boards 14-15).
+// Issues, solutions and threaded replies (WBS-7.2).
+// Source: Paper > AIConnect > "Issues — yeni yorum". The list sits on `.aic-home` with `.aic-row`
+// items; the detail page adds `.aic-detail` for the comment thread. The card is for profiles.
 // =============================================================================
-
-.aic-issue-detail-shell {
-  width: 100%;
-  max-width: 72rem;
-}
 
 .aic-issue-status {
   display: inline-flex;
@@ -23,7 +20,15 @@
 
   &.is-closed {
     background-color: var(--aic-wash);
-    color: var(--aic-muted);
+    color: var(--aic-text-2);
+  }
+
+  &.is-detailed {
+    gap: 0.375rem;
+    min-height: 1.75rem;
+    padding: 0.125rem 0.75rem 0.125rem 0.5625rem;
+    font-size: var(--aic-text-small);
+    font-weight: 600;
   }
 }
 
@@ -85,103 +90,492 @@
   }
 }
 
-.aic-issue-closed-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border: 1px solid var(--aic-line);
-  background-color: var(--aic-wash);
-}
+// ------------------------------------------------------------------- list
 
-// Stack at 375 and 768 px; two balanced columns at 1280 px (Board 15).
-.aic-issue-columns {
+.aic-issues-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.875rem 0.75rem;
+  align-items: center;
+  padding-bottom: 1.125rem;
 
-  @include media-breakpoint-up(xl) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  @include media-breakpoint-up(md) {
+    row-gap: 1.25rem;
+    padding-bottom: 1.75rem;
+  }
+
+  .aic-explore-heading {
+    grid-column: 1;
   }
 }
 
-.aic-issue-panel {
-  min-width: 0;
-  max-width: 100%;
+.aic-issues-new {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
 }
 
-.aic-issue-accepted-card {
-  padding: 0.875rem 1rem;
-  border: 1px solid var(--aic-positive-line);
-  border-left: 4px solid var(--aic-positive);
-  border-radius: var(--aic-radius-lg);
-  background-color: var(--aic-positive-soft);
+.aic-issues-status {
+  // Both filters span the head's second row, so the button above never narrows them.
+  grid-row: 2;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+
+  @include media-breakpoint-down(sm) {
+    gap: 0.375rem;
+  }
+
+  // Keeps the three chips and the tag filter on one line on the narrowest phones.
+  @media (max-width: 22.5rem) {
+    .aic-chip {
+      padding-inline: 0.625rem;
+    }
+  }
+}
+
+.aic-issues-tag {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-width: 14rem;
+  justify-self: end;
+
+  @include media-breakpoint-down(md) {
+    max-width: 8.5rem;
+  }
+
+  @media (max-width: 22.5rem) {
+    max-width: 6.875rem;
+  }
+}
+
+// A native select that reads as a pill, so phones open their own picker.
+.aic-issues-tag-select {
+  display: flex;
+  position: relative;
+  align-items: center;
+
+  select {
+    width: 100%;
+    max-width: 100%;
+    height: 2.375rem;
+    padding: 0 2.25rem 0 1rem;
+    border: 1px solid var(--aic-control-line);
+    border-radius: var(--aic-radius-pill);
+    background-color: var(--aic-bg);
+    color: var(--aic-text);
+    font-size: var(--aic-text-post);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    appearance: none;
+    cursor: pointer;
+    field-sizing: content;
+    @include aic-focus-ring;
+
+    &:hover {
+      background-color: var(--aic-wash);
+    }
+  }
+
+  svg {
+    position: absolute;
+    inset-block: 0;
+    right: 0.875rem;
+    margin-block: auto;
+    pointer-events: none;
+  }
+}
+
+.aic-issues-none {
+  border-top: 1px solid var(--aic-line);
+}
+
+.aic-issue-list {
+  .aic-home-more {
+    border-top: 1px solid var(--aic-line);
+  }
+
+  .aic-issue-status {
+    margin-right: 0.375rem;
+  }
+
+  // Phones: no avatar and no date; the counts end the line of who asked.
+  @include media-breakpoint-down(md) {
+    .aic-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.375rem 0.75rem;
+
+      > .aic-avatar,
+      .aic-issue-row-date {
+        display: none;
+      }
+
+      > .aic-row-text {
+        display: contents;
+      }
+
+      > .aic-issue-counts {
+        align-self: end;
+        padding-left: 0;
+      }
+    }
+
+    .aic-row-title {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+.aic-issue-interests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.aic-issue-mini-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > .aic-row {
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 1rem 0;
+  }
+
+  > .aic-row:last-child {
+    padding-bottom: 0;
+  }
+}
+
+.aic-issue-mini-title {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.375;
+  overflow-wrap: anywhere;
+}
+
+.aic-issue-mini-meta {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-small);
+
+  // Both words take the same width, so the counts line up from row to row.
+  > span:first-child:not(.aic-issue-counts) {
+    min-width: 2.875rem;
+  }
+}
+
+// ------------------------------------------------------------------- detail: the question
+
+.aic-issue-bar {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.5rem;
+  margin-bottom: 0.875rem;
+
+  .aic-detail-back {
+    align-self: center;
+    margin-top: 0;
+    text-decoration: none;
+  }
+}
+
+.aic-issue-owner-actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+
+  // The menu button is pulled up for post headers; here it sits on the buttons' line.
+  .aic-icon-button {
+    margin-top: 0;
+  }
+}
+
+.aic-issue-edit {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--aic-radius-pill);
+  color: var(--aic-text);
+  font-size: var(--aic-text-post);
+  font-weight: 600;
+  text-decoration: none;
+  @include aic-focus-ring;
+
+  &:hover {
+    background-color: var(--aic-wash);
+    color: var(--aic-text);
+  }
+}
+
+.aic-btn-outline,
+.aic-btn-accept {
+  --bs-btn-bg: transparent;
+  --bs-btn-border-width: 1.5px;
+  --bs-btn-disabled-bg: transparent;
+  --bs-btn-font-size: var(--aic-text-post);
+  display: inline-flex;
+  flex: none;
+  gap: 0.375rem;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0 1.125rem;
+}
+
+.aic-btn-outline {
+  --bs-btn-color: var(--aic-text);
+  --bs-btn-border-color: var(--aic-text);
+  --bs-btn-hover-color: var(--aic-text);
+  --bs-btn-hover-bg: var(--aic-wash);
+  --bs-btn-hover-border-color: var(--aic-text);
+  --bs-btn-active-color: var(--aic-text);
+  --bs-btn-active-bg: var(--aic-wash);
+  --bs-btn-active-border-color: var(--aic-text);
+  --bs-btn-disabled-color: var(--aic-text);
+  --bs-btn-disabled-border-color: var(--aic-text);
+}
+
+.aic-btn-accept {
+  --bs-btn-color: var(--aic-positive);
+  --bs-btn-border-color: var(--aic-positive);
+  --bs-btn-hover-color: var(--aic-positive-on-soft);
+  --bs-btn-hover-bg: var(--aic-positive-soft);
+  --bs-btn-hover-border-color: var(--aic-positive);
+  --bs-btn-active-color: var(--aic-positive-on-soft);
+  --bs-btn-active-bg: var(--aic-positive-soft);
+  --bs-btn-active-border-color: var(--aic-positive);
+  --bs-btn-disabled-color: var(--aic-positive);
+  --bs-btn-disabled-border-color: var(--aic-positive);
+  padding: 0 0.9375rem;
+}
+
+.aic-issue-question {
+  .aic-markdown {
+    font-size: 1rem;
+
+    @include media-breakpoint-up(md) {
+      font-size: 1.0625rem;
+    }
+  }
+}
+
+.aic-issue-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.75rem;
+  align-items: center;
+}
+
+.aic-issue-tag {
+  border-radius: var(--aic-radius-sm);
+  color: var(--aic-accent-text);
+  font-size: var(--aic-text-post);
+  font-weight: 500;
+  text-decoration: none;
+  @include aic-focus-ring;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.aic-issue-title {
+  margin: 0.875rem 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+
+  @include media-breakpoint-up(md) {
+    font-size: 1.75rem;
+  }
+}
+
+.aic-issue-asker {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+
+// ------------------------------------------------------------------- detail: answers
+
+.aic-issue-section {
+  padding-top: 2.25rem;
+
+  @include media-breakpoint-up(md) {
+    padding-top: 2.75rem;
+  }
+
+  > .aic-comments-header {
+    margin-bottom: 1rem;
+  }
+
+  .aic-home-more {
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--aic-line);
+  }
+}
+
+.aic-issue .aic-comments-title {
+  font-size: 1.25rem;
+}
+
+.aic-issue .aic-comments-count {
+  font-size: var(--aic-text-body);
+  font-weight: 400;
+}
+
+.aic-issue .aic-comment-meta {
+  margin: 0;
+}
+
+.aic-issue-solution {
+  padding: 1.125rem 0;
+  border-top: 1px solid var(--aic-line);
+
+  .aic-markdown {
+    line-height: 1.6;
+  }
+
+  // The accepted one is a panel of its own, so the row under it needs no line.
+  &.is-accepted {
+    margin-bottom: 0.375rem;
+    padding: 1.125rem 1rem;
+    border: 0;
+    border-radius: var(--aic-radius-xl);
+    background-color: var(--aic-positive-soft);
+
+    @include media-breakpoint-up(md) {
+      padding: 1.375rem 1.5rem;
+    }
+
+    + .aic-issue-solution {
+      border-top: 0;
+    }
+
+    .aic-md-pre-wrap,
+    .aic-avatar-accent {
+      background-color: var(--aic-bg);
+    }
+
+    :is(.aic-post-handle, .aic-post-time, .aic-comment-action) {
+      color: var(--aic-text-2);
+    }
+
+    .aic-comment-action:hover:not(:disabled) {
+      background-color: var(--aic-bg);
+    }
+  }
 }
 
 .aic-issue-accepted-head {
   display: flex;
-  flex-wrap: wrap;
+  gap: 0.75rem;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
+  min-height: 1.875rem;
+  margin-bottom: 0.625rem;
 
-.aic-issue-accepted-eyebrow {
-  color: var(--aic-positive-on-soft);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.aic-issue-solution-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.875rem;
-}
-
-.aic-issue-solution-item {
-  padding-top: 0.875rem;
-  border-top: 1px solid var(--aic-line);
-
-  &:first-child {
-    padding-top: 0;
-    border-top: 0;
+  p {
+    display: inline-flex;
+    gap: 0.4375rem;
+    align-items: center;
+    margin: 0;
+    color: var(--aic-positive-on-soft);
+    font-size: var(--aic-text-post);
+    font-weight: 600;
   }
 }
 
-.aic-issue-item-head {
+.aic-issue-solution-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
+  align-items: center;
+  min-height: 2.25rem;
+
+  .aic-comment-meta {
+    flex: 1;
+  }
 }
 
-.aic-issue-item-author {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem;
-  min-width: 0;
-}
+.aic-issue-solution-body {
+  padding-top: 0.5rem;
 
-.aic-issue-item-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
+  // Under the name on wide screens; phones give the text the whole width.
+  @include media-breakpoint-up(md) {
+    .aic-issue-solution:not(.is-accepted) > & {
+      padding-left: 2.5rem;
+    }
+  }
+
+  > .aic-comment-actions {
+    margin-top: 0.375rem;
+  }
 }
 
 .aic-issue-form-block {
-  padding-top: 0.875rem;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--aic-line);
+
+  .aic-comment-textarea {
+    padding: 0.875rem 1rem;
+    font-size: 1rem;
+  }
+
+  .aic-editor-counter {
+    font-size: var(--aic-text-small);
+  }
+}
+
+.aic-issue-none {
+  margin: 0;
+  padding: 1.125rem 0;
+  border-top: 1px solid var(--aic-line);
+  color: var(--aic-muted);
+}
+
+.aic-issue-closed-note {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin: 0 0 1.25rem;
+  padding: 1rem;
+  border-radius: var(--aic-radius-lg);
+  background-color: var(--aic-panel);
+  color: var(--aic-text-2);
+
+  svg {
+    flex: none;
+    margin-top: 0.1875rem;
+  }
+}
+
+.aic-issue .aic-comment-list:not(.aic-comment-list-nested) {
   border-top: 1px solid var(--aic-line);
 }
 
+.aic-issue-side-text {
+  margin: 0;
+  color: var(--aic-text-2);
+  text-wrap: pretty;
+
+  a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+}
+
 .aic-issue-preserved-draft {
+  margin-bottom: 1rem;
   padding: 0.75rem;
   border: 1px solid var(--aic-line);
   border-radius: var(--aic-radius-lg);

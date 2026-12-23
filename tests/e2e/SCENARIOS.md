@@ -43,7 +43,7 @@ Journeys locate elements by **accessible role and name**, **form label**, or a
 **stable `id`** already present in the app — in that order of preference. No
 `data-testid` attributes were added for J1–J5: every control the journeys touch
 already has an accessible name or a stable id (e.g. `#issue-title`,
-`#issue-tag-select`, the `Submit solution` / `Approve` / `Join` buttons, the
+`#issue-tag-select`, the `Propose solution` / `Approve` / `Join` buttons, the
 `Post text` label). If a future journey needs an element with no accessible name
 and no stable id, add a `data-testid` and record it in this section.
 
@@ -137,11 +137,11 @@ journey. They are recorded here so the scoping is deliberate and visible.
 | # | Step | Expected state / message |
 | - | ---- | ------------------------ |
 | 1 | Author logs in; at `/issues/new` fills title + Markdown description, adds **one tag**; submits **Open issue**. | Navigates to `/issues/{id}`; the detail title matches and the status pill reads **Open** (FR-30, status *open*). |
-| 2 | Author posts a reply (**Add a reply · Markdown** → **Reply**). | The reply text appears in the **Replies** thread (FR-32). |
+| 2 | Author posts a reply (**Add a reply** → **Reply**). | The reply text appears in the **Replies** thread (FR-32). |
 | 3 | **A11y gate** on the populated, open issue-detail screen. | No serious/critical violations in `#aic-main` (NFR-18). |
-| 4 | Author logs out; solver logs in, opens the issue, proposes a solution (**Propose a solution · Markdown** → **Submit solution**). | The solution appears in the **Solutions** column (FR-33). |
-| 5 | Solver logs out; author logs in, opens the issue, clicks **Accept solution by {solver}**. | The accepted solution is pinned with the **"Accepted solution · {solver}"** eyebrow and still shows the body (FR-34). |
-| 6 | Author clicks **Close issue** (header actions). | Status pill reads **Closed**; the **"Closed issue notice"** read-only banner appears; the reply and solution composers are gone (FR-35). |
+| 4 | Author logs out; solver logs in, opens the issue, proposes a solution (**Propose a solution** → **Propose solution**). | The solution appears in the **Solutions** section (FR-33). |
+| 5 | Solver logs out; author logs in, opens the issue, clicks **Accept solution by {solver}**. | The accepted solution is pinned first under **"Accepted by you"** and still shows the body (FR-34). |
+| 6 | Author clicks **Close issue** (header actions). | Status pill reads **Closed** with the date; the **"Closed issue notice"** read-only banner appears; the reply and solution composers are gone (FR-35). |
 | 7 | Author clicks **Reopen issue** (header actions). | Status pill reads **Open**; the reply composer is available again (FR-35). |
 
 **Confirmations (NFR-17):** Close / reopen / accept are **direct** (no dialog).

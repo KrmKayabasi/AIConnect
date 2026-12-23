@@ -2,7 +2,7 @@ import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query'
 import { ApiError } from '@shared/api/client';
 import { formatTimestampUtc } from '@shared/utils/date';
 import type { CursorPage } from '@/types/api';
-import type { IssueReplyResponse, IssueStatus } from '@/types/issue';
+import type { IssueListStatus, IssueReplyResponse } from '@/types/issue';
 
 export function issuePath(issueId: string): string {
   return `/issues/${encodeURIComponent(issueId)}`;
@@ -12,19 +12,25 @@ export function issueEditPath(issueId: string): string {
   return `/issues/${encodeURIComponent(issueId)}/edit`;
 }
 
+/** The issues list opens on the open issues, so only another choice goes in the URL. */
 export function issueListFilterPath(filters: {
   tagId?: string | null;
-  status?: IssueStatus | null;
+  status?: IssueListStatus;
 }): string {
   const params = new URLSearchParams();
   if (filters.tagId) {
     params.set('tag', filters.tagId);
   }
-  if (filters.status) {
+  if (filters.status && filters.status !== 'open') {
     params.set('status', filters.status);
   }
   const qs = params.toString();
   return qs ? `/issues?${qs}` : '/issues';
+}
+
+/** Reads `?status=`; no value or an unknown one means open. */
+export function readIssueListStatus(value: string | null): IssueListStatus {
+  return value === 'closed' || value === 'all' ? value : 'open';
 }
 
 /** Check whether `itemId` still exists in an infinite-query cache (e.g. anonymized `[deleted]`). */

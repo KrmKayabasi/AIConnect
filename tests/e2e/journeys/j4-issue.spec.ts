@@ -38,15 +38,15 @@ test.describe('J4 — issue journey', () => {
 
     await expect(page).toHaveURL(/\/issues\/[0-9a-fA-F-]+$/);
     const issueUrl = page.url();
-    await expect(page.locator('h1.aic-article-detail-title')).toHaveText(title);
+    await expect(page.locator('h1.aic-issue-title')).toHaveText(title);
     await expect(page.locator('.aic-issue-status')).toHaveText('Open');
 
     // --- Author replies ---
     const replies = page.locator('section[aria-labelledby="replies-heading"]');
     const replyForm = page.locator('form.aic-comment-form').filter({
-      has: page.getByLabel('Add a reply · Markdown'),
+      has: page.getByLabel('Add a reply'),
     });
-    await page.getByLabel('Add a reply · Markdown').fill(replyMarker);
+    await page.getByLabel('Add a reply').fill(replyMarker);
     await replyForm.getByRole('button', { name: 'Reply' }).click();
     await expect(replies.getByText(replyMarker)).toBeVisible();
 
@@ -60,10 +60,10 @@ test.describe('J4 — issue journey', () => {
     await page.goto(issueUrl);
     const solutions = page.locator('section[aria-labelledby="solutions-heading"]');
     const solutionForm = page.locator('form.aic-comment-form').filter({
-      has: page.getByLabel('Propose a solution · Markdown'),
+      has: page.getByLabel('Propose a solution'),
     });
-    await page.getByLabel('Propose a solution · Markdown').fill(solutionMarker);
-    await solutionForm.getByRole('button', { name: 'Submit solution' }).click();
+    await page.getByLabel('Propose a solution').fill(solutionMarker);
+    await solutionForm.getByRole('button', { name: 'Propose solution' }).click();
     await expect(solutions.getByText(solutionMarker)).toBeVisible();
 
     await logOutViaUi(page);
@@ -75,25 +75,25 @@ test.describe('J4 — issue journey', () => {
     await page.getByRole('button', { name: /^Accept solution by / }).click();
 
     // The accepted solution is pinned, labelled, and still carries the body text.
-    const acceptedCard = page.locator('.aic-issue-accepted-card');
+    const acceptedCard = page.locator('.aic-issue-solution.is-accepted');
     await expect(acceptedCard).toBeVisible();
-    await expect(acceptedCard).toContainText('Accepted solution ·');
+    await expect(acceptedCard).toContainText('Accepted by you');
     await expect(acceptedCard.getByText(solutionMarker)).toBeVisible();
 
     // --- Author closes the issue ---
-    const headerActions = page.locator('.aic-article-detail-actions');
+    const headerActions = page.locator('.aic-issue-owner-actions');
     await headerActions.getByRole('button', { name: 'Close issue' }).click();
-    await expect(page.locator('.aic-issue-status')).toHaveText('Closed');
+    await expect(page.locator('.aic-issue-status')).toHaveText(/^Closed/);
     await expect(
       page.getByRole('status', { name: 'Closed issue notice' }),
     ).toBeVisible();
     // Closed issues hide the reply and solution composers.
-    await expect(page.getByLabel('Add a reply · Markdown')).toHaveCount(0);
-    await expect(page.getByLabel('Propose a solution · Markdown')).toHaveCount(0);
+    await expect(page.getByLabel('Add a reply')).toHaveCount(0);
+    await expect(page.getByLabel('Propose a solution')).toHaveCount(0);
 
     // --- Author reopens the issue ---
     await headerActions.getByRole('button', { name: 'Reopen issue' }).click();
     await expect(page.locator('.aic-issue-status')).toHaveText('Open');
-    await expect(page.getByLabel('Add a reply · Markdown')).toBeVisible();
+    await expect(page.getByLabel('Add a reply')).toBeVisible();
   });
 });

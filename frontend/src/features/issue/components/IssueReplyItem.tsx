@@ -16,7 +16,7 @@ import { ApiError } from '@shared/api/client';
 import type { IssueReplyResponse } from '@/types/issue';
 import { profilePath } from '@shared/utils/paths';
 import { flattenPages } from '@shared/utils/pages';
-import { formatDate } from '@shared/utils/date';
+import { formatDay } from '@shared/utils/date';
 import { createReply, deleteReply, updateReply } from '../api/issueApi';
 import { issueKeys } from '../api/queryKeys';
 import { useIssueChildReplies } from '../hooks/issueQueries';
@@ -34,10 +34,11 @@ export interface IssueReplyItemProps {
   issueAuthorId: string;
   reply: IssueReplyResponse;
   isClosed: boolean;
-  depth: number;
   listQueryKey: QueryKey;
   parentListQueryKey?: QueryKey;
   onPreserveDraft?: (draft: PreservedReplyDraft) => void;
+  /** Whom this answers, when the reply above it is not the one it answers. */
+  replyingTo?: string;
 }
 
 interface PreservedReplyDraft {
@@ -51,10 +52,10 @@ export function IssueReplyItem({
   issueAuthorId,
   reply,
   isClosed,
-  depth,
   listQueryKey,
   parentListQueryKey,
   onPreserveDraft,
+  replyingTo,
 }: IssueReplyItemProps) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -103,12 +104,13 @@ export function IssueReplyItem({
   }, [repliesOpen, childQuery.isSuccess, childQuery.isFetching, hasNextPage, children.length]);
 
   const invalidateThreadCaches = async (options?: { refreshOwnChildren?: boolean }) => {
+    // Lists elsewhere on the page only show counts: nothing here waits for them.
+    void queryClient.invalidateQueries({ queryKey: issueKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: issueKeys.userIssues(issueAuthorId) });
     const tasks: Promise<unknown>[] = [
       queryClient.invalidateQueries({ queryKey: issueKeys.detail(issueId), exact: true }),
       queryClient.invalidateQueries({ queryKey: issueKeys.replies(issueId), exact: true }),
       queryClient.invalidateQueries({ queryKey: listQueryKey, exact: true }),
-      queryClient.invalidateQueries({ queryKey: issueKeys.lists() }),
-      queryClient.invalidateQueries({ queryKey: issueKeys.userIssues(issueAuthorId) }),
     ];
     if (parentListQueryKey) {
       tasks.push(queryClient.invalidateQueries({ queryKey: parentListQueryKey, exact: true }));
@@ -218,187 +220,196 @@ export function IssueReplyItem({
   };
   const showReplyForm = !isClosed && !deleted && replying;
 
+  const repliesToggle =
+    childCount > 0 || repliesOpen ? (
+      <button
+        type="button"
+        className="aic-replies-toggle"
+        aria-expanded={repliesOpen}
+        aria-controls={repliesRegionId}
+        onClick={() => setRepliesOpen((open) => !open)}
+      >
+        {repliesOpen ? 'Hide replies' : `View ${formatCountLabel(childCount, 'reply', 'replies')}`}
+      </button>
+    ) : null;
+
   return (
     <li className="aic-comment-item">
-      {deleted ? (
-        <div className="aic-comment-placeholder" aria-label="Deleted reply">
-          <span className="aic-comment-deleted-tag">[deleted]</span>
-          <span>·</span>
-          <time dateTime={reply.created_at}>{formatDate(reply.created_at)}</time>
-        </div>
-      ) : (
-        <div className="aic-comment-content">
-          <div className="aic-comment-head">
-            <Avatar
-              name={authorName}
-              src={author?.avatar_url ?? null}
-              size="sm"
-              tone="accent"
-              decorative
-            />
-            <div className="aic-comment-meta">
-              {author ? (
-                <Link
-                  to={profilePath(author.username)}
-                  className="aic-post-link aic-comment-author"
-                >
-                  {authorName}
-                </Link>
-              ) : null}
-              <span className="aic-post-time">
-                · <time dateTime={reply.created_at}>{formatDate(reply.created_at)}</time>
-                {reply.edited_at ? (
-                  <span title={formatIssueEditedTooltip(reply.edited_at)}> · edited</span>
+      <div className="aic-comment-row">
+        {deleted ? (
+          <div className="aic-comment-placeholder" aria-label="Deleted reply">
+            <span className="aic-comment-deleted-tag">[deleted]</span>
+            <time dateTime={reply.created_at}>{formatDay(reply.created_at)}</time>
+          </div>
+        ) : (
+          <div className="aic-comment-content">
+            <div className="aic-comment-head">
+              <Avatar
+                name={authorName}
+                src={author?.avatar_url ?? null}
+                size="sm"
+                tone="accent"
+                decorative
+              />
+              <div className="aic-comment-meta">
+                {author ? (
+                  <Link
+                    to={profilePath(author.username)}
+                    className="aic-post-link aic-comment-author"
+                  >
+                    {authorName}
+                  </Link>
                 ) : null}
-              </span>
+                {author?.id === issueAuthorId ? (
+                  <span className="aic-comment-author-label">Author</span>
+                ) : null}
+                {author ? <span className="aic-post-handle">@{author.username}</span> : null}
+                <span className="aic-post-time">
+                  <time dateTime={reply.created_at}>{formatDay(reply.created_at)}</time>
+                  {reply.edited_at ? (
+                    <span title={formatIssueEditedTooltip(reply.edited_at)}>, edited</span>
+                  ) : null}
+                </span>
+              </div>
             </div>
+
+            {replyingTo ? (
+              <p className="aic-comment-replying-to">Replying to {replyingTo}</p>
+            ) : null}
+
+            {showEditForm ? (
+              <div className="aic-comment-inline-form">
+                <IssueTextForm
+                  label="Edit reply"
+                  hideLabel
+                  placeholder="Update your reply in Markdown…"
+                  initialValue={reply.body ?? ''}
+                  maxLength={ISSUE_REPLY_MAX_LENGTH}
+                  fieldErrorKey="body"
+                  rows={3}
+                  submitLabel="Save"
+                  submittingLabel="Saving…"
+                  requireChange
+                  autoFocus
+                  compact
+                  clearOnSuccess={false}
+                  onCancel={() => setEditing(false)}
+                  onSubmit={handleEdit}
+                />
+              </div>
+            ) : (
+              <MarkdownContent content={reply.body ?? ''} />
+            )}
+
+            <div className="aic-comment-actions">
+              {!isClosed ? (
+                <button
+                  type="button"
+                  className="aic-comment-action"
+                  aria-expanded={showReplyForm}
+                  aria-label={`Reply to ${authorName}`}
+                  disabled={editing || deleting}
+                  onClick={() => {
+                    setActionError(null);
+                    setPreservedDraft(null);
+                    setReplying((open) => !open);
+                  }}
+                >
+                  <ReplyIcon />
+                  Reply
+                </button>
+              ) : null}
+
+              {isOwn && !isClosed && !showEditForm ? (
+                <button
+                  type="button"
+                  className="aic-comment-action"
+                  aria-label={`Edit reply by ${authorName}`}
+                  disabled={deleting}
+                  onClick={() => {
+                    setActionError(null);
+                    setPreservedDraft(null);
+                    setReplying(false);
+                    setEditing(true);
+                  }}
+                >
+                  Edit
+                </button>
+              ) : null}
+
+              {isOwn ? (
+                <button
+                  type="button"
+                  className="aic-comment-action aic-comment-action-danger"
+                  aria-label={`Delete reply by ${authorName}`}
+                  disabled={showEditForm || deleting}
+                  onClick={() => {
+                    setActionError(null);
+                    setConfirmDelete(true);
+                  }}
+                >
+                  Delete
+                </button>
+              ) : null}
+
+              {repliesToggle}
+            </div>
+
+            {showReplyForm ? (
+              <div className="aic-comment-inline-form">
+                <IssueTextForm
+                  label={`Reply to ${authorName}`}
+                  placeholder={`Reply to ${authorName}…`}
+                  maxLength={ISSUE_REPLY_MAX_LENGTH}
+                  fieldErrorKey="body"
+                  rows={3}
+                  submitLabel="Reply"
+                  submittingLabel="Replying…"
+                  autoFocus
+                  compact
+                  onCancel={() => setReplying(false)}
+                  onSubmit={handleCreateChildReply}
+                />
+              </div>
+            ) : null}
           </div>
+        )}
 
-          {showEditForm ? (
-            <div className="aic-comment-inline-form">
-              <IssueTextForm
-                label="Edit reply"
-                hideLabel
-                placeholder="Update your reply in Markdown…"
-                initialValue={reply.body ?? ''}
-                maxLength={ISSUE_REPLY_MAX_LENGTH}
-                fieldErrorKey="body"
-                rows={3}
-                submitLabel="Save"
-                submittingLabel="Saving…"
-                requireChange
-                autoFocus
-                compact
-                clearOnSuccess={false}
-                onCancel={() => setEditing(false)}
-                onSubmit={handleEdit}
-              />
-            </div>
-          ) : (
-            <MarkdownContent content={reply.body ?? ''} className="mt-1" />
-          )}
-
-          <div className="aic-comment-actions">
-            {!isClosed ? (
-              <button
-                type="button"
-                className="aic-comment-action"
-                aria-expanded={showReplyForm}
-                aria-label={`Reply to ${authorName}`}
-                disabled={editing || deleting}
-                onClick={() => {
-                  setActionError(null);
-                  setPreservedDraft(null);
-                  setReplying((open) => !open);
-                }}
-              >
-                <ReplyIcon />
-                Reply
-              </button>
-            ) : null}
-
-            {isOwn && !isClosed && !showEditForm ? (
-              <button
-                type="button"
-                className="aic-comment-action"
-                aria-label={`Edit reply by ${authorName}`}
-                disabled={deleting}
-                onClick={() => {
-                  setActionError(null);
-                  setPreservedDraft(null);
-                  setReplying(false);
-                  setEditing(true);
-                }}
-              >
-                Edit
-              </button>
-            ) : null}
-
-            {isOwn ? (
-              <button
-                type="button"
-                className="aic-comment-action aic-comment-action-danger"
-                aria-label={`Delete reply by ${authorName}`}
-                disabled={showEditForm || deleting}
-                onClick={() => {
-                  setActionError(null);
-                  setConfirmDelete(true);
-                }}
-              >
-                Delete
-              </button>
-            ) : null}
+        {preservedDraft ? (
+          <div className="aic-issue-preserved-draft mt-2">
+            <ErrorAlert
+              className="mb-2"
+              message={preservedDraft.message}
+              onDismiss={() => setPreservedDraft(null)}
+            />
+            <label className="aic-comment-form-label d-block mb-1" htmlFor={preservedDraftId}>
+              Preserved unsent draft (read-only)
+            </label>
+            <textarea
+              id={preservedDraftId}
+              className="form-control aic-comment-textarea"
+              rows={2}
+              value={preservedDraft.text}
+              readOnly
+            />
           </div>
+        ) : null}
 
-          {showReplyForm ? (
-            <div className="aic-comment-inline-form">
-              <IssueTextForm
-                label={`Reply to ${authorName}`}
-                placeholder={`Reply to ${authorName}…`}
-                maxLength={ISSUE_REPLY_MAX_LENGTH}
-                fieldErrorKey="body"
-                rows={3}
-                submitLabel="Reply"
-                submittingLabel="Replying…"
-                autoFocus
-                compact
-                onCancel={() => setReplying(false)}
-                onSubmit={handleCreateChildReply}
-              />
-            </div>
-          ) : null}
-        </div>
-      )}
-
-      {preservedDraft ? (
-        <div className="aic-issue-preserved-draft mt-2">
+        {actionError ? (
           <ErrorAlert
-            className="mb-2"
-            message={preservedDraft.message}
-            onDismiss={() => setPreservedDraft(null)}
+            className="mt-1 mb-0"
+            message={actionError}
+            onDismiss={() => setActionError(null)}
           />
-          <label className="aic-comment-form-label d-block mb-1" htmlFor={preservedDraftId}>
-            Preserved unsent draft (read-only)
-          </label>
-          <textarea
-            id={preservedDraftId}
-            className="form-control aic-comment-textarea"
-            rows={2}
-            value={preservedDraft.text}
-            readOnly
-          />
-        </div>
-      ) : null}
+        ) : null}
 
-      {actionError ? (
-        <ErrorAlert
-          className="mt-1 mb-0"
-          message={actionError}
-          onDismiss={() => setActionError(null)}
-        />
-      ) : null}
-
-      {childCount > 0 || repliesOpen ? (
-        <div className="aic-comment-replies-bar">
-          <button
-            type="button"
-            className="aic-replies-toggle"
-            aria-expanded={repliesOpen}
-            aria-controls={repliesRegionId}
-            onClick={() => setRepliesOpen((open) => !open)}
-          >
-            {repliesOpen
-              ? 'Hide replies'
-              : `Show ${formatCountLabel(childCount, 'reply', 'replies')}`}
-          </button>
-        </div>
-      ) : null}
+        {deleted && repliesToggle ? (
+          <div className="aic-comment-replies-bar">{repliesToggle}</div>
+        ) : null}
+      </div>
 
       {repliesOpen ? (
-        <div
-          id={repliesRegionId}
-          className={`aic-comment-replies ${depth >= 2 ? 'is-max-depth' : ''}`.trim()}
-        >
+        <div id={repliesRegionId} className="aic-comment-replies">
           {childQuery.isPending ? (
             <div className="py-2" aria-busy="true" aria-label="Loading child replies">
               <LoadingSpinner size="sm" label="Loading replies…" showLabel inline />
@@ -411,14 +422,16 @@ export function IssueReplyItem({
             />
           ) : (
             <ul className="aic-comment-list aic-comment-list-nested">
-              {children.map((child) => (
+              {children.map((child, index) => (
                 <IssueReplyItem
                   key={child.id}
                   issueId={issueId}
                   issueAuthorId={issueAuthorId}
                   reply={child}
                   isClosed={isClosed}
-                  depth={depth + 1}
+                  replyingTo={
+                    index === 0 ? undefined : author ? `@${author.username}` : 'a deleted reply'
+                  }
                   listQueryKey={childRepliesKey}
                   parentListQueryKey={listQueryKey}
                   onPreserveDraft={onPreserveDraft}
