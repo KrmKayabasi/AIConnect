@@ -24,6 +24,7 @@ Sprint 8) adds the E2E, performance and security results and publishes the
 | --- | --- | --- |
 | 1.0 (Part 1) | 2026-12 | Strategy, environment, test cases (§3), E2E journeys and load profile (§4); results table left empty (§5). |
 | 1.0 (Part 2) | 2026-12-17 | Linked the §3 cases to the search, indexer and upload/scan test files from Sprints 6–7; added TS-82 (NFR-06 secret scan) and TS-83 (NFR-08 baseline scan / dependency audit); replaced the §4.1 journey list with a link to `tests/e2e/SCENARIOS.md`; filled §5 with the backend, frontend and docker CI results. |
+| 1.0 (Part 3 — security) | 2026-12-23 | Added §5.2 security results (NFR-02, NFR-03, NFR-05–08) verified on `main` `8b974b4`; split §5 into CI results (§5.1) and security results (§5.2); corrected TS-83's ZAP file reference to `tests/security/zap-rules.tsv`. |
 
 ## Table of Contents
 
@@ -42,6 +43,8 @@ Sprint 8) adds the E2E, performance and security results and publishes the
    - 4.1 [E2E journeys (WBS-12.2)](#41-e2e-journeys-wbs-122)
    - 4.2 [Load-test request mix (WBS-12.3)](#42-load-test-request-mix-wbs-123)
 5. [Results](#5-results)
+   - 5.1 [CI suite results (Parts 1–2)](#51-ci-suite-results-parts-12)
+   - 5.2 [Security results (WBS-12.3a)](#52-security-results-wbs-123a)
 
 ---
 
@@ -282,7 +285,7 @@ are out of this Must-level scope.
 | TS-80 | NFR-27 | — | Run the backend suite with coverage | Backend coverage ≥ 70%; the CI gate fails below it | CI coverage gate (WBS-12.1) |
 | TS-81 | NFR-28 | E2E | Run an AI request through to a post; inspect the provider payload | Nothing published without a member action; only the needed prompt/text/media sent | `ai_assistant/test_suggestions.py`; end-to-end proof planned (WBS-12.2) |
 | TS-82 | NFR-06 | Sec | Scan the whole repository for committed secrets (keys, credentials, signing keys) | No secrets found; config read from the environment; the CI gitleaks job passes | `.gitleaks.toml`, `.github/workflows/ci.yml` (gitleaks job), `core/test_config_and_core.py` |
-| TS-83 | NFR-08 | Sec | Run the baseline security scan and the dependency audits | No open high-severity findings at release; the CI audit jobs pass | `Makefile` (security-scan), `tests/security/zap-baseline.conf`, `.github/workflows/ci.yml` (security-scan, backend-audit, frontend); baseline scan result in Part 3 (WBS-1.5c) |
+| TS-83 | NFR-08 | Sec | Run the baseline security scan and the dependency audits | No open high-severity findings at release; the CI audit jobs pass | `Makefile` (security-scan), `tests/security/zap-rules.tsv`, `.github/workflows/ci.yml` (security-scan, backend-audit, frontend); baseline scan result in §5.2 |
 
 ---
 
@@ -336,8 +339,13 @@ the PR.
 
 Part 2 records the results for the levels that already run in CI on `main`: the
 backend unit and integration suite with its coverage gate, the frontend unit
-suite, and the image build. The E2E, performance and security results (§4, and
-TS-73–75, TS-77, TS-81) follow in Part 3 (WBS-1.5c). All figures below are from CI
+suite, and the image build (§5.1). Part 3 begins with the security results (§5.2,
+WBS-12.3a); the E2E and performance results (§4, and TS-73–75, TS-77, TS-81)
+follow in the rest of Part 3 (WBS-1.5c).
+
+### 5.1 CI suite results (Parts 1–2)
+
+All figures below are from CI
 run [50059619391](https://github.com/KrmKayabasi/AIConnect/actions/runs/50059619391)
 on `main` (commit `d462e85`).
 
@@ -347,6 +355,19 @@ on `main` (commit `d462e85`).
 | [`frontend`](https://github.com/KrmKayabasi/AIConnect/actions/runs/50059619391/job/154326685668) | Vitest unit suite passes with coverage | **24 test files passed** | 2026-12-17 |
 | [`docker`](https://github.com/KrmKayabasi/AIConnect/actions/runs/50059619391/job/154326686036) | `app` and `full` Compose images build | **Build succeeded** | 2026-12-17 |
 
+### 5.2 Security results (WBS-12.3a)
+
+Security verification for NFR-02, NFR-03, and NFR-05–08, run on `main` (commit `8b974b4`).
+
+| Requirement | Security Control & Scope | Evidence / Suite | Result |
+|---|---|---|---|
+| **NFR-02** Session & token security | Short-lived JWT access tokens, refresh cookie rotation, token-type separation, single-session logout, reuse revocation, `revoke_all_sessions`, Redis store | `backend/tests/modules/account/test_auth.py`, `test_sessions.py` | **Pass** |
+| **NFR-03** Authorization & route isolation | Every `POST`/`PUT`/`PATCH`/`DELETE` route mapped in `AUTHORIZATION_MATRIX`; guest `401`, unauthorized `403`/`404` including private AI writes | `backend/tests/core/test_authorization_matrix.py` | **Pass** |
+| **NFR-05** Upload abuse & expiring media | Magic-byte sniffing vs spoofed extensions/MIME (ELF/PE/script/HTML/SVG/PDF/ZIP/GIF/MP4), byte/pixel limits, EXIF strip, short-TTL & expired presigned URLs | `backend/tests/core/test_upload_abuse.py`, `test_profiles.py`, `test_media.py` | **Pass** |
+| **NFR-06** Secret scanning | Full Git history secret scan with documented `.gitleaks.toml` allow-list | `gitleaks git` (`.github/workflows/ci.yml`) | **Pass** (`278` commits, `0` leaks) |
+| **NFR-07** Rate limiting | Redis fixed-window `429` + `Retry-After` and post-window recovery across login/IP/identifier, account deletion, and AI requests | `backend/tests/core/test_rate_limit.py`, `test_sessions.py`, `test_profiles.py`, `test_requests.py` | **Pass** |
+| **NFR-08** Dependency audit & ZAP baseline | `pip-audit`, `npm audit --audit-level=high`, OWASP ZAP baseline scan (`zap-rules.tsv`) against `full` & `demo` setups (`main` `8b974b4`) | CI `backend-audit`, `frontend`, `security-scan` (`make security-scan` / `demo`) | **Pass** (`0` vulns; ZAP: `0` High, `0` unignored Medium) |
+
 ---
 
-*End of Test Specification v1.0 (Parts 1–2). The E2E, performance and security results in §5, and the `test-spec-v1.0` release, land in Part 3 (WBS-1.5c).*
+*End of Test Specification v1.0 (Parts 1–2, plus the Part 3 security results in §5.2). The E2E and performance results in §5, and the `test-spec-v1.0` release, land in the rest of Part 3 (WBS-1.5c).*
