@@ -152,6 +152,11 @@
   .aic-chip:not([aria-pressed='true']) {
     background-color: var(--aic-bg);
   }
+
+  // On the dark tint a page-coloured chip reads as a hole, so it sits above it.
+  [data-bs-theme='dark'] & .aic-chip:not([aria-pressed='true']) {
+    background-color: var(--aic-wash);
+  }
 }
 
 .aic-interest-picker-title {
