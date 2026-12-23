@@ -81,6 +81,7 @@ function makeSummary(overrides: Partial<ArticleSummary> = {}): ArticleSummary {
     },
     title: 'Evaluating small language models',
     excerpt: 'Practical checklists for deterministic benchmark harnesses.',
+    cover_image_url: null,
     topic: TOPIC_EVAL,
     tags: [TAG_LIST[0], TAG_LIST[1]],
     status: 'published',

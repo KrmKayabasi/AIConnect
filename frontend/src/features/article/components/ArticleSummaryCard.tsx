@@ -8,6 +8,7 @@ import {
   articlePath,
   formatArticleEditedTooltip,
 } from '../utils/articleFormat';
+import { ArticleCover } from './ArticleCover';
 
 export interface ArticleSummaryCardProps {
   article: ArticleSummary;
@@ -31,7 +32,8 @@ export function ArticleCardSkeleton() {
 /**
  * One article in a list (Paper "ArticleListItem"): rows sit on one white surface split by
  * hairlines, so a page of articles reads like a table of contents. Topic and date on top, the
- * title, a two-line excerpt, then the author and tags. The whole row opens the article; the
+ * title, a two-line excerpt, then the author and tags, with the cover on the right when the text
+ * has an image. The whole row opens the article; the
  * topic, author and tags keep their own links. Render rows inside `.aic-article-list`.
  */
 export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSummaryCardProps) {
@@ -91,6 +93,7 @@ export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSumm
           </ul>
         ) : null}
       </div>
+      <ArticleCover url={article.cover_image_url} className="aic-article-row-cover" />
     </article>
   );
 }

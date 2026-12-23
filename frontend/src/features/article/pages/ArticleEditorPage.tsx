@@ -210,6 +210,10 @@ function ArticleEditorForm({
               isLoading={taxonomyLoading}
               disabled={isSubmitting}
             />
+            <p className="aic-article-settings-hint">
+              The first image in your text is also the cover:{' '}
+              <code>![What it shows](https://…)</code>
+            </p>
           </aside>
         </div>
       </form>

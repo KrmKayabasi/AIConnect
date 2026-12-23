@@ -51,6 +51,8 @@ export interface ArticleSummary {
   created_at: string;
   edited_at: string | null;
   excerpt: string;
+  /** First http(s) image of the text, or null. */
+  cover_image_url: string | null;
 }
 
 export interface ArticleResponse {

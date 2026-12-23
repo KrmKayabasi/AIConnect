@@ -43,7 +43,7 @@ export { TagPicker } from './TagPicker';
 export type { TagPickerProps } from './TagPicker';
 export { sameSortedTagIds } from './tagUtils';
 export type { TagOption } from './tagUtils';
-export { safeMarkdownUrl } from './markdownUrl';
+export { isAllowedImageUrl, safeMarkdownUrl } from './markdownUrl';
 
 export { OwnerMenu } from './OwnerMenu';
 export type { OwnerMenuProps } from './OwnerMenu';

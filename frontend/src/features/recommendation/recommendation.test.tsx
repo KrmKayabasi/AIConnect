@@ -70,6 +70,7 @@ const CONTENT_ITEMS: ContentRecommendation[] = [
     created_at: '2026-12-16T08:00:00Z',
     edited_at: null,
     excerpt: 'Practical evaluation metrics for RAG pipelines.',
+    cover_image_url: 'https://img.example/chart.png',
   },
   {
     type: 'issue',
