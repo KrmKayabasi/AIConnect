@@ -1,4 +1,4 @@
-import { StudioControls, StudioProvider } from '@/components/studio/StudioProvider';
+import { StudioProvider } from '@/components/studio/StudioProvider';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -195,7 +195,6 @@ export function MainLayout() {
         <TopbarSearch className="aic-topbar-search" icon={<SearchIcon />} />
 
         <div className="aic-topbar-end">
-          <StudioControls />
           <ThemeSwitch />
           <Link to="/search" className="aic-topbar-icon aic-topbar-search-icon" aria-label="Search">
             <SearchIcon size={20} />

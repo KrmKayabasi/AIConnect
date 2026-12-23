@@ -70,6 +70,7 @@ const CONTENT_ITEMS: ContentRecommendation[] = [
     created_at: '2026-12-16T08:00:00Z',
     edited_at: null,
     excerpt: 'Practical evaluation metrics for RAG pipelines.',
+    cover_image_url: 'https://img.example/chart.png',
   },
   {
     type: 'issue',
@@ -329,6 +330,168 @@ describe('WBS-9.4 Recommendation widgets and T-11 removal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
     expect(await screen.findByText('Why does recall drop?')).toBeInTheDocument();
+  });
+
+  describe('Explore', () => {
+    const RAG = { id: 'tag-rag', name: 'rag', slug: 'rag' };
+    const LLM = { id: 'tag-llm', name: 'llm', slug: 'llm' };
+    const profileWith = (interest_tags: (typeof RAG)[]) => ({
+      ...ME,
+      bio: null,
+      interest_tags,
+      follower_count: 0,
+      following_count: 0,
+      followed_by_me: false,
+    });
+
+    function stubExplore(interests: (typeof RAG)[], extra?: FetchHandler) {
+      return stubApi((url, init) => {
+        const handled = extra?.(url, init);
+        if (handled) {
+          return handled;
+        }
+        if (url.includes('/users/by-username/') || url.includes(`/profiles/${ME.username}`)) {
+          return jsonResponse(profileWith(interests));
+        }
+        if (url.includes('/recommendations/content')) {
+          return jsonResponse({ items: CONTENT_ITEMS, next_cursor: null });
+        }
+        if (url.includes('/recommendations/users')) {
+          return jsonResponse({ items: [AUTHOR_DENIZ] });
+        }
+        if (url.endsWith('/tags')) {
+          return jsonResponse({ items: [LLM, RAG] });
+        }
+        if (url.includes('/communities')) {
+          const community = {
+            description: null,
+            status: 'approved',
+            member_count: 3,
+            my_role: null,
+          };
+          return jsonResponse({
+            items: [
+              { ...community, id: 'c1', name: 'Atlas Shelf', joined_by_me: false },
+              { ...community, id: 'c2', name: 'Already Mine', joined_by_me: true },
+            ],
+            next_cursor: null,
+          });
+        }
+        return undefined;
+      });
+    }
+
+    it('leads with the newest article, its cover and the open issues', async () => {
+      stubExplore([RAG]);
+      const { container } = renderWithApp(<RecommendationsPage />, '/explore');
+
+      const lead = (
+        await screen.findByRole('link', { name: 'Evaluating retrieval quality' })
+      ).closest('article')!;
+      const cover = lead.querySelector('img[src="https://img.example/chart.png"]')!;
+      expect(cover).toHaveAttribute('alt', '');
+      const issues = await screen.findByRole('region', { name: 'Open issues you could answer' });
+      expect(within(issues).getByRole('link', { name: 'Why does recall drop?' })).toHaveAttribute(
+        'href',
+        '/issues/iss-1',
+      );
+      // Placed once: nothing is left for the mixed list.
+      expect(screen.queryByRole('region', { name: 'More for you' })).not.toBeInTheDocument();
+      expect(await screen.findByText('Atlas Shelf')).toBeInTheDocument();
+      expect(screen.queryByText('Already Mine')).not.toBeInTheDocument();
+
+      // A dead image link leaves a text-only article.
+      fireEvent.error(cover);
+      expect(lead.querySelector('.aic-cover')).toBeNull();
+      expect(
+        container.querySelector('.aic-new-communities .aic-community-cover'),
+      ).toBeInTheDocument();
+    });
+
+    it('puts the two newest articles side by side and lists the third below', async () => {
+      const article = (id: string, title: string) => ({ ...CONTENT_ITEMS[0], id, title });
+      stubExplore([RAG], (url) =>
+        url.includes('/recommendations/content')
+          ? jsonResponse({
+              items: [article('a1', 'First'), article('a2', 'Second'), article('a3', 'Third')],
+              next_cursor: null,
+            })
+          : undefined,
+      );
+      const { container } = renderWithApp(<RecommendationsPage />, '/explore');
+
+      const more = await screen.findByRole('region', { name: 'More for you' });
+      expect(within(more).getAllByRole('link', { name: /First|Second|Third/ })).toHaveLength(1);
+      expect(within(more).getByRole('link', { name: 'Third' })).toBeInTheDocument();
+      const leads = container.querySelector<HTMLElement>('.aic-explore-leads')!;
+      expect(within(leads).getAllByRole('article')).toHaveLength(2);
+    });
+
+    it('narrows to one interest and keeps it in the URL', async () => {
+      const fetchMock = stubExplore([RAG, LLM], (url) => {
+        if (url.includes('/articles?')) {
+          return jsonResponse({ items: [CONTENT_ITEMS[0]], next_cursor: null });
+        }
+        if (url.includes('/issues?')) {
+          return jsonResponse({ items: [], next_cursor: null });
+        }
+        return undefined;
+      });
+      renderWithApp(<RecommendationsPage />, '/explore?tag=tag-rag');
+
+      const articles = await screen.findByRole('region', { name: 'Articles' });
+      expect(await within(articles).findByText('Evaluating retrieval quality')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'All rag articles' })).toHaveAttribute(
+        'href',
+        '/articles?tag=tag-rag',
+      );
+      expect(await screen.findByText('No issues on rag yet.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'rag' })).toHaveAttribute('aria-pressed', 'true');
+      expect(
+        fetchMock.mock.calls.some(([url]) => /\/issues\?.*tag_id=tag-rag/.test(String(url))),
+      ).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'For you' }));
+      expect((await screen.findAllByText(/New article/))[0]).toBeInTheDocument();
+    });
+
+    it('lets a new member pick interests in place, and keeps the picks when saving fails', async () => {
+      let fail = true;
+      const bodies: unknown[] = [];
+      stubExplore([], (url, init) => {
+        if (url.endsWith('/users/me') && init?.method === 'PATCH') {
+          bodies.push(JSON.parse(String(init.body)));
+          return fail
+            ? jsonResponse({ detail: 'Server error' }, 500)
+            : jsonResponse(profileWith([RAG]));
+        }
+        return undefined;
+      });
+      renderWithApp(<RecommendationsPage />, '/explore');
+
+      const picker = await screen.findByRole('region', { name: 'What are you working on?' });
+      expect(await screen.findByRole('region', { name: 'New open issues' })).toBeInTheDocument();
+      const save = within(picker).getByRole('button', { name: 'Save interests' });
+      expect(save).toBeDisabled();
+      expect(within(picker).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+
+      fireEvent.click(await within(picker).findByRole('button', { name: 'rag' }));
+      fireEvent.click(save);
+      expect(await within(picker).findByRole('alert')).toBeInTheDocument();
+      expect(within(picker).getByRole('button', { name: 'rag' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+
+      fail = false;
+      fireEvent.click(within(picker).getByRole('button', { name: 'Save interests' }));
+      expect(await screen.findByRole('group', { name: 'Interests' })).toBeInTheDocument();
+      expect(picker).not.toBeInTheDocument();
+      expect(bodies).toEqual([
+        { interest_tag_ids: ['tag-rag'] },
+        { interest_tag_ids: ['tag-rag'] },
+      ]);
+    });
   });
 
   it('renders MainLayout without any notification bell link', async () => {

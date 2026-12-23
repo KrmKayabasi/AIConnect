@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { StudioControls, StudioProvider } from './StudioProvider';
+import { StudioProvider } from './StudioProvider';
 import { HomeVista } from './HomeVista';
 import { SaveButton } from './SaveButton';
 import { Reader } from './Reader';
-import { loadEntries } from './studio';
+import { loadEntries, Studio } from './studio';
+import { useContext } from 'react';
 
 beforeEach(() => {
   // jsdom doesn't emulate the browser's top layer.
@@ -27,16 +28,10 @@ afterEach(() => {
   vi.useRealTimers();
   localStorage.clear();
 });
-function Path() {
-  const { pathname, search } = useLocation();
-  return <output>{pathname + search}</output>;
-}
 function app(userId?: string) {
   return (
     <MemoryRouter>
       <StudioProvider userId={userId}>
-        <StudioControls />
-        <Path />
         <SaveButton kind="article" id="a1" />
         <SaveButton kind="issue" id="a1" />
         <input aria-label="Search" />
@@ -67,6 +62,32 @@ it('preserves the shell across sign-in and isolates private lists on account cha
   click('Undo');
   expect(button('Save article')).toHaveAttribute('aria-pressed', 'true');
 });
+it('restores the original position and reading progress when undoing a removal', () => {
+  function MarkRead() {
+    const studio = useContext(Studio)!;
+    return <button onClick={() => studio.markRead({ kind: 'issue', id: 'a1' })}>Read issue</button>;
+  }
+  render(
+    <MemoryRouter>
+      <StudioProvider userId="orbit">
+        <SaveButton kind="article" id="a1" />
+        <SaveButton kind="issue" id="a1" />
+        <MarkRead />
+      </StudioProvider>
+    </MemoryRouter>,
+  );
+  click('Save issue');
+  click('Read issue');
+  click('Save article');
+  click('Save issue');
+  const getSaved = () => loadEntries(localStorage.getItem('aic.saved.orbit'));
+  expect(getSaved()).toEqual([{ kind: 'article', id: 'a1' }]);
+  click('Undo');
+  expect(getSaved()).toEqual([
+    { kind: 'article', id: 'a1' },
+    { kind: 'issue', id: 'a1', read: true },
+  ]);
+});
 it('survives corrupt data, ignores invalid paths and synchronizes another tab', () => {
   expect(loadEntries('{bad')).toEqual([]);
   expect(loadEntries('[{"kind":"post","id":"../evil"},{"kind":"bad","id":"a1"}]')).toEqual([]);
@@ -88,54 +109,35 @@ it('reports a session-only bookmark when storage is denied', () => {
   click('Save issue');
   expect(screen.getByText('Saved in this tab only')).toBeVisible();
 });
-it('navigates from the keyboard and safely encodes free text searches', () => {
-  render(app('first'));
-  fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-  const input = screen.getByRole('combobox');
-  fireEvent.keyDown(input, { key: 'ArrowDown' });
-  fireEvent.keyDown(input, { key: 'Enter' });
-  expect(screen.getByRole('status')).toHaveTextContent('/articles/new');
-  fireEvent.click(screen.getByRole('button', { name: /Quick actions$/ }));
-  const search = screen.getByRole('combobox');
-  fireEvent.change(search, { target: { value: 'C++ & ML' } });
-  fireEvent.keyDown(search, { key: 'Enter' });
-  expect(screen.getByRole('status')).toHaveTextContent('/search?q=C%2B%2B%20%26%20ML');
-});
-it('shares scenery between home and focus and tracks a paused session while closed', () => {
-  vi.useFakeTimers();
-  render(
-    <MemoryRouter>
-      <StudioProvider userId="test">
-        <StudioControls />
-        <HomeVista name="Orbit Finch" />
-      </StudioProvider>
-    </MemoryRouter>,
-  );
-  click('Next landscape');
-  expect(localStorage.getItem('aic.scene')).toBe('coast');
-  fireEvent.click(screen.getAllByRole('button', { name: /^Focus studio/ })[0]);
-  expect(button('Ocean waves')).toHaveAttribute('aria-pressed', 'false');
-  click('15 min');
-  click('Start focus');
-  click('Close');
-  act(() => vi.advanceTimersByTime(61000));
-  fireEvent.click(screen.getAllByRole('button', { name: /^Focus studio/ })[0]);
-  expect(screen.getByRole('timer')).toHaveTextContent('13:59');
-  click('Pause');
-  act(() => vi.advanceTimersByTime(7000));
-  expect(screen.getByRole('timer')).toHaveTextContent('13:59');
-  click('Resume');
-  act(() => vi.advanceTimersByTime(839000));
-  expect(screen.getByText('Session complete')).toBeVisible();
-});
 it('retains reader preferences and renders Markdown in the reading view', () => {
-  render(<Reader title="Model notes" content="**Result**" byline="Orbit" />);
+  render(
+    <Reader
+      title="Model notes"
+      content="**Result** ![Graph](media:123)"
+      imageUrls={{ 'media:123': 'https://example.org/chart.png' }}
+      byline="Orbit"
+    />,
+  );
   click('Reader');
   expect(screen.getByText('Result').tagName).toBe('STRONG');
+  expect(screen.getByAltText('Graph')).toHaveAttribute('src', 'https://example.org/chart.png');
   click('A+ Increase text size');
   click('Serif');
   click('Close');
   click('Reader');
   expect(screen.getByRole('article')).toHaveStyle({ fontSize: '1.25rem' });
   expect(button('Serif')).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('rotates the scenery at five seconds without manual controls', () => {
+  vi.useFakeTimers();
+  const { container } = render(<HomeVista name="Orbit Finch" />);
+  const sky = container.querySelector('.vista');
+  expect(screen.queryByRole('button')).toBeNull();
+  act(() => vi.advanceTimersByTime(4999));
+  expect(sky).toHaveAttribute('data-scene', 'summit');
+  act(() => vi.advanceTimersByTime(1));
+  expect(sky).toHaveAttribute('data-scene', 'balloons');
+  act(() => vi.advanceTimersByTime(60000));
+  expect(sky).toHaveAttribute('data-scene', 'summit');
 });

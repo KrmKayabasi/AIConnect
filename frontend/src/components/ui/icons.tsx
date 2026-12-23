@@ -7,9 +7,11 @@ import { Check } from 'runeicons-react/icons/Check';
 import { ChevronDown } from 'runeicons-react/icons/ChevronDown';
 import { ChevronLeft } from 'runeicons-react/icons/ChevronLeft';
 import { ChevronRight } from 'runeicons-react/icons/ChevronRight';
+import { CircleCheck } from 'runeicons-react/icons/CircleCheck';
 import { CircleDot } from 'runeicons-react/icons/CircleDot';
 import { CircleUser } from 'runeicons-react/icons/CircleUser';
 import { Clock } from 'runeicons-react/icons/Clock';
+import { Code } from 'runeicons-react/icons/Code';
 import { Compass } from 'runeicons-react/icons/Compass';
 import { Copy } from 'runeicons-react/icons/Copy';
 import { FileText } from 'runeicons-react/icons/FileText';
@@ -25,6 +27,7 @@ import { Mail } from 'runeicons-react/icons/Mail';
 import { Menu } from 'runeicons-react/icons/Menu';
 import { MessageCircle } from 'runeicons-react/icons/MessageCircle';
 import { MessageSquareText } from 'runeicons-react/icons/MessageSquareText';
+import { Moon } from 'runeicons-react/icons/Moon';
 import { PanelLeft } from 'runeicons-react/icons/PanelLeft';
 import { Pause } from 'runeicons-react/icons/Pause';
 import { Pencil } from 'runeicons-react/icons/Pencil';
@@ -39,6 +42,7 @@ import { Share2 } from 'runeicons-react/icons/Share2';
 import { Sparkles } from 'runeicons-react/icons/Sparkles';
 import { SquareCheck } from 'runeicons-react/icons/SquareCheck';
 import { Star } from 'runeicons-react/icons/Star';
+import { Sun } from 'runeicons-react/icons/Sun';
 import { Tag } from 'runeicons-react/icons/Tag';
 import { Trash2 } from 'runeicons-react/icons/Trash2';
 import { TrendingUp } from 'runeicons-react/icons/TrendingUp';
@@ -116,6 +120,28 @@ function Fullscreen({ size = 24 }: { size?: number }) {
   );
 }
 
+// Rune Icons has no list or table glyph; both are drawn on the same grid and stroke.
+function outline(d: string): Glyph {
+  return function Outline({ size = 24 }) {
+    return (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24">
+        <path
+          d={d}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  };
+}
+const List = outline('M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01');
+const Table = outline(
+  'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 10h18M3 15h18M12 10v10',
+);
+
 // Post actions
 export const ReplyIcon = createIcon(MessageCircle, 18, 'ReplyIcon');
 export const RepostIcon = createIcon(Repeat, 18, 'RepostIcon');
@@ -154,6 +180,9 @@ export const RetryIcon = createIcon(RotateCcw, 16, 'RetryIcon');
 export const TextIcon = createIcon(MessageSquareText, 17, 'TextIcon');
 export const ImageIcon = createIcon(Image, 17, 'ImageIcon');
 export const VideoIcon = createIcon(Video, 17, 'VideoIcon');
+export const CodeIcon = createIcon(Code, 18, 'CodeIcon');
+export const ListIcon = createIcon(List, 18, 'ListIcon');
+export const TableIcon = createIcon(Table, 18, 'TableIcon');
 export const ImagePlusIcon = createIcon(ImagePlus, 20, 'ImagePlusIcon');
 export const PlayIcon = createIcon(Play, 20, 'PlayIcon');
 export const PauseIcon = createIcon(Pause, 20, 'PauseIcon');
@@ -165,8 +194,11 @@ export const FullscreenIcon = createIcon(Fullscreen, 18, 'FullscreenIcon');
 export const HomeIcon = createIcon(House, 20, 'HomeIcon');
 export const ExploreIcon = createIcon(Compass, 20, 'ExploreIcon');
 export const PanelIcon = createIcon(PanelLeft, 20, 'PanelIcon');
+export const MoonIcon = createIcon(Moon, 20, 'MoonIcon');
+export const SunIcon = createIcon(Sun, 20, 'SunIcon');
 export const ArticleIcon = createIcon(FileText, 20, 'ArticleIcon');
 export const IssueIcon = createIcon(CircleDot, 20, 'IssueIcon');
+export const SolutionIcon = createIcon(CircleCheck, 18, 'SolutionIcon');
 export const CommunityIcon = createIcon(Users, 20, 'CommunityIcon');
 export const RecommendationIcon = createIcon(Star, 20, 'RecommendationIcon');
 export const ProfileIcon = createIcon(CircleUser, 20, 'ProfileIcon');

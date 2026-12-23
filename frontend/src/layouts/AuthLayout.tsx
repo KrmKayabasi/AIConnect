@@ -47,9 +47,17 @@ export function AuthLayout() {
 }
 
 function AuthScene() {
+  const registering = useLocation().pathname === '/register';
+  const [handle, setHandle] = useState('');
+  const [mail, setMail] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [failures, setFailures] = useState(0);
   function track(target: EventTarget) {
+    if (registering && target instanceof HTMLInputElement) {
+      if (target.name === 'username')
+        setHandle(/^[a-zA-Z0-9_]{1,30}$/.test(target.value) ? target.value : '');
+      setMail(target.name === 'email');
+    }
     setHidden(target instanceof HTMLInputElement && target.autocomplete.endsWith('-password'));
   }
   return (
@@ -59,7 +67,12 @@ function AuthScene() {
           <Logo size={32} />
         </Link>
 
-        <Mascot hidden={hidden} failures={failures} />
+        <Mascot
+          hidden={hidden}
+          failures={failures}
+          greeting={registering ? (handle ? '@' + handle : 'Welcome!') : undefined}
+          mail={mail}
+        />
         <div className="aic-auth-pitch">
           <p className="aic-auth-headline">Where AI builders share what actually worked.</p>
           <PlatformProof />
@@ -70,7 +83,10 @@ function AuthScene() {
         className="aic-auth-main"
         onFocusCapture={(e) => track(e.target)}
         onInputCapture={(e) => track(e.target)}
-        onBlurCapture={() => setHidden(false)}
+        onBlurCapture={() => {
+          setHidden(false);
+          setMail(false);
+        }}
       >
         <ThemeSwitch />
         <LoginRejected.Provider

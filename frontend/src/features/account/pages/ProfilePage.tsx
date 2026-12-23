@@ -182,7 +182,7 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
                     {isOwn ? ' · Your profile' : ' · Member profile'}
                   </span>
                 </div>
-                {profile && <ProfilePlanet profile={profile} />}
+                {profile && <ProfilePlanet key={profile.id} profile={profile} editable={isOwn} />}
               </div>
             </>
           ) : (

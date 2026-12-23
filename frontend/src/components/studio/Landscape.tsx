@@ -156,7 +156,338 @@ function Skyline() {
   );
 }
 
-export const Landscape = memo(function Landscape({ scene }: { scene: Scene }) {
+function Balloons() {
+  return (
+    <>
+      <path fill="var(--far)" d="M0 66Q340 31 575 163L804 113 1000 196V320H0Z" />
+      <path fill="var(--ridge)" d="M0 108Q290 52 619 191L1000 139V320H0Z" />
+      {[
+        [498, 87, 0.56],
+        [840, 83, 1.18],
+        [614, 143, 0.32],
+        [758, 150, 0.45],
+        [930, 51, 0.32],
+      ].map(([x, y, s], i) => (
+        <g key={x} transform={`translate(${x} ${y}) scale(${s})`}>
+          <g className="airship" style={{ animationDelay: -i + 's' }}>
+            <path
+              fill={i % 2 ? '#e45163' : '#5a45b2'}
+              d="M-9 42C-14 31-44 9-38-18C-30-55 30-55 38-18C44 9 14 31 9 42Z"
+            />
+            <path fill="#ffdfa5" d="M-7 42C-56-66 56-66 7 42L3 42Q23-120-3 42Z" />
+            <path d="M-8 42l3 10h10l3-10M-6 55H6" stroke="var(--ink)" strokeWidth="3" fill="none" />
+          </g>
+        </g>
+      ))}
+      <path fill="var(--middle)" d="M0 123L490 151Q700 243 1000 168V320H0Z" />
+      {sequence(18).map((i) => (
+        <path
+          key={i}
+          transform={`translate(${378 + 38 * i} ${220 + ((i * 51) % 37)}) scale(${0.5 + ((i * 13) % 7) / 7})`}
+          fill="var(--near)"
+          d="M-38 34L-9-16L-13-18L1-66L13-23L8-19L43 42Z"
+        />
+      ))}
+      <path fill="var(--ink)" d="M0 187Q515 209 651 280Q883 256 1000 197V320H0Z" />
+    </>
+  );
+}
+function Islands() {
+  return (
+    <>
+      <path fill="var(--far)" d="M0 163Q404 92 615 201H0ZM788 201Q863 120 922 180L1000 142V201Z" />
+      <path
+        fill="var(--near)"
+        d="M0 72L371 137Q497 215 614 226H0ZM783 258Q973 193 1000 204V320H748Z"
+      />
+      <path fill="var(--ink)" d="M0 207Q472 212 668 319L850 258L1000 243V320H0Z" />
+      {[
+        [534, 259, -0.9],
+        [903, 262, 1.22],
+        [938, 265, -0.75],
+      ].map(([x, y, s]) => (
+        <g key={x} transform={`translate(${x} ${y}) scale(${s} ${Math.abs(s)})`} fill="var(--ink)">
+          <path d="M-8 1Q-9-102-57-128Q-3-105 6 0Z" />
+          <g className="frond">
+            {[-62, -18, 20, 65, 117, 157, 211].map((a) => (
+              <path
+                key={a}
+                transform={`rotate(${a} -54 -124)`}
+                d="M-54-125Q-22-164 14-117Q-5-130-18-128L-20-136L-24-129Z"
+              />
+            ))}
+          </g>
+        </g>
+      ))}
+      <g className="sail">
+        <path fill="var(--ink)" d="M679 230h55l-13 10h-30Z" />
+        <path fill="#fff3d1" d="M704 191v36h-21ZM708 202l20 25h-20Z" />
+      </g>
+    </>
+  );
+}
+function Fuji() {
+  return (
+    <>
+      <path fill="var(--ridge)" d="M0 192Q430 212 564 55L611 55Q729 190 970 201V221H0Z" />
+      <path
+        fill="var(--snow)"
+        d="M496 115L564 55L611 55L678 112L627 97L637 119L591 81L562 104L563 90Z"
+      />
+      <path fill="var(--near)" d="M0 88L523 200L660 222H0ZM674 219L1000 152V227Z" />
+      <path fill="var(--ink)" d="M0 176L500 242L726 320L1000 210V320H0Z" />
+      <g transform="translate(842 206)" fill="var(--ink)">
+        <path d="M-38 40L-23-110H23L38 40Z M-3-112V-177H3V-112Z" />
+        {[0, 1, 2, 3].map((i) => (
+          <g key={i} transform={`translate(0 ${-116 + i * 39}) scale(${0.65 + i * 0.14})`}>
+            <path d="M0-36Q36-2 75-9L55 6H-55L-75-9Q-36-2 0-36Z" />
+            <path stroke="#ffc18d" strokeWidth="13" strokeDasharray="6 6" d="M-20 17H22" />
+          </g>
+        ))}
+      </g>
+      <g className="petals" fill="#ffc3d5">
+        {sequence(32).map((i) => (
+          <ellipse key={i} cx={400 + ((i * 117) % 600)} cy={(i * 89) % 310} rx="4" ry="2" />
+        ))}
+      </g>
+    </>
+  );
+}
+function Wind() {
+  return (
+    <>
+      <path fill="var(--ridge)" d="M0 184Q429 55 735 213L1000 159V320H0Z" />
+      <path fill="var(--middle)" d="M0 112Q640 262 1000 126V320H0Z" />
+      {[
+        [548, 151, 0.57],
+        [759, 113, 1.1],
+        [920, 144, 0.7],
+      ].map(([x, y, k]) => (
+        <g key={x} transform={`translate(${x} ${y}) scale(${k})`}>
+          <path fill="#fff6d8" d="M-3 0H3L6 117H-6Z" />
+          <g className="turbine">
+            {[0, 120, 240].map((a) => (
+              <path key={a} transform={`rotate(${a})`} fill="#fff6d8" d="M-3 0Q-14-27 1-83L3 0Z" />
+            ))}
+          </g>
+          <circle r="6" fill="var(--ink)" />
+        </g>
+      ))}
+      <path fill="var(--near)" d="M0 186Q521 269 1000 186V320H0Z" />
+      <path fill="var(--ink)" d="M0 165Q439 212 1000 288V320H0Z" />
+      <g fill="#ffda7a">
+        {sequence(97).map((i) => (
+          <circle key={i} cx={460 + ((i * 157) % 540)} cy={283 + ((i * 37) % 38)} r={1 + (i % 3)} />
+        ))}
+      </g>
+    </>
+  );
+}
+function Bridge() {
+  return (
+    <>
+      <path fill="var(--far)" d="M0 78L540 179L639 201H0ZM760 201L1000 117V201Z" />
+      <path fill="var(--near)" d="M0 133L514 242H0ZM820 241L1000 142V280Z" />
+      <g stroke="var(--ink)" fill="none">
+        <path strokeWidth="5" d="M308 174Q460 166 536 65Q684 252 855 65Q890 128 1000 156" />
+        {[536, 855].map((x) => (
+          <g key={x} transform={`translate(${x} 0)`} strokeWidth="7">
+            <path d="M-10 49L-15 247H15L10 49M-10 73H10M-12 112H12M-12 151H12M-12 210H12" />
+          </g>
+        ))}
+        {sequence(19).map((i) => (
+          <path
+            strokeWidth="2"
+            key={i}
+            d={`M${552 + 16 * i} ${66 + (350 * (i + 1) * (19 - i)) / 400}V177`}
+          />
+        ))}
+        <path strokeWidth="11" d="M0 180H1000" />
+        <path
+          className="car-lights"
+          stroke="#ffee9c"
+          strokeWidth="4"
+          strokeDasharray="6 74 7 18"
+          d="M0 172H1000"
+        />
+      </g>
+      <path fill="var(--ink)" d="M0 160L687 320L1000 223V320H0Z" />
+    </>
+  );
+}
+function Polar() {
+  return (
+    <>
+      <g className="aurora">
+        {sequence(38).map((i) => (
+          <path
+            key={i}
+            fill="none"
+            stroke={i % 3 ? '#68fdd9' : '#94baff'}
+            opacity=".06"
+            strokeWidth="5"
+            d={`M0 ${i * 3} Q390 ${180 + i} 585 ${i * 2}T840 ${i * 2 + 48}T1040 ${i * 3}`}
+          />
+        ))}
+      </g>
+      <path
+        fill="var(--ridge)"
+        d="M0 122L446 98L518 133L578 91L690 201H0ZM740 201L919 67L1000 135V201Z"
+      />
+      <path
+        fill="var(--snow)"
+        d="M516 152L578 91L636 151L595 129L574 136L583 117ZM850 119L919 67L1000 135L916 103L942 146L891 104Z"
+      />
+      <g fill="var(--near)">
+        <Pines x={390} y={208} count={31} step={7} scale={0.65} />
+        <Pines x={820} y={213} count={25} step={9} scale={0.9} />
+      </g>
+      <path fill="var(--ink)" d="M0 167L604 212L777 320L1000 170V320H0Z" />
+      <path fill="var(--snow)" d="M524 228L628 219L681 232H591ZM732 265L853 238L820 266H803Z" />
+      <g fill="white" className="snowfall">
+        {sequence(68).map((i) => (
+          <circle key={i} cx={(i * 191) % 997} cy={((i * 89) % 370) - 50} r={1 + (i % 3)} />
+        ))}
+      </g>
+    </>
+  );
+}
+function Orbit() {
+  return (
+    <>
+      <g className="airship" transform="translate(865 55)">
+        <path fill="#1c235f" d="M-70-12h42v24h-42ZM28-12h42v24H28Z" />
+        <path
+          stroke="#96d6ff"
+          strokeWidth="2"
+          d="M-70 0H70M-55-12v24M-42-12v24M55-12v24M42-12v24"
+        />
+        <rect x="-20" y="-17" width="40" height="34" fill="#edf3ff" rx="8" />
+        <circle r="10" fill="#5135b7" />
+        <path d="M-9 18q10 19 23 0" fill="#ffb47d" />
+      </g>
+      <path fill="var(--middle)" d="M0 87Q672 294 1000 122V320H0Z" />
+      <path fill="var(--near)" d="M0 152Q674 331 1000 181V320H0Z" />
+      <path fill="var(--ink)" d="M0 251L445 211L635 232L757 287L1000 226V320H0Z" />
+      <g transform="translate(580 185)">
+        <path fill="#c9c3ff" d="M-18 39L-11 4H11L18 39Z" />
+        <path fill="#94b7ff" d="M-45-3Q11 27 35-46Z" />
+        <path stroke="white" strokeWidth="3" d="M-5-18L-19-52" />
+        <circle cx="-19" cy="-52" r="5" fill="#ff929a" />
+      </g>
+      <g fill="#7160b6">
+        {sequence(8).map((i) => (
+          <ellipse
+            key={i}
+            cx={460 + ((i * 139) % 500)}
+            cy={276 + ((i * 19) % 45)}
+            rx={12 + 3 * i}
+            ry="4"
+          />
+        ))}
+      </g>
+    </>
+  );
+}
+function Falls() {
+  return (
+    <>
+      <path fill="var(--far)" d="M0 28L640 118L794 121L1000 43V225H0Z" />
+      <path fill="var(--middle)" d="M0 91L480 116L631 99L870 127L1000 69V222H0Z" />
+      <path fill="var(--water)" d="M731 115H819Q808 211 843 243H701Q735 209 731 115Z" />
+      <path
+        className="cascades"
+        fill="none"
+        stroke="white"
+        opacity=".64"
+        strokeWidth="6"
+        strokeDasharray="24 18 7 21"
+        d="M749 121L741 231M786 126L793 241M768 127L762 218M805 126L820 232"
+      />
+      <path fill="var(--near)" d="M0 34L510 80L621 123L652 236H0ZM1000 32L882 112L865 244H1000Z" />
+      <g fill="#cdf8ff" opacity=".6" className="ripples">
+        {sequence(16).map((i) => (
+          <circle key={i} cx={698 + i * 11} cy={236 + ((i * 23) % 17)} r={9 + (i % 9)} />
+        ))}
+      </g>
+      <path
+        fill="var(--ink)"
+        d="M0 112L611 232L647 282L787 320H0ZM1000 110L902 199L864 276L750 320H1000Z"
+      />
+      <g color="var(--ink)">
+        <Pines x={484} y={220} count={10} step={15} scale={1.36} />
+        <Pines x={914} y={195} count={6} step={17} scale={1.46} />
+      </g>
+    </>
+  );
+}
+function Desert() {
+  return (
+    <>
+      <path fill="var(--far)" d="M0 185L370 99Q697 242 1000 121V320H0Z" />
+      <path fill="var(--middle)" d="M0 209L648 187L760 63L870 189L923 125L1000 198V320H0Z" />
+      <path fill="var(--ridge)" d="M760 63L792 203H631ZM923 125L940 202H858Z" />
+      <path fill="var(--near)" d="M0 108Q603 305 1000 156V320H0Z" />
+      <path fill="var(--ink)" d="M0 182Q632 213 845 300L1000 230V320H0Z" />
+      <g className="caravan" fill="var(--ink)">
+        {sequence(4).map((i) => (
+          <path
+            key={i}
+            transform={`translate(${600 + 44 * i} ${218 + i * 3})`}
+            d="M0 0v-15l7-7 8 5 3 1 4-12h7v5h-4l-2 20h-4v-8H4v11Z"
+          />
+        ))}
+      </g>
+    </>
+  );
+}
+function Savanna() {
+  return (
+    <>
+      <path fill="var(--far)" d="M0 162L411 189L568 140L830 198L1000 90V320H0Z" />
+      <path fill="var(--middle)" d="M0 129Q820 262 1000 160V320H0Z" />
+      <path fill="var(--near)" d="M0 160L1000 228V320H0Z" />
+      <path fill="var(--ink)" d="M0 140Q592 285 1000 193V320H0Z" />
+      {[
+        [501, 235, 0.75],
+        [863, 241, 1.18],
+        [651, 249, 0.31],
+      ].map(([x, y, s]) => (
+        <g key={x} fill="var(--ink)" transform={`translate(${x} ${y}) scale(${s})`}>
+          <path d="M-16 0Q9-89-65-111L-5-94L32-135L11-86L85-125Q-5-67 12 0Z" />
+          <path
+            className="canopy"
+            d="M-113-105Q-128-134-78-138Q-61-154-34-144Q13-183 44-151Q103-159 109-114Q66-96 31-117Q-1-94-63-110Z"
+          />
+        </g>
+      ))}
+    </>
+  );
+}
+const views: Record<Scene, () => React.JSX.Element> = {
+  summit: Alpine,
+  coast: Coast,
+  city: Skyline,
+  balloons: Balloons,
+  wind: Wind,
+  fuji: Fuji,
+  desert: Desert,
+  polar: Polar,
+  islands: Islands,
+  bridge: Bridge,
+  orbit: Orbit,
+  savanna: Savanna,
+  falls: Falls,
+};
+export const Landscape = memo(function Landscape({
+  scene,
+  previous,
+}: {
+  scene: Scene;
+  previous?: Scene;
+}) {
+  const View = views[scene];
+  const Old = previous ? views[previous] : null;
   const uid = useId().replaceAll(':', '');
   return (
     <svg
@@ -181,10 +512,39 @@ export const Landscape = memo(function Landscape({ scene }: { scene: Scene }) {
           <stop stopColor="var(--sun)" stopOpacity=".72" />
           <stop offset="1" stopColor="var(--sun)" stopOpacity="0" />
         </radialGradient>
+        <mask id={uid + 'moon'} maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="320">
+          <rect width="1000" height="320" fill="white" />
+          <circle cx="709" cy="111" r="52" fill="black" className="moon-cut" />
+        </mask>
       </defs>
       <rect width="1000" height="210" fill={`url(#${uid}sky)`} />
-      <circle cx="709" cy="111" r="192" fill={`url(#${uid}halo)`} />
-      <circle className="sun-disc" cx="709" cy="111" r="51" fill="var(--sun)" />
+      <g className="celestial">
+        <circle cx="709" cy="111" r="192" fill={`url(#${uid}halo)`} />
+        <path
+          className="planet-ring"
+          d="M619 111a90 20 0 0 1 180 0"
+          transform="rotate(-19 709 111)"
+          stroke="#c6addd"
+          strokeWidth="8"
+          fill="none"
+        />
+        <circle
+          className="sun-disc"
+          cx="709"
+          cy="111"
+          r="51"
+          fill="var(--sun)"
+          mask={`url(#${uid}moon)`}
+        />
+        <path
+          className="planet-ring"
+          d="M619 111a90 20 0 0 0 180 0"
+          transform="rotate(-19 709 111)"
+          stroke="#fae4ff"
+          strokeWidth="8"
+          fill="none"
+        />
+      </g>
       <g className="stars" fill="white">
         {sequence(55).map((i) => (
           <circle
@@ -212,7 +572,14 @@ export const Landscape = memo(function Landscape({ scene }: { scene: Scene }) {
         ))}
       </g>
       <g className="near-plane">
-        {scene === 'summit' ? <Alpine /> : scene === 'coast' ? <Coast /> : <Skyline />}
+        {Old && (
+          <g key={previous} className="leaving">
+            <Old />
+          </g>
+        )}
+        <g key={scene} className={previous ? 'entering' : undefined}>
+          <View />
+        </g>
       </g>
       <g className="birds" fill="none" stroke="var(--ink)" strokeWidth="3" strokeLinecap="round">
         <path d="M590 64q8 -1 13 7q2 -10 12 -13M627 41q7 0 9 6q3 -7 9 -8M604 34q4 0 6 4q2 -5 6 -5" />

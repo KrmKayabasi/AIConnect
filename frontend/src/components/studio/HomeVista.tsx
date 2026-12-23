@@ -1,11 +1,44 @@
-import { useContext, useState } from 'react';
-import { ChevronLeftIcon, ChevronRightIcon } from '@/components/ui';
+import { useState, useEffect, useRef } from 'react';
 import { Landscape } from './Landscape';
-import { sceneNames, Studio, worlds } from './studio';
+import { scenes } from './studio';
 
 export function HomeVista({ name }: { name?: string }) {
-  const studio = useContext(Studio);
-  const scene = studio?.scene ?? 'summit';
+  const header = useRef<HTMLElement>(null);
+  // The landscape stretches to fill the banner. Keep the sun and moon round at every width.
+  useEffect(() => {
+    const sky = header.current?.querySelector('svg');
+    if (!sky || !window.ResizeObserver) return;
+    const observer = new ResizeObserver(
+      ([
+        {
+          contentRect: { width, height },
+        },
+      ]) => {
+        if (width && height)
+          sky.style.setProperty('--disc-aspect', String((1000 * height) / (320 * width)));
+      },
+    );
+    observer.observe(sky);
+    return () => observer.disconnect();
+  }, []);
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    let interval: number | undefined;
+    function sync() {
+      window.clearInterval(interval);
+      if (!motion?.matches && !document.hidden)
+        interval = window.setInterval(() => setStep((s) => s + 1), 5000);
+    }
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    motion?.addEventListener('change', sync);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', sync);
+      motion?.removeEventListener('change', sync);
+    };
+  }, []);
   const [date] = useState(() => new Date());
   const hour = date.getHours();
   const greeting =
@@ -17,16 +50,15 @@ export function HomeVista({ name }: { name?: string }) {
           ? 'Good afternoon'
           : 'Good evening';
   const first = name?.trim().split(/\s+/)[0];
-  function move(step: number) {
-    studio?.changeScene(
-      sceneNames[(sceneNames.indexOf(scene) + step + sceneNames.length) % sceneNames.length],
-    );
-  }
   return (
     <header
+      ref={header}
       className="home-vista"
       onPointerMove={({ currentTarget, clientX, clientY, pointerType }) => {
-        if (pointerType !== 'mouse' || matchMedia('(prefers-reduced-motion: reduce)').matches)
+        if (
+          pointerType !== 'mouse' ||
+          window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+        )
           return;
         const rect = currentTarget.getBoundingClientRect();
         currentTarget.style.setProperty(
@@ -43,34 +75,15 @@ export function HomeVista({ name }: { name?: string }) {
         currentTarget.style.removeProperty('--pan-y');
       }}
     >
-      <Landscape scene={scene} key={scene} />
+      <Landscape
+        scene={scenes[step % scenes.length]}
+        previous={step ? scenes[(step - 1) % scenes.length] : undefined}
+      />
       <div className="vista-date">
         <b>Home</b>{' '}
         {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
       </div>
       <h1 id="home-title">{first ? greeting + ', ' + first + (hour < 5 ? '?' : '.') : 'Home'}</h1>
-      {studio && (
-        <div className="vista-controls">
-          <button className="vista-launch" type="button" onClick={() => studio.open('focus')}>
-            <span aria-hidden="true" className="equalizer">
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>
-            Focus studio
-          </button>
-          <div className="vista-switch">
-            <button type="button" aria-label="Previous landscape" onClick={() => move(-1)}>
-              <ChevronLeftIcon />
-            </button>
-            <span aria-live="polite">{worlds[scene]}</span>
-            <button type="button" aria-label="Next landscape" onClick={() => move(1)}>
-              <ChevronRightIcon />
-            </button>
-          </div>
-        </div>
-      )}
     </header>
   );
 }

@@ -1,4 +1,4 @@
-import type { UserSummary } from '@/types/feed';
+import type { MediaResponse, UserSummary } from '@/types/feed';
 
 export type ArticleStatus = 'draft' | 'published';
 
@@ -51,6 +51,8 @@ export interface ArticleSummary {
   created_at: string;
   edited_at: string | null;
   excerpt: string;
+  /** First image of the text, linked or uploaded, or null. */
+  cover_image_url: string | null;
 }
 
 export interface ArticleResponse {
@@ -64,6 +66,8 @@ export interface ArticleResponse {
   created_at: string;
   edited_at: string | null;
   body_md: string;
+  /** Uploaded images, written in the text as `![…](media:<id>)`. Each `url` expires. */
+  media: MediaResponse[];
 }
 
 export interface ArticleCreateRequest {

@@ -23,6 +23,16 @@ export function mediaKindOf(file: File): MediaKind | null {
   return null;
 }
 
+/** Why this file can't be uploaded as an image, or null when it can. */
+export function imageProblem(file: File): string | null {
+  if (mediaKindOf(file) !== 'image') {
+    return 'This file type is not supported. Use JPEG, PNG or WebP.';
+  }
+  return file.size > POST_LIMITS.imageMaxBytes
+    ? `This image is ${formatBytes(file.size)}. Images can be up to ${formatBytes(POST_LIMITS.imageMaxBytes)}.`
+    : null;
+}
+
 /**
  * Apply the post media rules to newly picked files before anything is uploaded:
  * JPEG/PNG/WebP up to 10 MB and MP4 up to 100 MB; up to four files in all, at most one of them a

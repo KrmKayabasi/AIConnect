@@ -2,13 +2,14 @@ import { SaveButton } from '@/components/studio/SaveButton';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/ui';
 import type { ArticleSummary } from '@/types/article';
+import { profilePath } from '@shared/utils/paths';
+import { formatDate } from '@shared/utils/date';
 import {
   articleListFilterPath,
   articlePath,
-  authorProfilePath,
   formatArticleEditedTooltip,
-  formatArticlePublishedDate,
 } from '../utils/articleFormat';
+import { ArticleCover } from './ArticleCover';
 
 export interface ArticleSummaryCardProps {
   article: ArticleSummary;
@@ -32,12 +33,13 @@ export function ArticleCardSkeleton() {
 /**
  * One article in a list (Paper "ArticleListItem"): rows sit on one white surface split by
  * hairlines, so a page of articles reads like a table of contents. Topic and date on top, the
- * title, a two-line excerpt, then the author and tags. The whole row opens the article; the
+ * title, a two-line excerpt, then the author and tags, with the cover on the right when the text
+ * has an image. The whole row opens the article; the
  * topic, author and tags keep their own links. Render rows inside `.aic-article-list`.
  */
 export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSummaryCardProps) {
   const authorName = article.author.display_name || article.author.username;
-  const authorHref = authorProfilePath(article.author.username);
+  const authorHref = profilePath(article.author.username);
   const displayDate = article.published_at ?? article.created_at;
   const Heading = headingLevel;
 
@@ -55,7 +57,7 @@ export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSumm
             <span aria-hidden="true">·</span>
           </>
         ) : null}
-        <time dateTime={displayDate}>{formatArticlePublishedDate(displayDate)}</time>
+        <time dateTime={displayDate}>{formatDate(displayDate)}</time>
         {article.edited_at ? (
           <span title={formatArticleEditedTooltip(article.edited_at)}>· edited</span>
         ) : null}
@@ -93,6 +95,7 @@ export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSumm
           </ul>
         ) : null}
       </div>
+      <ArticleCover url={article.cover_image_url} className="aic-article-row-cover" />
     </article>
   );
 }

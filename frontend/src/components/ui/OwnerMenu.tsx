@@ -10,8 +10,8 @@ export interface OwnerMenuProps {
   noun: string;
   /** App path of the item, for Copy link. */
   path: string;
-  /** App path of its edit page. */
-  editPath: string;
+  /** App path of its edit page; left out when it cannot be edited here. */
+  editPath?: string;
   onDelete: () => void;
 }
 
@@ -59,10 +59,12 @@ export function OwnerMenu({ label, noun, path, editPath, onDelete }: OwnerMenuPr
       </span>
       {open ? (
         <div className="aic-menu-list" role="menu">
-          <Link role="menuitem" to={editPath} className="aic-menu-item">
-            <EditIcon />
-            Edit {noun}
-          </Link>
+          {editPath ? (
+            <Link role="menuitem" to={editPath} className="aic-menu-item">
+              <EditIcon />
+              Edit {noun}
+            </Link>
+          ) : null}
           <button
             type="button"
             role="menuitem"

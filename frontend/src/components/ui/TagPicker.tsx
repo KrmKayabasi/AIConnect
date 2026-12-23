@@ -18,6 +18,8 @@ export interface TagPickerProps<T extends TagOption> {
   hint?: string;
   /** Placeholder of the empty box. */
   placeholder?: string;
+  /** A row of pills without a box or a visible label, for the editor. */
+  inline?: boolean;
   onAddTag: (tag: T) => void;
   onRemoveTag: (tagId: string) => void;
   /** Called when the person types in the box, e.g. to clear a server error. */
@@ -66,7 +68,8 @@ export function TagPicker<T extends TagOption>({
   required = false,
   error,
   hint,
-  placeholder = 'Add a tag…',
+  inline = false,
+  placeholder = inline ? 'Add tag' : 'Add a tag…',
   onAddTag,
   onRemoveTag,
   onSelectChange,
@@ -148,7 +151,11 @@ export function TagPicker<T extends TagOption>({
         : `Up to ${maxTags}. Type to search, Enter to add.`);
 
   return (
-    <div className={`aic-tag-picker ${disabled ? 'is-disabled' : ''}`.trim()}>
+    <div
+      className={['aic-tag-picker', inline && 'is-inline', disabled && 'is-disabled']
+        .filter(Boolean)
+        .join(' ')}
+    >
       <div className="aic-tag-picker-head">
         <label htmlFor={id} className="aic-tag-picker-label">
           {label}
@@ -185,80 +192,81 @@ export function TagPicker<T extends TagOption>({
               ))}
             </ul>
           ) : null}
-          <input
-            ref={inputRef}
-            id={id}
-            name={name}
-            type="text"
-            role="combobox"
-            className="aic-tag-picker-input"
-            autoComplete="off"
-            aria-autocomplete="list"
-            aria-expanded={expanded}
-            aria-controls={listId}
-            aria-activedescendant={expanded ? `${listId}-${activeIndex}` : undefined}
-            aria-describedby={describedBy}
-            aria-invalid={error ? true : undefined}
-            aria-required={required || undefined}
-            placeholder={
-              isLoading
-                ? 'Loading tags…'
-                : full
-                  ? ''
-                  : allTags.length === 0
-                    ? 'No tags available'
-                    : selectedTags.length > 0
-                      ? ''
-                      : placeholder
-            }
-            readOnly={full}
-            disabled={disabled || isLoading}
-            value={query}
-            onFocus={() => setOpen(true)}
-            onBlur={() => setOpen(false)}
-            onKeyDown={handleKeyDown}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setActive(0);
-              setOpen(true);
-              onSelectChange?.();
-            }}
-          />
+          <div className="aic-tag-picker-entry">
+            <input
+              ref={inputRef}
+              id={id}
+              name={name}
+              type="text"
+              role="combobox"
+              className="aic-tag-picker-input"
+              autoComplete="off"
+              aria-autocomplete="list"
+              aria-expanded={expanded}
+              aria-controls={listId}
+              aria-activedescendant={expanded ? `${listId}-${activeIndex}` : undefined}
+              aria-describedby={describedBy}
+              aria-invalid={error ? true : undefined}
+              aria-required={required || undefined}
+              placeholder={
+                isLoading
+                  ? 'Loading tags…'
+                  : full
+                    ? ''
+                    : allTags.length === 0
+                      ? 'No tags available'
+                      : selectedTags.length > 0 && !inline
+                        ? ''
+                        : placeholder
+              }
+              readOnly={full}
+              disabled={disabled || isLoading}
+              value={query}
+              onFocus={() => setOpen(true)}
+              onBlur={() => setOpen(false)}
+              onKeyDown={handleKeyDown}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActive(0);
+                setOpen(true);
+                onSelectChange?.();
+              }}
+            />
+            <ul
+              id={listId}
+              role="listbox"
+              aria-label={`${label} options`}
+              className="aic-tag-picker-list"
+              hidden={!expanded}
+            >
+              {options.map((tag, index) => {
+                const chosen = selectedIds.has(tag.id);
+                return (
+                  <li
+                    key={tag.id}
+                    id={`${listId}-${index}`}
+                    role="option"
+                    aria-selected={chosen}
+                    className={`aic-tag-picker-option ${index === activeIndex ? 'is-active' : ''} ${chosen ? 'is-chosen' : ''}`.trim()}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onPointerMove={() => setActive(index)}
+                    onClick={() => add(tag)}
+                  >
+                    <span className="aic-tag-picker-option-name">
+                      <span aria-hidden="true">#</span>
+                      <Highlighted name={tag.name} query={needle} />
+                    </span>
+                    {chosen ? (
+                      <span className="aic-tag-picker-option-added">
+                        Added <CheckIcon size={14} strokeWidth={2.5} />
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
         </div>
-
-        <ul
-          id={listId}
-          role="listbox"
-          aria-label={`${label} options`}
-          className="aic-tag-picker-list"
-          hidden={!expanded}
-        >
-          {options.map((tag, index) => {
-            const chosen = selectedIds.has(tag.id);
-            return (
-              <li
-                key={tag.id}
-                id={`${listId}-${index}`}
-                role="option"
-                aria-selected={chosen}
-                className={`aic-tag-picker-option ${index === activeIndex ? 'is-active' : ''} ${chosen ? 'is-chosen' : ''}`.trim()}
-                onPointerDown={(event) => event.preventDefault()}
-                onPointerMove={() => setActive(index)}
-                onClick={() => add(tag)}
-              >
-                <span className="aic-tag-picker-option-name">
-                  <span aria-hidden="true">#</span>
-                  <Highlighted name={tag.name} query={needle} />
-                </span>
-                {chosen ? (
-                  <span className="aic-tag-picker-option-added">
-                    Added <CheckIcon size={14} strokeWidth={2.5} />
-                  </span>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
       </div>
 
       <p id={hintId} className={`aic-tag-picker-hint ${error ? 'is-error' : ''}`.trim()}>

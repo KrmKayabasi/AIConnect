@@ -1,21 +1,33 @@
 import { createContext } from 'react';
 
-export const worlds = { summit: 'Alpine lake', coast: 'Beacon bay', city: 'Night train' };
-export type Scene = keyof typeof worlds;
+export const scenes = [
+  'summit',
+  'balloons',
+  'coast',
+  'islands',
+  'fuji',
+  'wind',
+  'bridge',
+  'city',
+  'polar',
+  'orbit',
+  'falls',
+  'desert',
+  'savanna',
+] as const;
+export type Scene = (typeof scenes)[number];
+export function sceneFor(value: string) {
+  let seed = 0;
+  for (const ch of value) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  return scenes[seed % scenes.length];
+}
 export type Kind = 'article' | 'issue' | 'post';
-export type Entry = { id: string; kind: Kind };
-export type Panel = 'focus' | 'commands' | null;
-
+export type Entry = { id: string; kind: Kind; read?: boolean };
 export const Studio = createContext<{
-  panel: Panel;
-  scene: Scene;
-  changeScene: (scene: Scene) => void;
-  open: (panel: Panel) => void;
   saved: Entry[];
   toggle: (entry: Entry) => void;
+  markRead: (entry: Entry) => void;
 } | null>(null);
-
-export const sceneNames = Object.keys(worlds) as Scene[];
 
 export function storageGet(key: string) {
   try {

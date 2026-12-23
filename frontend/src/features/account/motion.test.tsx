@@ -1,4 +1,4 @@
-﻿import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -99,4 +99,18 @@ it('greets a click and still protects the password field during the animation', 
   expect(stage).toHaveAttribute('data-cheering', 'true');
   fireEvent.focus(root.querySelector('#login-password')!);
   expect(stage).toHaveAttribute('data-mood', 'private');
+});
+
+it('personalizes the registration sign, then switches to the plane and privacy lock', async () => {
+  const root = renderForm();
+  fireEvent.click(screen.getByRole('link', { name: /create an account/i }));
+  await screen.findByRole('heading', { name: 'Create your account' });
+  expect(root.querySelector('.welcome-trail')).toHaveTextContent('Welcome!');
+  fireEvent.input(root.querySelector('#register-username')!, { target: { value: 'sky_pilot' } });
+  expect(root.querySelector('.welcome-trail')).toHaveTextContent('@sky_pilot');
+  fireEvent.focus(root.querySelector('#register-email')!);
+  expect(root.querySelector('.mail-flight')).toBeInTheDocument();
+  fireEvent.focus(root.querySelector('#register-password')!);
+  expect(root.querySelector('.privacy-lock')).toBeInTheDocument();
+  expect(root.querySelector('.mail-flight')).toBeNull();
 });

@@ -18,17 +18,18 @@ import { FollowButton, ShareDialog, useFollowToggle } from '@features/feed';
 import { ApiError } from '@shared/api/client';
 import type { UserSummary } from '@/types/feed';
 import type { PublicProfileResponse } from '@/types/account';
+import { profilePath } from '@shared/utils/paths';
+import { formatDate } from '@shared/utils/date';
 import { deleteArticle } from '../api/articleApi';
 import { articleKeys } from '../api/queryKeys';
 import { useArticle } from '../hooks/articleQueries';
 import { useArticleOutline } from '../hooks/useArticleOutline';
 import {
   articleEditPath,
+  articleImageUrls,
   articleListFilterPath,
   articlePath,
-  authorProfilePath,
   formatArticleEditedTooltip,
-  formatArticlePublishedDate,
   readingMinutes,
 } from '../utils/articleFormat';
 
@@ -64,7 +65,7 @@ function FollowAuthor({ profile }: { profile: PublicProfileResponse }) {
 function AuthorCard({ author, isSelf }: { author: UserSummary; isSelf: boolean }) {
   const profile = useProfile(author.username);
   const name = author.display_name || author.username;
-  const href = authorProfilePath(author.username);
+  const href = profilePath(author.username);
   return (
     <section className="aic-card aic-article-author-card" aria-label="About the author">
       <div className="aic-article-author-card-head">
@@ -147,7 +148,7 @@ export function ArticleDetailPage() {
 
   const article = query.data;
   const authorName = article.author.display_name || article.author.username;
-  const authorHref = authorProfilePath(article.author.username);
+  const authorHref = profilePath(article.author.username);
   const displayDate = article.published_at ?? article.created_at;
   const editedTooltip = formatArticleEditedTooltip(article.edited_at);
   const minutes = readingMinutes(article.body_md);
@@ -192,6 +193,7 @@ export function ArticleDetailPage() {
             </>
           ) : null}
           <Reader
+            imageUrls={articleImageUrls(article.media)}
             title={article.title}
             content={article.body_md}
             byline={authorName + ' · ' + minutes + ' min read'}
@@ -233,13 +235,10 @@ export function ArticleDetailPage() {
                   <span className="aic-article-handle">@{article.author.username}</span>
                 </div>
                 <p className="aic-article-detail-meta">
-                  <time dateTime={displayDate}>{formatArticlePublishedDate(displayDate)}</time>
+                  <time dateTime={displayDate}>{formatDate(displayDate)}</time>
                   <span> · {minutes} min read</span>
                   {article.edited_at ? (
-                    <span title={editedTooltip}>
-                      {' '}
-                      · Edited {formatArticlePublishedDate(article.edited_at)}
-                    </span>
+                    <span title={editedTooltip}> · Edited {formatDate(article.edited_at)}</span>
                   ) : null}
                 </p>
               </div>
@@ -271,7 +270,11 @@ export function ArticleDetailPage() {
           </header>
 
           <div ref={bodyRef}>
-            <MarkdownContent content={article.body_md} className="aic-article-detail-body" />
+            <MarkdownContent
+              content={article.body_md}
+              className="aic-article-detail-body"
+              imageUrls={articleImageUrls(article.media)}
+            />
           </div>
 
           {article.tags.length > 0 ? (

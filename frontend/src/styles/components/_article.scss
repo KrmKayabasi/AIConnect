@@ -562,155 +562,6 @@
 
 // ---------------------------------------------------------------- Article Editor (Board 12)
 
-.aic-article-editor-shell {
-  width: 100%;
-
-  > form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-}
-
-// Paper R8: a slim bar on top (back, title, status, Cancel, Publish), the writing sheet on the
-// left and "Article settings" on the right from xl.
-.aic-article-editor-bar {
-  position: sticky;
-  top: 3.75rem;
-  z-index: 1020;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-  margin: -0.25rem -0.25rem 0;
-  padding: 0.5rem 0.25rem;
-  background-color: var(--aic-panel);
-}
-
-.aic-article-editor-bar-title {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  min-width: 0;
-
-  h1 {
-    margin: 0;
-    font-size: var(--aic-text-h4);
-    font-weight: 700;
-  }
-
-  span {
-    color: var(--aic-muted);
-    font-size: var(--aic-text-meta);
-  }
-}
-
-.aic-article-editor-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-
-  @include media-breakpoint-up(xl) {
-    grid-template-columns: minmax(0, 1fr) 20rem;
-    align-items: start;
-  }
-}
-
-.aic-article-editor-sheet {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-// The title is the page's headline: no box, display size.
-.aic-article-editor-title {
-  margin-bottom: 0.25rem;
-
-  .form-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-
-  .form-control {
-    height: auto;
-    padding: 0.25rem 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-    font-size: 1.75rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.25;
-
-    &:focus {
-      box-shadow: none;
-    }
-
-    &::placeholder {
-      color: var(--aic-faint);
-    }
-
-    @include media-breakpoint-up(md) {
-      font-size: 2.25rem;
-    }
-  }
-}
-
-.aic-article-editor-stats {
-  margin: 0 0 0.75rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--aic-line);
-  color: var(--aic-muted);
-  font-size: var(--aic-text-meta);
-}
-
-.aic-article-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-
-  @include media-breakpoint-up(xl) {
-    position: sticky;
-    top: 8.5rem;
-  }
-}
-
-.aic-article-settings-title {
-  margin: 0;
-  font-size: var(--aic-text-body);
-  font-weight: 700;
-}
-
-.aic-article-editor-header-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-
-  @include media-breakpoint-down(sm) {
-    width: 100%;
-
-    > .btn {
-      flex: 1;
-    }
-  }
-}
-
-.aic-article-editor-card {
-  padding: 1rem;
-
-  @include media-breakpoint-up(md) {
-    padding: 1.25rem;
-  }
-}
-
 .aic-editor-tablist {
   display: flex;
   overflow-x: auto;
@@ -748,119 +599,106 @@
   }
 }
 
-.aic-article-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1rem;
-  align-items: stretch;
-}
+// ---------------------------------------------------------------- Admin pages
+// Review queue and Topics & tags: the same white canvas and hairlines as the other pages.
 
-.aic-article-pane {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
+.aic-admin-head {
+  padding-bottom: 1.5rem;
 
-.aic-article-textarea {
-  flex: 1;
-  min-height: 18rem;
-  font-family: var(--aic-font-mono);
-  font-size: var(--aic-text-small);
-  line-height: 1.55;
-  resize: vertical;
-}
-
-.aic-article-preview-label {
-  margin-bottom: 0.25rem;
-  color: var(--aic-text-2);
-  font-size: var(--aic-text-meta);
-  font-weight: 600;
-}
-
-.aic-article-preview-box {
-  flex: 1;
-  min-height: 18rem;
-  padding: 0.875rem 1rem;
-  border: 1px solid var(--aic-line);
-  border-radius: var(--aic-radius-lg);
-  background-color: var(--aic-panel);
-  overflow-wrap: anywhere;
-}
-
-.aic-article-taxonomy-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-
-  @include media-breakpoint-up(md) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
-    align-items: start;
+  p {
+    margin: 0.375rem 0 0;
+    color: var(--aic-muted);
   }
 }
 
-.aic-article-selected-tags {
+.aic-admin-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  padding: 0.625rem;
-  border-radius: var(--aic-radius-lg);
-  background-color: var(--aic-panel);
+  margin-top: 1.25rem;
 }
-
-// ---------------------------------------------------------------- Taxonomy Admin (Board 13)
 
 .aic-taxonomy-page {
   width: 100%;
-  max-width: 68rem;
+  max-width: 64rem;
+  margin-inline: auto;
 }
 
 .aic-taxonomy-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1rem;
+  gap: 3.5rem;
   align-items: start;
-}
-
-.aic-taxonomy-single {
-  display: block;
 }
 
 .aic-taxonomy-panel {
   min-width: 0;
-  max-width: 100%;
 }
 
 .aic-taxonomy-panel-head {
   display: flex;
   flex-wrap: wrap;
+  gap: 0.75rem;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--aic-line);
+}
+
+.aic-taxonomy-title {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+
+  span {
+    margin-left: 0.5rem;
+    color: var(--aic-muted);
+    font-weight: 400;
+  }
+}
+
+.aic-taxonomy-new {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
 }
 
 .aic-taxonomy-form {
-  padding: 0.875rem;
-  border: 1px solid var(--aic-line);
-  border-radius: var(--aic-radius-lg);
-  background-color: var(--aic-panel);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0.75rem 0;
+
+  .aic-taxonomy-field {
+    flex: 1 1 14rem;
+    margin: 0;
+  }
 }
 
-.aic-taxonomy-form-title {
-  margin: 0 0 0.625rem;
-  font-size: var(--aic-text-small);
-  font-weight: 700;
+// Level with the input, under its label.
+.aic-taxonomy-form-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 1.875rem;
 }
 
 .aic-taxonomy-refusal {
-  padding: 0.875rem;
-  border: 1px solid var(--aic-critical-line);
+  margin-top: 0.75rem;
+  padding: 0.875rem 1rem;
   border-radius: var(--aic-radius-lg);
   background-color: var(--aic-critical-soft);
   color: var(--aic-critical-on-soft);
-}
-
-.aic-taxonomy-refusal-title {
   font-size: var(--aic-text-small);
+
+  p {
+    margin: 0.25rem 0 0;
+  }
+
+  .btn {
+    margin-top: 0.75rem;
+  }
 }
 
 .aic-taxonomy-list {
@@ -871,22 +709,15 @@
 
 .aic-taxonomy-row {
   display: flex;
-  flex-wrap: wrap;
+  gap: 0.5rem;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.625rem 0;
+  min-height: 3.25rem;
   border-bottom: 1px solid var(--aic-line);
-
-  &:last-child {
-    border-bottom: 0;
-    padding-bottom: 0;
-  }
 }
 
 .aic-taxonomy-row-name {
   min-width: 0;
-  font-size: var(--aic-text-small);
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -894,10 +725,36 @@
 .aic-taxonomy-row-actions {
   display: flex;
   flex-shrink: 0;
-  gap: 0.375rem;
+}
 
-  .btn {
-    min-height: 2.25rem;
+.aic-taxonomy-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--aic-muted);
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+  @include aic-focus-ring;
+
+  &:hover:not(:disabled) {
+    background-color: var(--aic-wash);
+    color: var(--aic-text);
+  }
+
+  &.is-danger:hover:not(:disabled) {
+    background-color: var(--aic-critical-soft);
+    color: var(--aic-critical);
+  }
+
+  &:disabled {
+    opacity: 0.5;
   }
 }
 
@@ -1142,4 +999,53 @@
   margin: 0 0 0 auto;
   padding: 0;
   list-style: none;
+}
+
+// ------------------------------------------------------------------- cover
+
+.aic-cover {
+  display: block;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--aic-radius-lg);
+  background-color: var(--aic-wash);
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+// The article list keeps its column of text; a cover adds a second column beside it.
+.aic-article-row:has(> .aic-article-row-cover) {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 1rem;
+
+  @include media-breakpoint-up(md) {
+    column-gap: 1.5rem;
+  }
+
+  > :not(.aic-article-row-cover) {
+    grid-column: 1;
+  }
+
+  > .aic-article-row-foot {
+    grid-column: 1 / -1;
+  }
+}
+
+.aic-article-row-cover {
+  grid-row: 1 / span 3;
+  grid-column: 2;
+  width: 5.5rem;
+  height: 5.5rem;
+
+  @include media-breakpoint-up(md) {
+    width: 10rem;
+    height: 6.5rem;
+  }
 }

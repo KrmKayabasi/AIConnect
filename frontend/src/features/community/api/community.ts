@@ -14,6 +14,8 @@ interface CommunityInfo {
 }
 export interface Community extends CommunityInfo {
   member_count: number;
+  /** Signed link that expires; null shows the community's initials instead. */
+  cover_image_url: string | null;
   joined_by_me: boolean;
   my_role: CommunityRole | null;
 }

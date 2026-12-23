@@ -25,14 +25,28 @@ function sphere(c: Brush, r: number, hue: number) {
   c.fill();
 }
 
-export function paintSky(canvas: HTMLCanvasElement, handle: string) {
+export const planets = [
+  { name: 'Lagoon', hue: 192, tilt: -0.4, sky: '#0a706e', texture: 'land' },
+  { name: 'Dune', hue: 31, tilt: 0.3, sky: '#9e3753', texture: 'rings' },
+  { name: 'Frost', hue: 218, tilt: -0.7, sky: '#385787', texture: 'craters' },
+  { name: 'Ember', hue: 2, tilt: 0.83, sky: '#971c42', texture: 'flare' },
+  { name: 'Iris', hue: 279, tilt: -0.96, sky: '#6f36a7', texture: 'rings' },
+  { name: 'Jade', hue: 146, tilt: 0.6, sky: '#116159', texture: 'twins' },
+  { name: 'Rose', hue: 329, tilt: 0.23, sky: '#903778', texture: 'craters' },
+  { name: 'Eclipse', hue: 245, tilt: -0.6, sky: '#3435ac', texture: 'eclipse' },
+  { name: 'Tide', hue: 202, tilt: -0.14, sky: '#3342a9', texture: 'rings' },
+] as const;
+export function paintSky(canvas: HTMLCanvasElement, handle: string, choice = 'Default') {
   const c = canvas.getContext('2d');
   if (!c) return;
-  const random = starsFor(handle);
-  const hue = Math.floor(176 + random() * 145);
+  c.setTransform(canvas.width / 1080, 0, 0, canvas.height / 540, 0, 0);
+  const preset = planets.find((p) => p.name === choice);
+  const texture = preset?.texture ?? 'rings';
+  const random = starsFor(preset?.name ?? handle);
+  const hue = preset?.hue ?? Math.floor(176 + random() * 145);
   const sky = c.createRadialGradient(844, 196, 0, 735, 280, 665);
   sky.addColorStop(0, `hsl(${hue} 90% 63%)`);
-  sky.addColorStop(0.42, '#373aaf');
+  sky.addColorStop(0.42, preset?.sky ?? '#373aaf');
   sky.addColorStop(1, '#0c123f');
   c.fillStyle = sky;
   c.fillRect(0, 0, 1080, 540);
@@ -51,7 +65,7 @@ export function paintSky(canvas: HTMLCanvasElement, handle: string) {
   }
   c.save();
   c.translate(814, 270);
-  c.rotate(-0.55 + random() * 0.82);
+  c.rotate(preset?.tilt ?? -0.55 + random() * 0.82);
   const orbit = 34 + random() * 27;
   const rings = (front: boolean) => {
     [142, 155, 162, 180, 206, 233].forEach((r, i) => {
@@ -62,22 +76,71 @@ export function paintSky(canvas: HTMLCanvasElement, handle: string) {
       c.stroke();
     });
   };
-  rings(false);
-  c.save();
-  sphere(c, 122, hue);
-  c.clip();
-  for (let i = 0; i < 15; i++) {
+  if (texture === 'rings') rings(false);
+  if (texture === 'flare' || texture === 'eclipse') {
+    c.save();
+    c.shadowColor = texture === 'flare' ? '#ffb51e' : '#ffe5d4';
+    c.shadowBlur = 42;
+    c.fillStyle = '#fff2c0';
     c.beginPath();
-    c.ellipse(0, -135, 180, 50 + i * 14, 0, 0, Math.PI);
-    c.strokeStyle = i % 2 ? '#ffffff20' : '#1f064228';
-    c.lineWidth = 2 + random() * 15;
-    c.stroke();
+    c.arc(0, 0, 132, 0, tau);
+    c.fill();
+    c.restore();
   }
+  c.save();
+  sphere(c, texture === 'rings' ? 122 : 142, hue);
+  c.clip();
+  if (texture === 'land') {
+    c.fillStyle = '#5dddafac';
+    for (let i = 0; i < 9; i++) {
+      const x = random() * 280 - 140,
+        y = random() * 290 - 145;
+      c.beginPath();
+      for (let j = 0; j < 26; j++) {
+        const r = 14 + random() * 36;
+        c.lineTo(x + r * Math.cos((j * tau) / 26), y + 1.5 * r * Math.sin((j * tau) / 26));
+      }
+      c.closePath();
+      c.fill();
+    }
+  } else if (texture === 'craters') {
+    for (let i = 0; i < 38; i++) {
+      const x = random() * 280 - 140,
+        y = random() * 280 - 140,
+        r = 4 + random() * 18;
+      c.fillStyle = '#ffffff52';
+      c.beginPath();
+      c.arc(x, y + 3, r, 0, tau);
+      c.fill();
+      c.fillStyle = '#20073552';
+      c.beginPath();
+      c.arc(x, y, r, 0, tau);
+      c.fill();
+    }
+  } else if (texture === 'eclipse') {
+    c.fillStyle = '#0b0d2b';
+    c.beginPath();
+    c.arc(9, 8, 142, 0, tau);
+    c.fill();
+  } else
+    for (let i = 0; i < 15; i++) {
+      c.beginPath();
+      c.ellipse(0, -135, 180, 50 + i * 14, 0, 0, Math.PI);
+      c.strokeStyle = i % 2 ? '#ffffff20' : '#1f064228';
+      c.lineWidth = 2 + random() * 15;
+      c.stroke();
+    }
   c.restore();
-  rings(true);
+  if (texture === 'rings') rings(true);
+  if (texture === 'twins') {
+    c.save();
+    c.translate(-96, 120);
+    sphere(c, 75, 279);
+    c.restore();
+  }
   for (const side of [-1, 1]) {
     c.save();
-    c.translate(side * (143 + 30 * random()), -side * (85 + random() * 62));
+    c.translate(side * (144 + 28 * random()), -side * (87 + random() * 48));
     sphere(c, 9 + random() * 17, hue + 100);
     c.restore();
   }

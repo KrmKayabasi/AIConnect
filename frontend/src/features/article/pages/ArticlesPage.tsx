@@ -1,9 +1,10 @@
 import { SectionArt } from '@/components/motion/SectionArt';
 import type { ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronDownIcon, EmptyState, ErrorAlert, LoadingSpinner, TagIcon } from '@/components/ui';
+import { ChevronDownIcon, EmptyState, ErrorAlert, LoadMore, TagIcon } from '@/components/ui';
+import { flattenPages } from '@shared/utils/pages';
 import { useArticles, useArticleTags, useTopics } from '../hooks/articleQueries';
-import { articleListFilterPath, dedupeArticles } from '../utils/articleFormat';
+import { articleListFilterPath } from '../utils/articleFormat';
 import { ArticleCardSkeleton, ArticleSummaryCard } from '../components/ArticleSummaryCard';
 
 /** How many tags the side panel lists before "All tags" in the dropdown takes over. */
@@ -22,13 +23,6 @@ export function ArticlesPage() {
   const topicsQuery = useTopics();
   const tagsQuery = useArticleTags();
   const articlesQuery = useArticles({ topicId: rawTopicId, tagId: rawTagId });
-
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = articlesQuery;
 
   const topics = topicsQuery.data ?? [];
   const tags = tagsQuery.data ?? [];
@@ -58,7 +52,7 @@ export function ArticlesPage() {
     updateFilters(null, null);
   };
 
-  const articles = dedupeArticles(articlesQuery.data);
+  const articles = flattenPages(articlesQuery.data);
   const isInitialLoading = articlesQuery.isPending;
   const isInitialError = articlesQuery.isError && !articlesQuery.data;
   const taxonomyError = topicsQuery.isError || tagsQuery.isError;
@@ -78,14 +72,14 @@ export function ArticlesPage() {
   return (
     <div className="aic-page-grid">
       <div className="aic-page-main aic-articles-main">
-        <header className="aic-page-header aic-page-header-lede section-mast">
-          <SectionArt model="pages" />
+        <header className="aic-page-header section-mast">
           <div>
             <h1 className="aic-page-title">Articles</h1>
             <p className="aic-page-subtitle">
               Long-form write-ups: tutorials, experiments and what went wrong.
             </p>
           </div>
+          <SectionArt model="pages" />
           <Link to="/articles/new" className="btn btn-primary">
             Write an article
           </Link>
@@ -206,31 +200,7 @@ export function ArticlesPage() {
               ))}
             </div>
 
-            {nextPageFailed ? (
-              <ErrorAlert
-                message="More articles did not load."
-                onRetry={() => void fetchNextPage()}
-                isRetrying={isFetchingNextPage}
-              />
-            ) : null}
-
-            {hasNextPage && !nextPageFailed ? (
-              <div className="d-flex justify-content-center">
-                <button
-                  type="button"
-                  className="btn aic-btn-surface"
-                  onClick={() => void fetchNextPage()}
-                  disabled={isFetchingNextPage}
-                  aria-busy={isFetchingNextPage || undefined}
-                >
-                  {isFetchingNextPage ? (
-                    <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-                  ) : (
-                    'Load more'
-                  )}
-                </button>
-              </div>
-            ) : null}
+            <LoadMore query={articlesQuery} errorMessage="More articles did not load." />
           </>
         ) : null}
       </div>

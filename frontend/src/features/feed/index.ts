@@ -1,3 +1,7 @@
+export { InlineComposer } from './components/InlineComposer';
+export { PostOwnerMenu } from './components/PostOwnerMenu';
+export { UserRow } from './components/UserRow';
+export { imageProblem } from './utils/mediaRules';
 export { HomePage } from './pages/HomePage';
 export { PostComposerPage } from './pages/PostComposerPage';
 export { PostDetailPage } from './pages/PostDetailPage';

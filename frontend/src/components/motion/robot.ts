@@ -94,7 +94,11 @@ function makeDisplay() {
   return { texture, draw };
 }
 
-export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext) {
+export function mountRobot(
+  canvas: HTMLCanvasElement,
+  gl: WebGL2RenderingContext,
+  registration = false,
+) {
   const renderer = new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true });
   const camera = new OrthographicCamera(-3, 3, 2.65, -2.65, 0.1, 40);
   camera.position.z = 12;
@@ -189,6 +193,68 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
   }
   oval(figure, shell, 0, -1.24, 0.703, 0.048, 0.048, 0.025);
 
+  // The board shares the robot's coordinate system so that fingers and sign
+  // stay together while it turns. No form values other than the handle enter the texture.
+  function makeSign() {
+    const board = new Group();
+    figure.add(board);
+    const surface = document.createElement('canvas');
+    surface.width = 800;
+    surface.height = 192;
+    const ctx = surface.getContext('2d')!;
+    const texture = new CanvasTexture(surface);
+    texture.colorSpace = SRGBColorSpace;
+    const face = new MeshStandardMaterial({
+      color: 0x000000,
+      emissive: 0xffffff,
+      emissiveMap: texture,
+      roughness: 0.56,
+    });
+    box(board, shell, 0, 0, 0, 3.35, 0.99, 0.24, 0.12);
+    const panel = box(board, face, 0, 0, 0.114, 3.21, 0.84, 0.09, 0.044);
+    const { position, uv } = panel.geometry.attributes;
+    for (let i = 0; i < position.count; i++)
+      uv.setXY(i, position.getX(i) / 3.21 + 0.5, position.getY(i) / 0.84 + 0.5);
+    let previous = '';
+    return {
+      board,
+      update(text: string) {
+        if (previous === text) return;
+        previous = text;
+        const gradient = ctx.createLinearGradient(0, 0, 800, 192);
+        gradient.addColorStop(0, '#201876');
+        gradient.addColorStop(1, '#3555ef');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 800, 192);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = 'bold 112px Arial';
+        ctx.fillStyle = '#ffffff';
+        const label = text.length > 16 ? text.slice(0, 15) + '…' : text;
+        ctx.fillText(label, 400, 103, 508);
+        ctx.fillStyle = '#ffec84';
+        for (const x of [61, 739]) {
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4,
+              r = i % 2 ? 11 : 32;
+            ctx.lineTo(x + r * Math.cos(a), 96 + r * Math.sin(a));
+          }
+          ctx.fill();
+        }
+        texture.needsUpdate = true;
+      },
+      dispose() {
+        face.dispose();
+        texture.dispose();
+      },
+    };
+  }
+  const sign = registration ? makeSign() : null;
+  const signStart = performance.now();
+  let greeting = 'Welcome!',
+    mail = false,
+    lift = 0;
   function arm(side: number) {
     const shoulder = new Vector3(0.67 * side, -1.08, 0);
     const forearm = oval(figure, enamel, 0, 0, 0, 0.19, 0.19, 0.19);
@@ -202,6 +268,7 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
     const up = new Vector3(0, 1, 0);
     const delta = new Vector3();
     const rest = new Vector3();
+    const grip = new Vector3();
     const hide = new Vector3(side * 0.55, 0.51, 1.44);
     return (t: number, cover: number, wave: number) => {
       rest.set(
@@ -209,10 +276,18 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
         -1.31 + 1.27 * wave + 0.05 * Math.sin(t + side),
         0.31 + 0.42 * wave,
       );
+      if (sign) {
+        grip.set(side * 1.64, sign.board.position.y - 0.03, 1.39);
+        rest.lerp(grip, lift);
+      }
       palm.position.lerpVectors(rest, hide, cover);
       palm.position.z += 0.61 * Math.sin(cover * Math.PI);
       palm.rotation.z = MathUtils.lerp(
-        side * (2.6 * (1 - wave) + wave * (0.14 + 0.34 * Math.sin(t * 6))),
+        MathUtils.lerp(
+          side * (2.6 * (1 - wave) + wave * (0.14 + 0.34 * Math.sin(t * 6))),
+          side * 1.57,
+          lift,
+        ),
         side * 0.25,
         cover,
       );
@@ -285,6 +360,18 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
       9,
       dt,
     );
+    if (sign) {
+      const target = Number(!focus && !happy && (still || ms - signStart > 460));
+      lift = still ? target : MathUtils.damp(lift, target, 9, dt);
+      sign.board.visible = lift > 0.05;
+      sign.board.position.set(0, -2.9 + lift * (1.7 + 0.036 * Math.sin(t * 3.4)), 1.22);
+      sign.board.scale.setScalar(lift);
+      sign.update(mail ? 'Mail time!' : greeting);
+      if (!focus && !happy) {
+        figure.rotation.y *= 0.69;
+        head.rotation.z += still ? 0 : Math.sin(t * 3) * 0.007;
+      }
+    }
     const cheer = happy && !still ? Math.sin(turn * Math.PI) : 0;
     left(t, cover, cheer);
     right(t, cover, Math.max(cheer, wave));
@@ -334,7 +421,9 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
       saluteStart = active ? performance.now() : null;
       invalidate();
     },
-    update(hidden: boolean, count: number) {
+    update(hidden: boolean, count: number, label?: string, emailFocused = false) {
+      greeting = label ?? 'Welcome!';
+      mail = emailFocused;
       if (hidden || count > failures) saluteStart = null;
       if (count > failures) shake = performance.now();
       focus = hidden;
@@ -352,6 +441,7 @@ export function mountRobot(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext
       });
       ball.dispose();
       for (const material of [screen, shell, joint, enamel, trim, lamp]) material.dispose();
+      sign?.dispose();
       display.texture.dispose();
       renderer.dispose();
     },

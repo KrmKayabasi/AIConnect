@@ -1,4 +1,4 @@
-// Colours are shared by the full-width panorama and the scene picker.
+// Colours are shared by the home panorama and illustrated covers.
 .vista {
   --zenith: #5067e3;
   --dawn: #ecaae2;
@@ -37,18 +37,6 @@
     --water: #e794da;
   }
   :root[data-bs-theme='dark'] & {
-    --zenith: #101137;
-    --dawn: #4047ac;
-    --glow: #c58adc;
-    --sun: #e0f7ff;
-    --water: #929bef;
-    --deep: #192983;
-    --far: #6865b3;
-    --ridge: #414293;
-    --snow: #ada4fa;
-    --middle: #292a75;
-    --near: #181f55;
-    --ink: #0b1036;
     .clouds {
       opacity: 0.12;
     }
@@ -73,7 +61,7 @@
       translate: var(--pan-x, 0) 0;
     }
   }
-  :is(.focus-cover, .home-vista) > .vista {
+  .home-vista > .vista {
     animation: scene-reveal 0.48s ease-out;
     .ripples {
       animation: water-light 2.6s ease-in-out infinite alternate;
@@ -142,8 +130,7 @@
   }
 }
 
-.home-vista,
-.focus-cover {
+.home-vista {
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -165,7 +152,8 @@
   box-shadow: 0 9px 25px -12px #213a9c66;
   display: flex;
   flex-direction: column;
-  min-height: clamp(11.75rem, 16vw, 14rem);
+  min-height: clamp(10rem, 14vw, 13rem);
+  justify-content: center;
   padding: 1.55rem 1.6rem 1.25rem;
   margin-bottom: 0.35rem;
   h1 {
@@ -173,8 +161,8 @@
     letter-spacing: -0.03em;
     font-size: clamp(1.6rem, 2.1vw, 2.2rem);
     font-weight: 700;
-    max-width: 68%;
-    margin: 0.52rem 0 1.25rem;
+    max-width: 59%;
+    margin: 0.52rem 0 0;
     text-shadow: 0 2px 14px #17266b88;
     overflow-wrap: anywhere;
   }
@@ -200,93 +188,6 @@
     border-radius: 100%;
   }
 }
-.vista-controls {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  button {
-    border: none;
-    background: none;
-    color: white;
-    transition:
-      background 0.2s,
-      transform 0.25s var(--spring);
-    &:hover {
-      background: #ffffff30;
-      transform: translateY(-2px);
-    }
-    &:active {
-      transform: scale(0.94);
-    }
-    &:focus-visible {
-      outline: 2px solid white;
-      outline-offset: 1px;
-    }
-  }
-  .vista-launch,
-  .vista-switch {
-    display: inline-flex;
-    align-items: center;
-    font-weight: 600;
-    font-size: 0.8rem;
-    border-radius: 3rem;
-    background: #10195380;
-    border: 1px solid #ffffff54;
-    backdrop-filter: blur(12px);
-    height: 2.42rem;
-  }
-  .vista-launch {
-    padding: 0 1rem;
-    gap: 0.56rem;
-    background: #ffffff21;
-    &:hover {
-      background: #ffffff38;
-    }
-  }
-  .vista-switch {
-    font-weight: 500;
-    font-size: 0.75rem;
-    button {
-      width: 2.26rem;
-      height: 2.26rem;
-      border-radius: 50%;
-    }
-  }
-}
-.equalizer {
-  height: 1.1rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  i {
-    width: 2.5px;
-    background: currentColor;
-    border-radius: 3px;
-    height: 52%;
-    animation: wave-beat 0.68s ease-in-out infinite alternate;
-  }
-  i:nth-child(2) {
-    height: 100%;
-    animation-delay: -0.5s;
-  }
-  i:nth-child(3) {
-    height: 72%;
-    animation-delay: -0.22s;
-  }
-  i:nth-child(4) {
-    height: 36%;
-    animation-delay: -0.34s;
-  }
-}
-@keyframes wave-beat {
-  from {
-    scale: 1 0.45;
-  }
-  to {
-    scale: 1 1.2;
-  }
-}
 @media (max-width: 575.98px) {
   .home-vista {
     min-height: 11rem;
@@ -303,16 +204,250 @@
       font-size: 1.47rem;
     }
   }
-  .vista-controls {
-    .vista-launch {
-      padding: 0 0.7rem;
-      font-size: 0.73rem;
-    }
-    .vista-switch {
-      font-size: 0.7rem;
-      button {
-        width: 2rem;
-      }
-    }
+}
+
+// Keep the sky and the light source mounted while only the foreground changes.
+.vista {
+  &[data-scene='balloons'] {
+    --zenith: #8f5bc9;
+    --dawn: #f59898;
+    --glow: #ffd785;
+    --far: #e19479;
+    --ridge: #cf6c68;
+    --middle: #ad536e;
+    --near: #713962;
+    --ink: #352754;
+  }
+  &[data-scene='islands'] {
+    --zenith: #047bc1;
+    --dawn: #42d4dc;
+    --glow: #ffe198;
+    --water: #4ecfc8;
+    --near: #116685;
+    --deep: #11648f;
+    --ink: #112854;
+    --far: #3fb0bf;
+  }
+  &[data-scene='fuji'] {
+    --zenith: #686bb9;
+    --dawn: #feb5c9;
+    --glow: #ffe6d0;
+    --ridge: #7a73b2;
+    --snow: #fff2f8;
+    --near: #444683;
+    --ink: #302252;
+    --sun: #f05470;
+    --water: #f5a1b6;
+  }
+  &[data-scene='wind'] {
+    --zenith: #4d8edb;
+    --dawn: #8ed8df;
+    --glow: #ffdf9c;
+    --ridge: #88bea4;
+    --middle: #608f81;
+    --near: #336268;
+    --ink: #183d54;
+  }
+  &[data-scene='bridge'] {
+    --zenith: #393b9a;
+    --dawn: #fd8c96;
+    --glow: #ffc173;
+    --water: #fd9c8c;
+    --far: #b574a6;
+    --deep: #363b93;
+    --near: #45438d;
+    --ink: #201c52;
+  }
+  &[data-scene='polar'] {
+    --zenith: #111a51;
+    --dawn: #285e86;
+    --glow: #58dbbc;
+    --snow: #a4f1ff;
+    --ridge: #2b5596;
+    --near: #192e63;
+    --ink: #0d1741;
+    --water: #59cbc9;
+    --sun: #cdefff;
+  }
+  &[data-scene='orbit'] {
+    --zenith: #151040;
+    --dawn: #50279b;
+    --glow: #d484ef;
+    --middle: #8044a2;
+    --near: #463086;
+    --ink: #19184d;
+    --sun: #ff999b;
+  }
+  &[data-scene='falls'] {
+    --zenith: #169798;
+    --dawn: #86ddbc;
+    --glow: #ffefb2;
+    --far: #43b8a6;
+    --middle: #297e88;
+    --near: #135069;
+    --ink: #0e2a46;
+    --water: #82e8ec;
+  }
+  &[data-scene='desert'] {
+    --zenith: #9650a0;
+    --dawn: #ff916c;
+    --glow: #ffe999;
+    --far: #ea8d67;
+    --ridge: #ffc87c;
+    --middle: #b95663;
+    --near: #9a414e;
+    --ink: #48214b;
+  }
+  &[data-scene='savanna'] {
+    --zenith: #923055;
+    --dawn: #ff9251;
+    --glow: #ffda72;
+    --middle: #c15351;
+    --far: #e57957;
+    --near: #7d314c;
+    --ink: #331634;
+  }
+  .celestial {
+    transform-origin: 709px 111px;
+    scale: var(--disc-aspect, 1) 1;
+    transition: transform 2.1s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .moon-cut {
+    transform: translate(114px, -13px);
+    transition: transform 1.95s;
+  }
+  .planet-ring {
+    opacity: 0;
+    transition: opacity 1.65s;
+  }
+  &:is([data-scene='fuji'], [data-scene='desert'], [data-scene='falls']) .celestial {
+    transform: translate(-64px, -42px) scale(0.68);
+  }
+  &:is([data-scene='city'], [data-scene='savanna']) .celestial {
+    transform: translate(8px, -14px) scale(1.46);
+  }
+  &[data-scene='polar'] .moon-cut,
+  &[data-scene='city'] .moon-cut {
+    transform: translate(20px, -15px);
+  }
+  &[data-scene='orbit'] .planet-ring {
+    opacity: 0.9;
+  }
+  &[data-scene='orbit'] .celestial {
+    transform: translate(-17px, -8px) scale(1.28);
+  }
+  &:is([data-scene='orbit'], [data-scene='polar']) .birds {
+    opacity: 0;
+  }
+  stop {
+    transition: stop-color 1.85s ease;
+  }
+  .sun-disc,
+  .ripples,
+  .near-plane [fill] {
+    transition: fill 1.85s;
+  }
+  .birds {
+    transition: opacity 0.8s;
+  }
+  .leaving {
+    opacity: 0;
+    animation: recede 1.75s ease-in-out;
+  }
+  .entering {
+    animation: emerge 1.75s ease-in-out;
+  }
+}
+@keyframes recede {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: -24px 26px;
+  }
+}
+@keyframes emerge {
+  0% {
+    opacity: 0;
+    translate: 24px 26px;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+.home-vista .vista {
+  .airship,
+  .canopy,
+  .frond,
+  .aurora {
+    animation: sky-drift 3s ease-in-out infinite alternate;
+  }
+  .frond {
+    transform-origin: -54px -124px;
+    animation-name: palm;
+  }
+  .canopy {
+    animation-name: palm;
+    transform-origin: bottom;
+  }
+  .turbine {
+    animation: rotor 8s linear infinite;
+  }
+  .car-lights {
+    animation: drive 3s linear infinite;
+  }
+  .caravan {
+    animation: trek 9s ease-in-out infinite alternate;
+  }
+  .snowfall,
+  .petals {
+    animation: flurry 6s linear infinite alternate;
+  }
+  .cascades {
+    animation: stream 1.2s linear infinite;
+  }
+}
+@keyframes rotor {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes drive {
+  to {
+    stroke-dashoffset: -105;
+  }
+}
+@keyframes stream {
+  to {
+    stroke-dashoffset: -70;
+  }
+}
+@keyframes trek {
+  to {
+    translate: 92px 5px;
+  }
+}
+@keyframes flurry {
+  to {
+    translate: 22px 50px;
+  }
+}
+@keyframes sky-drift {
+  to {
+    translate: 8px -14px;
+  }
+}
+@keyframes palm {
+  to {
+    rotate: 3deg;
+  }
+}
+:root[data-bs-theme='dark'] .vista {
+  --zenith: #12113d;
+  --dawn: color-mix(in srgb, var(--ridge) 64%, #292457);
+  --glow: color-mix(in srgb, var(--water) 66%, #5c529e);
+  .near-plane {
+    filter: brightness(0.73) saturate(1.15);
   }
 }

@@ -1,20 +1,21 @@
-import { useContext, useState } from 'react';
+import { useState } from 'react';
 import { MarkdownContent } from '@/components/ui';
 import { StudioDialog } from './StudioDialog';
 import { Landscape } from './Landscape';
-import { Studio, storageGet, storagePut } from './studio';
+import { storageGet, storagePut } from './studio';
 
 const sizes = [1, 1.125, 1.25, 1.4, 1.6];
 export function Reader({
   title,
   content,
   byline,
+  imageUrls,
 }: {
   title: string;
   content: string;
   byline: string;
+  imageUrls?: Readonly<Record<string, string>>;
 }) {
-  const studio = useContext(Studio);
   const [visible, show] = useState(false);
   const [serif, setSerif] = useState(() => storageGet('aic.serif') !== 'false');
   const [size, setSize] = useState(() => {
@@ -85,12 +86,12 @@ export function Reader({
             }
           >
             <div className="reader-horizon">
-              <Landscape scene={studio?.scene ?? 'summit'} />
+              <Landscape scene="summit" />
             </div>
             <article className={serif ? 'is-serif' : ''} style={{ fontSize: sizes[size] + 'rem' }}>
               <h1>{title}</h1>
               <p>{byline}</p>
-              <MarkdownContent content={content} />
+              <MarkdownContent content={content} imageUrls={imageUrls} />
             </article>
           </div>
         </StudioDialog>

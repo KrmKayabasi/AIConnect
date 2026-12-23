@@ -1,7 +1,5 @@
-import type { InfiniteData } from '@tanstack/react-query';
-import { formatDate } from '@shared/utils/date';
-import type { CursorPage } from '@/types/api';
-import type { ArticleSummary } from '@/types/article';
+import type { MediaResponse } from '@/types/feed';
+import { formatTimestampUtc } from '@shared/utils/date';
 
 export function articlePath(articleId: string): string {
   return `/articles/${encodeURIComponent(articleId)}`;
@@ -26,57 +24,13 @@ export function articleListFilterPath(filters: {
   return qs ? `/articles?${qs}` : '/articles';
 }
 
-export function authorProfilePath(username: string): string {
-  return `/u/${encodeURIComponent(username)}`;
-}
-
-/** Flatten paginated article results while deduplicating items across cursor pages by ID. */
-export function dedupeArticles(
-  data: InfiniteData<CursorPage<ArticleSummary>> | undefined,
-): ArticleSummary[] {
-  if (!data) {
-    return [];
-  }
-  const seen = new Set<string>();
-  const unique: ArticleSummary[] = [];
-  for (const page of data.pages) {
-    for (const item of page.items) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        unique.push(item);
-      }
-    }
-  }
-  return unique;
-}
-
-export function formatArticleTimestamp(isoDate: string): string {
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoDate;
-  }
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  }).format(parsed);
-}
-
-export function formatArticlePublishedDate(isoDate: string): string {
-  return formatDate(isoDate);
-}
-
 export function formatArticleEditedTooltip(
   editedAt: string | null | undefined,
 ): string | undefined {
   if (!editedAt) {
     return undefined;
   }
-  return `Edited ${formatArticleTimestamp(editedAt)}`;
+  return `Edited ${formatTimestampUtc(editedAt)}`;
 }
 
 /** Minutes to read `markdown` at 220 words a minute, at least 1. */
@@ -98,4 +52,32 @@ export function headingSlug(text: string): string {
       .replace(/[^\p{L}\p{N}]+/gu, '-')
       .replace(/^-+|-+$/g, '') || 'section'
   );
+}
+
+/** Image target in the text to the time-limited address the API sent for it. */
+export function articleImageUrls(media: readonly MediaResponse[] = []): Record<string, string> {
+  return Object.fromEntries(media.map((item) => [`media:${item.id}`, item.url]));
+}
+
+/** First image and opening words of a draft, close to what the API puts in lists. */
+export function draftCard(
+  markdown: string,
+  imageUrls: Readonly<Record<string, string>>,
+): { cover: string | null; excerpt: string } {
+  const prose = markdown.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/`[^`\n]*`/g, ' ');
+  const targets = Array.from(prose.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)/g), (match) => match[1]);
+  const covers = targets.map((target) =>
+    /^https?:\/\//i.test(target) ? target : imageUrls[target.toLowerCase()],
+  );
+  const text = markdown
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*(#{1,6}|[-*+>]|\d+\.)\s+/gm, '')
+    .replace(/[*_`|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return {
+    cover: covers.find(Boolean) ?? null,
+    excerpt: text.length > 160 ? `${text.slice(0, 160).replace(/[\s.,;:]+\S*$/, '')}…` : text,
+  };
 }

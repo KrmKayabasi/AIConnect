@@ -15,7 +15,7 @@ function itemPath(item: ContentRecommendation): string {
 
 /**
  * Home rail / inline widget for "Suggested for you" (Paper R1 "RecItem", FR-54, FR-56): a type
- * tile, "Article · author", the title and the item's tags. The whole row opens the item.
+ * tile, the title, then "Article by author, #tag". The whole row opens the item.
  * Loads and retries independently from the home feed; hidden when empty.
  */
 export function SuggestedForYouWidget({
@@ -103,22 +103,17 @@ export function SuggestedForYouWidget({
                 <TypeIcon size={18} />
               </span>
               <div className="aic-rec-item-text">
-                <span className="aic-rec-item-meta">
-                  <span>{isArticle ? 'Article' : 'Issue'}</span> · {authorName}
-                </span>
                 <Link to={itemPath(item)} className="aic-rec-item-title">
                   {item.title}
                 </Link>
-                {item.tags.length > 0 ? (
-                  <span className="aic-rec-item-tags">
-                    {item.tags.slice(0, 3).map((tag, index) => (
-                      <span key={tag.id}>
-                        {index > 0 ? ' · ' : null}
-                        <span>#{tag.name}</span>
-                      </span>
-                    ))}
-                  </span>
-                ) : null}
+                <span className="aic-rec-item-meta">
+                  <span>{isArticle ? 'Article' : 'Issue'}</span> by {authorName}
+                  {item.tags.slice(0, 3).map((tag) => (
+                    <span key={tag.id}>
+                      , <span>#{tag.name}</span>
+                    </span>
+                  ))}
+                </span>
               </div>
             </li>
           );

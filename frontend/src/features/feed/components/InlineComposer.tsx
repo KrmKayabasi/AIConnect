@@ -15,7 +15,7 @@ import { prependPostToFeedCache } from '../utils/cacheHelpers';
  * Media and Ask AI open the full composer and carry the text over, since uploads and the AI
  * assistant live there.
  */
-export function InlineComposer() {
+export function InlineComposer({ community }: { community?: { id: string; name: string } }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -35,7 +35,11 @@ export function InlineComposer() {
   const canPost = body.trim().length > 0 && !tooLong && !submitting;
   const expanded = focused || body.length > 0;
 
-  const openFullComposer = () => navigate('/posts/new', { state: { body } });
+  const openFullComposer = () =>
+    navigate(
+      community ? '/communities/' + encodeURIComponent(community.id) + '/new' : '/posts/new',
+      { state: { body } },
+    );
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -47,9 +51,17 @@ export function InlineComposer() {
     setError(null);
     setPosted(false);
     try {
-      const post = await createPost({ body, media_ids: [] });
+      const post = await createPost({ body, media_ids: [], community_id: community?.id });
       queryClient.setQueryData(feedKeys.post(post.id), post);
-      prependPostToFeedCache(queryClient, post);
+      if (community) {
+        void queryClient.invalidateQueries({
+          queryKey: [
+            'communities',
+            user.id,
+            '/communities/' + encodeURIComponent(community.id) + '/posts',
+          ],
+        });
+      } else prependPostToFeedCache(queryClient, post);
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       setBody('');
       setPosted(true);
@@ -88,7 +100,9 @@ export function InlineComposer() {
           className="aic-inline-composer-field"
           rows={expanded ? 3 : 1}
           value={body}
-          placeholder="What did you build, measure or break?"
+          placeholder={
+            community ? 'Post to ' + community.name : 'What did you build, measure or break?'
+          }
           onChange={(event) => {
             setBody(event.target.value);
             setPosted(false);

@@ -1,0 +1,189 @@
+import { SaveButton } from '@/components/studio/SaveButton';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { ArticleIcon, Avatar, IssueIcon } from '@/components/ui';
+import { ArticleCover, articleListFilterPath, articlePath } from '@features/article';
+import { IssueCounts, issueListFilterPath, issuePath } from '@features/issue';
+import type { ArticleSummary, TagResponse } from '@/types/article';
+import type { UserSummary } from '@/types/feed';
+import type { IssueSummary } from '@/types/issue';
+import { formatDay } from '@shared/utils/date';
+import { profilePath } from '@shared/utils/paths';
+
+/** The tag that explains the suggestion: one of the member's interests, else the first one. */
+function reasonTag(tags: TagResponse[], interestIds: ReadonlySet<string>): TagResponse | undefined {
+  return tags.find((tag) => interestIds.has(tag.id)) ?? tags[0];
+}
+
+const nameOf = (author: UserSummary) => author.display_name || author.username;
+
+// The API cuts excerpts at a fixed length; a wide lead shows its excerpt whole, so mark the cut.
+const withEllipsis = (excerpt: string) =>
+  /[.!?…]$/.test(excerpt) ? excerpt : `${excerpt.replace(/[\s,;:]+$/, '')}…`;
+
+interface ByLineProps {
+  tag: TagResponse | undefined;
+  tagHref: (tagId: string) => string;
+  author: UserSummary;
+  date: string;
+  note?: string;
+}
+
+function ByLine({ tag, tagHref, author, date, note }: ByLineProps) {
+  return (
+    <p className="aic-row-by">
+      {tag ? (
+        <>
+          <Link to={tagHref(tag.id)} className="aic-row-tag">
+            #{tag.name}
+          </Link>{' '}
+        </>
+      ) : null}
+      by {nameOf(author)}, <time dateTime={date}>{formatDay(date)}</time>
+      {note ? `, ${note}` : null}
+    </p>
+  );
+}
+
+const articleTagHref = (tagId: string) => articleListFilterPath({ tagId });
+const issueTagHref = (tagId: string) => issueListFilterPath({ tagId });
+
+interface ItemProps<T> {
+  item: T;
+  interestIds: ReadonlySet<string>;
+}
+
+/** One of the newest suggested articles at the top, with its cover when it has one. */
+export function LeadArticle({ item, interestIds }: ItemProps<ArticleSummary>) {
+  const tag = reasonTag(item.tags, interestIds);
+  const date = item.published_at ?? item.created_at;
+
+  return (
+    <article className="aic-explore-lead">
+      <ArticleCover url={item.cover_image_url} className="aic-explore-lead-cover" />
+      <p className="aic-explore-lead-reason">
+        New article
+        {tag ? (
+          <>
+            {' '}
+            in{' '}
+            <Link to={articleTagHref(tag.id)} className="aic-row-tag">
+              #{tag.name}
+            </Link>
+          </>
+        ) : null}
+      </p>
+      <h2 className="aic-explore-lead-title">
+        <Link to={articlePath(item.id)} className="aic-row-link">
+          {item.title}
+        </Link>
+      </h2>
+      {item.excerpt ? <p className="aic-explore-lead-text">{withEllipsis(item.excerpt)}</p> : null}
+      <div className="aic-explore-lead-foot">
+        <Link to={profilePath(item.author.username)} className="aic-explore-author">
+          <Avatar
+            name={nameOf(item.author)}
+            src={item.author.avatar_url}
+            size="sm"
+            tone="accent"
+            decorative
+          />
+          {nameOf(item.author)}
+        </Link>
+        <time dateTime={date}>{formatDay(date)}</time>
+        <SaveButton kind="article" id={item.id} />
+      </div>
+    </article>
+  );
+}
+
+interface RowProps {
+  kind: 'article' | 'issue';
+  children: ReactNode;
+}
+
+function Row({ kind, children }: RowProps) {
+  const TypeIcon = kind === 'article' ? ArticleIcon : IssueIcon;
+  return (
+    <article className={`aic-row is-${kind}`}>
+      <span className="aic-rec-item-tile">
+        <TypeIcon size={20} aria-hidden="true" />
+        <span className="visually-hidden">{kind === 'article' ? 'Article' : 'Issue'}</span>
+      </span>
+      {children}
+    </article>
+  );
+}
+
+export function ArticleRow({ item, interestIds }: ItemProps<ArticleSummary>) {
+  return (
+    <Row kind="article">
+      <div className="aic-row-text">
+        <h3 className="aic-row-title">
+          <Link to={articlePath(item.id)} className="aic-row-link">
+            {item.title}
+          </Link>
+        </h3>
+        {item.excerpt ? <p className="aic-row-excerpt">{item.excerpt}</p> : null}
+        <ByLine
+          tag={reasonTag(item.tags, interestIds)}
+          tagHref={articleTagHref}
+          author={item.author}
+          date={item.published_at ?? item.created_at}
+        />
+      </div>
+      <ArticleCover url={item.cover_image_url} className="aic-explore-cover" />
+      <SaveButton kind="article" id={item.id} />
+    </Row>
+  );
+}
+
+/** One issue: the question, then its solutions and replies as icons at the end of the row. */
+export function IssueRow({ item, interestIds }: ItemProps<IssueSummary>) {
+  return (
+    <Row kind="issue">
+      <div className="aic-row-text">
+        <h3 className="aic-row-title">
+          <Link to={issuePath(item.id)} className="aic-row-link">
+            {item.title}
+          </Link>
+        </h3>
+        <ByLine
+          tag={reasonTag(item.tags, interestIds)}
+          tagHref={issueTagHref}
+          author={item.author}
+          date={item.created_at}
+          note={item.status === 'closed' ? 'closed' : undefined}
+        />
+      </div>
+      <IssueCounts issue={item} />
+      <SaveButton kind="issue" id={item.id} />
+    </Row>
+  );
+}
+
+interface SectionProps {
+  id: string;
+  title: string;
+  linkTo?: string;
+  linkLabel?: string;
+  children: ReactNode;
+}
+
+export function ExploreSection({ id, title, linkTo, linkLabel, children }: SectionProps) {
+  return (
+    <section className="aic-explore-section" aria-labelledby={id}>
+      <div className="aic-rec-widget-header">
+        <h2 id={id} className="aic-card-title mb-0">
+          {title}
+        </h2>
+        {linkTo ? (
+          <Link to={linkTo} className="aic-rec-see-all">
+            {linkLabel}
+          </Link>
+        ) : null}
+      </div>
+      {children}
+    </section>
+  );
+}

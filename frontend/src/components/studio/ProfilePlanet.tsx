@@ -1,8 +1,9 @@
+import { storageGet, storagePut } from './studio';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { LinkIcon, ShareIcon } from '@/components/ui';
 import type { PublicProfileResponse } from '@/types/account';
 import { StudioDialog } from './StudioDialog';
-import { labelSky, paintSky } from './planet';
+import { labelSky, paintSky, planets } from './planet';
 
 function tilt({
   currentTarget: card,
@@ -18,7 +19,111 @@ function tilt({
   card.style.transform = `perspective(850px) rotateY(${(x - 0.5) * 22}deg) rotateX(${(0.5 - y) * 19}deg)`;
 }
 
-export function ProfilePlanet({ profile }: { profile: PublicProfileResponse }) {
+const choices = ['Default', ...planets.map((p) => p.name)];
+const custom = (choice: string) => choice.startsWith('data:image/jpeg;base64,');
+function MiniPlanet({ name, handle }: { name: string; handle: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (ref.current && window.CanvasRenderingContext2D) paintSky(ref.current, handle, name);
+  }, [name, handle]);
+  return <canvas ref={ref} width="240" height="120" aria-hidden="true" />;
+}
+// Render a local, size-bounded copy without embedding the original file or its metadata.
+async function cropPhoto(file: File) {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024)
+    throw new Error();
+  const image = await createImageBitmap(file);
+  try {
+    const temp = document.createElement('canvas');
+    temp.width = 1080;
+    temp.height = 540;
+    const c = temp.getContext('2d');
+    if (!c) throw new Error();
+    const scale = Math.max(temp.width / image.width, temp.height / image.height);
+    const w = image.width * scale,
+      h = image.height * scale;
+    c.fillStyle = '#131639';
+    c.fillRect(0, 0, 1080, 540);
+    c.drawImage(image, (1080 - w) / 2, (540 - h) / 2, w, h);
+    return temp.toDataURL('image/jpeg', 0.88);
+  } finally {
+    image.close();
+  }
+}
+function renderSky(canvas: HTMLCanvasElement, handle: string, choice: string, done?: () => void) {
+  if (!window.CanvasRenderingContext2D) return;
+  if (!custom(choice)) {
+    paintSky(canvas, handle, choice);
+    done?.();
+    return;
+  }
+  const photo = new Image();
+  photo.onload = () => {
+    const c = canvas.getContext('2d');
+    if (!c) return;
+    c.drawImage(photo, 0, 0, 1080, 540);
+    const fade = c.createLinearGradient(0, 0, 960, 0);
+    fade.addColorStop(0, '#090f39e8');
+    fade.addColorStop(0.5, '#1116389e');
+    fade.addColorStop(1, '#11163808');
+    c.fillStyle = fade;
+    c.fillRect(0, 0, 1080, 540);
+    done?.();
+  };
+  photo.onerror = () => {
+    paintSky(canvas, handle);
+    done?.();
+  };
+  photo.src = choice;
+  return () => {
+    photo.onload = photo.onerror = null;
+  };
+}
+
+export function ProfilePlanet({
+  profile,
+  editable,
+}: {
+  profile: PublicProfileResponse;
+  editable: boolean;
+}) {
+  const key = 'aic.card.' + profile.id;
+  const [selected, setSelected] = useState(() => {
+    const stored = editable ? storageGet(key) : null;
+    return stored && (choices.includes(stored) || custom(stored)) ? stored : 'Default';
+  });
+  const [draft, setDraft] = useState(selected);
+  const [photo, setPhoto] = useState(custom(selected) ? selected : null);
+  const [error, setError] = useState('');
+  const [processing, setProcessing] = useState(false);
+  const [ready, setReady] = useState(false);
+  const choose = (value: string) => {
+    setError('');
+    if (value !== draft) {
+      setReady(false);
+      setDraft(value);
+    }
+  };
+  async function upload(file: File) {
+    setProcessing(true);
+    try {
+      const data = await cropPhoto(file);
+      setPhoto(data);
+      choose(data);
+    } catch {
+      setError('Choose a valid JPG, PNG or WebP up to 8 MB.');
+    } finally {
+      setProcessing(false);
+    }
+  }
+  function apply() {
+    if (!storagePut(key, draft)) {
+      setError('Storage is full or disabled. Free up browser storage and try again.');
+      return;
+    }
+    setSelected(draft);
+    setOpen(false);
+  }
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<boolean | null>(null);
   const cover = useRef<HTMLCanvasElement>(null);
@@ -26,18 +131,21 @@ export function ProfilePlanet({ profile }: { profile: PublicProfileResponse }) {
   const url = window.location.origin + '/u/' + encodeURIComponent(profile.username);
 
   useEffect(() => {
-    if (cover.current && window.CanvasRenderingContext2D) paintSky(cover.current, profile.username);
-  }, [profile.username]);
+    if (cover.current) return renderSky(cover.current, profile.username, selected);
+  }, [profile.username, selected]);
   useEffect(() => {
-    if (!card.current || !open) return;
-    paintSky(card.current, profile.username);
-    labelSky(
-      card.current,
-      profile.display_name || profile.username,
-      profile.username,
-      profile.interest_tags.map((t) => t.name),
-    );
-  }, [open, profile]);
+    const canvas = card.current;
+    if (!canvas || !open) return;
+    return renderSky(canvas, profile.username, draft, () => {
+      labelSky(
+        canvas,
+        profile.display_name || profile.username,
+        profile.username,
+        profile.interest_tags.map((t) => t.name),
+      );
+      setReady(true);
+    });
+  }, [open, profile, draft]);
 
   function download() {
     if (!card.current) return;
@@ -62,6 +170,10 @@ export function ProfilePlanet({ profile }: { profile: PublicProfileResponse }) {
         className="open-card"
         type="button"
         onClick={() => {
+          setDraft(selected);
+          setPhoto(custom(selected) ? selected : null);
+          setError('');
+          setReady(false);
           setOpen(true);
           setCopied(null);
         }}
@@ -94,12 +206,70 @@ export function ProfilePlanet({ profile }: { profile: PublicProfileResponse }) {
               }
             />
           </div>
+          {editable && (
+            <>
+              <div className="planet-options" role="group" aria-label="Card designs">
+                {choices.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={draft === name}
+                    disabled={processing}
+                    onClick={() => choose(name)}
+                  >
+                    <MiniPlanet name={name} handle={profile.username} />
+                    <span>{name}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="planet-pick">
+                <label className="upload-card">
+                  {processing ? 'Preparing…' : 'Upload image'}
+                  <input
+                    className="visually-hidden"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={processing}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void upload(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+                {photo && (
+                  <button
+                    type="button"
+                    disabled={processing}
+                    aria-pressed={draft === photo}
+                    onClick={() => choose(photo)}
+                  >
+                    My image
+                  </button>
+                )}
+                <small>JPG, PNG, WebP · 8 MB · 2∶1</small>
+              </div>
+              {error && (
+                <div role="alert" className="text-danger small">
+                  {error}
+                </div>
+              )}
+              <p className="planet-note">
+                This design is saved in this browser. Share the PNG to show it to others.
+              </p>
+            </>
+          )}
           <div className="planet-share">
             <button type="button" className="btn btn-outline-primary" onClick={() => void copy()}>
               <LinkIcon />
               {copied ? 'Copied' : 'Copy link'}
             </button>
-            <button type="button" className="btn btn-primary" onClick={download}>
+            <button
+              type="button"
+              className="btn btn-outline-primary"
+              disabled={!ready || processing}
+              onClick={download}
+            >
               <svg
                 width="18"
                 height="18"
@@ -115,6 +285,16 @@ export function ProfilePlanet({ profile }: { profile: PublicProfileResponse }) {
               </svg>
               Save PNG
             </button>
+            {editable && (
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={processing || !ready || draft === selected}
+                onClick={apply}
+              >
+                Apply design
+              </button>
+            )}
           </div>
           {copied === false && (
             <input

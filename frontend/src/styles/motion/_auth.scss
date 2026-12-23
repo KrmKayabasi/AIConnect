@@ -495,3 +495,122 @@
   background: #ff91c8;
   clip-path: polygon(50% 100%, 0 47%, 0 13%, 25% 0, 50% 20%, 75% 0, 100% 13%, 100% 47%);
 }
+
+.orbit-stage[data-registration='true'] .orbit-robot {
+  animation: fly-in 0.82s cubic-bezier(0.25, 1.24, 0.32, 1);
+}
+.welcome-trail {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  strong {
+    background: linear-gradient(140deg, #16185d, #4153ff);
+    color: white;
+    position: absolute;
+    left: 50%;
+    top: 70%;
+    translate: -50% 0;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    max-width: 90%;
+    text-align: center;
+    font-size: clamp(1rem, 2vw, 1.45rem);
+    padding: 0.45em 1.55em;
+    border: 3px solid white;
+    border-radius: 0.7em;
+    animation: studio-pop 0.45s var(--spring);
+  }
+  svg {
+    position: absolute;
+    width: clamp(2.3rem, 4.7vw, 4.8rem);
+    filter: drop-shadow(0 0.6rem 0.5rem #18216444);
+  }
+  .mail-flight {
+    left: 83%;
+    top: 13%;
+    animation:
+      mail-flight 1.5s cubic-bezier(0.17, 0.8, 0.21, 1.04),
+      drift 2.6s 1.5s ease-in-out infinite alternate;
+  }
+  .privacy-lock {
+    left: 7%;
+    top: 21%;
+    rotate: -12deg;
+    animation: studio-pop 0.45s var(--spring);
+  }
+  i {
+    position: absolute;
+    width: 0.62rem;
+    height: 1.1rem;
+    border-radius: 2px;
+    background: #ffd474;
+    top: 21%;
+    left: 14%;
+    rotate: -19deg;
+    animation:
+      party 0.85s var(--spring),
+      drift 2.8s 1s infinite alternate;
+  }
+  i:nth-child(2) {
+    left: 84%;
+    top: 30%;
+    rotate: 23deg;
+    background: #b2ffed;
+  }
+  i:nth-child(3) {
+    left: 24%;
+    top: 76%;
+    rotate: 43deg;
+    background: #ffacda;
+  }
+  i:nth-child(4) {
+    left: 8%;
+    top: 64%;
+    rotate: 23deg;
+    background: #9cf4ff;
+  }
+  i:nth-child(5) {
+    left: 91%;
+    top: 61%;
+    rotate: 43deg;
+  }
+  i:nth-child(6) {
+    left: 69%;
+    top: 7%;
+    rotate: 36deg;
+    background: #ffa6d4;
+  }
+}
+@keyframes fly-in {
+  from {
+    translate: 0 30%;
+    scale: 0.64;
+    opacity: 0;
+    rotate: -13deg;
+  }
+}
+@keyframes party {
+  from {
+    opacity: 0;
+    scale: 0;
+    translate: 0 75px;
+    rotate: 180deg;
+  }
+}
+@keyframes mail-flight {
+  0% {
+    opacity: 0;
+    transform: translate(-420%, 250%) rotate(-20deg) scale(0.4);
+  }
+  50% {
+    transform: translate(-250%, 20%) rotate(24deg);
+  }
+  75% {
+    transform: translate(-120%, 48%) rotate(42deg);
+  }
+  100% {
+    transform: translate(0, 0);
+  }
+}
