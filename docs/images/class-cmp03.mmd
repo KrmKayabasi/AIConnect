@@ -1,0 +1,36 @@
+classDiagram
+    direction LR
+    class ArticleService {
+        +publishArticle(authorId, data) ArticleResponse
+        +editArticle(authorId, id, data) ArticleResponse
+        +listArticles(filter, cursor) CursorPage
+        +manageTaxonomy(adminId, op) void
+    }
+    class ArticleStatus {
+        <<enumeration>>
+        draft
+        published
+    }
+    class Topic {
+        +UUID id
+        +String name
+        +String slug
+    }
+    class Tag {
+        +UUID id
+        +String name
+        +String slug
+    }
+    class Article {
+        +UUID id
+        +UUID authorId
+        +UUID~?~ topicId
+        +String title
+        +String bodyMd
+        +ArticleStatus status
+        +DateTime~?~ publishedAt
+    }
+    ArticleService --> Article
+    Article "0..*" --> "0..1" Topic : under
+    Article "0..*" --> "0..*" Tag : tagged
+    Article ..> ArticleStatus

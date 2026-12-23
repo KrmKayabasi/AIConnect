@@ -1,0 +1,19 @@
+sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as AIService
+    participant DB as PostgreSQL
+    participant K as Kafka
+    participant W as AI Worker
+    participant MP as Model API
+    A->>API: POST /api/v1/ai/requests (draft/edit, prompt, source_text?)
+    API->>S: createRequest(data)
+    alt admitted
+        S->>DB: insert ai_request(pending), commit
+        S->>K: enqueue
+        API-->>A: 201 pending
+        W->>MP: generate (draft text, or edit as diff)
+        W->>DB: suggestion(pending) → completed
+    else not admitted
+        S-->>API: 403 / 429 / 503
+    end

@@ -9,7 +9,28 @@ available through the API.
 
 Use Docker Desktop or Docker Engine with Linux containers, Docker Compose v2,
 GNU Make and a POSIX shell (WSL on Windows). On a 16 GB laptop, start with about
-6 GB allocated to Docker. Run these commands from the repository root.
+6 GB allocated to Docker (`docker-compose.demo.yml` caps the 10 long-running demo
+services at **4.75 GiB** combined). Run these commands from the repository root.
+
+### One-command demo (`make demo`)
+
+```bash
+make demo
+```
+
+`make demo` creates `.env` if missing, builds production images (nginx serving the static
+frontend with security headers + backend without `--reload` or source mounts), waits for
+all services to report healthy, runs migrations, seeds the admin/taxonomy and demo
+dataset, rebuilds Elasticsearch, and prints the local URLs and demo usernames. It keeps
+`AI_PROVIDER=mock` unless you configure a provider and API key in `.env`. Stop with
+`make demo-down` (keeps data) or wipe volumes with `make demo-reset`.
+
+Open [AI Connect](http://localhost:3000) and sign in as `demo_orbit` (default clean-clone
+password printed at the end of `make demo`). Other local tools include
+[Swagger UI](http://localhost:8000/docs), [API health](http://localhost:8000/health) and
+[MinIO](http://localhost:9001).
+
+### Everyday development
 
 1. Run `make env` to create `.env` from [the example](.env.example).
 2. Set a random `JWT_SECRET_KEY` of at least 32 bytes and separate local passwords
@@ -23,23 +44,19 @@ make migrate
 make seed
 ```
 
-4. Choose the services you need.
+4. Choose the services you need (`make up-all` + `make seed-demo` runs dev servers with live reload).
 
 | Goal | Command | What starts |
 | --- | --- | --- |
+| Full demo (production build) | `make demo` | Nginx frontend, uvicorn backend, workers, search & seeded data |
 | Core only (default) | `make up` | PostgreSQL, Redis and MinIO |
-| Everyday web development | `make up-app` | Core, FastAPI and React |
+| Everyday web development | `make up-app` | Core, FastAPI (`--reload`) and Vite dev server |
 | Full infrastructure | `make up-full` | Core, Elasticsearch, Kafka and workers |
-| All services for the demo | `make up-all` | Both `app` and `full` profiles |
+| All dev services | `make up-all` | Both `app` and `full` profiles |
 
-For the complete demo, run `make up-all`, then `make seed-demo`. The demo seed
-finishes with a search rebuild. Run `make search-reindex` separately to rebuild
-after importing other data. Check `docker compose --profile "*" ps -a` for service
-status. Use `make down` to stop the stack and keep the data.
-
-Open [AI Connect](http://localhost:3000) and register or sign in as `demo_orbit`
-with your demo password. Other local tools include [Swagger UI](http://localhost:8000/docs),
-[API health](http://localhost:8000/health) and [MinIO](http://localhost:9001).
+Run `make search-reindex` separately after importing other data. Check
+`docker compose --profile "*" ps -a` for service status. Use `make down` to stop the dev
+stack and keep the data.
 
 ## Demo accounts
 

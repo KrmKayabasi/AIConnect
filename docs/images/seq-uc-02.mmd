@@ -1,0 +1,21 @@
+sequenceDiagram
+    participant A as Member
+    participant UI as Frontend
+    participant API as Backend API
+    participant S as AccountService
+    participant RD as Redis
+    A->>UI: identifier, password
+    UI->>API: POST /api/v1/auth/login
+    API->>S: login(data, ip)
+    alt credentials valid
+        S->>RD: create session (store refresh jti)
+        S-->>API: issue access + refresh JWT
+        API-->>UI: 200 access (15 min) + refresh cookie (7 days)
+    else bad / rate-limited
+        S-->>API: 401 invalid, or 429 too many
+    end
+    A->>UI: sign out
+    UI->>API: POST /api/v1/auth/logout (bearer)
+    API->>S: logout(token)
+    S->>RD: delete this session only
+    API-->>UI: 204

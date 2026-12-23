@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant A as Member
+    participant API as Backend API
+    participant S as CommunityService
+    participant DB as PostgreSQL
+    A->>API: PUT/DELETE /communities/{id}/members/me
+    API->>S: joinOrLeave(userId, id, op)
+    alt allowed
+        S->>DB: insert/delete membership (role member), count ±1
+        API-->>A: 201/200 / 204
+    else last admin leaving / bad state
+        S-->>API: 409
+    end

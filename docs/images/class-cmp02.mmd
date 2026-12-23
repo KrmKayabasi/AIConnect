@@ -1,0 +1,58 @@
+classDiagram
+    direction LR
+    class PostService {
+        +createPost(authorId, PostCreate) PostResponse
+        +editPost(authorId, postId, data) PostResponse
+        +deletePost(authorId, postId) void
+        +readHomeFeed(userId, cursor) CursorPage
+        +handleUserDeletion(userId) list~objectKey~
+    }
+    class MediaService {
+        +uploadMedia(ownerId, file) Media
+        +deleteMedia(mediaId, requesterId) void
+    }
+    class MediaKind {
+        <<enumeration>>
+        image
+        video
+    }
+    class Post {
+        +UUID id
+        +UUID authorId
+        +UUID~?~ communityId
+        +String~?~ body
+        +bool aiAssisted
+        +DateTime~?~ editedAt
+    }
+    class Media {
+        +UUID id
+        +UUID ownerId
+        +UUID~?~ postId
+        +MediaKind kind
+        +String objectKey
+        +String contentType
+        +int sizeBytes
+    }
+    class Follow {
+        +UUID followerId
+        +UUID followeeId
+    }
+    class PostLike {
+        +UUID postId
+        +UUID userId
+    }
+    class Comment {
+        +UUID id
+        +UUID postId
+        +UUID~?~ authorId
+        +UUID~?~ parentId
+        +String~?~ body
+        +DateTime~?~ deletedAt
+    }
+    PostService --> Post
+    MediaService --> Media
+    Post "1" *-- "0..*" Media : attaches
+    Post "1" *-- "0..*" Comment : has
+    Post "1" *-- "0..*" PostLike : liked by
+    Comment "0..1" --> "0..*" Comment : parent of
+    Post ..> MediaKind

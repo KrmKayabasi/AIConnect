@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant A as Administrator
+    participant API as Backend API
+    participant S as ArticleService
+    participant DB as PostgreSQL
+    A->>API: POST/PATCH/DELETE /api/v1/topics or /api/v1/tags
+    API->>S: manageTaxonomy(adminId, op)
+    alt admin and valid
+        S->>DB: create/rename/delete (unique)
+        API-->>A: 200/201/204
+    else non-admin / duplicate / in use
+        S-->>API: 403 / 409
+    end

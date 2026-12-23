@@ -113,6 +113,10 @@ docker compose exec backend python scripts/seed_performance.py --clean --benchma
 docker compose exec backend python scripts/seed_performance.py --clean-only
 ```
 
+Every `perf_user_*` member gets the same password: `PERF_USER_PASSWORD` when it is set,
+otherwise the default in the script. The load test signs in with it; see
+[tests/performance/README.md](../tests/performance/README.md).
+
 ## Running Locally with a Virtual Environment
 
 1. Start PostgreSQL (for example via Docker Compose from the repository root):

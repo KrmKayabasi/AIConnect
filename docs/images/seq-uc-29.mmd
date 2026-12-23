@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant A as Member
+    participant UI as Frontend
+    participant API as Backend API
+    participant S as AIService
+    participant DB as PostgreSQL
+    A->>UI: open composer (suggestion list on return, FR-67)
+    alt accept / edit
+        UI->>API: PATCH /api/v1/ai/suggestions/{id} (accepted or edited, content?)
+        API->>S: decideSuggestion(accepted/edited)
+        S->>DB: mark accepted/edited, load text into composer
+        Note over A,UI: member publishes → post aiAssisted=true (UC-06)
+    else reject
+        UI->>API: PATCH /api/v1/ai/suggestions/{id} (rejected)
+        S->>DB: mark rejected (composer unchanged)
+    end

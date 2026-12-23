@@ -1,0 +1,99 @@
+# Production-like demo Compose overlay on top of docker-compose.yml (WBS-13.1b, NFR-30).
+# Usage:
+#   make demo
+#   docker compose -f docker-compose.yml -f docker-compose.demo.yml config
+#
+# Combined default memory limits across the 10 long-running services equal 4.75 GiB,
+# leaving headroom for the OS and Docker Desktop on a 16 GB laptop.
+
+x-backend-prod-build: &backend-prod-build
+  context: ./backend
+  args:
+    INSTALL_DEV: "false"
+
+services:
+  postgres:
+    restart: unless-stopped
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-512m}
+
+  redis:
+    restart: unless-stopped
+    mem_limit: ${REDIS_MEMORY_LIMIT:-128m}
+
+  minio:
+    restart: unless-stopped
+    mem_limit: ${MINIO_MEMORY_LIMIT:-512m}
+
+  minio-init:
+    restart: "no"
+    mem_limit: 256m
+
+  elasticsearch:
+    profiles: !reset []
+    restart: unless-stopped
+    mem_limit: ${ELASTICSEARCH_MEMORY_LIMIT:-1g}
+
+  kafka:
+    profiles: !reset []
+    restart: unless-stopped
+    mem_limit: ${KAFKA_MEMORY_LIMIT:-1g}
+
+  kafka-init:
+    profiles: !reset []
+    restart: "no"
+    mem_limit: 512m
+
+  migrator:
+    profiles: !reset []
+    build: *backend-prod-build
+    restart: "no"
+    volumes: !reset []
+    mem_limit: 512m
+
+  backend:
+    profiles: !reset []
+    build: *backend-prod-build
+    restart: unless-stopped
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    volumes: !reset []
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-512m}
+
+  ai-worker:
+    profiles: !reset []
+    build: *backend-prod-build
+    restart: unless-stopped
+    volumes: !reset []
+    mem_limit: ${AI_WORKER_MEMORY_LIMIT:-384m}
+
+  event-relay:
+    profiles: !reset []
+    build: *backend-prod-build
+    restart: unless-stopped
+    volumes: !reset []
+    mem_limit: ${EVENT_RELAY_MEMORY_LIMIT:-256m}
+
+  search-indexer:
+    profiles: !reset []
+    build: *backend-prod-build
+    restart: unless-stopped
+    volumes: !reset []
+    mem_limit: ${SEARCH_INDEXER_MEMORY_LIMIT:-384m}
+
+  frontend:
+    profiles: !reset []
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: production
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+    restart: unless-stopped
+    environment: !reset {}
+    volumes: !reset []
+    mem_limit: ${FRONTEND_MEMORY_LIMIT:-128m}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s

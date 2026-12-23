@@ -1,0 +1,35 @@
+flowchart TB
+    Member[Member]
+    API[External Model API]
+    P1[P1 Account]
+    D1[(D1 PostgreSQL)]
+    D2[(D2 Redis)]
+    D3[(D3 MinIO)]
+    K[(K Kafka AI jobs)]
+    subgraph P8[P8 AI Assistance]
+        P81([8.1 Admit and store request])
+        P82([8.2 Run provider client])
+        P83([8.3 Record cost and usage])
+        P84([8.4 Store and decide suggestion])
+    end
+    Member -->|kind, prompt, source text, media ids| P81
+    P1 -->|notice state| P81
+    D2 -->|rate count| P81
+    P81 -->|rate increment| D2
+    P81 -->|pending request| D1
+    P81 -->|job receipt, 429 or 503| Member
+    P81 -->|AI job| K
+    K -->|AI job| P82
+    Member -->|cancel| P82
+    D3 -->|media bytes| P82
+    P82 -->|prompt, media| API
+    API -->|result, error, usage| P82
+    P82 -->|tokens, cost, latency| P83
+    P83 -->|cost log| D1
+    P82 -->|running/completed/failed/cancelled| D1
+    P82 -->|suggestion| P84
+    D1 -->|undecided suggestion, source text| P84
+    P84 -->|suggestion, status| D1
+    P84 -->|suggestion for review| Member
+    Member -->|accept / edit / reject| P84
+    P84 -->|accepted or edited text| Member
