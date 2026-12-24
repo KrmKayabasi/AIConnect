@@ -1,9 +1,9 @@
 import { canMove } from '@/components/motion/journeys';
-import { useLayoutEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { formatBytes } from '@/config/posts';
 import type { MediaResponse } from '@/types/feed';
 import type { DraftMedia } from '../hooks/useMediaUploads';
-import { CloseIcon, LockIcon, PlusIcon, VideoIcon } from '@/components/ui';
+import { CloseIcon, LockIcon, VideoIcon } from '@/components/ui';
 
 function Preview({ item }: { item: DraftMedia }) {
   if (item.kind === 'video') {
@@ -14,9 +14,11 @@ function Preview({ item }: { item: DraftMedia }) {
       </div>
     );
   }
-  const src = item.media?.url ?? item.previewUrl;
+  // The local copy stays after the upload: switching to the uploaded file would download the same
+  // picture again and flash it in.
+  const src = item.previewUrl ?? item.media?.url;
   return src ? (
-    <img draggable={false} src={src} alt={`Preview of ${item.file.name}`} />
+    <img draggable={false} src={src} alt={`Preview of ${item.file.name}`} decoding="async" />
   ) : (
     <span className="aic-tile-name">{item.file.name}</span>
   );
@@ -28,27 +30,10 @@ export interface MediaStripProps {
   onRetry: (localId: string) => void;
   onRemove: (localId: string) => void;
   onMove?: (id: string, to: number) => void;
-  /** Shows the dashed "Add" tile when more files can be added. */
-  addTile?: {
-    label: string;
-    accept: string;
-    multiple: boolean;
-    onFiles: (files: File[]) => void;
-  } | null;
 }
 
 /** Draft media tiles: preview with remove, upload progress with cancel, failure with retry/remove. */
-export function MediaStrip({
-  items,
-  onCancel,
-  onRetry,
-  onRemove,
-  onMove,
-  addTile,
-}: MediaStripProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
-
+export function MediaStrip({ items, onCancel, onRetry, onRemove, onMove }: MediaStripProps) {
   const strip = useRef<HTMLUListElement>(null);
   const positions = useRef<Map<Element, DOMRect> | null>(null);
   function move(localId: string, to: number) {
@@ -76,24 +61,7 @@ export function MediaStrip({
       });
     });
   }, [items]);
-  const handleInput = (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
-    if (files.length > 0) {
-      addTile?.onFiles(files);
-    }
-  };
-
-  const handleDrop = (event: DragEvent<HTMLElement>) => {
-    event.preventDefault();
-    setDragging(false);
-    const files = Array.from(event.dataTransfer.files ?? []);
-    if (files.length > 0) {
-      addTile?.onFiles(files);
-    }
-  };
-
-  if (items.length === 0 && !addTile) {
+  if (items.length === 0) {
     return null;
   }
 
@@ -206,36 +174,6 @@ export function MediaStrip({
           )}
         </li>
       ))}
-
-      {addTile ? (
-        <li className="aic-tile aic-tile-add-wrapper">
-          <button
-            type="button"
-            className={`aic-tile-add ${dragging ? 'is-dragging' : ''}`.trim()}
-            onClick={() => inputRef.current?.click()}
-            onDragOver={(event) => {
-              event.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={handleDrop}
-          >
-            <PlusIcon size={20} />
-            <span className="fw-semibold">{addTile.label}</span>
-            <span className="aic-tile-hint">or drop here</span>
-          </button>
-          <input
-            ref={inputRef}
-            type="file"
-            className="visually-hidden"
-            accept={addTile.accept}
-            multiple={addTile.multiple}
-            onChange={handleInput}
-            aria-label={addTile.label}
-            tabIndex={-1}
-          />
-        </li>
-      ) : null}
     </ul>
   );
 }

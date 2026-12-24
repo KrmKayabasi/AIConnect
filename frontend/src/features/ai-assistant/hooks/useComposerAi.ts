@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   AI_MAX_MEDIA_PER_REQUEST,
@@ -134,6 +134,14 @@ export function hasUnsavedEditsSinceSource(
 }
 
 /**
+ * Text read from media goes after what is already written; drafts and edits replace it. An empty
+ * composer has nothing to add to.
+ */
+export function appendsToText(body: string, suggestion: Pick<AISuggestionResponse, 'kind'>) {
+  return suggestion.kind === 'media_inference' && body.trim().length > 0;
+}
+
+/**
  * Return true when a suggestion can safely be shown and applied in the active composer
  * (`/posts/new` when `sourcePostId` is omitted, or `/posts/:id/edit` when provided).
  *
@@ -249,6 +257,12 @@ export function useComposerAi({
   const [pendingOverwrite, setPendingOverwrite] = useState<PendingOverwriteWarning | null>(null);
   const [noticeRequiredFromError, setNoticeRequiredFromError] = useState(false);
   const [error, setError] = useState<MappedAiError | null>(null);
+
+  // The text can change while a decision is on its way, so appending reads the latest one.
+  const latestBodyRef = useRef(body);
+  useEffect(() => {
+    latestBodyRef.current = body;
+  }, [body]);
 
   const queriesEnabled = enabled || panelActive;
 
@@ -485,8 +499,13 @@ export function useComposerAi({
             ? ({ status: 'edited', content: editedContent ?? '' } as const)
             : ({ status: 'accepted' } as const);
         const decided = await decideMutation.mutateAsync({ suggestionId, decision });
-        // Replace composer text without ever triggering post publication (NFR-28).
-        setBody(decided.content);
+        // Change the composer text without ever triggering post publication (NFR-28).
+        const current = latestBodyRef.current;
+        setBody(
+          appendsToText(current, decided)
+            ? `${current.trimEnd()}\n\n${decided.content}`
+            : decided.content,
+        );
         setAppliedSuggestionId(decided.id);
         return decided;
       } catch (caught) {

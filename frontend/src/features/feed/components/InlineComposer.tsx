@@ -23,7 +23,6 @@ export function InlineComposer({ community }: { community?: { id: string; name: 
   const queryClient = useQueryClient();
   const fieldId = useId();
   const [body, setBody] = useState('');
-  const [focused, setFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [posted, setPosted] = useState(false);
@@ -35,7 +34,6 @@ export function InlineComposer({ community }: { community?: { id: string; name: 
 
   const tooLong = isPostBodyTooLong(body);
   const canPost = body.trim().length > 0 && !tooLong && !submitting;
-  const expanded = focused || body.length > 0;
 
   const openFullComposer = () =>
     navigate(
@@ -82,7 +80,7 @@ export function InlineComposer({ community }: { community?: { id: string; name: 
 
   return (
     <form
-      className={`aic-card aic-inline-composer ${expanded ? 'is-expanded' : ''}`.trim()}
+      className="aic-card aic-inline-composer"
       onSubmit={(event) => void handleSubmit(event)}
       aria-label="Write a post"
       noValidate
@@ -98,23 +96,24 @@ export function InlineComposer({ community }: { community?: { id: string; name: 
         <label htmlFor={fieldId} className="visually-hidden">
           Post text
         </label>
-        <textarea
-          id={fieldId}
-          className="aic-inline-composer-field"
-          rows={expanded ? 3 : 1}
-          value={body}
-          placeholder={
-            community ? 'Post to ' + community.name : 'What did you build, measure or break?'
-          }
-          onChange={(event) => {
-            setBody(event.target.value);
-            setPosted(false);
-          }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          aria-invalid={tooLong || Boolean(error) || undefined}
-          aria-describedby={`${fieldId}-counter ${fieldId}-status`}
-        />
+        {/* The wrapper mirrors the text so the field grows line by line with it. */}
+        <div className="aic-inline-composer-grow" data-value={body}>
+          <textarea
+            id={fieldId}
+            className="aic-inline-composer-field"
+            rows={1}
+            value={body}
+            placeholder={
+              community ? 'Post to ' + community.name : 'What did you build, measure or break?'
+            }
+            onChange={(event) => {
+              setBody(event.target.value);
+              setPosted(false);
+            }}
+            aria-invalid={tooLong || Boolean(error) || undefined}
+            aria-describedby={`${fieldId}-counter ${fieldId}-status`}
+          />
+        </div>
         <div className="aic-inline-composer-bar">
           <button type="button" className="aic-composer-tool" onClick={openFullComposer}>
             <ImagePlusIcon size={18} />

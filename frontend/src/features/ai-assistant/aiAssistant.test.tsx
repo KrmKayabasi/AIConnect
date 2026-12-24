@@ -905,6 +905,8 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     expect(postBodies).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    // The composer holds the same text, so wait until it has made way for the post.
+    await waitFor(() => expect(box2).not.toBeInTheDocument());
     expect(await screen.findByText('Human written post')).toBeInTheDocument();
     expect(screen.queryByText('AI-assisted')).not.toBeInTheDocument();
     expect(postBodies).toHaveLength(1);
@@ -922,6 +924,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     const box3 = await screen.findByLabelText('Post text');
     fireEvent.change(box3, { target: { value: 'Plain human post' } });
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await waitFor(() => expect(box3).not.toBeInTheDocument());
     expect(await screen.findByText('Plain human post')).toBeInTheDocument();
     expect(screen.queryByText('AI-assisted')).not.toBeInTheDocument();
     expect(postBodies).toHaveLength(1);

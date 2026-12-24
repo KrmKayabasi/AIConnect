@@ -118,6 +118,12 @@
     text-align: center;
   }
 }
+// The image viewer is dark in both themes.
+.ab-controls .aic-select select {
+  background-color: #242539;
+  border-color: #757891;
+  color: white;
+}
 .ab-controls {
   display: flex;
   align-items: center;
@@ -129,13 +135,6 @@
     gap: 0.5rem;
     align-items: center;
     font-size: 0.82rem;
-  }
-  select {
-    background: #242539;
-    color: white;
-    border: 1px solid #757891;
-    border-radius: 1rem;
-    padding: 0.48rem;
   }
   input {
     accent-color: #acb7ff;
@@ -248,140 +247,9 @@
   z-index: 1100;
   text-decoration: line-through;
 }
-.mini-press {
-  display: flex;
-  gap: 1.15rem;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  height: 5.15rem;
-  margin: 0 auto 0.85rem;
-  width: 100%;
-  border-radius: 1rem;
-  background: linear-gradient(130deg, var(--aic-wash), var(--aic-accent-soft));
-  box-shadow: inset 0 -8px 12px #394fc708;
-  .pilot {
-    font-size: 3.75rem;
-  }
-  .press-unit {
-    position: relative;
-    top: 0.5rem;
-    width: 4rem;
-    height: 2.35rem;
-    border-radius: 0.72rem;
-    background: linear-gradient(155deg, #f8fcff, #cad8ff);
-    box-shadow:
-      inset 0 -0.23rem 0.18rem #a2afd9,
-      0 4px 10px #1737752b;
-    &:before {
-      content: '';
-      position: absolute;
-      left: 14%;
-      right: 14%;
-      height: 0.49rem;
-      bottom: 28%;
-      border-radius: 3rem;
-      background: #233168;
-    }
-    &:after {
-      content: '';
-      position: absolute;
-      right: 14%;
-      top: 15%;
-      width: 0.37rem;
-      height: 0.37rem;
-      background: #4b6cff;
-      border-radius: 50%;
-    }
-    i {
-      display: block;
-      position: absolute;
-      left: 21%;
-      top: 60%;
-      width: 58%;
-      height: 1.6rem;
-      box-shadow: 0 2px 4px #2223;
-      background: repeating-linear-gradient(white 0 4px, #bfcaf5 4px 6px) center/75% 70% no-repeat
-        white;
-      transform-origin: top;
-      scale: 1 0.15;
-    }
-  }
-  .press-hand {
-    position: absolute;
-    left: calc(50% - 3rem);
-    width: 1.1rem;
-    height: 1.1rem;
-    bottom: 10%;
-    background: radial-gradient(at 30% 20%, white, #acb7ec);
-    box-shadow: 1.45rem 0 #cdd9ff;
-    border-radius: 50%;
-    z-index: 1;
-  }
-  &[data-state='pending'] b {
-    position: absolute;
-    border-radius: 50%;
-    border: 3px solid #5961c1;
-    background: white;
-    width: 1.6rem;
-    height: 1.6rem;
-    bottom: 7%;
-    left: calc(50% - 2.6rem);
-    z-index: 2;
-    &:before {
-      content: '';
-      position: absolute;
-      inset: 20% 46% 45%;
-      background: #272b61;
-      transform-origin: bottom;
-      animation: p-spin 1s linear infinite;
-    }
-  }
-  &[data-state='running'] {
-    .press-hand {
-      animation: typing 0.22s infinite alternate;
-    }
-    .press-unit:after {
-      animation: print-blip 0.7s infinite alternate;
-    }
-  }
-  &[data-state='completed'] .press-unit {
-    &:after {
-      background: #07835e;
-    }
-    i {
-      scale: 1;
-      animation: paper-feed 0.6s ease-out;
-    }
-  }
-  &[data-state='failed'] .press-unit {
-    rotate: 6deg;
-    &:after {
-      background: #dd3856;
-    }
-    i {
-      scale: 1;
-      transform: skew(25deg) rotate(16deg);
-    }
-  }
-  &[data-state='cancelled'] {
-    display: none;
-  }
-}
 .aic-ai-suggestion-card {
   animation: paper-feed 0.38s ease-out;
   transform-origin: top;
-}
-@keyframes typing {
-  to {
-    translate: 0 -5px;
-    rotate: 18deg;
-  }
-}
-@keyframes print-blip {
-  to {
-    opacity: 0.25;
-  }
 }
 @keyframes paper-feed {
   from {
