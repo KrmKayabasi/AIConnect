@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type { FollowListKind } from '@/types/feed';
 import {
+  getLatestFeed,
   getFeed,
   getPost,
   listComments,
@@ -16,6 +17,18 @@ export function useHomeFeed(enabled = true, pageSize = PAGE_SIZE) {
   return useInfiniteQuery({
     queryKey: feedKeys.feed,
     queryFn: ({ pageParam, signal }) => getFeed({ cursor: pageParam, limit: pageSize }, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+    enabled,
+    staleTime: 0,
+  });
+}
+
+export function useLatestFeed(viewerId: string | undefined, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: feedKeys.latest(viewerId),
+    queryFn: ({ pageParam, signal }) =>
+      getLatestFeed({ cursor: pageParam, limit: PAGE_SIZE }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     enabled,

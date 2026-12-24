@@ -1,14 +1,7 @@
-import {
-  useDeferredValue,
-  useRef,
-  useState,
-  type ClipboardEvent,
-  type DragEvent,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react';
+import { useDeferredValue, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BackIcon, ErrorAlert, MarkdownContent, PendingLabel, TagPicker } from '@/components/ui';
 import type { TagResponse } from '@/types/article';
+import { useFileDrop } from '@shared/hooks/useFileDrop';
 import { useKeyboardInset } from '@shared/hooks/useKeyboardInset';
 import { codePointLength } from '@shared/utils/validators';
 import type { EditorImages, ReplaceTarget } from './editorImages';
@@ -67,10 +60,6 @@ export interface DocumentEditorProps {
   images?: EditorImages;
 }
 
-const hasFiles = (data: DataTransfer) => Array.from(data.types).includes('Files');
-const imageFiles = (data: DataTransfer) =>
-  Array.from(data.files).filter((file) => file.type.startsWith('image/'));
-
 /** "49,120 / 50,000", only once the limit is near. */
 function LimitNote({ id, value, max }: { id: string; value: string; max: number }) {
   const length = codePointLength(value);
@@ -123,7 +112,6 @@ export function DocumentEditor({
   const [imageOpen, setImageOpen] = useState(false);
   // Several files can be dropped at once; they are described and added one after the other.
   const [queue, setQueue] = useState<File[]>([]);
-  const [dragging, setDragging] = useState(false);
 
   const previewTitle = useDeferredValue(titleInput.value);
   const previewBody = useDeferredValue(editor.body);
@@ -184,40 +172,13 @@ export function DocumentEditor({
     }
   };
 
-  const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = images ? imageFiles(event.clipboardData) : [];
-    // Office apps put a picture of the text next to the text itself: then paste the text.
-    if (files.length > 0 && !event.clipboardData.types.includes('text/plain')) {
-      event.preventDefault();
-      openImages(files);
-    }
-  };
-
-  const dropProps = images
-    ? {
-        onDragOver: (event: DragEvent) => {
-          if (hasFiles(event.dataTransfer) && !locked) {
-            event.preventDefault();
-            setDragging(true);
-          }
-        },
-        onDragLeave: (event: DragEvent) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-            setDragging(false);
-          }
-        },
-        onDrop: (event: DragEvent) => {
-          if (hasFiles(event.dataTransfer)) {
-            event.preventDefault();
-            setDragging(false);
-            const files = Array.from(event.dataTransfer.files);
-            if (files.length > 0) {
-              openImages(files);
-            }
-          }
-        },
-      }
-    : {};
+  const drop = useFileDrop({
+    // More pictures wait behind the one being described.
+    onFiles: (files) => openImages([...queue, ...files]),
+    // The Preview view hides the text, and with it the place an image would go.
+    disabled: !images || locked || view === 'preview',
+    pastePage: true,
+  });
 
   const blank = !previewBody.trim();
 
@@ -291,9 +252,9 @@ export function DocumentEditor({
 
         <div className="aic-editor-panes">
           <div
-            className={`aic-editor-write ${dragging ? 'is-dragging' : ''}`.trim()}
+            className={`aic-editor-write ${drop.dragging ? 'is-dragging' : ''}`.trim()}
             hidden={view === 'preview'}
-            {...dropProps}
+            {...drop.dropProps}
           >
             <div className="aic-editor-title aic-editor-grow" data-value={titleInput.value}>
               <label htmlFor={`${noun}-title`} className="visually-hidden">
@@ -418,7 +379,6 @@ export function DocumentEditor({
                 aria-describedby={`${noun}-body-limit ${noun}-body-error`}
                 onChange={(event) => bodyInput.onChange(event.target.value)}
                 onKeyDown={handleBodyKeyDown}
-                onPaste={handlePaste}
               />
             </div>
             <LimitNote id={`${noun}-body-limit`} value={editor.body} max={bodyMax} />

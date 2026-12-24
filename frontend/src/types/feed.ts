@@ -21,6 +21,12 @@ export interface UserSummary {
   followed_by_me: boolean;
 }
 
+/** The community a post belongs to, as its card names it. */
+export interface PostCommunity {
+  id: string;
+  name: string;
+}
+
 export interface PostResponse {
   id: string;
   author: UserSummary;
@@ -29,6 +35,7 @@ export interface PostResponse {
   created_at: string;
   edited_at: string | null;
   community_id: string | null;
+  community: PostCommunity | null;
   ai_assisted: boolean;
   like_count: number;
   comment_count: number;

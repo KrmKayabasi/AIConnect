@@ -7,6 +7,7 @@ never import Community models or its repository. Account deletion calls
 
 from . import schemas, service
 from .service import (
+    approved_names,
     ensure_community_admin,
     ensure_member,
     get_member_role,
@@ -15,6 +16,7 @@ from .service import (
 )
 
 __all__ = [
+    "approved_names",
     "ensure_community_admin",
     "ensure_member",
     "get_member_role",

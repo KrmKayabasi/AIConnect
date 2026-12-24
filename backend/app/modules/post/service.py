@@ -96,15 +96,18 @@ def follow_stats(
 
 
 def build_user_summaries(
-    db: Session, viewer_id: uuid.UUID, user_ids: Iterable[uuid.UUID]
+    db: Session, viewer_id: uuid.UUID | None, user_ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, schemas.UserSummary]:
-    """Bulk, ordered ID-to-summary map; omit deleted users and deduplicate input IDs."""
+    """Bulk, ordered ID-to-summary map; omit deleted users and deduplicate input IDs.
+
+    A signed-out viewer (`None`) follows nobody.
+    """
     ids = list(dict.fromkeys(user_ids))
     if not ids:
         return {}
     users = account_service.get_public_users(db, ids)
     try:
-        followed = repository.get_followed_ids(db, viewer_id, list(users))
+        followed = repository.get_followed_ids(db, viewer_id, list(users)) if viewer_id else set()
     except SQLAlchemyError:
         raise ServiceUnavailableError("Follow service is unavailable. Try again later.") from None
     return {
@@ -177,11 +180,20 @@ def _require_follow_target(db: Session, user_id: uuid.UUID) -> None:
         raise NotFoundError("User not found.")
 
 
+def _post_communities(db: Session, posts: Iterable[Post]) -> dict[uuid.UUID, schemas.PostCommunity]:
+    """The approved communities the given posts belong to, by community ID."""
+    ids = {post.community_id for post in posts if post.community_id is not None}
+    if not ids:
+        return {}
+    names = _community().approved_names(db, ids)
+    return {key: schemas.PostCommunity(id=key, name=name) for key, name in names.items()}
+
+
 def _hydrate_posts(
     db: Session,
     posts: list[Post],
     *,
-    viewer_id: uuid.UUID,
+    viewer_id: uuid.UUID | None,
 ) -> list[schemas.PostResponse]:
     """Build PostResponse objects in batch using public user summaries and engagement counts."""
     if not posts:
@@ -195,6 +207,7 @@ def _hydrate_posts(
     except SQLAlchemyError:
         raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
 
+    communities = _post_communities(db, posts)
     responses: list[schemas.PostResponse] = []
     for post in posts:
         author_summary = users.get(post.author_id)
@@ -214,6 +227,7 @@ def _hydrate_posts(
                 created_at=post.created_at,
                 edited_at=post.edited_at,
                 community_id=post.community_id,
+                community=communities.get(post.community_id) if post.community_id else None,
                 ai_assisted=post.ai_assisted,
                 like_count=like_counts.get(post.id, 0),
                 comment_count=comment_counts.get(post.id, 0),
@@ -312,9 +326,7 @@ def create_post(
             db.flush()
 
         media_responses = [_to_media_response(item) for item in ordered_media]
-        if community_id is None:
-            follower_ids = repository.get_follower_ids(db, author.id)
-            cache.schedule_feed_invalidation(db, [author.id, *follower_ids])
+        _schedule_feeds_showing(db, post)
         record_event(db, event_type="post.created", entity_type="post", entity_id=post.id)
         db.commit()
         db.refresh(post)
@@ -346,6 +358,7 @@ def create_post(
         created_at=post.created_at,
         edited_at=post.edited_at,
         community_id=post.community_id,
+        community=_post_communities(db, [post]).get(community_id) if community_id else None,
         ai_assisted=post.ai_assisted,
         like_count=0,
         comment_count=0,
@@ -475,9 +488,7 @@ def delete_post(
     object_keys = [item.object_key for item in post.media]
     deleted_post_id = post.id
     try:
-        if post.community_id is None:
-            follower_ids = repository.get_follower_ids(db, post.author_id)
-            cache.schedule_feed_invalidation(db, [post.author_id, *follower_ids])
+        _schedule_feeds_showing(db, post)
         repository.delete_post(db, post)
         record_event(db, event_type="post.deleted", entity_type="post", entity_id=deleted_post_id)
         db.commit()
@@ -488,6 +499,32 @@ def delete_post(
     delete_media_objects(object_keys, context=f"deleting post {post_id}")
 
 
+def _schedule_feeds_showing(db: Session, post: Post) -> None:
+    """Refresh, once `db` commits, every cached Following feed that shows `post` (FR-21).
+
+    A community post is in its members' feeds; any other post is in the author's feed and
+    their followers'.
+    """
+    if post.community_id is not None:
+        schedule_community_feed_refresh(db, post.community_id)
+    else:
+        follower_ids = repository.get_follower_ids(db, post.author_id)
+        cache.schedule_feed_invalidation(db, [post.author_id, *follower_ids])
+
+
+def schedule_feed_refresh(db: Session, user_ids: Iterable[uuid.UUID]) -> None:
+    """Refresh these users' cached Following feeds once `db` commits (join, leave, removal)."""
+    cache.schedule_feed_invalidation(db, user_ids)
+
+
+def schedule_community_feed_refresh(db: Session, community_id: uuid.UUID) -> None:
+    """Refresh the cached Following feed of every member once `db` commits.
+
+    Call it before the memberships are deleted. Database errors reach the caller.
+    """
+    cache.schedule_feed_invalidation(db, repository.get_community_member_ids(db, community_id))
+
+
 def list_feed(
     db: Session,
     *,
@@ -496,7 +533,10 @@ def list_feed(
     limit: int = 20,
     redis: Redis | None = None,
 ) -> CursorPage[schemas.PostResponse]:
-    """List the caller's home feed newest first with keyset cursor pagination (FR-21).
+    """List the caller's Following feed newest first with keyset cursor pagination (FR-21).
+
+    It holds the caller's and their followees' posts outside communities, and all posts of
+    the communities the caller has joined.
 
     Reads ordered `(id, created_at)` keys from the Redis feed cache (`feed:v1:{viewer_id}`)
     when the page lies inside `FEED_CACHE_SIZE`, falling back to `repository.list_feed_post_ids`
@@ -524,6 +564,33 @@ def list_feed(
     )
     items = _hydrate_posts(db, posts, viewer_id=viewer_id)
     return CursorPage(items=items, next_cursor=next_cursor)
+
+
+def list_latest(
+    db: Session,
+    *,
+    viewer_id: uuid.UUID | None,
+    cursor: str | None = None,
+    limit: int = 20,
+) -> CursorPage[schemas.PostResponse]:
+    """List everyone's visible posts newest first, community posts included (FR-88).
+
+    Open to signed-out visitors: with no viewer, `liked_by_me` and `followed_by_me` are false.
+    """
+    if not 1 <= limit <= 50:
+        raise validation_error("limit", "Limit must be between 1 and 50.")
+    scope = "latest"
+    marker = decode_cursor(cursor, scope)
+    try:
+        rows = repository.list_latest_posts(db, cursor=marker, limit=limit)
+    except SQLAlchemyError:
+        raise ServiceUnavailableError("Post service is unavailable. Try again later.") from None
+
+    page = rows[:limit]
+    next_cursor = (
+        encode_cursor(scope, page[-1].created_at, page[-1].id) if len(rows) > limit else None
+    )
+    return CursorPage(items=_hydrate_posts(db, page, viewer_id=viewer_id), next_cursor=next_cursor)
 
 
 def list_user_posts(
@@ -679,12 +746,14 @@ def delete_user_content(db: Session, user_id: uuid.UUID) -> list[str]:
     Deletes the user's media rows, except community covers, which stay with the community.
     Applies the `[deleted]` placeholder rule to comments with replies and deletes leaf
     comments before the caller deletes the `users` row (preserving `live_has_author`).
-    Schedules after-commit feed cache invalidation for the user and all their followers.
+    Schedules after-commit feed cache invalidation for everyone whose feed shows the user's
+    posts: the user, their followers and the members of the communities they posted in.
     Does not commit; the caller owns the enclosing database transaction.
     """
     db.flush()
     follower_ids = repository.get_follower_ids(db, user_id)
-    cache.schedule_feed_invalidation(db, [user_id, *follower_ids])
+    co_member_ids = repository.get_co_member_ids(db, user_id)
+    cache.schedule_feed_invalidation(db, [user_id, *follower_ids, *co_member_ids])
     object_keys = repository.delete_user_media(db, user_id)
     repository.delete_user_leaf_comments(db, user_id)
     repository.anonymize_user_comments(db, user_id, datetime.now(UTC))

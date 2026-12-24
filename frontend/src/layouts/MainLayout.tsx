@@ -238,11 +238,11 @@ export function MainLayout() {
             <>
               <NavLink
                 to="/login"
-                className="btn btn-link btn-sm text-body text-decoration-none fw-semibold"
+                className="btn btn-link btn-sm text-body text-decoration-none text-nowrap fw-semibold"
               >
                 Log in
               </NavLink>
-              <NavLink to="/register" className="btn btn-primary btn-sm px-3">
+              <NavLink to="/register" className="btn btn-primary btn-sm px-3 text-nowrap">
                 Sign up
               </NavLink>
             </>

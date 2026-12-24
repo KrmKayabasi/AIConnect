@@ -5,13 +5,13 @@ import type { MediaResponse } from '@/types/feed';
  * The ready-made jobs behind "Ask AI". Each one is a preset prompt on top of the three request
  * kinds the API offers (FR-57–59), so nobody has to pick a kind and then explain it.
  */
-export type AiTaskId = 'tighten' | 'notes' | 'charts' | 'custom';
+export type AiTaskId = 'tighten' | 'notes' | 'describe' | 'custom';
 
 export const TIGHTEN_PROMPT =
   'Make this post shorter and clearer. Keep the meaning, the tone, every number and unit, and all links, mentions and hashtags. Do not add anything new.';
 
-export const CHARTS_PROMPT =
-  'Read the charts, tables and figures in the attached media and write the main results as short plain sentences for a post. Give numbers and units only where they can be read. If there are no figures, say in one sentence what is shown.';
+export const DESCRIBE_PROMPT =
+  'Describe what the attached media shows in one to three short plain sentences for a post. If it has a chart, a table or figures, include the main results, with numbers and units only where they can be read. Do not add anything that is not shown.';
 
 export const NOTES_PROMPT_PREFIX =
   'Turn these rough notes into one clear post. Use only facts from the notes and keep every number as written.\n\nNotes:\n';
@@ -20,14 +20,14 @@ export const NOTES_PROMPT_PREFIX =
 export const TASK_TITLES: Record<AiTaskId, string> = {
   tighten: 'Tighten my text',
   notes: 'Turn notes into a post',
-  charts: 'Pull numbers from my charts',
+  describe: 'Describe my image',
   custom: 'Your request',
 };
 
 /** Which task a request belongs to, from its saved inputs when this browser session sent it. */
 export function taskForRequest(kind: AIRequestKind, input: AIRequestCreate | null): AiTaskId {
   if (kind === 'media_inference') {
-    return 'charts';
+    return 'describe';
   }
   if (kind === 'post_draft') {
     return 'notes';
@@ -38,11 +38,9 @@ export function taskForRequest(kind: AIRequestKind, input: AIRequestCreate | nul
   return 'custom';
 }
 
-/** "Reads the results in your 2 images"; with images and a video attached, the images are read. */
-export function chartsTaskDetail(media: readonly MediaResponse[]): string {
+/** "Writes a short text about your 2 images"; with a video attached too, the images are read. */
+export function describeTaskDetail(media: readonly MediaResponse[]): string {
   const images = media.filter((item) => item.kind === 'image').length;
-  if (images === 0) {
-    return 'Reads the results in your video';
-  }
-  return `Reads the results in your ${images === 1 ? 'image' : `${images} images`}`;
+  const subject = images === 0 ? 'video' : images === 1 ? 'image' : `${images} images`;
+  return `Writes a short text about your ${subject}`;
 }

@@ -21,6 +21,8 @@ export interface PostCardProps {
   dateTime?: string;
   /** Community the post was shared in, rendered as "in Vision Lab". */
   community?: string;
+  /** Makes the community name a link to its page. */
+  communityHref?: string;
   /** Post text. */
   children: ReactNode;
   /** Media, ResultDelta, ArtifactChip list, code blocks… rendered below the text. */
@@ -97,6 +99,21 @@ function Timestamp({
   );
 }
 
+function CommunityName({ name, href }: { name: string; href?: string }) {
+  return (
+    <span className="aic-post-community">
+      in{' '}
+      {href ? (
+        <Link to={href} className="aic-post-link">
+          {name}
+        </Link>
+      ) : (
+        name
+      )}
+    </span>
+  );
+}
+
 export function AiAssistedBadge() {
   return (
     <span className="aic-ai-badge">
@@ -116,6 +133,7 @@ export function PostCard({
   timestamp,
   dateTime,
   community,
+  communityHref,
   children,
   attachments,
   actions,
@@ -208,7 +226,7 @@ export function PostCard({
                   · edited
                 </span>
               ) : null}
-              {community ? <span className="aic-post-community">in {community}</span> : null}
+              {community ? <CommunityName name={community} href={communityHref} /> : null}
             </div>
           </div>
           {headerActions || moreButton ? (
@@ -247,7 +265,7 @@ export function PostCard({
                   · edited
                 </span>
               ) : null}
-              {community ? <span className="aic-post-community">in {community}</span> : null}
+              {community ? <CommunityName name={community} href={communityHref} /> : null}
             </div>
 
             {moreButton}

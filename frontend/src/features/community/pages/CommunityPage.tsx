@@ -92,6 +92,7 @@ function CommunityFeed({ c }: { c: Community }) {
                 <FeedPostCard
                   key={post.id}
                   post={post}
+                  showCommunity={false}
                   headerActions={
                     own || c.my_role === 'admin' ? (
                       <PostOwnerMenu

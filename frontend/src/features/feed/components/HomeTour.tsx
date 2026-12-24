@@ -29,7 +29,7 @@ const homeSteps: TourStep[] = [
   {
     selector: '[data-tour-feed]',
     title: 'Your feed, your people',
-    text: 'Your posts and updates from people you follow appear here, newest first. Like, reply or bookmark a post for later.',
+    text: 'Following shows your posts, the people you follow and your communities. Latest shows what everyone is posting.',
   },
   {
     selector: '[aria-labelledby="suggested-for-you-heading"],[aria-label="Suggested for you"]',

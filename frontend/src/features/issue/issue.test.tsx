@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProviders } from '@/app/providers';
@@ -123,6 +123,7 @@ function makeDetail(overrides: Partial<IssueResponse> = {}): IssueResponse {
   return {
     ...summary,
     body_md: '## Observed behavior\n\nRecall drops when a query spans two paragraphs.',
+    media: [],
     accepted_solution: null,
     ...overrides,
   };
@@ -352,6 +353,46 @@ describe('Issues UI (WBS-7.2)', () => {
       title: 'New embedding dimension issue',
       body_md: 'Compare **cosine** vs dot product.',
     });
+  });
+
+  it('shows uploaded images, and takes one pasted while the title has focus (FR-30)', async () => {
+    const issue = makeDetail({
+      id: 'iss-img',
+      body_md: '![Loss curve](media:m1)',
+      media: [
+        {
+          id: 'm1',
+          kind: 'image',
+          content_type: 'image/png',
+          size_bytes: 10,
+          url: 'https://files.test/m1.png?sig=1',
+        },
+      ],
+    });
+    installApi(AUTHOR_USER, (path) => {
+      if (path.endsWith('/issues/iss-img')) {
+        return jsonResponse(issue);
+      }
+      return /\/issues\/iss-img\/(solutions|replies)$/.test(path)
+        ? jsonResponse({ items: [], next_cursor: null })
+        : undefined;
+    });
+
+    const router = renderApp(['/issues/iss-img']);
+    expect(await screen.findByRole('img', { name: 'Loss curve' })).toHaveAttribute(
+      'src',
+      'https://files.test/m1.png?sig=1',
+    );
+
+    await act(() => router.navigate('/issues/new'));
+    fireEvent.paste(await screen.findByLabelText(/Title/i), {
+      clipboardData: {
+        files: [new File(['x'], 'trace.png', { type: 'image/png' })],
+        types: ['Files'],
+        getData: () => '',
+      },
+    });
+    expect(await screen.findByText(/trace\.png/)).toBeInTheDocument();
   });
 
   it('supports accept, replace, clear, close & reopen while preserving accepted solution, and hides closed forms (FR-34, FR-35)', async () => {

@@ -11,6 +11,10 @@ import { getIssue } from '@features/issue';
 import { getPost } from '@features/feed';
 
 const kinds = { article: ArticleIcon, issue: IssueIcon, post: TextIcon };
+// Written out: CSS capitals follow the page's language, and a browser that translates the page to
+// Turkish turned "issues" into "İssues".
+const filterLabels = { all: 'All', post: 'Posts', article: 'Articles', issue: 'Issues' };
+const kindLabels = { post: 'Post', article: 'Article', issue: 'Issue' };
 const filters = ['all', 'post', 'article', 'issue'] as const;
 const pageSize = 8;
 
@@ -58,7 +62,7 @@ function SavedItem({ kind, id, shelf }: Entry & { shelf: boolean }) {
       </span>
       <div>
         <span>
-          {kind}
+          {kindLabels[kind]}
           {data && ' · ' + data.author.display_name}
         </span>
         {isPending ? (
@@ -114,7 +118,7 @@ export function SavedPage() {
                 setLimit(pageSize);
               }}
             >
-              {k === 'all' ? 'All' : k + 's'}{' '}
+              {filterLabels[k]}{' '}
               <span>
                 {k === 'all' ? saved.length : saved.filter((item) => item.kind === k).length}
               </span>

@@ -17,10 +17,13 @@ experience before following anyone.
 ## Post and follow
 
 Select **Create**, write an update and choose **Post**. You can attach up to
-four files: images and at most one video. Open a post to read comments, reply or like it.
+four files: images and at most one video. Drop them on the composer or paste a
+picture with Ctrl+V (Cmd+V on a Mac). Open a post to read comments, reply or like it.
 Select the author’s name to open their profile, then choose **Follow**.
-Return to **Home** to see recent posts from people you follow. You can
-unfollow someone from their profile.
+Return to **Home**: **Following** shows recent posts from you, the people you
+follow and the communities you joined, and **Latest** shows the latest posts
+from everyone. Latest also works without signing in. You can unfollow someone
+from their profile.
 
 ![Prism Finch's demo profile with posts and follower lists](images/user-guide/demo_prism.png)
 
@@ -40,6 +43,7 @@ visible immediately. Open your own article to edit it or confirm deletion.
 
 Open **Issues** and filter by tag or status. Choose **Open issue** to describe a
 problem. Include the steps you tried, the expected result and what happened.
+Drop or paste a screenshot into the description to upload it.
 Add tags so other members can find it.
 
 ![Demo issues with status badges, tags and discussion counts](images/user-guide/issues.png)
@@ -53,7 +57,8 @@ discussion or change the accepted solution.
 
 Select **Communities** and open **Pixel Orchard**. You can read posts before
 joining. Choose **Join**, then **Create post** to publish to the community.
-Community posts appear in that community’s feed.
+Community posts appear in that community’s feed, in **Latest** and in the
+**Following** feed of its members.
 
 ![Approved communities alongside the request form and request history](images/user-guide/communities.png)
 

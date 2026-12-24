@@ -72,6 +72,13 @@ class PostUpdate(BaseModel):
     ai_suggestion_id: uuid.UUID | None = None
 
 
+class PostCommunity(BaseModel):
+    """The community a post belongs to, as its card names it."""
+
+    id: uuid.UUID
+    name: str
+
+
 class PostResponse(BaseModel):
     """Public representation of a single post (FR-12)."""
 
@@ -82,6 +89,7 @@ class PostResponse(BaseModel):
     created_at: datetime
     edited_at: datetime | None
     community_id: uuid.UUID | None
+    community: PostCommunity | None
     ai_assisted: bool
     like_count: int
     comment_count: int

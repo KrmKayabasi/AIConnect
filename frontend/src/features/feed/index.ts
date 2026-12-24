@@ -17,6 +17,7 @@ export { UserList } from './components/UserList';
 export { PostCardSkeleton, UserPostList } from './components/UserPostList';
 export { UserRow } from './components/UserRow';
 export type { UserRowProps } from './components/UserRow';
+export { useDocumentImages } from './hooks/useDocumentImages';
 export { useFollowToggle } from './hooks/useFollowToggle';
 export type { FollowToggleState } from './hooks/useFollowToggle';
 
@@ -41,6 +42,6 @@ export {
   updatePost,
   uploadMedia,
 } from './api/feedApi';
-export { imageProblem, validateMediaSelection } from './utils/mediaRules';
+export { imageProblem, mediaImageUrls, validateMediaSelection } from './utils/mediaRules';
 export { invalidateCommunityPosts, removePostFromCaches } from './utils/cacheHelpers';
 export { formatPostAge } from './utils/postFormat';

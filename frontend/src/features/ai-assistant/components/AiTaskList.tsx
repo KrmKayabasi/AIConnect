@@ -4,8 +4,8 @@ import { AI_PROMPT_MAX_LENGTH } from '@/config/ai';
 import type { AIRequestResponse, AISuggestionResponse } from '@/types/ai';
 import { codePointLength } from '@shared/utils/validators';
 import {
-  CHARTS_PROMPT,
-  chartsTaskDetail,
+  DESCRIBE_PROMPT,
+  describeTaskDetail,
   NOTES_PROMPT_PREFIX,
   TASK_TITLES,
   taskForRequest,
@@ -23,7 +23,7 @@ const numberFormat = new Intl.NumberFormat('en-US');
 const TASK_ICONS: Record<AiTaskId, ReactNode> = {
   tighten: <EditIcon size={18} />,
   notes: <TextIcon size={18} />,
-  charts: <ViewsIcon size={18} />,
+  describe: <ViewsIcon size={18} />,
   custom: <SparkleIcon size={18} />,
 };
 
@@ -247,9 +247,9 @@ export function AiTaskList({ ai, closedSuggestions = [], onView }: AiTaskListPro
           hasText ? () => void ai.requestEdit({ prompt: TIGHTEN_PROMPT }) : null,
         )}
         {taskRow(
-          'charts',
-          chartsTaskDetail(ai.completedMedia),
-          hasMedia ? () => void ai.requestInference({ prompt: CHARTS_PROMPT }) : null,
+          'describe',
+          describeTaskDetail(ai.completedMedia),
+          hasMedia ? () => void ai.requestInference({ prompt: DESCRIBE_PROMPT }) : null,
         )}
         {taskRow('custom', '', null)}
         {notesStatus.length > 0 ? (

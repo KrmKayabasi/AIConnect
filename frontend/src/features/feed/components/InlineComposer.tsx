@@ -6,16 +6,18 @@ import { useQueryClient } from '@tanstack/react-query';
 import { SendIcon, Avatar, ImagePlusIcon, LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
+import { useFileDrop } from '@shared/hooks/useFileDrop';
 import { createPost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { BodyCounter } from './BodyCounter';
 import { isPostBodyTooLong } from '../utils/bodyLimit';
 import { prependPostToFeedCache } from '../utils/cacheHelpers';
+import { handOffFiles } from '../utils/composerHandoff';
 
 /**
  * The composer at the top of the home feed, as on X: type and post without leaving the feed.
- * Media and Ask AI open the full composer and carry the text over, since uploads and the AI
- * assistant live there.
+ * Media, Ask AI and a dropped or pasted picture open the full composer and carry the draft over,
+ * since uploads and the AI assistant live there.
  */
 export function InlineComposer({ community }: { community?: { id: string; name: string } }) {
   const { user } = useAuth();
@@ -28,18 +30,25 @@ export function InlineComposer({ community }: { community?: { id: string; name: 
   const [posted, setPosted] = useState(false);
   const submittingRef = useRef(false);
 
+  const openFullComposer = () =>
+    navigate(
+      community ? '/communities/' + encodeURIComponent(community.id) + '/new' : '/posts/new',
+      { state: { body } },
+    );
+  const drop = useFileDrop({
+    disabled: submitting,
+    onFiles: (files) => {
+      handOffFiles(files);
+      openFullComposer();
+    },
+  });
+
   if (!user) {
     return null;
   }
 
   const tooLong = isPostBodyTooLong(body);
   const canPost = body.trim().length > 0 && !tooLong && !submitting;
-
-  const openFullComposer = () =>
-    navigate(
-      community ? '/communities/' + encodeURIComponent(community.id) + '/new' : '/posts/new',
-      { state: { body } },
-    );
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -62,7 +71,8 @@ export function InlineComposer({ community }: { community?: { id: string; name: 
             '/communities/' + encodeURIComponent(community.id) + '/posts',
           ],
         });
-      } else prependPostToFeedCache(queryClient, post);
+      }
+      prependPostToFeedCache(queryClient, post);
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       setBody('');
       setPosted(true);
@@ -80,7 +90,9 @@ export function InlineComposer({ community }: { community?: { id: string; name: 
 
   return (
     <form
-      className="aic-card aic-inline-composer"
+      className={`aic-card aic-inline-composer ${drop.dragging ? 'is-dragging' : ''}`.trim()}
+      {...drop.dropProps}
+      onPaste={drop.onPaste}
       onSubmit={(event) => void handleSubmit(event)}
       aria-label="Write a post"
       noValidate

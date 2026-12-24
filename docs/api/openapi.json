@@ -2470,8 +2470,95 @@
         "tags": [
           "post"
         ],
-        "summary": "List the caller's home feed newest first (FR-21)",
+        "summary": "List the caller's Following feed newest first (FR-21)",
         "operationId": "list_feed_api_v1_feed_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 1024
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_PostResponse_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/feed/latest": {
+      "get": {
+        "tags": [
+          "post"
+        ],
+        "summary": "List everyone's posts newest first, also for signed-out visitors (FR-88)",
+        "operationId": "list_latest_api_v1_feed_latest_get",
         "security": [
           {
             "BearerAuth": []
@@ -10869,6 +10956,13 @@
             "type": "string",
             "title": "Body Md"
           },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/MediaResponse"
+            },
+            "type": "array",
+            "title": "Media"
+          },
           "accepted_solution": {
             "anyOf": [
               {
@@ -10893,6 +10987,7 @@
           "reply_count",
           "solution_count",
           "body_md",
+          "media",
           "accepted_solution"
         ],
         "title": "IssueResponse"
@@ -11425,6 +11520,26 @@
         "title": "PlatformStatsResponse",
         "description": "Public platform figures shown to guests on the sign-in and sign-up pages."
       },
+      "PostCommunity": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PostCommunity",
+        "description": "The community a post belongs to, as its card names it."
+      },
       "PostCreate": {
         "properties": {
           "body": {
@@ -11533,6 +11648,16 @@
             ],
             "title": "Community Id"
           },
+          "community": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PostCommunity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ai_assisted": {
             "type": "boolean",
             "title": "Ai Assisted"
@@ -11559,6 +11684,7 @@
           "created_at",
           "edited_at",
           "community_id",
+          "community",
           "ai_assisted",
           "like_count",
           "comment_count",

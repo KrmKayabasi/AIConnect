@@ -344,6 +344,25 @@ it('saves a new cover together with the text and removes it again', async () => 
   expect(apiFetch).not.toHaveBeenCalledWith('/media/media1', { method: 'DELETE' });
 });
 
+it('takes a cover that is dropped or pasted on the editor', async () => {
+  upload.mockResolvedValue({ id: 'media1', url: 'https://files.test/media1.png' });
+  vi.mocked(apiFetch).mockImplementation(async (path) =>
+    path.endsWith('/posts') || path.endsWith('/members')
+      ? empty
+      : { ...detail, my_role: 'admin', joined_by_me: true, cover_image_url: null },
+  );
+  openPage();
+  fireEvent.click(await button('Edit community'));
+  fireEvent.drop(screen.getByRole('region', { name: 'Edit Atlas' }), {
+    dataTransfer: { types: ['Files'], files: [picture('robot.png')] },
+  });
+  await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+  fireEvent.paste(document.body, {
+    clipboardData: { types: ['Files'], files: [picture('kite.png')], getData: () => '' },
+  });
+  await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+});
+
 it('deletes an uploaded cover when the edit is cancelled', async () => {
   upload.mockResolvedValue({ id: 'media1', url: 'https://files.test/media1.png' });
   vi.mocked(apiFetch).mockImplementation(async (path) =>

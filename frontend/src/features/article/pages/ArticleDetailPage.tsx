@@ -14,7 +14,7 @@ import {
   ShareIcon,
 } from '@/components/ui';
 import { useAuth, useProfile } from '@features/account';
-import { FollowButton, ShareDialog, useFollowToggle } from '@features/feed';
+import { FollowButton, mediaImageUrls, ShareDialog, useFollowToggle } from '@features/feed';
 import { ApiError } from '@shared/api/client';
 import type { UserSummary } from '@/types/feed';
 import type { PublicProfileResponse } from '@/types/account';
@@ -26,7 +26,6 @@ import { useArticle } from '../hooks/articleQueries';
 import { useArticleOutline } from '../hooks/useArticleOutline';
 import {
   articleEditPath,
-  articleImageUrls,
   articleListFilterPath,
   articlePath,
   formatArticleEditedTooltip,
@@ -268,7 +267,7 @@ export function ArticleDetailPage() {
             <MarkdownContent
               content={article.body_md}
               className="aic-article-detail-body"
-              imageUrls={articleImageUrls(article.media)}
+              imageUrls={mediaImageUrls(article.media)}
             />
           </div>
 

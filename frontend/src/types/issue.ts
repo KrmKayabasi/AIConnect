@@ -1,5 +1,5 @@
 import type { TagResponse } from '@/types/article';
-import type { UserSummary } from '@/types/feed';
+import type { MediaResponse, UserSummary } from '@/types/feed';
 
 export type IssueStatus = 'open' | 'closed';
 
@@ -32,6 +32,8 @@ export interface SolutionResponse {
 
 export interface IssueResponse extends IssueSummary {
   body_md: string;
+  /** Uploaded images, written in the text as `![…](media:<id>)`; each url expires. */
+  media: MediaResponse[];
   accepted_solution: SolutionResponse | null;
 }
 

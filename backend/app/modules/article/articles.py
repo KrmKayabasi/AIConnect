@@ -17,10 +17,10 @@ from app.modules.account.schemas import UserResponse
 from app.modules.account.service import get_public_users
 from app.modules.post import (
     MediaNotUsable,
-    article_media,
-    article_media_keys,
-    attach_article_media,
+    attach_document_media,
     build_user_summaries,
+    document_media,
+    document_media_keys,
 )
 from app.modules.post.schemas import UserSummary
 from app.modules.post.service import delete_media_objects
@@ -53,7 +53,7 @@ def _detail(db: Session, article: Article, viewer: UserResponse) -> ArticleRespo
     return ArticleResponse(
         **_metadata(article, author),
         body_md=article.body_md,
-        media=article_media(db, [article.id]).get(article.id, []),
+        media=document_media(db, "article", [article.id]).get(article.id, []),
     )
 
 
@@ -64,8 +64,8 @@ def _use_images(db: Session, article: Article) -> list[str]:
     try:
         if len(media_ids) > limit:
             raise MediaNotUsable(f"An article can have at most {limit} uploaded images.")
-        return attach_article_media(
-            db, owner_id=article.author_id, article_id=article.id, media_ids=media_ids
+        return attach_document_media(
+            db, "article", article.id, owner_id=article.author_id, media_ids=media_ids
         )
     except MediaNotUsable as exc:
         db.rollback()  # the article row is already flushed
@@ -181,7 +181,7 @@ def delete_article(db: Session, user: UserResponse, article_id: uuid.UUID) -> No
         ensure_author(article.author_id, user)
         was_published = article.status == ArticleStatus.PUBLISHED
         deleted_id = article.id
-        object_keys = article_media_keys(db, deleted_id)
+        object_keys = document_media_keys(db, "article", deleted_id)
         db.delete(article)
         if was_published:
             record_event(
@@ -210,7 +210,7 @@ def _summaries(db: Session, viewer_id: uuid.UUID, rows: Sequence[Article]) -> li
     if not rows:
         return []
     authors = build_user_summaries(db, viewer_id, [row.author_id for row in rows])
-    images = article_media(db, [row.id for row in rows])
+    images = document_media(db, "article", [row.id for row in rows])
     return [
         ArticleSummary(
             **_metadata(row, authors[row.author_id]),

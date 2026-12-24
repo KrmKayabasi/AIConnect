@@ -185,6 +185,13 @@ def is_available(db: Session, community_id: uuid.UUID) -> bool:
     return community is not None and community.status == CommunityStatus.APPROVED
 
 
+def approved_names(db: Session, community_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """Names of the approved communities among `community_ids` (post cards)."""
+    with _reading():
+        communities = repository.approved_by_ids(db, list(dict.fromkeys(community_ids)))
+    return {community.id: community.name for community in communities}
+
+
 # --- Search documents (WBS-9.1) ----------------------------------------------------------
 
 
@@ -626,6 +633,7 @@ def archive_community(
                 entity_id=community.id,
             )
             db.flush()
+            post_service.schedule_community_feed_refresh(db, community.id)
         elif community.status != CommunityStatus.ARCHIVED:
             raise ConflictError("Only an approved community can be archived.")
         db.commit()
@@ -648,6 +656,8 @@ def join_community(
         if membership is None:  # pragma: no cover - the insert or the conflict row exists
             raise ServiceUnavailableError(_UNAVAILABLE)
         result = _membership_response(membership)
+        if created:
+            post_service.schedule_feed_refresh(db, [user.id])
         db.commit()
     return result, created
 
@@ -668,6 +678,7 @@ def leave_community(db: Session, *, user: UserResponse, community_id: uuid.UUID)
                     "The last community admin cannot leave. Promote another member first."
                 )
             repository.delete_membership(db, community.id, user.id)
+            post_service.schedule_feed_refresh(db, [user.id])
         db.commit()
 
 
@@ -742,6 +753,7 @@ def remove_member(
         if membership.role == CommunityRole.ADMIN:
             raise ConflictError("Demote a community admin before removing them.")
         repository.delete_membership(db, community.id, member_id)
+        post_service.schedule_feed_refresh(db, [member_id])
         db.commit()
 
 
@@ -762,6 +774,7 @@ def delete_community(db: Session, *, user: UserResponse, community_id: uuid.UUID
             CommunityStatus.ARCHIVED,
         }
         deleted_id = community.id
+        post_service.schedule_community_feed_refresh(db, deleted_id)
         repository.delete_community(db, deleted_id)
         if should_emit_delete:
             record_event(
