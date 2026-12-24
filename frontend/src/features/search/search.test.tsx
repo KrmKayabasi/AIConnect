@@ -347,6 +347,23 @@ describe('Search page (/search)', () => {
     expect(screen.queryByRole('listbox', { name: 'Search suggestions' })).not.toBeInTheDocument();
   });
 
+  it('closes the suggestions when Tab leaves the search, not while it moves inside', async () => {
+    window.localStorage.setItem('aic.search.recent', JSON.stringify(['lora rank']));
+    installApi(() => jsonResponse(page([])));
+    renderApp(['/']);
+
+    const form = await screen.findByRole('search', { name: 'Site search' });
+    const input = within(form).getByRole('combobox', { name: 'Search' });
+    act(() => input.focus());
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+
+    act(() => within(form).getByRole('button', { name: 'Clear all' }).focus());
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+
+    act(() => screen.getByRole('button', { name: /^Account menu\b/ }).focus());
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('sets `type` from the tabs and searches that type only', async () => {
     const { searches } = installApi(() => jsonResponse(page([makeHit()])));
     const router = renderApp(['/search?q=retrieval']);

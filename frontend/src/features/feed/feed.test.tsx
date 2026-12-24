@@ -20,6 +20,7 @@ vi.mock('./api/feedApi', async (importOriginal) => {
 const uploadMedia = vi.mocked(feedApi.uploadMedia);
 const createPost = vi.mocked(feedApi.createPost);
 const deleteMedia = vi.mocked(feedApi.deleteMedia);
+import { LockedMediaStrip } from './components/MediaStrip';
 import { PostMedia } from './components/PostMedia';
 import { ProfileCard } from './components/ProfileCard';
 import { UserList } from './components/UserList';
@@ -658,6 +659,32 @@ describe('Post media (08)', () => {
     fireEvent.error(container.querySelector('video') as HTMLVideoElement);
     expect(screen.getByRole('group', { name: 'Media unavailable' })).toHaveTextContent(
       "Video couldn't load",
+    );
+  });
+});
+
+describe('Posts that mix images and a video', () => {
+  it.each([
+    ['image', 'video', "Video couldn't load"],
+    ['video', 'image', "Image couldn't load"],
+  ] as const)('names the file that failed, not the first one (%s first)', (first, failed, text) => {
+    const { container } = render(
+      <PostMedia media={[media('a', first), media('b', failed)]} ownerLabel="Mira Chen's post" />,
+    );
+
+    fireEvent.error(container.querySelector(failed === 'video' ? 'video' : 'img') as HTMLElement);
+    expect(screen.getByRole('group', { name: 'Media unavailable' })).toHaveTextContent(text);
+  });
+
+  it.each([
+    [['image', 'video', 'image'], '2 images and 1 video'],
+    [['video', 'image'], '1 image and 1 video'],
+    [['video'], '1 video'],
+    [['image', 'image'], '2 images'],
+  ] as const)('counts both kinds in edit mode: %j', (kinds, label) => {
+    render(<LockedMediaStrip media={kinds.map((kind, i) => media(`m${i}`, kind))} />);
+    expect(screen.getByText(/can't be changed after posting/)).toHaveTextContent(
+      `${label} · can't be changed after posting`,
     );
   });
 });

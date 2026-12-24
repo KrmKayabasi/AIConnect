@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ClockIcon } from '@/components/ui';
-import { clearRecentSearches, rememberSearch } from '../utils/recentSearches';
+import { clearRecentSearches, rememberSearch } from '@shared/utils/recentSearches';
 import { buildSearchUrl } from '../utils/searchState';
 
 /** The searches made in this browser, each a link that runs it again. */

@@ -178,20 +178,28 @@ export function MediaStrip({ items, onCancel, onRetry, onRemove, onMove }: Media
   );
 }
 
+/** "2 images", "1 video" or "2 images and 1 video". */
+function describeMedia(media: MediaResponse[]): string {
+  const videos = media.filter((item) => item.kind === 'video').length;
+  return [
+    { count: media.length - videos, noun: 'image' },
+    { count: videos, noun: 'video' },
+  ]
+    .filter(({ count }) => count > 0)
+    .map(({ count, noun }) => `${count} ${noun}${count === 1 ? '' : 's'}`)
+    .join(' and ');
+}
+
 /** Published media in edit mode: shown, not changeable. */
 export function LockedMediaStrip({ media }: { media: MediaResponse[] }) {
   if (media.length === 0) {
     return null;
   }
-  const label =
-    media[0]?.kind === 'video'
-      ? '1 video'
-      : `${media.length} image${media.length === 1 ? '' : 's'}`;
   return (
     <div className="d-flex flex-column gap-2">
       <div className="aic-locked-note">
         <LockIcon size={13} strokeWidth={2.5} />
-        {label} · can&apos;t be changed after posting
+        {describeMedia(media)} · can&apos;t be changed after posting
       </div>
       <ul className="aic-media-strip is-locked" aria-label="Published media">
         {media.map((item, index) => (

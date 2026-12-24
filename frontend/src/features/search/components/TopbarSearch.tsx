@@ -20,7 +20,11 @@ import {
   type SearchUrlState,
 } from '../utils/searchState';
 import { HighlightedText } from './HighlightedText';
-import { clearRecentSearches, rememberSearch, useRecentSearches } from '../utils/recentSearches';
+import {
+  clearRecentSearches,
+  rememberSearch,
+  useRecentSearches,
+} from '@shared/utils/recentSearches';
 
 export interface TopbarSearchProps {
   icon: ReactNode;
@@ -343,6 +347,15 @@ function TopbarSearchForm({ current, icon, className }: TopbarSearchFormProps) {
       aria-label="Site search"
       className={className}
       onSubmit={handleSubmit}
+      onBlur={(event) => {
+        // Tab moved on. Clicks are handled above: Safari gives a clicked button no focus, so
+        // without a next element the focus may still be going to a control in the list.
+        const next = event.relatedTarget;
+        if (next && !event.currentTarget.contains(next)) {
+          setOpen(false);
+          setActive(-1);
+        }
+      }}
     >
       {icon}
       <input

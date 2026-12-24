@@ -24,6 +24,7 @@ export interface PostMediaProps {
  */
 export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostMediaProps) {
   const [status, setStatus] = useState<'ok' | 'refreshing' | 'failed'>('ok');
+  const [failedKind, setFailedKind] = useState<MediaResponse['kind']>('image');
   const [viewerAt, setViewerAt] = useState<number | null>(null);
   const refreshedOnce = useRef(false);
 
@@ -46,10 +47,11 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
     }
   };
 
-  const handleError = () => {
+  const handleError = (kind: MediaResponse['kind']) => {
     if (status === 'refreshing') {
       return;
     }
+    setFailedKind(kind);
     if (!refreshedOnce.current) {
       refreshedOnce.current = true;
       void refresh();
@@ -79,7 +81,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
     return (
       <div className={`${classes} aic-media-state`} role="group" aria-label="Media unavailable">
         <AlertIcon />
-        <span>{media[0]?.kind === 'video' ? "Video couldn't load" : "Image couldn't load"}</span>
+        <span>{failedKind === 'video' ? "Video couldn't load" : "Image couldn't load"}</span>
         <button
           type="button"
           className="btn btn-link btn-sm p-0 fw-semibold"
@@ -108,7 +110,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
           src={media[0].url}
           label={`Video in ${ownerLabel}`}
           onLoaded={handleLoad}
-          onError={handleError}
+          onError={() => handleError('video')}
         />
       </div>
     );
@@ -132,7 +134,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
             alt={`Image 1 of 1 in ${ownerLabel}`}
             loading="lazy"
             onLoad={handleLoad}
-            onError={handleError}
+            onError={() => handleError('image')}
           />
         </button>
         {viewer}
@@ -166,7 +168,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
                   tabIndex={-1}
                   aria-hidden="true"
                   onLoadedData={handleLoad}
-                  onError={handleError}
+                  onError={() => handleError(item.kind)}
                 />
                 <span className="aic-media-play" aria-hidden="true">
                   <PlayIcon size={16} filled />
@@ -178,7 +180,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
                 alt={`Image ${index + 1} of ${count} in ${ownerLabel}`}
                 loading="lazy"
                 onLoad={handleLoad}
-                onError={handleError}
+                onError={() => handleError(item.kind)}
               />
             )}
           </button>

@@ -542,6 +542,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
 
     render(<TestAppShell initialEntries={['/']} />);
 
+    window.localStorage['aic.search.recent'] = '["lora rank"]';
     fireEvent.click(await screen.findByRole('button', { name: /^Account menu\b/ }));
     const logoutButton = screen.getByRole('menuitem', { name: 'Log out' });
     fireEvent.click(logoutButton);
@@ -551,6 +552,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     expect(getAccessToken()).toBeNull();
     expect(screen.queryByText('Session expired')).not.toBeInTheDocument();
     expect(setItemSpy).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem('aic.search.recent')).toBeNull();
   });
 
   it('does not trap users in a redirect loop on public routes after session expiration', async () => {

@@ -11,7 +11,7 @@ import { RecentSearches } from '../components/RecentSearches';
 import { SearchResultRow } from '../components/SearchResultRow';
 import { SearchTypeTabs } from '../components/SearchTypeTabs';
 import { isSearchUnavailable, useSearch } from '../hooks/searchQueries';
-import { useRecentSearches } from '../utils/recentSearches';
+import { useRecentSearches } from '@shared/utils/recentSearches';
 import {
   buildSearchUrl,
   dedupeHits,
