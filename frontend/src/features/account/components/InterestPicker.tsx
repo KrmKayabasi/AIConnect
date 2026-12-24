@@ -1,7 +1,6 @@
-import { Constellation } from './Constellation';
 import { useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ErrorAlert, PendingLabel } from '@/components/ui';
+import { CheckIcon, ErrorAlert, PendingLabel } from '@/components/ui';
 import type { InterestTag, PublicProfileResponse } from '@/types/account';
 import { MAX_INTEREST_TAGS } from '@shared/utils/validators';
 import { updateMe } from '../api/accountApi';
@@ -10,7 +9,6 @@ import { profileQueryKey } from '../hooks/useProfile';
 import { useTags } from '../hooks/useTags';
 
 export interface InterestPickerProps {
-  onExplore?: (tag?: InterestTag) => void;
   username: string;
   interests: InterestTag[];
   onSaved: () => void;
@@ -19,13 +17,7 @@ export interface InterestPickerProps {
 }
 
 /** Picks interest tags in place and saves them to the profile (FR-06). */
-export function InterestPicker({
-  username,
-  interests,
-  onSaved,
-  onCancel,
-  onExplore,
-}: InterestPickerProps) {
+export function InterestPicker({ username, interests, onSaved, onCancel }: InterestPickerProps) {
   const queryClient = useQueryClient();
   const tagsQuery = useTags();
   const titleId = useId();
@@ -38,7 +30,6 @@ export function InterestPicker({
     picked.size === interests.length && interests.every((tag) => picked.has(tag.id));
 
   const toggle = (tagId: string) => {
-    onExplore?.(picked.has(tagId) ? undefined : tagsQuery.data?.find((t) => t.id === tagId));
     setPicked((current) => {
       const next = new Set(current);
       if (!next.delete(tagId)) {
@@ -86,20 +77,30 @@ export function InterestPicker({
           onRetry={() => void tagsQuery.refetch()}
           isRetrying={tagsQuery.isRefetching}
         />
-      ) : tagsQuery.data ? (
-        <Constellation
-          tags={tagsQuery.data}
-          picked={picked}
-          disabled={(id) => saving || (!picked.has(id) && atLimit)}
-          toggle={toggle}
-        />
       ) : (
         <div
-          className="aic-skeleton rounded-4"
-          style={{ height: '16rem' }}
-          aria-busy="true"
-          aria-label="Loading interests"
-        />
+          className="aic-interest-picker-topics"
+          role="group"
+          aria-labelledby={titleId}
+          aria-busy={tagsQuery.isPending || undefined}
+        >
+          {(tagsQuery.data ?? []).map((tag) => {
+            const on = picked.has(tag.id);
+            return (
+              <button
+                key={tag.id}
+                type="button"
+                className="aic-chip"
+                aria-pressed={on}
+                disabled={saving || (!on && atLimit)}
+                onClick={() => toggle(tag.id)}
+              >
+                {on ? <CheckIcon size={14} aria-hidden="true" /> : null}
+                {tag.name}
+              </button>
+            );
+          })}
+        </div>
       )}
 
       <div className="aic-interest-picker-foot">

@@ -1,11 +1,9 @@
 @import './motion/vista';
 @import './motion/library';
-@import './motion/planet';
+@import './motion/cover';
 @import './motion/discovery';
 
-.studio-close,
-.save-item,
-.reader-open {
+.save-item {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -16,68 +14,22 @@
   border: 0;
   background: transparent;
   border-radius: 2rem;
-  color: var(--aic-text-2);
+  color: var(--aic-muted);
   font-size: 0.82rem;
   font-weight: 600;
   transition:
     background 0.2s,
-    transform 0.28s var(--spring),
     color 0.2s;
   &:hover,
   &[aria-pressed='true'] {
     color: var(--aic-accent-on-soft);
     background: var(--aic-accent-soft);
   }
-  &:hover {
-    transform: translateY(-2px);
-  }
-  &:active {
-    transform: scale(0.94);
-  }
 }
-.reader-open {
-  background: var(--aic-panel);
-  padding-inline: 0.7rem;
-}
-body:has(.studio-dialog[open]) {
-  overflow: hidden;
-}
-.studio-dialog {
-  margin: auto;
-  position: fixed;
-  padding: 0;
-  border: none;
-  inset: 0;
-  border-radius: 1.5rem;
-  background: var(--aic-bg);
-  color: var(--aic-text);
-  box-shadow:
-    0 30px 90px -18px #06092c80,
-    0 0 0 1px #acbaff45;
-  max-width: calc(100vw - 1.5rem);
-  max-height: 90dvh;
-  width: 29rem;
-  overscroll-behavior: contain;
-  &[open] {
-    animation: studio-pop 0.36s cubic-bezier(0.21, 1.2, 0.38, 1);
-  }
-  &::backdrop {
-    background: #080e2c70;
-    backdrop-filter: blur(9px);
-  }
-}
+
 @keyframes studio-pop {
   from {
     opacity: 0;
     transform: translateY(15px) scale(0.94);
   }
-}
-.studio-surface {
-  position: relative;
-}
-.studio-close {
-  position: absolute;
-  right: 0.85rem;
-  top: 0.85rem;
-  z-index: 1;
 }

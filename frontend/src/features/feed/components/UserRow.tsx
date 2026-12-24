@@ -1,4 +1,3 @@
-import { CommonGround } from '@features/account';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/ui';
 import type { UserSummary } from '@/types/feed';
@@ -10,14 +9,13 @@ export interface UserRowProps {
   user: UserSummary;
   /** The signed-in member's own row says "You" instead of offering Follow. */
   isViewer?: boolean;
-  compare?: boolean;
 }
 
 /**
  * One member in a list: avatar, name, handle and Follow. The row stays after a follow and shows
  * "Following", as on X, so a mis-click is easy to undo.
  */
-export function UserRow({ user, isViewer = false, compare }: UserRowProps) {
+export function UserRow({ user, isViewer = false }: UserRowProps) {
   const displayName = user.display_name || user.username;
   const follow = useFollowToggle({
     userId: user.id,
@@ -40,7 +38,6 @@ export function UserRow({ user, isViewer = false, compare }: UserRowProps) {
           {displayName}
         </Link>
         <span className="aic-user-row-handle">@{user.username}</span>
-        {compare && <CommonGround name={user.username} following={follow.followed} rail />}
       </div>
       <div className="aic-user-row-action">
         {isViewer ? (

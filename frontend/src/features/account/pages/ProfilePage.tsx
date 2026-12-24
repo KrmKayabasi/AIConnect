@@ -1,5 +1,3 @@
-import { CommonGround } from '../components/CommonGround';
-import { ProfilePlanet } from '@/components/studio/ProfilePlanet';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
@@ -171,7 +169,7 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
           </div>
         ) : null}
 
-        <header className="aic-profile-head">
+        <header className={`aic-profile-head ${profile ? 'is-cover' : ''}`.trim()}>
           {profile || isOwn || loadFailed ? (
             <>
               <Avatar name={displayName} src={avatarUrl} size="lg" tone="accent" />
@@ -183,7 +181,6 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
                     {isOwn ? ' · Your profile' : ' · Member profile'}
                   </span>
                 </div>
-                {profile && <ProfilePlanet key={profile.id} profile={profile} editable={isOwn} />}
               </div>
             </>
           ) : (
@@ -197,9 +194,6 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
             </div>
           )}
         </header>
-        {profile && !isOwn && (
-          <CommonGround key={profile.id} name={username} following={profile.followed_by_me} />
-        )}
 
         <nav className="aic-tabs" aria-label="Profile sections">
           {tabs.map((tab) => (

@@ -773,7 +773,7 @@
   align-items: center;
   gap: 0.5rem 1rem;
 
-  > .aic-select-pill {
+  > .aic-articles-tag {
     margin-left: auto;
   }
 
@@ -781,10 +781,16 @@
     flex-wrap: nowrap;
     border-bottom: 1px solid var(--aic-line);
 
-    > .aic-select-pill {
+    > .aic-articles-tag {
       order: 1;
     }
   }
+}
+
+.aic-articles-tag select {
+  width: auto;
+  max-width: 16rem;
+  field-sizing: content;
 }
 
 .aic-topic-tabs {

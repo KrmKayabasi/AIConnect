@@ -1,6 +1,4 @@
 import { useArticleArrival } from '../hooks/useArticleTransition';
-import { QuoteTool } from '@/components/studio/QuoteTool';
-import { Reader } from '@/components/studio/Reader';
 import { SaveButton } from '@/components/studio/SaveButton';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -195,14 +193,6 @@ export function ArticleDetailPage() {
               </Link>
             </>
           ) : null}
-          <Reader
-            key={article.id}
-            author={authorName}
-            imageUrls={articleImageUrls(article.media)}
-            title={article.title}
-            content={article.body_md}
-            byline={authorName + ' · ' + minutes + ' min read'}
-          />
         </nav>
 
         {deleteError ? (
@@ -274,7 +264,6 @@ export function ArticleDetailPage() {
             </div>
           </header>
 
-          <QuoteTool title={article.title} author={authorName} root={bodyRef} />
           <div ref={bodyRef}>
             <MarkdownContent
               content={article.body_md}
@@ -314,7 +303,7 @@ export function ArticleDetailPage() {
                     aria-current={outline.activeId === item.id ? 'location' : undefined}
                     onClick={(event) => {
                       event.preventDefault();
-                      document.getElementById(item.id)?.scrollIntoView({ block: 'start' });
+                      outline.goTo(item.id);
                       history.replaceState(null, '', `#${item.id}`);
                     }}
                   >

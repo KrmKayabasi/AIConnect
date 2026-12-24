@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { StudioProvider } from './StudioProvider';
 import { HomeVista } from './HomeVista';
 import { SaveButton } from './SaveButton';
-import { Reader } from './Reader';
 import { loadEntries, Studio } from './studio';
 import { useContext } from 'react';
 
@@ -108,25 +107,6 @@ it('reports a session-only bookmark when storage is denied', () => {
   });
   click('Save issue');
   expect(screen.getByText('Saved in this tab only')).toBeVisible();
-});
-it('retains reader preferences and renders Markdown in the reading view', () => {
-  render(
-    <Reader
-      title="Model notes"
-      content="**Result** ![Graph](media:123)"
-      imageUrls={{ 'media:123': 'https://example.org/chart.png' }}
-      byline="Orbit"
-    />,
-  );
-  click('Reader');
-  expect(screen.getByText('Result').tagName).toBe('STRONG');
-  expect(screen.getByAltText('Graph')).toHaveAttribute('src', 'https://example.org/chart.png');
-  click('A+ Increase text size');
-  click('Serif');
-  click('Close');
-  click('Reader');
-  expect(screen.getByRole('article')).toHaveStyle({ fontSize: '1.25rem' });
-  expect(button('Serif')).toHaveAttribute('aria-pressed', 'false');
 });
 
 it('rotates the scenery at five seconds without manual controls', () => {
