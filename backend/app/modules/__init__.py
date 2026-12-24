@@ -91,6 +91,11 @@ MODULES: tuple[ModuleInfo, ...] = (
         tag="notification",
         description="Event-driven notifications, WebSocket delivery, and unread counts (D-13).",
     ),
+    ModuleInfo(
+        name="saved",
+        tag="saved",
+        description="Posts, articles and issues a member saved for later.",
+    ),
 )
 
 

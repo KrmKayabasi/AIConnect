@@ -68,6 +68,11 @@ erDiagram
     ai_requests ||--o{ ai_suggestions : produces
     posts |o--o{ ai_suggestions : "published as"
 
+    users ||--o{ saved_items : saves
+    posts |o--o{ saved_items : "saved as"
+    articles |o--o{ saved_items : "saved as"
+    issues |o--o{ saved_items : "saved as"
+
     roles {
         smallint id PK
         varchar name UK "member | admin"
@@ -277,6 +282,14 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
+    saved_items {
+        uuid id PK
+        uuid user_id FK
+        uuid post_id FK "nullable; exactly one of the three is set"
+        uuid article_id FK "nullable"
+        uuid issue_id FK "nullable"
+        timestamptz created_at
+    }
 ```
 
 ## Table ownership
@@ -292,8 +305,9 @@ Package names are the ones fixed by the backend skeleton (WBS-2.3). The Search (
 | Community (D-09) | `community` | `communities`, `community_memberships` |
 | Notification (D-13, optional) | `notification` | `notifications` |
 | AI Assistant (D-12) | `ai_assistant` | `ai_requests`, `ai_request_media`, `ai_suggestions` |
+| Saved items (addition, not in the requirements specification) | `saved` | `saved_items` |
 
-22 tables, each listed once.
+23 tables, each listed once.
 
 ## Constraints and indexes
 
@@ -407,6 +421,9 @@ The Project Plan describes groups; the Community module with community admins re
 | `ai_suggestions` | `resulting_post_id → posts.id ON DELETE SET NULL`; `CHECK (resulting_post_id IS NULL OR status IN ('accepted', 'edited'))` | Links an accepted or edited suggestion to the post the user published. Deleting the post keeps the suggestion. |
 | `ai_suggestions` | `used_at timestamptz` nullable | Single-use guard: set when the suggestion is published through a Post write. Kept separate from `resulting_post_id` (which is nulled on post deletion) so reuse stays blocked even after the resulting post is deleted. |
 | `ai_suggestions` | `INDEX (request_id)` | Suggestions of a request. |
+| `saved_items` | `CHECK (num_nonnulls(post_id, article_id, issue_id) = 1)` | A row points at exactly one post, article or issue. |
+| `saved_items` | `UNIQUE (user_id, post_id)`, `UNIQUE (user_id, article_id)`, `UNIQUE (user_id, issue_id)` | A user saves an item once. `NULL`s do not collide, so each constraint guards its own kind. |
+| `saved_items` | `INDEX (user_id, created_at DESC, id DESC)`; `INDEX (post_id)`, `INDEX (article_id)`, `INDEX (issue_id)` | A user's list, newest first; deleting the content. |
 
 ## Feed query
 
@@ -434,10 +451,10 @@ Redis caching of feed pages (WBS-5.4) sits on top of this query and does not cha
 
 | Deleted row | Effect |
 |---|---|
-| User (account deletion) | Cascades to their posts, media rows, follows in both directions, likes, articles, issues, solutions, memberships, interests, notifications (as recipient or actor) and AI requests with their suggestions. Before deleting the row, the Account service asks the Post and Issue modules to delete the user's comments and issue replies (the comment rule below), and the Post and AI modules to remove the user's MinIO objects (avatar, media). Communities the user requested stay (`requested_by` becomes `NULL`). If the user was the last community admin of an approved community, the Community service first makes the longest-standing remaining member (earliest `community_memberships.created_at`) a community admin, or archives the community when no other member is left. The database blocks the user delete if a live comment or reply would lose its author. |
-| Post | Cascades to its media rows, likes and all its comments; `ai_suggestions.resulting_post_id` becomes `NULL`. The Post service deletes the media objects from MinIO. |
+| User (account deletion) | Cascades to their posts, media rows, follows in both directions, likes, articles, issues, solutions, memberships, interests, saved items, notifications (as recipient or actor) and AI requests with their suggestions. Before deleting the row, the Account service asks the Post and Issue modules to delete the user's comments and issue replies (the comment rule below), and the Post and AI modules to remove the user's MinIO objects (avatar, media). Communities the user requested stay (`requested_by` becomes `NULL`). If the user was the last community admin of an approved community, the Community service first makes the longest-standing remaining member (earliest `community_memberships.created_at`) a community admin, or archives the community when no other member is left. The database blocks the user delete if a live comment or reply would lose its author. |
+| Post | Cascades to its media rows, likes, members' saved items for it and all its comments; `ai_suggestions.resulting_post_id` becomes `NULL`. The Post service deletes the media objects from MinIO. |
 | Comment / issue reply | With no replies below it: the row is deleted. With replies: `body` and `author_id` are set to `NULL` and `deleted_at` is set, and the thread shows "[deleted]" in its place; the replies stay. |
-| Article / issue | Cascades to its tag links; an issue also takes its replies and solutions, an article its media rows. The Article service deletes the media objects from MinIO. |
+| Article / issue | Cascades to its tag links and members' saved items for it; an issue also takes its replies and solutions, an article its media rows. The Article service deletes the media objects from MinIO. |
 | Community (deleted by a platform administrator) | Cascades to its memberships, its community posts and its cover. The Community service deletes the media objects from MinIO. |
 | Tag | Cascades to its article, issue and interest links. |
 | Topic / role | Blocked (`RESTRICT`) while still referenced. |
@@ -471,4 +488,4 @@ These rules depend on application state or on several tables, so the services en
 - [ ] **Reviewer — Ali Mert Kaya:** relationships, cardinalities and delete behavior approved in the PR.
 - [x] Every table has exactly one owning module ([Table ownership](#table-ownership)).
 - [x] Models in `backend/app/modules/<module>/models.py` match the columns, constraints and indexes above (after WBS-2.3 is merged).
-- [x] `alembic revision --autogenerate` run locally detects all 22 tables; the generated file is not committed.
+- [x] `alembic revision --autogenerate` run locally detects all 23 tables; the generated file is not committed.

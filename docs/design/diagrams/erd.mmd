@@ -87,6 +87,13 @@ erDiagram
       uuid author_id FK
       boolean is_accepted
     }
+    saved_items {
+      uuid id PK
+      uuid user_id FK
+      uuid post_id FK
+      uuid article_id FK
+      uuid issue_id FK
+    }
     communities {
       uuid id PK
       uuid requested_by FK
@@ -158,3 +165,7 @@ erDiagram
     media ||--o{ ai_request_media : "input to"
     ai_requests ||--o{ ai_suggestions : produces
     posts |o--o{ ai_suggestions : "published as"
+    users ||--o{ saved_items : saves
+    posts |o--o{ saved_items : "saved as"
+    articles |o--o{ saved_items : "saved as"
+    issues |o--o{ saved_items : "saved as"
