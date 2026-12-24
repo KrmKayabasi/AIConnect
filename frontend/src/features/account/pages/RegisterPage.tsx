@@ -1,3 +1,4 @@
+import { markRegistered } from '../firstVisit';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
@@ -139,7 +140,8 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
       if (onSubmitRegister) {
         await onSubmitRegister(payload);
       } else {
-        await register(payload);
+        const member = await register(payload);
+        markRegistered(member.id);
       }
       navigate('/login', {
         replace: true,

@@ -52,7 +52,13 @@ export function AccountMenu({ user, isLoggingOut, onLogout }: AccountMenuProps) 
             <ProfileIcon size={18} />
             View profile
           </Link>
-          <Link role="menuitem" to="/welcome?tour=1" className="aic-menu-item" onClick={close}>
+          <Link
+            role="menuitem"
+            to="/"
+            state={{ homeTour: true }}
+            className="aic-menu-item"
+            onClick={close}
+          >
             <ExploreIcon size={18} /> Welcome tour
           </Link>
           <Link role="menuitem" to="/settings" className="aic-menu-item" onClick={close}>

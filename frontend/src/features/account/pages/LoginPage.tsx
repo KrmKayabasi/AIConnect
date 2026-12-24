@@ -1,3 +1,4 @@
+import { consumeFirstVisit } from '../firstVisit';
 import { takePilot } from '@/components/motion/journeys';
 import { LoginRejected } from '@/components/motion/authReaction';
 import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -153,10 +154,6 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     apiFieldErrors.password ??
     (hasAttemptedSubmit || touched.password ? clientErrors.password : null);
 
-  const defaultLoginHandler = async (payload: LoginRequest) => {
-    await login(payload);
-  };
-
   const submitLogin = async () => {
     if (submittingRef.current || isRateLimited) {
       return;
@@ -187,13 +184,13 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     };
 
     try {
-      const handler = onSubmitLogin ?? defaultLoginHandler;
       const flight = redirectTarget === '/' ? takePilot() : undefined;
-      await handler(payload);
+      const member = await (onSubmitLogin ?? login)(payload);
+      const firstVisit = member && consumeFirstVisit(member.id);
       setLatchedAuthExpired(false);
       clearSessionExpired();
-      navigate(redirectTarget, { replace: true });
-      flight?.();
+      navigate(firstVisit ? '/welcome?tour=1' : redirectTarget, { replace: true });
+      if (!firstVisit) flight?.();
     } catch (error) {
       const parsed = parseAccountApiError(error);
       const nextFieldErrors: LoginFieldErrors = {};

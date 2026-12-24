@@ -24,12 +24,14 @@ export function Mascot({
   greeting,
   workspace,
   mail,
+  wave = false,
 }: {
   hidden: boolean;
   failures: number;
   greeting?: string;
   workspace?: string;
   mail?: boolean;
+  wave?: boolean;
 }) {
   const desk = workspace !== undefined;
   const registration = greeting !== undefined;
@@ -38,14 +40,14 @@ export function Mascot({
   const [ready, setReady] = useState(false);
   const [cheering, setCheering] = useState(false);
   useEffect(() => {
-    if (!cheering) return;
+    if (!cheering && !wave) return;
     bot.current?.salute(true);
     const timeout = window.setTimeout(() => setCheering(false), 1750);
     return () => {
       window.clearTimeout(timeout);
       bot.current?.salute(false);
     };
-  }, [cheering, ready]);
+  }, [cheering, ready, wave]);
   useEffect(() => {
     const element = canvas.current;
     if (!element || !window.WebGL2RenderingContext) return;

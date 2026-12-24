@@ -11,6 +11,8 @@ import { EditProfilePage, type EditProfilePageProps } from './pages/EditProfileP
 import { LoginPage, type LoginPageProps } from './pages/LoginPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { RegisterPage, type RegisterPageProps } from './pages/RegisterPage';
+import { WelcomePage } from './pages/WelcomePage';
+import { consumeFirstVisit } from './firstVisit';
 import { SettingsPage, type SettingsPageProps } from './pages/SettingsPage';
 
 const AUTH_ME: UserResponse = {
@@ -69,6 +71,7 @@ function renderAccountRoutes(
   const router = createMemoryRouter(
     [
       { path: '/', element: <div>Home Feed Stub</div> },
+      { path: '/welcome', element: <WelcomePage /> },
       { path: '/register', element: <RegisterPage {...options?.registerProps} /> },
       { path: '/login', element: <LoginPage {...options?.loginProps} /> },
       { path: '/profile', element: <ProfilePage /> },
@@ -103,6 +106,39 @@ describe('WBS-4.4a account pages and forms', () => {
   });
 
   describe('RegisterPage (Sign up — FR-01, UC-01)', () => {
+    it('starts the Home tour after a successful first sign-in, even after a failed attempt', async () => {
+      vi.spyOn(accountApi, 'register').mockResolvedValueOnce(AUTH_ME);
+      vi.spyOn(accountApi, 'login')
+        .mockRejectedValueOnce(new Error('Invalid password'))
+        .mockResolvedValueOnce({
+          access_token: 'session',
+          token_type: 'bearer',
+          expires_in: 900,
+          user: AUTH_ME,
+        });
+      const router = renderAccountRoutes(['/register']);
+      const put = (name: RegExp, value: string) =>
+        fireEvent.change(screen.getByLabelText(name), { target: { value } });
+      put(/^username/i, AUTH_ME.username);
+      put(/^e-mail/i, AUTH_ME.email);
+      put(/^password/i, 'ValidPassword123');
+      put(/^confirm password/i, 'ValidPassword123');
+      fireEvent.click(screen.getByRole('button', { name: /create account/i }));
+      await screen.findByText(/Account created successfully/);
+      put(/^username or e-mail/i, AUTH_ME.email);
+      put(/^password/i, 'incorrect');
+      const submit = screen.getByRole('button', { name: /^log in$/i });
+      fireEvent.click(submit);
+      await waitFor(() => expect(submit).toBeEnabled());
+      expect(router.state.location.pathname).toBe('/login');
+      put(/^password/i, 'ValidPassword123');
+      fireEvent.click(submit);
+      fireEvent.click(await screen.findByRole('link', { name: /Start Connect/i }));
+      await screen.findByText('Home Feed Stub');
+      expect(router.state.location.state).toEqual({ homeTour: true });
+      expect(consumeFirstVisit(AUTH_ME.id)).toBe(false);
+    });
+
     it('does not render a display name field and toggles password visibility', () => {
       renderAccountRoutes(['/register']);
 

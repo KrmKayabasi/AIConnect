@@ -3,8 +3,8 @@ import { useAuth } from '../hooks/useAuth';
 
 const WHAT_YOU_CAN_DO = [
   {
-    title: 'Post results',
-    text: 'Share a chart, a clip or a quick finding with the people who follow you.',
+    title: 'Share something you love',
+    text: 'Post a discovery, a funny AI fail, a meme or a clip that made your day.',
   },
   {
     title: 'Write articles',
@@ -39,7 +39,7 @@ export function WelcomePage() {
         </h1>
         <p className="aic-auth-subtitle">
           {isAuthenticated
-            ? 'Try each activity to see the pilot at work.'
+            ? 'Try the three activities below, then let me show you around Home.'
             : 'Posts, articles and open issues from practitioners, in one place.'}
         </p>
       </header>
@@ -62,8 +62,13 @@ export function WelcomePage() {
 
       <div className="aic-welcome-actions">
         {isAuthenticated ? (
-          <Link to="/" className="btn btn-primary aic-auth-submit">
-            Back to home
+          <Link
+            to="/"
+            replace
+            state={{ homeTour: true }}
+            className="btn btn-primary aic-auth-submit"
+          >
+            Start Connect
           </Link>
         ) : (
           <>
