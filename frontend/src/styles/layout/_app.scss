@@ -1,16 +1,20 @@
 // =============================================================================
 // App shell (v5) — MainLayout.
-//   Top bar (60px, full width, one hairline under it) · left navigation (244px, or a
+//   Top bar (64px, full width, one hairline under it) · left navigation (244px, or a
 //   72px icon rail when collapsed; a drawer below lg) with one hairline on its right that
 //   meets the top bar's · light-gray canvas where pages place white cards · a bottom tab
 //   bar and a floating Create button on phones.
 // =============================================================================
 
-$aic-topbar-height: 3.75rem; // 60px
+$aic-topbar-height: 4rem; // 64px
 $aic-sidenav-width: 15.25rem; // 244px
 $aic-sidenav-rail-width: 4.5rem; // 72px
 $aic-rail-width: 19.75rem; // 316px
 $aic-tabbar-height: 3.5rem; // 56px
+
+$aic-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+$aic-nav-duration: 240ms;
+$aic-nav-exit-duration: 180ms;
 
 .aic-app {
   display: flex;
@@ -54,6 +58,11 @@ $aic-tabbar-height: 3.5rem; // 56px
     gap: 1.5rem;
     padding: 0 1.25rem;
   }
+
+  // The logo starts on the same line as the side nav icons.
+  @include media-breakpoint-up(lg) {
+    padding-left: 1.5625rem;
+  }
 }
 
 .aic-topbar-start,
@@ -91,11 +100,13 @@ $aic-tabbar-height: 3.5rem; // 56px
   }
 
   // Keep room for search and the account menu on narrow phones.
-  .aic-logo-wordmark {
-    display: none;
+  @include media-breakpoint-down(sm) {
+    .aic-logo-full {
+      display: none;
+    }
 
-    @include media-breakpoint-up(sm) {
-      display: inline;
+    .aic-logo-full + .aic-logo-mark {
+      display: block;
     }
   }
 }
@@ -105,19 +116,17 @@ $aic-tabbar-height: 3.5rem; // 56px
 .aic-logo {
   display: inline-flex;
   align-items: center;
-  gap: 0.5em;
   line-height: 1;
 }
 
+.aic-logo-full,
 .aic-logo-mark {
   display: block;
   flex-shrink: 0;
 }
 
-.aic-logo-wordmark {
-  color: var(--aic-text);
-  font-weight: 700;
-  letter-spacing: -0.035em;
+.aic-logo-full + .aic-logo-mark {
+  display: none;
 }
 
 // ---------------------------------------------------------------- account menu
@@ -171,12 +180,12 @@ $aic-tabbar-height: 3.5rem; // 56px
   align-items: center;
   gap: 0.625rem;
   min-width: 0;
-  height: 2.5rem;
-  padding: 0 1rem;
+  height: 2.75rem;
+  padding: 0 1.125rem;
   border-radius: var(--aic-radius-pill);
   background-color: var(--aic-wash);
   color: var(--aic-muted);
-  font-size: var(--aic-text-small);
+  font-size: var(--aic-text-post);
   text-decoration: none;
   @include aic-focus-ring;
 
@@ -194,6 +203,57 @@ $aic-tabbar-height: 3.5rem; // 56px
 
   @include media-breakpoint-up(md) {
     display: flex;
+  }
+}
+
+// Phones, on the search page: Back and the search box take the whole bar.
+.aic-topbar-icon.aic-topbar-back {
+  @include media-breakpoint-up(md) {
+    display: none;
+  }
+}
+
+.aic-topbar.is-search {
+  @include media-breakpoint-down(md) {
+    gap: 0.25rem;
+    padding-left: 0.25rem;
+
+    .aic-topbar-start,
+    .aic-topbar-end {
+      display: none;
+    }
+
+    .aic-topbar-search {
+      display: flex;
+      flex: 1;
+      font-size: 1rem; // below 16px iOS zooms into the field
+    }
+  }
+}
+
+// Our own Clear button instead of the browser's, which phones do not show.
+.aic-topbar-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.aic-topbar-search-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-right: -0.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--aic-text-2);
+  @include aic-focus-ring;
+
+  &:hover {
+    background-color: var(--aic-line);
+    color: var(--aic-text);
   }
 }
 
@@ -394,6 +454,8 @@ $aic-tabbar-height: 3.5rem; // 56px
   min-height: 0;
 }
 
+// Every icon sits on one vertical line, 36px from the edge, open or collapsed: only the
+// column's width and the labels change.
 .aic-sidenav {
   position: fixed;
   top: $aic-topbar-height;
@@ -402,21 +464,21 @@ $aic-tabbar-height: 3.5rem; // 56px
   z-index: 1040;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 1.5rem;
   width: $aic-sidenav-width;
-  padding: 0.75rem;
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden;
   border-right: 1px solid var(--aic-line);
   background-color: var(--aic-bg);
   transform: translateX(-100%);
-  transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1);
   visibility: hidden;
+  // Closing: stay visible until the drawer has left the screen.
+  transition:
+    transform $aic-nav-exit-duration $aic-ease-out,
+    visibility 0s linear $aic-nav-exit-duration;
 
   &.is-open {
     transform: none;
     visibility: visible;
+    transition: transform $aic-nav-duration $aic-ease-out;
   }
 
   @include media-breakpoint-up(lg) {
@@ -425,43 +487,130 @@ $aic-tabbar-height: 3.5rem; // 56px
     height: calc(100vh - #{$aic-topbar-height});
     transform: none;
     visibility: visible;
-  }
 
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
+    &,
+    &.is-open {
+      transition: width $aic-nav-duration $aic-ease-out;
+    }
   }
 }
 
-// Collapsed (desktop only): a 72px column of icons; labels stay for screen readers.
-.is-nav-collapsed {
-  .aic-sidenav {
-    width: $aic-sidenav-rail-width;
-    padding-inline: 0.75rem;
-  }
+// Scrolls on short screens, so the collapse button below it never leaves the viewport.
+.aic-sidenav-top {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-height: 0;
+  padding: 0.75rem 0.6875rem 0.75rem 0.75rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
 
-  .aic-sidenav-link,
-  .aic-sidenav-create {
-    justify-content: center;
-    width: 3rem;
-    padding: 0;
+  // Scroll instead of squashing the buttons on short screens.
+  > * {
+    flex-shrink: 0;
   }
+}
 
-  .aic-sidenav-label,
-  .aic-sidenav-heading,
-  .aic-sidenav-meta {
-    @include visually-hidden;
-  }
+.aic-sidenav-footer {
+  flex-shrink: 0;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
 
-  .aic-sidenav-group {
-    padding-top: 0.75rem;
+// Only when the column has to scroll: a line shows where the list is cut off.
+@media (max-height: 36rem) {
+  .aic-sidenav-footer {
     border-top: 1px solid var(--aic-line);
   }
 }
 
-.aic-sidenav-top {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
+.aic-sidenav-collapse {
+  margin-left: 0.25rem;
+}
+
+// Collapsed (desktop only): a 72px column of icons; labels fade out but stay for screen
+// readers.
+.is-nav-collapsed {
+  .aic-sidenav {
+    width: $aic-sidenav-rail-width;
+  }
+
+  .aic-sidenav-top {
+    scrollbar-width: none;
+  }
+
+  .aic-sidenav-label,
+  .aic-sidenav-heading {
+    opacity: 0;
+  }
+
+  // Without the bold label, the current page needs a shape of its own.
+  .aic-sidenav-link.is-active {
+    background-color: var(--aic-wash);
+  }
+
+  .aic-sidenav-group::before {
+    opacity: 1;
+  }
+
+  // Holds still on hover: a transform would drag its tooltip along.
+  .aic-sidenav .aic-sidenav-create,
+  .aic-sidenav .aic-sidenav-create:hover {
+    transform: none;
+  }
+
+  .aic-sidenav-create .aic-sidenav-label {
+    max-width: 0;
+    margin-left: 0;
+  }
+}
+
+.aic-sidenav-tip {
+  position: fixed;
+  left: calc(#{$aic-sidenav-rail-width} + 0.375rem);
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--aic-radius-md);
+  background-color: var(--aic-text);
+  color: var(--aic-bg);
+  font-size: var(--aic-text-meta);
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-0.25rem);
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms ease-out,
+    visibility 0s linear 120ms;
+}
+
+.aic-sidenav-link,
+.aic-sidenav-create,
+.aic-sidenav-collapse {
+  &:hover,
+  &:focus-visible {
+    .aic-sidenav-tip {
+      opacity: 1;
+      visibility: visible;
+      transform: none;
+      // A short delay, so sweeping across the rail doesn't flash every label.
+      transition:
+        opacity 120ms ease-out 150ms,
+        transform 120ms $aic-ease-out 150ms,
+        visibility 0s linear 150ms;
+    }
+  }
+
+  > svg {
+    transition: transform 120ms ease-out;
+  }
+
+  &:active > svg {
+    transform: scale(0.9);
+  }
 }
 
 .aic-sidenav-scrim {
@@ -470,6 +619,17 @@ $aic-tabbar-height: 3.5rem; // 56px
   z-index: 1035;
   border: 0;
   background-color: var(--aic-backdrop);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity $aic-nav-exit-duration ease-out,
+    visibility 0s linear $aic-nav-exit-duration;
+
+  &.is-open {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity $aic-nav-duration ease-out;
+  }
 
   @include media-breakpoint-up(lg) {
     display: none;
@@ -491,12 +651,13 @@ $aic-tabbar-height: 3.5rem; // 56px
   gap: 0.875rem;
   width: 100%;
   height: 3rem;
-  padding: 0 0.75rem;
+  padding: 0 0 0 0.8125rem; // icon centre lands on the 36px line
+  overflow: hidden;
   border: 0;
   border-radius: var(--aic-radius-pill);
   background: transparent;
-  color: var(--aic-text);
-  font-size: 0.9375rem;
+  color: var(--aic-text-2);
+  font-size: 1rem;
   text-align: left;
   text-decoration: none;
   white-space: nowrap;
@@ -509,6 +670,7 @@ $aic-tabbar-height: 3.5rem; // 56px
 
   // Active: bold label and a filled-weight icon, like X (no background block).
   &.is-active {
+    color: var(--aic-text);
     font-weight: 700;
 
     .aic-icon {
@@ -521,31 +683,56 @@ $aic-tabbar-height: 3.5rem; // 56px
   }
 }
 
-// X's "Post" button: the one primary action in the column.
+// The one primary action in the column. Its colour and motion come from `motion/_app.scss`.
 .aic-sidenav-create {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
+  width: 100%;
   height: 3rem;
+  margin-top: 0.875rem;
   border-radius: var(--aic-radius-pill);
-  background-color: var(--aic-text);
-  color: var(--aic-bg);
   font-size: 0.9375rem;
   font-weight: 700;
   text-decoration: none;
   @include aic-focus-ring;
 
-  &:hover {
-    background-color: var(--aic-ink-hover);
-    color: var(--aic-bg);
+  // The button is as wide as the column, so it narrows with it. The label gives up its room at
+  // the same pace, which carries the icon from beside the word to the middle of the rail.
+  .aic-sidenav-label {
+    max-width: 2.25rem;
+    margin-left: 0.5rem;
+    overflow: hidden;
+    transition:
+      max-width $aic-nav-duration $aic-ease-out,
+      margin-left $aic-nav-duration $aic-ease-out,
+      opacity 160ms ease-out;
   }
 }
 
+.aic-sidenav-label {
+  white-space: nowrap;
+  transition: opacity 160ms ease-out;
+}
+
 .aic-sidenav-group {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  margin-top: 0.875rem;
+
+  // Takes the heading's place in the rail, so the admin links don't move.
+  &::before {
+    position: absolute;
+    top: 0.5625rem;
+    right: 0.5rem;
+    left: 0.5rem;
+    border-top: 1px solid var(--aic-line);
+    content: '';
+    opacity: 0;
+    transition: opacity 160ms ease-out;
+  }
 }
 
 .aic-sidenav-heading {
@@ -554,23 +741,23 @@ $aic-tabbar-height: 3.5rem; // 56px
   color: var(--aic-muted);
   font-size: var(--aic-text-meta);
   font-weight: 600;
-}
-
-.aic-sidenav-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0 0.75rem;
-  color: var(--aic-muted);
-  font-size: var(--aic-text-meta);
   white-space: nowrap;
+  transition: opacity 160ms ease-out;
 }
 
-.aic-sidenav-dev {
-  align-self: flex-start;
-  color: var(--aic-accent-text);
-  font-weight: 500;
-  text-decoration: none;
+@media (prefers-reduced-motion: reduce) {
+  .aic-sidenav,
+  .aic-sidenav.is-open,
+  .aic-sidenav-scrim,
+  .aic-sidenav-scrim.is-open,
+  .aic-sidenav-label,
+  .aic-sidenav-heading,
+  .aic-sidenav-group::before,
+  .aic-sidenav-tip,
+  .aic-sidenav-link > svg,
+  .aic-sidenav-collapse > svg {
+    transition: none !important;
+  }
 }
 
 // ---------------------------------------------------------------- phone tab bar
@@ -589,7 +776,7 @@ $aic-tabbar-height: 3.5rem; // 56px
   background-color: var(--aic-bg);
 }
 
-.aic-tab {
+.aic-tabbar-link {
   display: flex;
   flex: 1;
   align-items: center;
@@ -806,47 +993,6 @@ $aic-tabbar-height: 3.5rem; // 56px
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-// A native select dressed as a pill (the Articles "Any tag" filter). The select stays native,
-// so keyboard, screen readers and phones get their own picker.
-.aic-select-pill {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 0.375rem;
-  height: 2rem;
-  padding: 0 0.75rem;
-  border: 1px solid var(--aic-control-line);
-  border-radius: var(--aic-radius-pill);
-  background-color: var(--aic-bg);
-  color: var(--aic-text);
-  font-size: var(--aic-text-meta);
-  font-weight: 600;
-
-  &:focus-within {
-    box-shadow: var(--aic-focus-ring);
-  }
-
-  select {
-    max-width: 11rem;
-    field-sizing: content;
-    padding: 0;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    appearance: none;
-    cursor: pointer;
-  }
-
-  svg {
-    flex: none;
-    color: var(--aic-muted);
-    pointer-events: none;
-  }
 }
 
 .aic-card-text {

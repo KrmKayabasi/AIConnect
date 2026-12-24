@@ -42,19 +42,9 @@
 .aic-auth-brand {
   justify-self: start;
   text-decoration: none;
-  .aic-logo-wordmark {
-    color: white;
-    font-size: 1.45rem;
-  }
-  .aic-logo-mark {
-    --aic-accent: white;
-    path {
-      stroke: #2a3fe5;
-    }
-    circle {
-      fill: #2a3fe5;
-    }
-  }
+  // The panel stays dark blue in both themes, so the wordmark takes light colours.
+  --aic-text: white;
+  --aic-accent: #9db0ff;
 }
 .aic-auth-headline {
   max-width: 14em;
@@ -410,13 +400,6 @@
     flex-direction: column;
     padding: 1rem;
     height: clamp(12rem, 29svh, 16rem);
-  }
-  .aic-auth-brand .aic-logo-wordmark {
-    font-size: 1.1rem;
-  }
-  .aic-auth-brand .aic-logo-mark {
-    width: 1.6rem;
-    height: 1.6rem;
   }
   .aic-auth-pitch {
     display: none;
