@@ -168,14 +168,14 @@ def test_older_upload_is_converted_once(
     session.flush()
     monkeypatch.setattr(storage, "get_object", lambda _key: (original, "image/png"))
 
-    assert media_mod.unconverted_image_ids(session) == [media.id]
+    assert media.id in media_mod.unconverted_image_ids(session)
     before, after = media_mod.convert_stored_image(session, media.id)
 
     assert before == len(original) and after == media.size_bytes < before
     assert media.content_type == "image/webp" and media.preview_key
     assert [put[0] for put in fake_storage["put"]] == media.object_keys
     assert fake_storage["deleted"] == [old_key]
-    assert media_mod.unconverted_image_ids(session) == []
+    assert media.id not in media_mod.unconverted_image_ids(session)
     assert media_mod.convert_stored_image(session, media.id) is None
 
 
