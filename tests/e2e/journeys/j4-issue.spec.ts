@@ -11,7 +11,7 @@ import { test, expect, registerMember, uniqueSuffix } from '../fixtures/api';
 import { logInViaUi, logOutViaUi } from '../fixtures/ui';
 import { expectNoSeriousA11yViolations } from '../fixtures/axe';
 
-test.describe('J4 — issue journey', () => {
+test.describe('J4 — issue journey', { tag: '@core' }, () => {
   test('author opens an issue, is answered, accepts the solution, closes and reopens it', async ({
     page,
     api,
