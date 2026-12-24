@@ -1,7 +1,7 @@
 ﻿import type { PointerEvent } from 'react';
 import { PilotBadge } from './Mascot';
 
-type Model = 'pages' | 'people' | 'question' | 'compass' | 'lens' | 'pilot';
+type Model = 'pages' | 'people' | 'question' | 'compass' | 'pilot';
 
 // Tilt just the artwork. Moving text or the interactive controls makes them harder to target.
 function tilt(event: PointerEvent<HTMLSpanElement>) {
