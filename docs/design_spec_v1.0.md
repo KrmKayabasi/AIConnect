@@ -378,7 +378,7 @@ A sequence diagram is given for each use case. Each diagram declares its own par
 
 ![UC-10 sequence diagram](images/seq-uc-10.png)
 
-**Main success flow:** the home feed is own and followed **non-community** posts in `(created_at, id)` descending (chronological, newest first), served from a short-TTL cache; it is **not** ranked.
+**Main success flow:** the home feed (*Following*) is own and followed **non-community** posts plus all posts of the member's approved communities, in `(created_at, id)` descending (chronological, newest first), served from a short-TTL cache; it is **not** ranked. The Latest feed (FR-88) is every visible post in the same order, read without the cache and open to visitors.
 
 **Alternative / exception flows:** **A1:** an empty feed shows a prompt plus recommendations (CMP-07, UC-26).
 
@@ -651,7 +651,7 @@ A sequence diagram is given for each use case. Each diagram declares its own par
 
 ![UC-23 sequence diagram](images/seq-uc-23.png)
 
-**Main success flow:** a member reads the community feed; a member posts (reusing FR-11), and the post shows in the community feed, profile and search but **never** in a home feed.
+**Main success flow:** a member reads the community feed; a member posts (reusing FR-11), and the post shows in the community feed, profile, search, Latest and the home feeds of the community's members, but **never** in the home feed of a non-member.
 
 **Alternative / exception flows:** **E1:** a non-member or archived community `403`.
 

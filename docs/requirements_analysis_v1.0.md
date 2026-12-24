@@ -29,7 +29,7 @@ AI Connect is a browser-based social platform for people interested in AI. Membe
 
 It specifies the functional (`FR-##`) and non-functional (`NFR-##`) requirements, user types, scenarios, user stories, use cases, the UI model and the flow diagrams, from the Charter v1.1, Project Plan v1.1 and the ERD (WBS-1.3, D-01). **Out of scope:** direct messaging, stories/live, native apps, payments, model training, advanced media editing, autonomous AI publishing, and admin content moderation.
 
-**Key terms.** *Taxonomy*: admin-maintained topics and tags. *`[deleted]` placeholder*: a deleted comment/reply with replies keeps the thread but drops text and author. *Interaction tag*: a tag a member recently engaged with (window is a Design-Spec value). *Home feed*: own and followed non-community posts, newest first.
+**Key terms.** *Taxonomy*: admin-maintained topics and tags. *`[deleted]` placeholder*: a deleted comment/reply with replies keeps the thread but drops text and author. *Interaction tag*: a tag a member recently engaged with (window is a Design-Spec value). *Home feed* (Following): own and followed non-community posts plus the posts of joined communities, newest first. *Latest feed*: everyone's posts, newest first, also for visitors.
 
 ---
 
@@ -68,7 +68,8 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-18 | shall let a member comment or reply, forming a threaded list. | Must | Nested chronologically. |
 | FR-19 | shall let an author edit their own comment. | Must | "Edited" marker. |
 | FR-20 | shall delete a childless comment, else keep `[deleted]` with replies. | Must | Placeholder kept. |
-| FR-21 | shall build a home feed of own + followed non-community posts, newest first, no gaps. | Must | Exactly those, no duplicates. |
+| FR-21 | shall build a home feed of own + followed non-community posts + posts of joined communities, newest first, no gaps. | Must | Exactly those, no duplicates. |
+| FR-88 | shall show everyone's posts, community posts included, newest first, to members and visitors (Latest). | Should | Visitor and member both see them; archived communities hidden. |
 
 **Article & Taxonomy — T-06, D-07, D-14**
 
@@ -110,7 +111,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 | FR-45 | shall show a paginated directory of approved communities (name, description, count). | Must | Only approved shown. |
 | FR-46 | shall show any member an approved community page and feed; non-members read only. | Must | Bad-state → not available. |
 | FR-47 | shall let a member join an approved community (role *member*) and leave; equal rights but admin actions. | Must | Bad-state join refused. |
-| FR-48 | shall let only community members post (FR-11); community posts never appear in a home feed. | Must | Non-member refused. |
+| FR-48 | shall let only community members post (FR-11); community posts reach the home feed of the community's members only, and Latest. | Must | Non-member refused. |
 | FR-49 | shall let a community admin of it or a platform admin edit its name (unique) and description. | Must | Non-admin of it refused. |
 | FR-50 | should archive a community: hidden from directory/search/feeds; no joins/posts; data kept. | Should | Join/post refused. |
 | FR-83 | shall let a community admin, in their community, promote a member or demote an admin (self-demote if another remains). | Must | Non-admin → 403. |
@@ -453,7 +454,7 @@ Each row gives actor, FRs, pre-condition, main flow, key alternative/exception a
 | UC-07 | Edit/delete own post | Member (author) | FR-08, 13, 14, 53, 68 | Author | Edit text; marked, re-indexed; or delete (with media, likes, comments). | Non-author; 403. | Post updated or removed. |
 | UC-08 | Follow/unfollow | Member | FR-15 | Sees a user | Follow; relation, counts, posts enter feed; unfollow reverses. | Self/duplicate; rejected. | Follow relation updated. |
 | UC-09 | Like and comment | Member | FR-08, 17–20 | Sees post | Like (±1); comment/reply threaded; edit/delete own (→ remove or `[deleted]`). | Empty; none; other's; refused. | Like/comment saved. |
-| UC-10 | Read home feed | Member | FR-12, 21 | Signed in | Open home; own+followed non-community posts, newest first, no gaps; open a thread. | Empty; prompt + recommendations. | No change. |
+| UC-10 | Read home feed | Member; visitor (Latest) | FR-12, 21, 88 | Signed in, except Latest | Open home; own+followed non-community posts and joined communities' posts, newest first, no gaps; open a thread. | Empty; Latest + recommendations. | No change. |
 | UC-12 | Edit/delete own article | Member (author) | FR-08, 24, 25, 53 | Author | Edit fields; save; or delete; gone from lists/search. | Non-author; refused. | Article updated or removed. |
 | UC-13 | Browse/read articles | Member | FR-26, 27 | Signed in | List newest first; filter by topic/tag; open one formatted. | Deleted; unavailable. | No change. |
 | UC-14 | Manage topics/tags | Administrator | FR-09, 28, 29 | Platform admin | Create/rename a unique topic/tag; appears in pickers; delete an unused one. | Duplicate/in-use/non-admin; refused. | Taxonomy updated. |
@@ -464,7 +465,7 @@ Each row gives actor, FRs, pre-condition, main flow, key alternative/exception a
 | UC-20 | Request community | Member | FR-41, 42 | Signed in | Submit name + description; check name; store *pending* (reviewed in UC-21). | Name taken; rejected. | Request *pending*. |
 | UC-21 | Review request | Administrator | FR-09, 43, 44, 53 | Platform admin | Open pending (oldest); approve (active, requester admin) or reject with a reason. | Deleted requester; 409; non-admin; refused. | Request approved/rejected. |
 | UC-22 | Join/leave community | Member | FR-45–47, 86 | Approved community | Join (role member, count +1); leave keeps posts; non-members read only. | Bad-state join; last admin leave; 409. | Membership updated. |
-| UC-23 | Post in / read community | Member | FR-11, 46, 48, 53 | Member to post | Read feed; a member posts (FR-11); in community feed/profile/search, never home feed. | Non-member/archived; refused. | Community post stored. |
+| UC-23 | Post in / read community | Member | FR-11, 46, 48, 53 | Member to post | Read feed; a member posts (FR-11); in community feed/profile/search/Latest and the members' home feeds. | Non-member/archived; refused. | Community post stored. |
 | UC-24 | Manage community | Administrator; Community Admin | FR-09, 49, 50, 53, 87 | Admin of it / platform admin | Edit name (unique)/description; platform admin may archive (keep data) or delete (remove data). | Non-admin edit/archive/delete, duplicate; refused. | Community updated/archived/deleted. |
 | UC-26 | View recommendations | Member | FR-54–56 | Signed in | Open home; "Suggested for you"/"Who to follow" by shared tags/follow graph, excluding self/followed. | None; newest + most-followed. | No change. |
 | UC-27 | AI media inference | Member; Model API | FR-57, 60–63, 67, 69 | Media attached | Acknowledge notice; *pending*, background; API; store suggestion; review (UC-29). | Error/timeout; *failed*; cancel; *cancelled*; no notice; nothing sent. | Suggestion stored or request ended. |
@@ -751,7 +752,7 @@ The schema lives in one PostgreSQL database, owned per module; the full columns,
 |---|---|---|
 | `users.role_id` | FK → `roles` | platform role: `member` or `admin` |
 | `community_memberships.role` | enum | community role: `member` or `admin` (independent of platform role) |
-| `posts.community_id` | FK, nullable | null = home-feed post; set = community post |
+| `posts.community_id` | FK, nullable | null = post on the author's profile; set = community post |
 | `posts.ai_assisted` | boolean | true when the post came from an accepted or edited AI suggestion |
 | `comments`/`issue_replies` `deleted_at`, `author_id` | timestamp, FK nullable | `[deleted]` placeholder when `deleted_at` is set, `author_id` null and `body` cleared |
 | `media.object_key` | varchar UK | MinIO object key for the uploaded file |

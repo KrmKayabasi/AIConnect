@@ -51,7 +51,8 @@ adds ownership and role rules. Members use a bearer token. Paths include the API
 | GET | `/api/v1/posts/{post_id}` | Get a post by ID (FR-12) | Member |
 | PATCH | `/api/v1/posts/{post_id}` | Edit a post's text (FR-08, FR-13) | Author |
 | DELETE | `/api/v1/posts/{post_id}` | Delete a post (FR-08, FR-14) | Author, or a community admin of the post's community |
-| GET | `/api/v1/feed` | List the caller's home feed newest first (FR-21) | Member |
+| GET | `/api/v1/feed` | List the caller's Following feed newest first (FR-21) | Member |
+| GET | `/api/v1/feed/latest` | List everyone's posts newest first, also for signed-out visitors (FR-88) | Guest or Member |
 | GET | `/api/v1/users/{user_id}/posts` | List a user's posts newest first (FR-05, FR-12) | Member |
 | GET | `/api/v1/communities/{community_id}/posts` | List a community's posts newest first (FR-46, FR-48, FR-50) | Member, including non-joined readers |
 
