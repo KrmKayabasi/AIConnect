@@ -13,8 +13,8 @@ export interface FollowButtonProps {
 }
 
 /**
- * Follow / Following toggle (wireframe 04, FR-15). Following asks for confirmation before
- * unfollowing; the label swap on hover is visual only, so the accessible name stays stable.
+ * Follow / Following toggle (wireframe 04, FR-15). The label only says what is true; Following
+ * opens the dialog that offers to unfollow.
  */
 export function FollowButton({
   follow,
@@ -58,15 +58,10 @@ export function FollowButton({
         onClick={handleClick}
       >
         {followed ? (
-          <>
-            <span className="aic-follow-label">
-              <CheckIcon strokeWidth={2.5} />
-              Following
-            </span>
-            <span className="aic-follow-label-hover" aria-hidden="true">
-              Unfollow
-            </span>
-          </>
+          <span className="aic-follow-label">
+            <CheckIcon strokeWidth={2.5} />
+            Following
+          </span>
         ) : (
           <span className="aic-follow-label">
             <PlusIcon strokeWidth={2.5} />

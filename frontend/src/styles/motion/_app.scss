@@ -18,9 +18,9 @@
     .aic-community-list,
     .aic-article-list,
     .aic-article-card,
-    .aic-issue-card,
+    .aic-page-rail > .aic-search-tag,
+    .aic-row-list,
     .aic-topbar,
-    .aic-sidenav,
     .aic-page-rail .aic-rec-card
   ) {
     background-color: var(--aic-panel);
@@ -79,7 +79,6 @@
     var(--lift-hover),
     0 12px 34px #111a4820;
 }
-.aic-sidenav-link:focus-visible,
 .aic-tab:focus-visible,
 .btn:focus-visible,
 .aic-action:focus-visible {
@@ -88,7 +87,6 @@
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   .aic-post-card.is-clickable,
-  .aic-issue-card,
   .aic-rec-card {
     transition:
       box-shadow 0.23s,
@@ -106,62 +104,15 @@
     box-shadow: var(--aic-focus-ring);
   }
 }
-.aic-logo-wordmark {
-  word-spacing: -0.12em;
-}
-.aic-logo-mark {
-  transition: transform 0.5s var(--spring);
-  filter: drop-shadow(0 3px 4px #2034d428);
-}
-a:hover .aic-logo-mark {
-  transform: perspective(9rem) rotateY(-30deg) rotateZ(-9deg) scale(1.08);
-}
-.aic-sidenav {
-  padding-top: 1.4rem;
-}
-.aic-sidenav-list {
-  gap: 0.25rem;
-}
-.aic-sidenav-link {
-  position: relative;
-  border-radius: 0.95rem;
-  color: var(--aic-text-2);
-  font-weight: 550;
-  transition:
-    color 0.2s,
-    background-color 0.2s;
-  &.is-active {
-    color: var(--aic-accent-text);
-    background: linear-gradient(
-      115deg,
-      var(--aic-accent-soft),
-      color-mix(in srgb, var(--aic-accent-soft) 55%, var(--aic-bg))
-    );
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--aic-accent) 10%, transparent);
-  }
-}
-.aic-app:not(.is-nav-collapsed) .aic-sidenav-link.is-active::after {
-  content: '';
-  margin-left: auto;
-  background: var(--aic-accent);
-  border-radius: 50%;
-  width: 0.44rem;
-  height: 0.44rem;
-  box-shadow: 0 0 0 4px var(--aic-accent-soft);
-}
-.aic-sidenav-link svg,
 .aic-tab svg,
 .aic-composer-tool svg,
-.aic-action svg,
 .aic-sidenav-create svg,
-.aic-topbar-icon svg,
+.aic-topbar-icon:not(.aic-sidenav-collapse) svg,
 .aic-fab svg {
   transition: transform 0.35s var(--spring);
 }
-.aic-sidenav-link:hover svg,
 .aic-composer-tool:hover svg,
-.aic-topbar-icon:hover svg,
-.aic-action:hover svg {
+.aic-topbar-icon:not(.aic-sidenav-collapse):hover svg {
   transform: perspective(6rem) rotateY(-21deg) rotate(-9deg) scale(1.13);
 }
 .aic-tabbar {
@@ -182,9 +133,13 @@ a:hover .aic-logo-mark {
   }
 }
 @media (max-width: 31rem) {
-  .aic-inline-composer-field {
-    min-height: 4.25rem;
+  // Two lines from the start: the placeholder wraps on a phone.
+  .aic-inline-composer-grow {
     font-size: 1rem;
+    &::after,
+    .aic-inline-composer-field {
+      min-height: 4rem;
+    }
   }
   .aic-inline-composer-bar {
     column-gap: 0.15rem;
@@ -194,7 +149,12 @@ a:hover .aic-logo-mark {
     font-size: 0.85rem;
   }
   .aic-inline-composer .btn-primary {
+    margin-left: auto;
     padding-inline: 0.75rem !important;
+  }
+  // No room beside the buttons: the count shows once it matters, near the limit.
+  .aic-inline-composer .aic-editor-counter:not(.is-near, .is-over) {
+    display: none;
   }
 }
 .aic-inline-composer-status:not(:empty) {
@@ -206,7 +166,7 @@ a:hover .aic-logo-mark {
 .aic-ai-panel:hover .pilot {
   scale: 1.15;
 }
-.aic-ai-panel:has([aria-busy='true']) .pilot-glass i {
+.aic-ai-panel.is-working .pilot-glass i {
   animation: thinking 0.65s infinite alternate;
 }
 @keyframes thinking {
@@ -223,16 +183,6 @@ a:hover .aic-logo-mark {
   }
   .aic-topbar-search:focus-within {
     background: var(--aic-bg);
-  }
-  .aic-inline-composer-field {
-    height: 3rem;
-    transition: height 0.26s cubic-bezier(0.22, 0.8, 0.22, 1);
-  }
-  .aic-inline-composer.is-expanded .aic-inline-composer-field {
-    height: 6rem;
-  }
-  .aic-profile-head .aic-avatar:hover {
-    transform: perspective(14rem) rotateY(-18deg) rotateZ(-4deg);
   }
   :is(.aic-rec-item, .aic-community-row) button:focus[aria-pressed='true'] {
     animation: pop 0.36s ease-out;
@@ -294,8 +244,7 @@ a:hover .aic-logo-mark {
 .aic-community-list,
 .aic-article-list,
 .aic-rec-card,
-.aic-article-card,
-.aic-issue-card {
+.aic-article-card {
   box-shadow: var(--lift);
   transition:
     box-shadow 0.24s ease-out,
@@ -308,21 +257,21 @@ a:hover .aic-logo-mark {
 }
 .aic-post-card.is-clickable:hover,
 .aic-article-card:hover,
-.aic-issue-card:hover,
 .aic-rec-card:hover {
   box-shadow: var(--lift-hover);
 }
 .aic-rec-item-tile,
-.aic-avatar,
 .aic-monogram {
   transition: transform 0.32s var(--spring);
+}
+.aic-rec-item-tile,
+.aic-avatar,
+.aic-monogram {
   box-shadow:
     inset 0 1px 2px #ffffff45,
     inset 0 -2px 4px #17257112,
     0 1px 3px #11236c10;
 }
-.aic-account-trigger:hover .aic-avatar,
-.aic-post-card-head a:hover .aic-avatar,
 .aic-community-row:hover .aic-monogram,
 .aic-rec-item:hover .aic-rec-item-tile {
   transform: perspective(9rem) rotateY(18deg) rotateZ(-6deg) scale(1.07);
@@ -372,52 +321,18 @@ a:hover .aic-logo-mark {
 .aic-topic-chip,
 .aic-tag-link,
 .aic-pill,
-.aic-select-pill {
-  transition:
-    transform 0.3s var(--spring),
-    background-color 0.22s;
-}
 .aic-tag-pill:hover,
 .aic-topic-chip:hover,
-.aic-tag-link:hover,
-.aic-select-pill:hover {
+.aic-tag-link:hover {
   transform: translateY(-2px);
-}
-.aic-action-like,
-.aic-pill-like {
-  position: relative;
-  &.is-active:focus {
-    svg {
-      animation: pop 0.45s;
-    }
-    &::after {
-      content: '';
-      position: absolute;
-      left: 1rem;
-      top: 50%;
-      pointer-events: none;
-      width: 4px;
-      height: 4px;
-      color: var(--aic-like);
-      border-radius: 50%;
-      box-shadow:
-        0 -15px,
-        15px 0,
-        0 15px,
-        -15px 0,
-        11px 11px,
-        -11px -11px,
-        -11px 11px,
-        11px -11px;
-      animation: burst 0.48s ease-out both;
-    }
-  }
-}
-.aic-action:last-child:hover svg {
-  transform: translate(2px, -2px) rotate(-10deg);
 }
 .aic-composer-tool-ai:hover svg {
   transform: rotate(35deg) scale(1.15);
+}
+.aic-ai-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
 }
 .aic-ai-panel-title .pilot {
   font-size: 2.35rem;
@@ -444,16 +359,6 @@ a:hover .aic-logo-mark {
   }
   100% {
     transform: scale(1);
-  }
-}
-@keyframes burst {
-  from {
-    transform: scale(0.6);
-    opacity: 1;
-  }
-  to {
-    transform: scale(1.6) rotate(20deg);
-    opacity: 0;
   }
 }
 

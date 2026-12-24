@@ -17,7 +17,7 @@ import { removePostFromCaches } from '../utils/cacheHelpers';
 import {
   editedTooltip,
   formatPostAge,
-  formatPostTimestamp,
+  formatPostDate,
   postPath,
   profilePath,
   toPostAuthor,
@@ -277,17 +277,9 @@ export function PostDetailPage() {
               />
             ) : undefined
           }
+          timeInActions
           actions={
             <>
-              <p className="aic-post-detail-time">
-                <time dateTime={post.created_at}>{formatPostTimestamp(post.created_at)}</time>
-                {post.edited_at ? (
-                  <>
-                    {' · '}
-                    <span className="aic-edited-marker">{editedTooltip(post)}</span>
-                  </>
-                ) : null}
-              </p>
               <PostActionPills
                 key={post.id}
                 postId={post.id}
@@ -296,6 +288,7 @@ export function PostDetailPage() {
                 likeCount={post.like_count}
                 commentCount={post.comment_count}
                 onCommentsClick={focusCommentComposer}
+                time={<time dateTime={post.created_at}>{formatPostDate(post.created_at)}</time>}
               />
             </>
           }

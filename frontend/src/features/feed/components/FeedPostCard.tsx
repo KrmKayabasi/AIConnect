@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PostCard } from '@/components/ui';
 import type { PostResponse } from '@/types/feed';
 import { getPost } from '../api/feedApi';
 import {
   editedTooltip,
   formatPostAge,
+  formatPostDate,
   postPath,
   profilePath,
   toPostAuthor,
@@ -43,6 +44,7 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
       href={href}
       timestamp={formatPostAge(post.created_at)}
       dateTime={post.created_at}
+      timeInActions
       edited={post.edited_at ? (editedTooltip(post) ?? true) : false}
       aiAssisted={post.ai_assisted}
       headerActions={headerActions}
@@ -63,6 +65,11 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
           likeCount={post.like_count}
           commentCount={post.comment_count}
           shareText={post.body ?? ''}
+          time={
+            <Link to={href} className="aic-post-link">
+              <time dateTime={post.created_at}>{formatPostDate(post.created_at)}</time>
+            </Link>
+          }
         />
       }
     >

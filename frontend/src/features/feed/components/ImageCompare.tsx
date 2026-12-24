@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import type { MediaResponse } from '@/types/feed';
+import { Select } from '@/components/ui';
 
 export function ImageCompare({ images, initial }: { images: MediaResponse[]; initial: number }) {
   const [left, setLeft] = useState(initial);
@@ -13,7 +14,7 @@ export function ImageCompare({ images, initial }: { images: MediaResponse[]; ini
     return (
       <label>
         {side}
-        <select
+        <Select
           aria-label={'Image ' + side}
           value={value}
           onChange={(event) => {
@@ -28,12 +29,12 @@ export function ImageCompare({ images, initial }: { images: MediaResponse[]; ini
               Image {i + 1}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
     );
   }
   return (
-    <div className="ab-view">
+    <div className="ab-view" data-backdrop>
       <div className="ab-controls">
         {picker('A', left, right)}
         <label>

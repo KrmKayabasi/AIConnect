@@ -43,6 +43,23 @@ export function formatPostAge(isoDate: string, now: number = Date.now()): string
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(time);
 }
 
+/** Date and clock time for a post's action row: "22 Dec, 22:10", with the year once it's past. */
+export function formatPostDate(isoDate: string, now: Date = new Date()): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const day = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  }).format(date);
+  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' }).format(
+    date,
+  );
+  return `${day}, ${time}`;
+}
+
 /** Full timestamp for the detail meta row and the "edited" tooltip, e.g. 14:32 · 19 Nov 2026. */
 export function formatPostTimestamp(isoDate: string): string {
   const date = new Date(isoDate);

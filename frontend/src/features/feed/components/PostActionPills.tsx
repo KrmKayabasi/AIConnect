@@ -1,5 +1,5 @@
 import { SaveButton } from '@/components/studio/SaveButton';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActionBar } from '@/components/ui';
 import { useLikeToggle } from '../hooks/useLikeToggle';
 import { ShareDialog } from './ShareDialog';
@@ -14,10 +14,12 @@ export interface PostActionPillsProps {
   shareText?: string;
   /** On the post detail page, clicking Comments focuses the comment composer instead of navigating. */
   onCommentsClick?: () => void;
+  /** When the post was shared, at the far end of the row. */
+  time?: ReactNode;
 }
 
 /**
- * Comments · Like · Share for a post (FR-17, FR-18). Like updates optimistically, disables while
+ * Comments · Like · Save · Share for a post (FR-17, FR-18). Like updates optimistically, disables while
  * pending and rolls back on error; Share opens the share sheet.
  */
 export function PostActionPills({
@@ -28,6 +30,7 @@ export function PostActionPills({
   commentCount,
   shareText,
   onCommentsClick,
+  time,
 }: PostActionPillsProps) {
   const [sharing, setSharing] = useState(false);
   const like = useLikeToggle({ postId, liked: likedByMe, likeCount });
@@ -44,8 +47,9 @@ export function PostActionPills({
           commentsHref={onCommentsClick ? undefined : `${postUrl}#comments`}
           onComments={onCommentsClick}
           onShare={() => setSharing(true)}
+          extra={<SaveButton kind="post" id={postId} className="aic-action" />}
         />
-        <SaveButton kind="post" id={postId} />
+        {time ? <span className="aic-post-stamp">{time}</span> : null}
       </div>
 
       {like.error ? (

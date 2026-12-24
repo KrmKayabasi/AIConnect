@@ -47,6 +47,8 @@ export interface PostCardProps {
   headerActions?: ReactNode;
   /** Root element; post detail uses `article` too, nested cards can use `div`. */
   as?: 'article' | 'div';
+  /** Card layout only: the caller shows the time itself, in the action row. */
+  timeInActions?: boolean;
   /** Card layout only: control before the avatar (post detail puts a Back button here). */
   leading?: ReactNode;
   /**
@@ -128,6 +130,7 @@ export function PostCard({
   as = 'article',
   leading,
   onOpen,
+  timeInActions,
 }: PostCardProps) {
   const handle = author.handle.replace(/^@+/, '');
   const Root = as;
@@ -191,10 +194,15 @@ export function PostCard({
             <div className="aic-post-meta">
               <AuthorName author={author} href={authorHref} />
               <span className="aic-post-handle">@{handle}</span>
-              <span className="aic-post-time" aria-hidden="true">
-                ·
-              </span>
-              <Timestamp timestamp={timestamp} dateTime={dateTime} href={href} />
+              {aiAssisted ? <AiAssistedBadge /> : null}
+              {timeInActions ? null : (
+                <>
+                  <span className="aic-post-time" aria-hidden="true">
+                    ·
+                  </span>
+                  <Timestamp timestamp={timestamp} dateTime={dateTime} href={href} />
+                </>
+              )}
               {edited ? (
                 <span className="aic-post-edited" title={editedTitle}>
                   · edited
@@ -210,12 +218,6 @@ export function PostCard({
             </div>
           ) : null}
         </header>
-
-        {aiAssisted ? (
-          <div>
-            <AiAssistedBadge />
-          </div>
-        ) : null}
 
         <div className="aic-post-body">{children}</div>
 

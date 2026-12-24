@@ -19,8 +19,8 @@ export interface DialogProps {
 }
 
 /**
- * A modal layer rendered into `document.body`: backdrop click and Escape close it, Tab stays
- * inside, page scroll is locked, and focus goes back to where it was on close.
+ * A modal layer rendered into `document.body`: backdrop click (or one on an empty area marked
+ * `data-backdrop`) and Escape close it, Tab stays inside, page scroll is locked, and focus goes back to where it was on close.
  */
 export function Dialog({
   isOpen,
@@ -88,9 +88,10 @@ export function Dialog({
   }
 
   const handleBackdrop = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) {
+    // A full-screen dialog covers the backdrop, so its empty areas are marked `data-backdrop`.
+    const target = event.target as Element;
+    if (event.button === 0 && (target === event.currentTarget || target.matches('[data-backdrop]')))
       onClose();
-    }
   };
 
   return createPortal(

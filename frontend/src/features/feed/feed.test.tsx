@@ -537,6 +537,18 @@ describe('Post detail (08)', () => {
     expect(deleteCalls()).toBe(1);
   });
 
+  it('closes the viewer from the dark area around the image, not from the image', async () => {
+    stubPosts([makePost({ media: [media('m1'), media('m2')] })]);
+    renderRoutes(detailRoutes, ['/posts/p1']);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open image 1 of 2' }));
+    const image = within(screen.getByRole('dialog')).getByRole('img');
+    fireEvent.mouseDown(image);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.mouseDown(image.parentElement!);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('opens the viewer at the tile that was clicked and moves with Next', async () => {
     stubPosts([makePost({ media: images('a', 3) })]);
     renderRoutes(detailRoutes, ['/posts/p1']);

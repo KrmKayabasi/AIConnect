@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { HeartIcon, ReplyIcon, ShareIcon } from './icons';
 import { formatCompactCount } from './format';
@@ -14,6 +15,8 @@ export interface ActionBarProps {
   /** …or as a button (post detail focuses its comment box). */
   onComments?: () => void;
   onShare?: () => void;
+  /** A further action between Like and Share, such as Save. */
+  extra?: ReactNode;
   className?: string;
 }
 
@@ -34,6 +37,7 @@ export function ActionBar({
   commentsHref,
   onComments,
   onShare,
+  extra,
   className,
 }: ActionBarProps) {
   const commentLabel = `Comments, ${pluralize(comments, 'comment')}`;
@@ -75,9 +79,11 @@ export function ActionBar({
         <span aria-hidden="true">{formatCompactCount(likes)}</span>
       </button>
 
+      {extra}
+
       <button type="button" className="aic-action" onClick={onShare}>
         <ShareIcon />
-        Share
+        <span className="aic-action-label">Share</span>
       </button>
     </div>
   );

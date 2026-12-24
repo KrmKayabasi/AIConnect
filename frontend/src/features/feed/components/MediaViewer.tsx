@@ -84,7 +84,7 @@ export function MediaViewer({ media, openAt, onClose, ownerLabel }: MediaViewerP
       {comparing ? (
         <ImageCompare images={images} initial={Math.max(0, images.indexOf(item))} />
       ) : (
-        <div className="aic-viewer-stage">
+        <div className="aic-viewer-stage" data-backdrop>
           {item.kind === 'video' ? (
             <VideoPlayer
               key={item.id}
