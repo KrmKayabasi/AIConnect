@@ -151,3 +151,35 @@ def test_deleting_the_community_deletes_its_cover(
     assert deleted == [key]
     session.expire_all()
     assert session.query(Media).filter(Media.object_key == key).count() == 0
+
+
+def test_cover_survives_its_uploader(
+    client, session, make_member, auth_headers, room, upload, set_cover, deleted
+):
+    """Deleting the uploader's account keeps the cover, but removes their other uploads."""
+    community, admin = room
+    heir = make_member()
+    session.add(CommunityMembership(community_id=community.id, user_id=heir.id))
+    cover, unused = upload(admin), upload(admin)
+    attached = upload(admin, post_id=make_post(session, author=admin).id, position=0)
+    cover_key, gone = cover.object_key, {unused.object_key, attached.object_key}
+    assert set_cover(community, admin, cover.id).status_code == 200
+
+    response = client.post(
+        f"{BASE}/users/me/deletion",
+        headers=auth_headers(admin),
+        json={"password": "Test_password_123"},
+    )
+    assert response.status_code == 204, response.text
+    assert set(deleted) == gone
+    session.expire_all()
+    assert session.query(Media).filter(Media.object_key.in_(gone)).count() == 0
+    left = session.query(Media).filter(Media.object_key == cover_key).one()
+    assert (left.object_key, left.owner_id, left.community_id) == (cover_key, None, community.id)
+    detail = client.get(f"{BASE}/communities/{community.id}", headers=auth_headers(heir)).json()
+    assert detail["cover_image_url"] == f"https://signed.test/{cover_key}"
+
+    # The new community admin can still replace it.
+    deleted.clear()
+    assert set_cover(community, heir, upload(heir).id).status_code == 200
+    assert deleted == [cover_key]

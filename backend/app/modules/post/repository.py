@@ -419,13 +419,22 @@ def list_follow_relations(
     ).all()
 
 
-def get_user_media_object_keys(db: Session, user_id: uuid.UUID) -> list[str]:
-    """Return distinct MinIO object keys for media owned by `user_id` or attached to their posts."""
+def delete_user_media(db: Session, user_id: uuid.UUID) -> list[str]:
+    """Delete media owned by `user_id` or attached to their posts; return the MinIO object keys.
+
+    Community covers stay: they belong to the community, which outlives its uploader. One
+    statement deletes and reports, so an upload that becomes a cover meanwhile is either
+    deleted or kept as a whole, never left as a row without its object.
+    """
     user_posts = select(Post.id).where(Post.author_id == user_id)
     stmt = (
-        select(Media.object_key)
-        .where(or_(Media.owner_id == user_id, Media.post_id.in_(user_posts)))
-        .distinct()
+        delete(Media)
+        .where(
+            Media.community_id.is_(None),
+            or_(Media.owner_id == user_id, Media.post_id.in_(user_posts)),
+        )
+        .returning(Media.object_key)
+        .execution_options(synchronize_session=False)
     )
     return list(db.scalars(stmt).all())
 

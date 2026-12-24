@@ -676,6 +676,7 @@ def list_follows(
 def delete_user_content(db: Session, user_id: uuid.UUID) -> list[str]:
     """Prepare a user's post data for account deletion and return media object keys.
 
+    Deletes the user's media rows, except community covers, which stay with the community.
     Applies the `[deleted]` placeholder rule to comments with replies and deletes leaf
     comments before the caller deletes the `users` row (preserving `live_has_author`).
     Schedules after-commit feed cache invalidation for the user and all their followers.
@@ -684,7 +685,7 @@ def delete_user_content(db: Session, user_id: uuid.UUID) -> list[str]:
     db.flush()
     follower_ids = repository.get_follower_ids(db, user_id)
     cache.schedule_feed_invalidation(db, [user_id, *follower_ids])
-    object_keys = repository.get_user_media_object_keys(db, user_id)
+    object_keys = repository.delete_user_media(db, user_id)
     repository.delete_user_leaf_comments(db, user_id)
     repository.anonymize_user_comments(db, user_id, datetime.now(UTC))
     return object_keys

@@ -133,7 +133,7 @@ erDiagram
     tags ||--o{ user_interests : "chosen as"
     users ||--o{ posts : writes
     communities |o--o{ posts : contains
-    users ||--o{ media : uploads
+    users |o--o{ media : uploads
     posts |o--o{ media : attaches
     users ||--o{ follows : follower
     users ||--o{ follows : followee

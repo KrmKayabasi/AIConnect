@@ -82,8 +82,10 @@ class Media(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ),
     )
 
-    owner_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"),
+    # NULL only on a community's cover whose uploader deleted their account; the Post service
+    # deletes the user's other media before the user row goes.
+    owner_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
         index=True,
     )
     post_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
