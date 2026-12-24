@@ -2,7 +2,14 @@ import { Landscape } from '@/components/studio/Landscape';
 import { useContext, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArticleIcon, IssueIcon, TextIcon, Select, isAllowedImageUrl } from '@/components/ui';
+import {
+  ArticleIcon,
+  ClosedIssueIcon,
+  IssueIcon,
+  TextIcon,
+  Select,
+  isAllowedImageUrl,
+} from '@/components/ui';
 import { SectionArt } from '@/components/motion/SectionArt';
 import { Studio, sceneFor, type Kind, type Entry } from '@/components/studio/studio';
 import { SaveButton } from '@/components/studio/SaveButton';
@@ -19,7 +26,6 @@ const filters = ['all', 'post', 'article', 'issue'] as const;
 const pageSize = 8;
 
 function SavedItem({ kind, id, shelf }: Entry & { shelf: boolean }) {
-  const Icon = kinds[kind];
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['saved', kind, id],
     queryFn: async ({ signal }) => {
@@ -29,6 +35,8 @@ function SavedItem({ kind, id, shelf }: Entry & { shelf: boolean }) {
     },
     retry: false,
   });
+  const isClosed = Boolean(data && 'status' in data && data.status === 'closed');
+  const Icon = isClosed ? ClosedIssueIcon : kinds[kind];
   if (shelf && kind === 'article' && data && 'topic' in data) {
     const image =
       data.media?.[0]?.preview_url ??
@@ -59,12 +67,12 @@ function SavedItem({ kind, id, shelf }: Entry & { shelf: boolean }) {
   }
   return (
     <li className={'page-slip slip-' + kind}>
-      <span className={'library-icon is-' + kind}>
+      <span className={`library-icon is-${kind} ${isClosed ? 'is-closed' : ''}`.trim()}>
         <Icon size={22} />
       </span>
       <div>
         <span>
-          {kindLabels[kind]}
+          {isClosed ? 'Closed issue' : kindLabels[kind]}
           {data && ' · ' + data.author.display_name}
         </span>
         {isPending ? (

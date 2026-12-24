@@ -18,7 +18,7 @@ export interface IssueRowProps {
  */
 export function IssueRow({ issue, preferredTagIds, headingLevel: Heading = 'h2' }: IssueRowProps) {
   return (
-    <ListRow kind="issue">
+    <ListRow kind="issue" closed={issue.status === 'closed'}>
       <div className="aic-row-text">
         <Heading className="aic-row-title">
           <Link to={issuePath(issue.id)} className="aic-row-link">

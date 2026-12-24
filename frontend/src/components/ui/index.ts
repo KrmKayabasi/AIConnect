@@ -101,6 +101,7 @@ export {
   ImageIcon,
   InfoIcon,
   IssueIcon,
+  ClosedIssueIcon,
   LockIcon,
   LogOutIcon,
   MenuIcon,

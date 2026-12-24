@@ -3,18 +3,20 @@ import { Link } from 'react-router-dom';
 import type { TagResponse } from '@/types/article';
 import type { UserSummary } from '@/types/feed';
 import { formatDay } from '@shared/utils/date';
-import { ArticleIcon, IssueIcon } from './icons';
+import { ArticleIcon, ClosedIssueIcon, IssueIcon } from './icons';
 
 export interface ListRowProps {
   kind: 'article' | 'issue';
+  /** A closed issue gets its own icon, like the badge on its page. */
+  closed?: boolean;
   children: ReactNode;
 }
 
 /** One article or issue in a list: its type tile, then whatever the row holds. */
-export function ListRow({ kind, children }: ListRowProps) {
-  const TypeIcon = kind === 'article' ? ArticleIcon : IssueIcon;
+export function ListRow({ kind, closed = false, children }: ListRowProps) {
+  const TypeIcon = kind === 'article' ? ArticleIcon : closed ? ClosedIssueIcon : IssueIcon;
   return (
-    <article className={`aic-row is-${kind}`}>
+    <article className={`aic-row is-${kind} ${closed ? 'is-closed' : ''}`.trim()}>
       <span className="aic-rec-item-tile">
         <TypeIcon size={20} aria-hidden="true" />
         <span className="visually-hidden">{kind === 'article' ? 'Article' : 'Issue'}</span>

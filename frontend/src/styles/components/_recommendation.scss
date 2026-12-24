@@ -66,6 +66,12 @@
     color: var(--aic-positive);
   }
 
+  // A closed issue: the greys of its status badge.
+  .is-issue.is-closed > & {
+    background-color: var(--aic-wash);
+    color: var(--aic-text-2);
+  }
+
   &.is-community {
     background-color: var(--aic-wash);
     color: var(--aic-text);
