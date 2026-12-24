@@ -24,7 +24,6 @@
   }
 }
 .aic-explore {
-  .aic-interest-picker,
   .aic-explore-lead,
   .aic-explore-section {
     background: var(--aic-bg);
@@ -56,17 +55,6 @@
   .aic-explore-lead:hover {
     transform: translateY(-3px);
     box-shadow: var(--lift-hover);
-  }
-  .aic-interest-picker {
-    background: linear-gradient(138deg, var(--aic-bg) 45%, var(--aic-accent-soft));
-    gap: 1rem;
-    .aic-chip:not([aria-pressed='true']) {
-      background: var(--aic-panel);
-      box-shadow: inset 0 0 0 1px var(--aic-line);
-    }
-    .aic-chip svg {
-      animation: pin-drop 0.32s var(--spring);
-    }
   }
   .aic-new-communities li {
     flex-direction: row;
@@ -135,8 +123,7 @@
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  label,
-  select {
+  label {
     min-width: 0;
     padding: 0 0.9rem;
     border: 1px solid var(--aic-line);
@@ -165,8 +152,8 @@
     min-width: 0;
     flex: 1;
   }
-  select {
-    cursor: pointer;
+  .aic-select select {
+    height: 2.75rem;
   }
 }
 .directory-status {
@@ -208,7 +195,6 @@
       min-width: auto;
     }
     .aic-follow-btn-following {
-      padding: 0.35rem 0.5rem;
       color: var(--aic-accent-on-soft);
       background: var(--aic-accent-soft);
     }
@@ -312,25 +298,24 @@
 @media (max-width: 767.98px) {
   .directory-tools {
     gap: 0.45rem;
-    label,
-    select {
+    label {
       font-size: 0.81rem;
       padding: 0 0.5rem;
     }
-    select {
-      max-width: 38%;
+    .aic-select {
+      max-width: 50%;
+      select {
+        font-size: 0.81rem;
+        padding-left: 0.75rem;
+        padding-right: 2rem;
+      }
+    }
+    .aic-select-arrow {
+      right: 0.6rem;
     }
   }
   .aic-explore .aic-explore-section,
   .aic-explore .aic-explore-lead,
-  .aic-explore .aic-interest-picker {
-    padding: 1rem;
-  }
-  .aic-explore .aic-interest-picker .aic-chip {
-    height: 2rem;
-    font-size: 0.82rem;
-    padding: 0 0.72rem;
-  }
   .aic-editor .aic-editor-guide {
     margin-top: 0.45rem;
   }

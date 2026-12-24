@@ -76,7 +76,7 @@ function CommunityFeed({ c }: { c: Community }) {
         <h2 className="visually-hidden">Community feed</h2>
         {c.joined_by_me ? <InlineComposer community={c} /> : null}
         <Problem error={removal.error} />
-        <div className={`aic-home-feed ${c.joined_by_me ? '' : 'is-reader'}`.trim()}>
+        <div className="aic-home-feed">
           <Collection
             query={feed}
             empty={c.joined_by_me ? 'No posts yet. Write the first one.' : 'No posts yet.'}
