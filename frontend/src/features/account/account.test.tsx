@@ -986,6 +986,9 @@ describe('WBS-4.4a account pages and forms', () => {
 
       const router = renderAccountRoutes(['/profile/edit']);
       const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
+      const openPicker = vi.spyOn(fileInput, 'click').mockImplementation(() => undefined);
+      fireEvent.click(screen.getByRole('button', { name: 'Change photo' }));
+      expect(openPicker).toHaveBeenCalledTimes(1);
       const validFile = new File(['pngbytes'], 'fallback.png', { type: 'image/png' });
       fireEvent.change(fileInput, { target: { files: [validFile] } });
 
