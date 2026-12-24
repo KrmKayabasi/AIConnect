@@ -100,19 +100,6 @@ export function AiRequestList({ ai, onRetry }: AiRequestListProps) {
           );
         })}
       </ul>
-
-      {ai.requestsQuery.hasNextPage ? (
-        <button
-          type="button"
-          className="btn aic-btn-surface btn-sm align-self-start"
-          disabled={ai.requestsQuery.isFetchingNextPage}
-          onClick={() => {
-            void ai.requestsQuery.fetchNextPage();
-          }}
-        >
-          {ai.requestsQuery.isFetchingNextPage ? 'Loading…' : 'Load more requests'}
-        </button>
-      ) : null}
     </section>
   );
 }

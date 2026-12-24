@@ -84,15 +84,15 @@ export function SearchResultCard({ hit }: SearchResultCardProps) {
         <time dateTime={hit.created_at}>{hit.type === 'user' ? `Joined ${date}` : date}</time>
         <button
           className="orbit-tool ms-auto"
+          aria-expanded={peek === 'pinned'}
           type="button"
           onClick={() => {
             clearTimeout(timer.current);
-            show('pinned');
+            show((p) => (p === 'pinned' ? null : 'pinned'));
           }}
         >
-          Preview
+          {peek === 'pinned' ? 'Close preview' : 'Preview'}
         </button>
-        {peek && <QuickLook hit={hit} pinned={peek === 'pinned'} close={() => show(null)} />}
       </div>
 
       <h2 className="aic-search-hit-title">
@@ -131,6 +131,7 @@ export function SearchResultCard({ hit }: SearchResultCardProps) {
           <span className="aic-search-hit-handle-inline">@{hit.author.username}</span>
         </div>
       ) : null}
+      {peek && <QuickLook hit={hit} pinned={peek === 'pinned'} close={() => show(null)} />}
     </article>
   );
 }

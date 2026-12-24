@@ -1,10 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { MarkdownContent } from '@/components/ui';
-import { readKey, readRatio, storagePut } from './studio';
-
-afterEach(() => localStorage.clear());
-
 it('visualizes compatible metrics and switches back to the intact table', () => {
   const table = [
     '|Model|Throughput|Delta|Notes|',
@@ -35,17 +31,4 @@ it.each([
   render(<MarkdownContent content={['Name | X', '---|---', 'A|' + a, 'B|' + b].join('\n')} />);
   expect(screen.getByRole('table')).toBeVisible();
   expect(screen.queryByText('Visualize')).toBeNull();
-});
-it('isolates positions per viewer and article and handles malformed saved values', () => {
-  const key = readKey('a', 'title');
-  storagePut(key, '0.42');
-  expect(readRatio(key)).toBe(0.42);
-  expect(readRatio(readKey('b', 'title'))).toBe(0);
-  expect(readRatio(readKey('a', 'other'))).toBe(0);
-  for (const value of ['broken', '-1', '']) {
-    storagePut(key, value);
-    expect(readRatio(key)).toBe(0);
-  }
-  storagePut(key, '1.35');
-  expect(readRatio(key)).toBe(1);
 });

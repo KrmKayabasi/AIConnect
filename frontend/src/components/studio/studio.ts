@@ -66,10 +66,3 @@ export function toggleEntry(entries: Entry[], target: Entry) {
     ? entries.filter((e) => !same(e, target))
     : [target, ...entries];
 }
-
-export function readKey(user: string, id: string) {
-  return 'aic.read.' + user + '.' + id;
-}
-export function readRatio(key: string) {
-  return Math.max(0, Math.min(1, Number(storageGet(key)) || 0));
-}

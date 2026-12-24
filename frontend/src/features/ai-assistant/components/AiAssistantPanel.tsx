@@ -140,7 +140,7 @@ export function AiAssistantPanel({ ai }: AiAssistantPanelProps) {
                   ))}
                 </div>
               ) : null}
-              {ai.suggestionsQuery.hasNextPage ? (
+              {!ai.pendingSuggestions.length && ai.suggestionsQuery.hasNextPage ? (
                 <button
                   type="button"
                   className="btn aic-btn-surface btn-sm align-self-start"

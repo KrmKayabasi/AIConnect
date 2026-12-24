@@ -1,14 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useRef } from 'react';
 import type { SearchHit } from '@/types/search';
 import { getArticle } from '@features/article';
 import { getIssue } from '@features/issue';
 import { getPost } from '@features/feed';
 import { getProfileByUsername } from '@features/account';
 import { apiFetch } from '@shared/api/client';
-import { StudioDialog } from '@/components/studio/StudioDialog';
 import { isAllowedImageUrl } from '@/components/ui';
 import { searchHitPath, SEARCH_TYPE_LABELS } from '../utils/searchState';
 
@@ -76,13 +74,21 @@ export function QuickLook({
     staleTime: 30000,
     retry: false,
   });
+  const panel = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (pinned) return;
+    const row = panel.current?.closest('article');
+    function outside(event: MouseEvent) {
+      if (pinned && event.target instanceof Node && !row?.contains(event.target)) close();
+    }
+    document.addEventListener('click', outside);
     function escape(e: KeyboardEvent) {
       if (e.key === 'Escape') close();
     }
     window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
+    return () => {
+      window.removeEventListener('keydown', escape);
+      document.removeEventListener('click', outside);
+    };
   }, [close, pinned]);
   const url = isAllowedImageUrl(preview.data?.image);
   const content = (
@@ -99,16 +105,15 @@ export function QuickLook({
       )}
     </div>
   );
-  return pinned ? (
-    <StudioDialog label="Result preview" className="peek-dialog" close={close}>
+  return (
+    <aside
+      ref={panel}
+      className="peek-aside"
+      data-pinned={pinned}
+      aria-label="Result preview"
+      aria-hidden={!pinned}
+    >
       {content}
-    </StudioDialog>
-  ) : (
-    createPortal(
-      <aside className="peek-aside" aria-hidden="true">
-        {content}
-      </aside>,
-      document.body,
-    )
+    </aside>
   );
 }

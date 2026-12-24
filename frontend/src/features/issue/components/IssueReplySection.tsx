@@ -1,3 +1,4 @@
+import { ThreadPath } from '@/components/studio/ThreadPath';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ErrorAlert, LoadingSpinner } from '@/components/ui';
@@ -130,20 +131,22 @@ export function IssueReplySection({ issue }: IssueReplySectionProps) {
             : 'No replies yet. Start the discussion above.'}
         </p>
       ) : (
-        <ul className="aic-comment-list" aria-label="Issue reply thread">
-          {rootReplies.map((reply) => (
-            <IssueReplyItem
-              key={reply.id}
-              issueId={issue.id}
-              issueAuthorId={issue.author.id}
-              reply={reply}
-              isClosed={isClosed}
-              depth={0}
-              listQueryKey={repliesListKey}
-              onPreserveDraft={setPreservedDraft}
-            />
-          ))}
-        </ul>
+        <ThreadPath>
+          <ul className="aic-comment-list" aria-label="Issue reply thread">
+            {rootReplies.map((reply) => (
+              <IssueReplyItem
+                key={reply.id}
+                issueId={issue.id}
+                issueAuthorId={issue.author.id}
+                reply={reply}
+                isClosed={isClosed}
+                depth={0}
+                listQueryKey={repliesListKey}
+                onPreserveDraft={setPreservedDraft}
+              />
+            ))}
+          </ul>
+        </ThreadPath>
       )}
 
       {nextPageFailed ? (

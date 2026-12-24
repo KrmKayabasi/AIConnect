@@ -670,6 +670,32 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     ).toBeInTheDocument();
   });
 
+  it('limits each composer list to the newest five entries even when the cache has more', async () => {
+    const history = Array.from({ length: 8 }, (_, i) => 8 - i);
+    installApi((url) => {
+      if (url.endsWith('/users/me/ai-notice')) return jsonResponse(makeNotice());
+      if (url.includes('/ai/requests'))
+        return jsonResponse({
+          items: history.map((n) => makeRequest({ id: 'req-' + n, status: 'completed' })),
+          next_cursor: 'older',
+        });
+      if (url.includes('/ai/suggestions'))
+        return jsonResponse({
+          items: history.map((n) => makeSuggestion({ id: 'sug-' + n, request_id: 'req-' + n })),
+          next_cursor: 'older',
+        });
+      return undefined;
+    });
+    renderRoutes([{ path: '/posts/new', element: <PostComposerPage /> }], ['/posts/new']);
+    for (const prefix of ['ai-request-req-', 'ai-suggestion-sug-']) {
+      const rows = await screen.findAllByTestId(new RegExp('^' + prefix));
+      expect(rows.map((el) => el.dataset.testid)).toEqual(
+        history.slice(0, 5).map((n) => prefix + n),
+      );
+    }
+    expect(screen.queryByRole('button', { name: /Load more (requests|suggestions)/ })).toBeNull();
+  });
+
   it('keeps Load more suggestions visible when a page filters empty and restores post-bound edits in a fresh session (FR-67, FR-68)', async () => {
     let pageCalls = 0;
 

@@ -1,3 +1,4 @@
+import { ThreadPath } from '@/components/studio/ThreadPath';
 import { useEffect, useMemo, useState, type Ref } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
@@ -143,25 +144,29 @@ export function CommentSection({ postId, commentCount, composerRef }: CommentSec
       ) : null}
 
       {comments.length > 0 ? (
-        <ol className="aic-comment-list mt-3" aria-label="Comments">
-          {comments.map((comment) => (
-            <CommentItem
-              key={comment.id}
-              postId={postId}
-              comment={comment}
-              depth={0}
-              listQueryKey={feedKeys.comments(postId)}
-              onLocalUpdate={(commentId, updater) =>
-                setLocalRootComments((previous) =>
-                  previous.map((item) => (item.id === commentId ? updater(item) : item)),
-                )
-              }
-              onLocalRemove={(removedId) =>
-                setLocalRootComments((previous) => previous.filter((item) => item.id !== removedId))
-              }
-            />
-          ))}
-        </ol>
+        <ThreadPath>
+          <ol className="aic-comment-list mt-3" aria-label="Comments">
+            {comments.map((comment) => (
+              <CommentItem
+                key={comment.id}
+                postId={postId}
+                comment={comment}
+                depth={0}
+                listQueryKey={feedKeys.comments(postId)}
+                onLocalUpdate={(commentId, updater) =>
+                  setLocalRootComments((previous) =>
+                    previous.map((item) => (item.id === commentId ? updater(item) : item)),
+                  )
+                }
+                onLocalRemove={(removedId) =>
+                  setLocalRootComments((previous) =>
+                    previous.filter((item) => item.id !== removedId),
+                  )
+                }
+              />
+            ))}
+          </ol>
+        </ThreadPath>
       ) : null}
 
       {commentsQuery.isPending ? (

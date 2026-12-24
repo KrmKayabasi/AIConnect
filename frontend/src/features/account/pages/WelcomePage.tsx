@@ -1,4 +1,4 @@
-import { Link, Navigate, useOutletContext } from 'react-router-dom';
+import { Link, Navigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 const WHAT_YOU_CAN_DO = [
@@ -24,18 +24,23 @@ const WHAT_YOU_CAN_DO = [
 export function WelcomePage() {
   const choose = useOutletContext<((s: string) => void) | undefined>();
   const { isAuthenticated } = useAuth();
+  const [params] = useSearchParams();
 
   // A member who lands here (an old link, the back button) belongs on their feed.
-  if (isAuthenticated) {
+  if (isAuthenticated && params.get('tour') !== '1') {
     return <Navigate to="/" replace />;
   }
 
   return (
     <div className="aic-auth-form aic-welcome">
       <header>
-        <h1 className="aic-auth-title">Join the people building with AI.</h1>
+        <h1 className="aic-auth-title">
+          {isAuthenticated ? 'Explore AI Connect.' : 'Join the people building with AI.'}
+        </h1>
         <p className="aic-auth-subtitle">
-          Posts, articles and open issues from practitioners, in one place.
+          {isAuthenticated
+            ? 'Try each activity to see the pilot at work.'
+            : 'Posts, articles and open issues from practitioners, in one place.'}
         </p>
       </header>
 
@@ -56,12 +61,20 @@ export function WelcomePage() {
       </ul>
 
       <div className="aic-welcome-actions">
-        <Link to="/register" className="btn btn-primary aic-auth-submit">
-          Create account
-        </Link>
-        <p className="aic-auth-subtitle mb-0">
-          Already have an account? <Link to="/login">Log in</Link>
-        </p>
+        {isAuthenticated ? (
+          <Link to="/" className="btn btn-primary aic-auth-submit">
+            Back to home
+          </Link>
+        ) : (
+          <>
+            <Link to="/register" className="btn btn-primary aic-auth-submit">
+              Create account
+            </Link>
+            <p className="aic-auth-subtitle mb-0">
+              Already have an account? <Link to="/login">Log in</Link>
+            </p>
+          </>
+        )}
       </div>
     </div>
   );

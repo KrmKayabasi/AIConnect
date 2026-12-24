@@ -47,7 +47,7 @@ export function Island({ name, joined }: { name: string; joined?: boolean }) {
         <use href={'#' + uid + 'cloud'} transform="translate(305 97) scale(1.8 .92)" />
         <use href={'#' + uid + 'cloud'} transform="translate(286 26) scale(.8 .45)" />
       </g>
-      <g className="isle-body">
+      <g>
         <path
           d="M76 88L170 58 281 88 256 116 233 120 213 141 190 138 166 154 139 126 115 129Z"
           fill={paint('edge')}
@@ -78,7 +78,7 @@ export function Island({ name, joined }: { name: string; joined?: boolean }) {
           {theme === 0 ? (
             <>
               <path d="M134 79v-12l25-6 27 8v11l-24 6Z" fill="#413982" />
-              <g className="mech">
+              <g>
                 <path
                   d="M158 67 145 40 185 26 210 44"
                   stroke="#343964"
@@ -115,7 +115,7 @@ export function Island({ name, joined }: { name: string; joined?: boolean }) {
               <path d="M135 76V57a42 42 0 0 1 84 0v19Q183 92 135 76" fill={paint('dome')} />
               <ellipse cx="177" cy="61" rx="42" ry="7" />
               <path d="M165 82V68q13-6 17 1v14" fill="#394777" />
-              <g className="mech">
+              <g>
                 <path d="M178 42l42-21" stroke="#293571" strokeWidth="19" />
                 <path d="M188 37l30-15" stroke="#f2f5ff" strokeWidth="25" />
                 <ellipse
@@ -138,7 +138,7 @@ export function Island({ name, joined }: { name: string; joined?: boolean }) {
               <path d="M126 44l47-23 53 21-48 15Z" />
               <path d="M133 43l41-19 44 17-40 11Z" fill="#ff8875" />
               <path d="M148 77V61h10v18m31-16h6v10h-6zm13-3h6v10h-6Z" fill="#663269" />
-              <g className="float-book" stroke="#c44263" strokeWidth="2">
+              <g stroke="#c44263" strokeWidth="2">
                 <path d="M163 14q10-5 18 2 8-7 17-2v18q-9-1-17 4-8-5-18-4Z" fill="#fffde1" />
                 <path d="M181 16v20" />
               </g>
@@ -153,14 +153,7 @@ export function Island({ name, joined }: { name: string; joined?: boolean }) {
                   {Array.from({ length: i === 1 ? 7 : 4 }, (_, j) => (
                     <g key={j}>
                       <rect x="4" y={6 + j * 9} width="13" height="4" rx="2" fill="#839dde" />
-                      <circle
-                        className="rack-led"
-                        cx="21"
-                        cy={8 + j * 9}
-                        r="2"
-                        fill="#7bf9df"
-                        style={{ animationDelay: -j * 0.36 + 's' }}
-                      />
+                      <circle cx="21" cy={8 + j * 9} r="2" fill="#7bf9df" />
                     </g>
                   ))}
                 </g>
@@ -175,23 +168,17 @@ export function Island({ name, joined }: { name: string; joined?: boolean }) {
                 <g fill="#7df8d4">
                   {[6, 14, 8, 19, 28, 13, 22, 12, 6].map((height, index) => (
                     <rect
-                      className="island-eq"
                       key={index}
                       rx="1.5"
                       x={152 + index * 6}
                       y={50 - height / 2}
                       width="3.8"
                       height={height}
-                      style={{ animationDelay: -index * 0.13 + 's' }}
                     />
                   ))}
                 </g>
               ) : (
-                <path
-                  className="float-book"
-                  d="M162 47h5v-5h6v4h9v-4h6v5h5v12h-6v-4h-19v4h-6Z"
-                  fill="#70fcd9"
-                />
+                <path d="M162 47h5v-5h6v4h9v-4h6v5h5v12h-6v-4h-19v4h-6Z" fill="#70fcd9" />
               )}
               <path d="M139 83h58l-8 9h-60Z" />
               <circle cx="150" cy="81" r="6" fill="#ff6a64" />
@@ -200,7 +187,7 @@ export function Island({ name, joined }: { name: string; joined?: boolean }) {
           )}
         </g>
         {joined && (
-          <g className="member-flag">
+          <g>
             <path d="M230 99V52" stroke="#2a3567" strokeWidth="3" />
             <path d="M230 52q9-4 17 0t19 0v19q-10 3-19 0t-17 0Z" fill="#3342ee" />
             <path d="M241 61l5 5 9-10" stroke="white" strokeWidth="3" fill="none" />

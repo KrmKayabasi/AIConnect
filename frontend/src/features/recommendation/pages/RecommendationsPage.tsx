@@ -32,7 +32,6 @@ export function RecommendationsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const isDesktop = useMediaQuery('(min-width: 1200px)');
   const [preview, previewTag] = useState<InterestTag>();
-  const [space, setSpace] = useState(false);
   const [editing, setEditing] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -64,7 +63,6 @@ export function RecommendationsPage() {
   const closePicker = () => {
     setEditing(false);
     previewTag(undefined);
-    setSpace(false);
     titleRef.current?.focus();
   };
 
@@ -194,16 +192,6 @@ export function RecommendationsPage() {
                 {chip(null, 'For you')}
                 {interests.map((tag) => chip(tag.id, tag.name))}
               </div>
-              <button
-                type="button"
-                className="orbit-tool"
-                onClick={() => {
-                  setSpace(true);
-                  setEditing(true);
-                }}
-              >
-                ✧ Galaxy view
-              </button>
               <button type="button" className="aic-explore-edit" onClick={() => setEditing(true)}>
                 <EditIcon size={16} aria-hidden="true" />
                 Edit interests
@@ -214,7 +202,6 @@ export function RecommendationsPage() {
 
         {showPicker && user && interests ? (
           <InterestPicker
-            galaxy={space}
             onExplore={previewTag}
             username={user.username}
             interests={interests}

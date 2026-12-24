@@ -1,6 +1,6 @@
 import { launchPost } from '@/components/motion/journeys';
-import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useLocation, useNavigationType, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Avatar, ConfirmModal, ErrorAlert, ImagePlusIcon, LoadingSpinner } from '@/components/ui';
 import {
@@ -34,6 +34,7 @@ const ACCEPTED_MEDIA_INPUT = `${ACCEPTED_IMAGE_INPUT},${ACCEPTED_VIDEO_INPUT}`;
 interface ComposerLocationState {
   /** Text carried over from the home feed's inline composer. */
   body?: string;
+  quoteImage?: File;
 }
 
 function publishErrorMessage(error: unknown): string {
@@ -90,6 +91,15 @@ export function PostComposerPage({
     () => (location.state as ComposerLocationState | null)?.body ?? '',
   );
   const [rejections, setRejections] = useState<MediaRejection[]>([]);
+  const navType = useNavigationType();
+  const quoteImage = (location.state as ComposerLocationState | null)?.quoteImage;
+  const addFiles = uploads.addFiles;
+  useEffect(() => {
+    // Only the initial hand-off should create an upload. A history revisit or refresh must not.
+    if (navType !== 'PUSH' || community || !(quoteImage instanceof File)) return;
+    const task = window.setTimeout(() => setRejections(addFiles([quoteImage])), 0);
+    return () => window.clearTimeout(task);
+  }, [navType, quoteImage, addFiles, community]);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});

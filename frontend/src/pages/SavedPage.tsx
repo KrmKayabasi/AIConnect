@@ -1,18 +1,10 @@
 import { Landscape } from '@/components/studio/Landscape';
-import { useAuth } from '@features/account';
 import { useContext, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArticleIcon, IssueIcon, TextIcon, CheckIcon, isAllowedImageUrl } from '@/components/ui';
 import { SectionArt } from '@/components/motion/SectionArt';
-import {
-  Studio,
-  sceneFor,
-  readKey,
-  readRatio,
-  type Kind,
-  type Entry,
-} from '@/components/studio/studio';
+import { Studio, sceneFor, type Kind, type Entry } from '@/components/studio/studio';
 import { SaveButton } from '@/components/studio/SaveButton';
 import { getArticle } from '@features/article';
 import { getIssue } from '@features/issue';
@@ -22,7 +14,7 @@ const kinds = { article: ArticleIcon, issue: IssueIcon, post: TextIcon };
 const filters = ['all', 'post', 'article', 'issue'] as const;
 const pageSize = 8;
 
-function SavedItem({ kind, id, read, shelf, viewer }: Entry & { shelf: boolean; viewer?: string }) {
+function SavedItem({ kind, id, read, shelf }: Entry & { shelf: boolean }) {
   const { markRead } = useContext(Studio)!;
   const Icon = kinds[kind];
   const { data, isPending, isError, refetch } = useQuery({
@@ -35,16 +27,15 @@ function SavedItem({ kind, id, read, shelf, viewer }: Entry & { shelf: boolean; 
     retry: false,
   });
   if (shelf && kind === 'article' && data && 'topic' in data) {
-    const ratio = viewer ? readRatio(readKey(viewer, id)) : 0;
     const image =
       data.media?.[0]?.url ?? /!\[[^\]]*\]\((https?:\/\/[^\s)]+)/.exec(data.body_md)?.[1];
     return (
       <li className="volume">
         <Link
           className="binding"
-          to={'/articles/' + id + '?reader=1'}
+          to={'/articles/' + id}
           title={data.title}
-          style={{ '--ribbon': 15 + ratio * 55 + '%' } as CSSProperties}
+          style={{ '--ribbon': read ? '26%' : '46%' } as CSSProperties}
         >
           <div aria-hidden="true">
             <Landscape scene={sceneFor(id)} />
@@ -70,7 +61,7 @@ function SavedItem({ kind, id, read, shelf, viewer }: Entry & { shelf: boolean; 
           >
             <CheckIcon />
           </button>
-          <span>{read ? 'Read' : ratio ? Math.round(ratio * 100) + '%' : 'New'}</span>
+          <span>{read ? 'Read' : 'New'}</span>
           <SaveButton kind={kind} id={id} />
         </div>
       </li>
@@ -120,7 +111,6 @@ function SavedItem({ kind, id, read, shelf, viewer }: Entry & { shelf: boolean; 
 
 export function SavedPage() {
   const { saved } = useContext(Studio)!;
-  const { user } = useAuth();
   const [books, setBooks] = useState(false);
   const [filter, setFilter] = useState<Kind | 'all'>('all');
   const [limit, setLimit] = useState(pageSize);
@@ -205,7 +195,7 @@ export function SavedPage() {
       {items.length ? (
         <ul className={shelf ? 'bookcase' : 'library-list'}>
           {items.slice(0, limit).map((item) => (
-            <SavedItem viewer={user?.id} shelf={shelf} key={item.kind + item.id} {...item} />
+            <SavedItem shelf={shelf} key={item.kind + item.id} {...item} />
           ))}
         </ul>
       ) : unread && saved.length ? (

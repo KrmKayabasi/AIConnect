@@ -1,4 +1,3 @@
-import { ReadMap } from './ReadMap';
 import { QuoteTool } from './QuoteTool';
 import { useState, useRef } from 'react';
 import { MarkdownContent } from '@/components/ui';
@@ -12,20 +11,15 @@ export function Reader({
   content,
   byline,
   imageUrls,
-  progressKey,
-  startOpen,
   author,
 }: {
   title: string;
   content: string;
   byline: string;
-  progressKey?: string;
-  startOpen?: boolean;
   author?: string;
   imageUrls?: Readonly<Record<string, string>>;
 }) {
-  const [visible, show] = useState(!!startOpen);
-  const root = useRef<HTMLDivElement>(null);
+  const [visible, show] = useState(false);
   const article = useRef<HTMLElement>(null);
   const [serif, setSerif] = useState(() => storageGet('aic.serif') !== 'false');
   const [size, setSize] = useState(() => {
@@ -85,8 +79,13 @@ export function Reader({
             </button>
           </div>
           <div
-            ref={root}
             className="reader-scroll"
+            onScroll={({ currentTarget: t }) =>
+              t.style.setProperty(
+                '--read',
+                String(t.scrollTop / Math.max(1, t.scrollHeight - t.clientHeight)),
+              )
+            }
             tabIndex={0}
             aria-label="Article text"
             role="region"
@@ -104,7 +103,6 @@ export function Reader({
               <MarkdownContent content={content} imageUrls={imageUrls} />
             </article>
           </div>
-          <ReadMap root={root} progressKey={progressKey} />
           <QuoteTool title={title} author={author ?? byline} root={article} />
         </StudioDialog>
       )}

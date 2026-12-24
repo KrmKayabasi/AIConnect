@@ -1,3 +1,4 @@
+import { ThreadLink } from '@/components/studio/ThreadPath';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
@@ -324,6 +325,7 @@ export function IssueReplyItem({
                 Delete
               </button>
             ) : null}
+            <ThreadLink id={reply.id} author={authorName} />
           </div>
 
           {showReplyForm ? (

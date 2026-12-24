@@ -1,10 +1,9 @@
 import { useArticleArrival } from '../hooks/useArticleTransition';
 import { QuoteTool } from '@/components/studio/QuoteTool';
-import { readKey } from '@/components/studio/studio';
 import { Reader } from '@/components/studio/Reader';
 import { SaveButton } from '@/components/studio/SaveButton';
 import { useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Avatar,
@@ -104,7 +103,6 @@ export function ArticleDetailPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const sheet = useArticleArrival(query.data?.id);
-  const location = useLocation();
   const bodyRef = useRef<HTMLDivElement>(null);
   const outline = useArticleOutline(bodyRef, query.data?.body_md ?? '');
 
@@ -200,8 +198,6 @@ export function ArticleDetailPage() {
           <Reader
             key={article.id}
             author={authorName}
-            startOpen={new URLSearchParams(location.search).get('reader') === '1'}
-            progressKey={user ? readKey(user.id, article.id) : undefined}
             imageUrls={articleImageUrls(article.media)}
             title={article.title}
             content={article.body_md}

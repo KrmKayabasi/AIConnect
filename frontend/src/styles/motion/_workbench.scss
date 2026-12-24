@@ -25,6 +25,7 @@
     z-index: 1;
   }
   > img {
+    object-fit: contain;
     filter: grayscale(var(--tone, 0%));
     transition: filter 0.35s;
     animation: expose-photo 0.75s;

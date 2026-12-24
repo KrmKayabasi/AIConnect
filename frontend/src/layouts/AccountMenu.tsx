@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Avatar, LogOutIcon, ProfileIcon, SettingsIcon } from '@/components/ui';
+import { Avatar, ExploreIcon, LogOutIcon, ProfileIcon, SettingsIcon } from '@/components/ui';
 import type { AuthUser } from '@/types/account';
 import { useDismiss } from '@shared/hooks/useDismiss';
 
@@ -51,6 +51,9 @@ export function AccountMenu({ user, isLoggingOut, onLogout }: AccountMenuProps) 
           <Link role="menuitem" to="/profile" className="aic-menu-item" onClick={close}>
             <ProfileIcon size={18} />
             View profile
+          </Link>
+          <Link role="menuitem" to="/welcome?tour=1" className="aic-menu-item" onClick={close}>
+            <ExploreIcon size={18} /> Welcome tour
           </Link>
           <Link role="menuitem" to="/settings" className="aic-menu-item" onClick={close}>
             <SettingsIcon size={18} />

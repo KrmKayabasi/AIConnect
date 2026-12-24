@@ -1,3 +1,4 @@
+import { ThreadLink } from '@/components/studio/ThreadPath';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { hashKey, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
@@ -566,6 +567,7 @@ export function CommentItem({
                       </button>
                     </>
                   ) : null}
+                  <ThreadLink id={comment.id} author={authorName} />
                 </div>
               ) : null}
             </>

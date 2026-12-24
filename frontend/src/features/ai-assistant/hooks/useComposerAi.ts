@@ -31,6 +31,8 @@ import {
 } from '../api';
 import { getRequestInput, saveRequestInput } from './composerSessionStore';
 
+const panelLimit = 5;
+
 export interface MediaInferenceValidation {
   valid: boolean;
   mediaIds: string[];
@@ -252,10 +254,15 @@ export function useComposerAi({
 
   const noticeQuery = useAiNotice({ enabled: queriesEnabled });
   const acknowledgeMutation = useAcknowledgeAiNotice();
-  const requestsQuery = useAiRequests({ enabled: queriesEnabled, pollIntervalMs });
+  const requestsQuery = useAiRequests({
+    enabled: queriesEnabled,
+    pollIntervalMs,
+    limit: panelLimit,
+  });
   const createRequestMutation = useCreateAiRequest();
   const cancelRequestMutation = useCancelAiRequest();
   const suggestionsQuery = useAiSuggestions({
+    limit: panelLimit,
     status: 'pending',
     forPostId: sourcePostId ?? null,
     forNewPost: !sourcePostId,
@@ -265,9 +272,12 @@ export function useComposerAi({
 
   const pendingSuggestions = useMemo(
     () =>
-      suggestionsQuery.items.filter(
-        (item) => item.status === 'pending' && isSuggestionApplicableToComposer(item, sourcePostId),
-      ),
+      suggestionsQuery.items
+        .filter(
+          (item) =>
+            item.status === 'pending' && isSuggestionApplicableToComposer(item, sourcePostId),
+        )
+        .slice(0, panelLimit),
     [suggestionsQuery.items, sourcePostId],
   );
 
@@ -546,7 +556,7 @@ export function useComposerAi({
     notice: noticeQuery.data,
     isLoadingNotice: noticeQuery.isPending,
     isAcknowledgingNotice: acknowledgeMutation.isPending,
-    requests: requestsQuery.items,
+    requests: requestsQuery.items.slice(0, panelLimit),
     hasActiveRequests: requestsQuery.hasActiveRequests,
     isPolling: requestsQuery.isPolling,
     pendingSuggestions,

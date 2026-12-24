@@ -65,74 +65,6 @@
     transform: scaleX(0);
   }
 }
-.reader-room .reader-scroll {
-  margin-right: 3.7rem;
-}
-.read-map {
-  position: absolute;
-  right: 0.48rem;
-  top: 3.8rem;
-  bottom: 1rem;
-  width: 2.72rem;
-  background: var(--aic-panel);
-  border-radius: 0.5rem;
-  overflow: hidden;
-  i,
-  span,
-  input {
-    position: absolute;
-    inset-inline: 0;
-  }
-  i {
-    left: 18%;
-    right: 15%;
-    min-height: 2px;
-    opacity: 0.7;
-    background: repeating-linear-gradient(var(--aic-text-2) 0 1px, transparent 1px 4px);
-    &.head {
-      background: var(--aic-accent-text);
-      right: 30%;
-    }
-    &.image {
-      background: #ec957a;
-    }
-    &.code {
-      background: #1daf96;
-    }
-  }
-  span {
-    top: var(--pos);
-    height: var(--view);
-    min-height: 4px;
-    background: #6296ff28;
-    box-shadow: inset 0 0 0 1px #7395ff;
-    border-radius: 0.32rem;
-  }
-  input {
-    width: 100%;
-    height: 100%;
-    opacity: 0;
-    cursor: ns-resize;
-    writing-mode: vertical-lr;
-    direction: ltr;
-  }
-  &:focus-within {
-    outline: 2px solid var(--aic-accent-text);
-    outline-offset: 2px;
-  }
-}
-@media (max-width: 630px) {
-  .reader-room .reader-scroll {
-    margin-right: 1.45rem;
-    article {
-      padding-right: 0.65rem;
-    }
-  }
-  .read-map {
-    right: 0;
-    width: 1.45rem;
-  }
-}
 .quote-pin {
   position: fixed;
   transform: translateX(-50%);
@@ -174,8 +106,17 @@
       outline-offset: 3px;
     }
   }
-  .btn {
+  .btn-outline-primary {
     margin-left: auto;
+  }
+  @media (max-width: 470px) {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    justify-items: center;
+    .btn {
+      grid-column: span 2;
+      width: 100%;
+    }
   }
 }
 .bookcase {
@@ -354,18 +295,30 @@
   border-radius: 50%;
   border: 1px solid #0764589c;
 }
+
+.aic-comment-action.thread-link {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.9rem;
+  min-height: 1.8rem;
+  border-radius: 0.6rem;
+  &[aria-pressed='true'] {
+    background: var(--aic-accent-text);
+    color: var(--aic-bg);
+    box-shadow: 0 3px 8px #384ee933;
+  }
+}
 .aic-comment-replies {
   position: relative;
   transition: border-color 0.25s;
-  &:has(> .aic-comment-item:is(:hover, :focus-within)) {
+  &:has(.thread-link[aria-pressed='true']),
+  .aic-comment-item:has(> .aic-comment-content .thread-link[aria-pressed='true']) > & {
     border-color: #8194fb;
     &::before {
       content: '';
       position: absolute;
       pointer-events: none;
-      top: 0;
-      bottom: 0;
-      left: -2px;
+      inset: 0 auto 0 -2px;
       width: 2px;
       background: linear-gradient(transparent 30%, #665bff 48%, #66f3ed 50%, transparent 55%);
       background-size: 100% 260%;
@@ -373,17 +326,21 @@
     }
   }
 }
-.aic-comment-item:has(> .aic-comment-replies .aic-comment-item:is(:hover, :focus-within))
-  > :is(.aic-comment-content, .aic-comment-placeholder),
-.aic-comment-replies
-  > .aic-comment-item:is(:hover, :focus-within)
+.aic-comment-item:has(.thread-link[aria-pressed='true'])
   > :is(.aic-comment-content, .aic-comment-placeholder) {
-  box-shadow: -3px 0 var(--aic-accent-text);
+  --trail-bg: color-mix(in srgb, var(--aic-accent-soft) 45%, var(--aic-bg));
+  box-shadow:
+    0 0 0 5px var(--trail-bg),
+    -3px 0 0 5px var(--aic-accent-text);
   border-radius: 0.6rem;
-  background: color-mix(in srgb, var(--aic-accent-soft) 46%, transparent);
+  background: var(--trail-bg);
   transition:
     background 0.2s,
     box-shadow 0.3s;
+}
+.aic-comment-content:has(.thread-link[aria-pressed='true']) {
+  outline: 1px solid color-mix(in srgb, var(--aic-accent-text) 34%, transparent);
+  outline-offset: 5px;
 }
 @keyframes thread-glow {
   from {
@@ -394,34 +351,15 @@
   }
 }
 
-.reader-hint,
-.reader-percent {
-  font: 500 0.8rem/1.2 system-ui;
-  color: var(--aic-text-2);
-}
 .reader-hint {
   order: 2;
   margin-left: auto;
-  margin-right: 7rem;
+  margin-right: 3.5rem;
+  font: 500 0.8rem/1.2 system-ui;
+  color: var(--aic-text-2);
 }
-.reader-percent {
-  position: absolute;
-  right: 4.35rem;
-  top: 1.34rem;
-  font-weight: 700;
-  letter-spacing: 0.015em;
-  font-variant-numeric: tabular-nums;
-}
-@media (max-width: 600px) {
+@media (max-width: 580px) {
   .reader-hint {
-    display: none;
-  }
-  .reader-percent {
-    right: 3.65rem;
-  }
-}
-@media (max-width: 335px) {
-  .reader-percent {
     display: none;
   }
 }
@@ -434,10 +372,6 @@
 .volume .binding:focus-visible {
   outline: 3px solid var(--aic-accent-text);
   outline-offset: 5px;
-}
-.read-map input {
-  margin: 0;
-  touch-action: none;
 }
 .bench-row i {
   max-width: 100%;

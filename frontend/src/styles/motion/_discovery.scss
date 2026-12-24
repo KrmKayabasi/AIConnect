@@ -188,12 +188,7 @@
     gap: 0.95rem 0.45rem;
     background: var(--aic-bg);
     box-shadow: var(--lift);
-    transition:
-      transform 0.38s var(--spring),
-      box-shadow 0.3s;
-    animation: arrive 0.36s ease-out;
     &:hover {
-      transform: translateY(-3px);
       box-shadow: var(--lift-hover);
     }
     .aic-community-cover {

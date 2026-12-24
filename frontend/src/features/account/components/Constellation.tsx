@@ -71,7 +71,7 @@ export function Constellation({
             className={'star-node hue-' + (i % 5)}
             style={{ left: points[i].x + '%', top: points[i].y + '%' }}
             type="button"
-            aria-label={t.name}
+            aria-label={'Star for ' + t.name}
             aria-pressed={picked.has(t.id)}
             disabled={disabled(t.id)}
             onPointerEnter={() => setHover(t.id)}
@@ -100,6 +100,7 @@ export function Constellation({
             <button
               key={t.id}
               type="button"
+              aria-label={t.name}
               onFocus={() => setHover(t.id)}
               onPointerEnter={() => setHover(t.id)}
               aria-pressed={picked.has(t.id)}

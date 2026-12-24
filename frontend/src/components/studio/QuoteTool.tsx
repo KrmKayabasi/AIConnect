@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { StudioDialog } from './StudioDialog';
 
@@ -166,7 +167,7 @@ export function QuoteTool({
             ))}
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-outline-primary"
               onClick={() => {
                 const a = document.createElement('a');
                 a.download = 'aiconnect-quote.png';
@@ -176,9 +177,40 @@ export function QuoteTool({
             >
               Save PNG
             </button>
+            <QuotePost canvas={ref} />
           </div>
         </StudioDialog>
       )}
+    </>
+  );
+}
+
+function QuotePost({ canvas }: { canvas: RefObject<HTMLCanvasElement | null> }) {
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [failed, fail] = useState(false);
+  function post() {
+    const current = canvas.current;
+    if (!current || busy) return;
+    setBusy(true);
+    fail(false);
+    current.toBlob((blob) => {
+      if (!current.isConnected) return;
+      if (!blob) {
+        setBusy(false);
+        fail(true);
+        return;
+      }
+      const quoteImage = new File([blob], 'aiconnect-quote.png', { type: 'image/png' });
+      navigate('/posts/new', { state: { quoteImage } });
+    }, 'image/png');
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-primary" disabled={busy} onClick={post}>
+        {busy ? 'Preparing…' : 'Post'}
+      </button>
+      {failed && <span role="alert">Could not create the image. Try again.</span>}
     </>
   );
 }

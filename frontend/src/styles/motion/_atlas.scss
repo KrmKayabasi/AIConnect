@@ -183,16 +183,50 @@
 .aic-search-hit .orbit-tool {
   font-size: 0.78rem;
 }
+.aic-search-hit:has(.peek-aside) {
+  z-index: 3;
+}
 .peek-aside {
-  position: fixed;
-  z-index: 1044;
-  top: 23%;
-  right: 1rem;
-  width: min(25vw, 23rem);
-  border-radius: 1.25rem;
-  box-shadow: 0 16px 62px #16296530;
-  pointer-events: none;
-  animation: arrive 0.25s ease-out;
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  text-align: left;
+  animation: arrive 0.24s ease-out;
+  .peek-content {
+    background: var(--aic-panel);
+  }
+}
+@media (min-width: 1200px) {
+  .peek-aside {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 36%;
+    border-radius: 1.25rem;
+    box-shadow: 0 12px 35px #16296520;
+    &[data-pinned='false'] {
+      pointer-events: none;
+      right: 7.5rem;
+    }
+  }
+  .aic-search-hit:has(.peek-aside[data-pinned='true']) {
+    padding-right: 1.25rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36%;
+    align-content: start;
+    row-gap: 0.38rem;
+    column-gap: 1.2rem;
+    > :not(.peek-aside) {
+      grid-column: 1;
+    }
+    .peek-aside {
+      grid-column: 2;
+      grid-row: 1/6;
+      position: relative;
+      width: auto;
+      box-shadow: none;
+    }
+  }
 }
 .peek-content {
   padding: 1.35rem;
@@ -235,23 +269,6 @@
     width: 4.5rem;
     height: 4.5rem;
     border-radius: 50%;
-  }
-}
-.peek-dialog {
-  width: min(95vw, 29rem);
-  .studio-surface {
-    padding: 0;
-  }
-}
-@media (max-width: 700px) {
-  .peek-dialog {
-    margin: auto auto 0;
-    width: 100vw;
-    max-width: 100vw;
-    border-radius: 1.6rem 1.6rem 0 0;
-    .peek-content {
-      padding-bottom: calc(env(safe-area-inset-bottom) + 2rem);
-    }
   }
 }
 .common-ground {
@@ -379,73 +396,11 @@
   height: 100%;
   position: absolute;
   inset: 0;
-  transition: scale 0.6s var(--spring);
-  .member-flag {
-    transform-origin: 230px 98px;
-    animation: raise-flag 0.64s var(--spring);
-  }
-  .isle-body {
-    transition: translate 0.6s var(--spring);
-  }
-  .mech {
-    transform-origin: 167px 59px;
-  }
-}
-:is(.aic-community-card:hover, .aic-community-cover.is-page, .aic-community-card:focus-within)
-  .flying-island {
-  .isle-body {
-    translate: 0 -3px;
-  }
-  .cloud-pass {
-    animation: pass-clouds 4s ease-in-out infinite alternate;
-  }
-  .mech {
-    animation: robot-arm 2.4s ease-in-out infinite alternate;
-  }
-  .float-book {
-    animation: book-bob 1.65s infinite ease-in-out alternate;
-  }
-  .island-eq {
-    transform-origin: center;
-    transform-box: fill-box;
-    animation: island-wave 0.56s ease-in-out infinite alternate;
-  }
-  .rack-led {
-    animation: print-blip 0.6s infinite alternate;
-  }
 }
 .aic-new-community .flying-island,
 .aic-new-communities .flying-island {
   scale: 1.5;
 }
-@keyframes pass-clouds {
-  from {
-    translate: -11px;
-  }
-  to {
-    translate: 13px;
-  }
-}
-@keyframes raise-flag {
-  from {
-    scale: 1 0.03;
-  }
-}
-@keyframes robot-arm {
-  from {
-    rotate: -7deg;
-  }
-  to {
-    rotate: 9deg;
-  }
-}
-@keyframes book-bob {
-  to {
-    translate: 0 -5px;
-    rotate: 1.5deg;
-  }
-}
-
 .aic-community-cover:has(.flying-island) {
   &:has([data-habitat='0']) {
     --sky: #86c5ed;
@@ -466,14 +421,5 @@
     --sky: #ae8ff7;
     --dawn: #f6caff;
     --haze: #afffff;
-  }
-}
-
-@keyframes island-wave {
-  from {
-    scale: 1 0.38;
-  }
-  to {
-    scale: 1 1.15;
   }
 }
