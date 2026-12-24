@@ -986,15 +986,15 @@ describe('WBS-4.4a account pages and forms', () => {
 
       const router = renderAccountRoutes(['/profile/edit']);
       const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
+      expect(screen.getByText('Current photo')).toBeInTheDocument();
       const openPicker = vi.spyOn(fileInput, 'click').mockImplementation(() => undefined);
       fireEvent.click(screen.getByRole('button', { name: 'Change photo' }));
       expect(openPicker).toHaveBeenCalledTimes(1);
       const validFile = new File(['pngbytes'], 'fallback.png', { type: 'image/png' });
       fireEvent.change(fileInput, { target: { files: [validFile] } });
 
-      expect(
-        screen.getByText('Selected fallback.png. Save changes to upload.'),
-      ).toBeInTheDocument();
+      expect(screen.getByText('fallback.png')).toBeInTheDocument();
+      expect(screen.queryByText('Current photo')).not.toBeInTheDocument();
       expect(screen.getByRole('img', { name: 'Alperen KARA avatar' })).toHaveAttribute(
         'src',
         'https://cdn.example.com/old-avatar.webp',

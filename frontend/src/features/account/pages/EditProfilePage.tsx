@@ -635,10 +635,10 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
                 onChange={handleAvatarFileChange}
                 disabled={avatarBusy || isSubmitting}
               />
-              <div className="d-flex flex-wrap gap-2 mb-2">
+              <div className="input-group mb-2">
                 <button
                   type="button"
-                  className="btn aic-btn-surface btn-sm d-inline-flex align-items-center gap-2"
+                  className="btn aic-btn-surface d-inline-flex align-items-center gap-2"
                   aria-describedby={`edit-avatar-hint${avatarError ? ' edit-avatar-error' : ''}`}
                   onClick={() => avatarInputRef.current?.click()}
                   disabled={avatarBusy || isSubmitting}
@@ -648,19 +648,19 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
                     ? 'Change photo'
                     : 'Choose photo'}
                 </button>
-                {displayedAvatarUrl || pendingAvatar.kind === 'upload' || isRemovingAvatar ? (
-                  <button
-                    type="button"
-                    className="btn aic-btn-surface btn-sm"
-                    onClick={handleRemoveAvatar}
-                    disabled={avatarBusy || isSubmitting}
-                    aria-busy={isRemovingAvatar || undefined}
+                <label htmlFor="edit-avatar-file" className="form-control text-truncate mb-0">
+                  <span
+                    role="status"
+                    className={pendingAvatar.kind === 'upload' ? undefined : 'text-body-secondary'}
+                    title={pendingAvatar.kind === 'upload' ? pendingAvatar.file.name : undefined}
                   >
-                    <PendingLabel pending={isRemovingAvatar} pendingLabel="Removing...">
-                      Remove photo
-                    </PendingLabel>
-                  </button>
-                ) : null}
+                    {pendingAvatar.kind === 'upload'
+                      ? pendingAvatar.file.name
+                      : displayedAvatarUrl
+                        ? 'Current photo'
+                        : 'No photo chosen'}
+                  </span>
+                </label>
               </div>
               <div id="edit-avatar-hint" className="form-text mb-2">
                 Accepted formats: PNG, JPEG, or WebP (max 5 MB). You can also drop or paste one.
@@ -698,12 +698,6 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
                 </div>
               ) : null}
 
-              {pendingAvatar.kind === 'upload' && !isUploadingAvatar ? (
-                <div className="small text-body-secondary text-break mb-2" role="status">
-                  Selected {pendingAvatar.file.name}. Save changes to upload.
-                </div>
-              ) : null}
-
               {pendingAvatar.kind === 'remove' && !isRemovingAvatar ? (
                 <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
                   <span className="small text-body-secondary" role="status">
@@ -724,6 +718,20 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
                 <div className="small text-success-emphasis mb-2" role="status">
                   {avatarNotice}
                 </div>
+              ) : null}
+
+              {displayedAvatarUrl || pendingAvatar.kind === 'upload' || isRemovingAvatar ? (
+                <button
+                  type="button"
+                  className="btn aic-btn-surface btn-sm"
+                  onClick={handleRemoveAvatar}
+                  disabled={avatarBusy || isSubmitting}
+                  aria-busy={isRemovingAvatar || undefined}
+                >
+                  <PendingLabel pending={isRemovingAvatar} pendingLabel="Removing...">
+                    Remove photo
+                  </PendingLabel>
+                </button>
               ) : null}
             </div>
           </div>
