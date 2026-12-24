@@ -346,15 +346,13 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     // Only the tasks that fit an empty post are offered
     await screen.findByLabelText('Your notes');
     expect(screen.queryByRole('button', { name: 'Tighten my text' })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Pull numbers from my charts' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Describe my image' })).not.toBeInTheDocument();
 
     // Attach an image -> the chart task appears and one click produces an inference suggestion
     fireEvent.change(screen.getByLabelText('Attach media'), {
       target: { files: [makeFile('chart.png', 'image/png')] },
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Pull numbers from my charts' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Describe my image' }));
     expect(
       await screen.findByText('Alt caption: throughput rises 2x across quantized checkpoints.'),
     ).toBeInTheDocument();
@@ -571,7 +569,7 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     fireEvent.click(within(pane).getByRole('button', { name: 'Use this' }));
     await waitFor(() => expect(textarea).toHaveValue('Quality held, a surprise.'));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Pull numbers from my charts' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Describe my image' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add to my text' }));
     await waitFor(() =>
       expect(textarea).toHaveValue('Quality held, a surprise.\n\nINT4 reaches 412 tokens/s.'),
