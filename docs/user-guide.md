@@ -17,7 +17,7 @@ experience before following anyone.
 ## Post and follow
 
 Select **Create**, write an update and choose **Post**. You can attach up to
-four images or one video. Open a post to read comments, reply or like it.
+four files: images and at most one video. Open a post to read comments, reply or like it.
 Select the author’s name to open their profile, then choose **Follow**.
 Return to **Home** to see recent posts from people you follow. You can
 unfollow someone from their profile.

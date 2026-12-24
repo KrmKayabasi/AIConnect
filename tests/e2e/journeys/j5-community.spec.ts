@@ -18,7 +18,7 @@ import {
 import { logInViaUi, logOutViaUi } from '../fixtures/ui';
 import { expectNoSeriousA11yViolations } from '../fixtures/axe';
 
-test.describe('J5 — community journey', () => {
+test.describe('J5 — community journey', { tag: '@core' }, () => {
   test('a request is approved by an admin, then a member joins and posts to the community', async ({
     page,
     api,
@@ -33,16 +33,17 @@ test.describe('J5 — community journey', () => {
     // --- Requester submits a community request ---
     await logInViaUi(page, requester.username, requester.password);
     await page.goto('/communities');
+    await page.getByRole('button', { name: 'Request a community' }).click();
     await page.getByLabel('Name').fill(communityName);
     await page.getByLabel('Description').fill('Created during the J5 end-to-end journey.');
     await page.getByRole('button', { name: 'Submit request' }).click();
 
-    // The request shows in "My requests" as pending (the action refetches the list).
+    // The request shows in "Your requests" as in review (the action refetches the list).
     const myRequests = page.locator('section').filter({
-      has: page.getByRole('heading', { level: 2, name: 'My requests' }),
+      has: page.getByRole('heading', { level: 2, name: 'Your requests' }),
     });
     await expect(myRequests.getByText(communityName)).toBeVisible();
-    await expect(myRequests.getByText('pending')).toBeVisible();
+    await expect(myRequests.getByText('In review')).toBeVisible();
 
     await logOutViaUi(page);
 
@@ -66,30 +67,28 @@ test.describe('J5 — community journey', () => {
     await expect(page).toHaveURL(/\/communities\/[0-9a-fA-F-]+$/);
     await expect(page.getByRole('heading', { level: 1, name: communityName })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Join' }).click();
-    const createPost = page.getByRole('link', { name: 'Create post' });
-    await expect(createPost).toBeVisible();
+    await page.getByRole('button', { name: 'Join to post here' }).click();
+    const composer = page.getByLabel('Post text');
+    await expect(composer).toBeVisible();
 
     // Accessibility gate on the community feed (J5 main screen): the community's
     // own chrome in its joined, empty state. Shared post cards carry a known
     // pre-existing finding and are audited separately (see SCENARIOS.md).
     await expectNoSeriousA11yViolations(page, 'community feed (J5)');
 
-    // --- The member posts to the community feed ---
-    await createPost.click();
-    await expect(page).toHaveURL(/\/communities\/[0-9a-fA-F-]+\/new$/);
-    await page.getByLabel('Post text').fill(postMarker);
+    // --- The member posts to the community feed, on its own page ---
+    await composer.fill(postMarker);
     const postButton = page.getByRole('button', { name: 'Post', exact: true });
     await expect(postButton).toBeEnabled();
     await postButton.click();
 
-    // Published: back on the community feed, the post is visible there.
-    await expect(page).toHaveURL(/\/communities\/[0-9a-fA-F-]+$/);
-    await expect(page.getByText(postMarker)).toBeVisible();
+    // Published: the composer is empty again and the post is in the feed.
+    await expect(composer).toHaveValue('');
+    await expect(page.locator('article').getByText(postMarker)).toBeVisible();
 
     // --- A community post must NOT leak into the global home feed ---
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
     await expect(page.getByText(postMarker)).toHaveCount(0);
   });
 });

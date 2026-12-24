@@ -110,8 +110,6 @@ export function StyleGuidePage() {
   const [isButtonLoading, setIsButtonLoading] = useState(false);
 
   const [liked, setLiked] = useState(false);
-  const [reposted, setReposted] = useState(false);
-  const [bookmarked, setBookmarked] = useState(false);
   const [lastAction, setLastAction] = useState('No post action yet.');
 
   const [retryCount, setRetryCount] = useState(0);
@@ -477,25 +475,14 @@ export function StyleGuidePage() {
                 }
                 actions={
                   <ActionBar
-                    replies={24}
-                    reposts={8 + (reposted ? 1 : 0)}
+                    comments={24}
                     likes={112 + (liked ? 1 : 0)}
-                    views={4210}
                     liked={liked}
-                    reposted={reposted}
-                    bookmarked={bookmarked}
-                    onReply={() => setLastAction('Reply composer opened.')}
-                    onRepost={() => {
-                      setReposted((prev) => !prev);
-                      setLastAction(reposted ? 'Removed community share.' : 'Shared to community.');
-                    }}
+                    onComments={() => setLastAction('Comments opened.')}
+                    onShare={() => setLastAction('Share sheet opened.')}
                     onLike={() => {
                       setLiked((prev) => !prev);
                       setLastAction(liked ? 'Removed like.' : 'Liked post.');
-                    }}
-                    onBookmark={() => {
-                      setBookmarked((prev) => !prev);
-                      setLastAction(bookmarked ? 'Removed from saved.' : 'Saved post.');
                     }}
                   />
                 }
@@ -514,7 +501,7 @@ export function StyleGuidePage() {
                     <code>uv venv &amp;&amp; uv pip install -r requirements.txt</code>
                   </pre>
                 }
-                actions={<ActionBar replies={6} reposts={2} likes={38} views={980} />}
+                actions={<ActionBar comments={6} likes={38} />}
               >
                 Moved the whole team&apos;s notebooks to uv. A clean install of the training env
                 went from 4 minutes to 20 seconds.
@@ -546,8 +533,8 @@ export function StyleGuidePage() {
                 ArtifactList, code blocks. 12px gap.
               </li>
               <li>
-                <strong className="text-body">ActionBar</strong> — reply · share to community · like
-                · views · save, evenly spread.
+                <strong className="text-body">ActionBar</strong> — comments · like · share, icon and
+                count.
               </li>
             </ol>
           </div>
@@ -566,16 +553,8 @@ export function StyleGuidePage() {
             <SpecimenLabel>ActionBar · default / active</SpecimenLabel>
             <ImportLine names="ActionBar" />
             <div className="d-flex flex-column gap-3 mb-3">
-              <ActionBar replies={24} reposts={8} likes={112} views={4210} />
-              <ActionBar
-                replies={9}
-                reposts={3}
-                likes={57}
-                views={1600}
-                liked
-                reposted
-                bookmarked
-              />
+              <ActionBar comments={24} likes={112} />
+              <ActionBar comments={9} likes={57} liked />
             </div>
             <p className="small text-body-secondary mb-0">
               Toggles expose <code>aria-pressed</code>; counts are compacted with{' '}

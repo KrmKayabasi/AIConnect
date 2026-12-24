@@ -1,9 +1,9 @@
 # Endpoint catalogue — WBS-3.3b
 
-AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04) · **Review draft**
+AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04), 23 December 2026 (article and community covers) and 24 December 2026 (saved items) · **Review draft**
 
 This catalogue connects the [Requirements Specification](../requirement_spec_v1.0.md#21-functional-requirements)
-to resource endpoints for the nine backend modules. Read it with the
+to resource endpoints for the backend modules. Read it with the
 [API conventions](README.md), [ERD](../design/ERD.md) and the implemented
 [Account contract](account.md). It specifies contracts for future module work;
 it does not claim that every endpoint is implemented.
@@ -24,7 +24,8 @@ they are not additional Pydantic classes introduced by this documentation PR.
 **Modules:** [Account](#account) · [Post & Feed](#post--feed) ·
 [Article and Taxonomy](#article-and-taxonomy) · [Issue](#issue) ·
 [Community](#community) · [Search](#search) · [Recommendation](#recommendation) ·
-[AI Assistant](#ai-assistant) · [Notification](#notification-optional).
+[AI Assistant](#ai-assistant) · [Notification](#notification-optional) ·
+[Saved items](#saved-items).
 See also [FRs without their own endpoint](#frs-without-an-endpoint-of-their-own),
 [validation](#validation-snapshot) and [review items](#review-items).
 
@@ -98,7 +99,9 @@ See also [FRs without their own endpoint](#frs-without-an-endpoint-of-their-own)
 - Markdown fields (article bodies, issue descriptions, replies and solutions) are
   rendered by one shared component, used for the editor preview and the published
   view (FR-23). Raw HTML in the Markdown is not rendered, and link and image targets
-  other than `http`, `https` and `mailto` are dropped.
+  other than `http`, `https` and `mailto` are dropped. An uploaded image of an article
+  is written `![text](media:<id>)`; the component replaces that reference with the
+  `https` address the API sent for it, and drops it when there is none.
 - WBS-6.2 and WBS-7.2 should use `react-markdown` to build React elements with
   raw HTML skipped and URL targets restricted to the schemes above. This works
   with `react/no-danger`. If the shared renderer instead produces an HTML string,
@@ -186,8 +189,8 @@ shared public APIs used by profiles and the upcoming feed.
 
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
-| POST | `/media` | Member | Multipart `file`: image or video | **201** `MediaResponse` (unattached) | `validation_error` | FR-11, FR-57 |
-| DELETE | `/media/{media_id}` | Member, media owner | Unattached media UUID | **204**, no body | `forbidden`; `not_found`; `conflict` if attached | FR-11, FR-57 |
+| POST | `/media` | Member | Multipart `file`: image or video | **201** `MediaResponse` (unattached) | `validation_error` | FR-11, FR-22, FR-49, FR-57 |
+| DELETE | `/media/{media_id}` | Member, media owner | Unattached media UUID | **204**, no body | `forbidden`; `not_found`; `conflict` if attached to a post, article or community | FR-11, FR-22, FR-49, FR-57 |
 | POST | `/posts` | Member; also joined community member when `community_id` is supplied | `PostCreate {body?, media_ids?, community_id?, ai_suggestion_id?}` | **201** `PostResponse` | `validation_error`; `forbidden`; `not_found`; `conflict` | FR-11, FR-48, FR-68 |
 | GET | `/posts/{post_id}` | Member | Path post UUID | **200** `PostResponse` | `not_found` | FR-12 |
 | PATCH | `/posts/{post_id}` | Author | `PostUpdate {body?, ai_suggestion_id?}`; text/provenance only; at least one field | **200** `PostResponse` | `forbidden`; `not_found`; `validation_error`; `conflict` | FR-08, FR-13, FR-68 |
@@ -211,10 +214,10 @@ shared public APIs used by profiles and the upcoming feed.
 
 - `MediaResponse` contains `{id, kind, content_type, size_bytes, url}`; the signed
   URL expires. Uploads initially have no `post_id`. A post may attach only the
-  caller's valid media; media cannot belong to two posts. Attachment order follows
+  caller's valid media; a file has one use: a post, an article or a community cover. Attachment order follows
   `media_ids`. A cleanup job can remove abandoned uploads without a user endpoint.
 - Creating a post requires nonblank text or an attachment. Attachments are images
-  **or exactly one video**, never mixed. The image count/type/size and post-length
+  and **at most one video**, mixed in any order. The image count/type/size and post-length
   limits are validated server-side, including text/attachment validity after a
   text update. The ERD's “at most 4” note is provisional;
   the Design Spec owns the final value, not this catalogue. PATCH cannot replace
@@ -300,13 +303,23 @@ administrator does not confer article edit/delete rights.
 - Publication requires a nonblank title/body, one existing topic and at least one
   existing tag, with up to five distinct tags by default. The default limits are
   200 characters for a title, 50,000 for the normalized Markdown source and 200
-  for its plain-text excerpt. `ArticleResponse` includes `{id, author, title, body_md, topic,
-  tags, status, published_at, created_at, edited_at}`; the UI renders the
+  for its plain-text excerpt. `ArticleResponse` includes `{id, author, title, body_md, media,
+  topic, tags, status, published_at, created_at, edited_at}`; the UI renders the
   Markdown as described in [Rendering user text](#rendering-user-text-nfr-04).
-  Lists contain summaries/excerpts rather than full bodies. Applying
+  Lists contain summaries/excerpts rather than full bodies. `ArticleSummary` replaces
+  `body_md` with `excerpt` and `cover_image_url`: the first image in the Markdown that
+  can be shown (an `http` or `https` target or an uploaded image), or null. It is read
+  from the body on each request and not stored. Applying
   both topic and tag filters means intersection. Lists are newest published first,
   using `(published_at, id)` as their publication-order cursor key; the same
   no-duplicate cursor principle applies as for creation-time lists.
+- Uploaded images: the client sends the file to `POST /media` and writes
+  `![text](media:<id>)` in `body_md`. Creating or editing the article attaches the images
+  the body names. They must be unattached image uploads of the author, at most 20 by
+  default (`ARTICLE_MAX_IMAGES`); anything else is a `validation_error` on `body_md`. An
+  image the edited body no longer names is deleted, and deleting the article deletes all
+  of them. `ArticleResponse.media` lists them as `MediaResponse`, whose `url` is signed
+  and expires (NFR-05), so clients never store it in the text.
 - Content responses consistently use nullable `edited_at` for the last explicit
   content edit, initially null; this applies to articles as well as posts/issues
   and thread nodes. An internal ORM `updated_at` audit column is not the public
@@ -411,14 +424,14 @@ becomes the community ID when approved. The public resource name is `community`.
 | GET | `/communities/{community_id}/members` | Member | `C`; newest joined first | **200** `CursorPage[MemberResponse]` | `not_found` for unavailable community | FR-84 |
 | PUT | `/communities/{community_id}/members/{user_id}/role` | Community admin of this community | `CommunityRoleUpdate {role: member or admin}` | **200** `MembershipResponse`; repeating the current role has no effect | `forbidden`; `not_found` for unavailable community or non-member; `conflict` if it would demote the last community admin | FR-83, FR-86 |
 | DELETE | `/communities/{community_id}/members/{user_id}` | Community admin of this community | None | **204**, no body | `forbidden`; `not_found` for unavailable community or non-member; `conflict` if the target is a community admin (including the last one) | FR-84, FR-86 |
-| PATCH | `/communities/{community_id}` | Platform administrator or community admin of this community; approved community | `CommunityUpdate {name?, description?}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict`; `validation_error` | FR-09, FR-49 |
+| PATCH | `/communities/{community_id}` | Platform administrator or community admin of this community; approved community | `CommunityUpdate {name?, description?, cover_media_id?}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict`; `validation_error` | FR-09, FR-49 |
 | PUT | `/communities/{community_id}/status` | Platform administrator | `CommunityArchive {status: archived}` | **200** `CommunityResponse` | `forbidden`; `not_found`; `conflict` unless approved/already archived | FR-09, FR-50 |
 | DELETE | `/communities/{community_id}` | Platform administrator | None; the UI asks for confirmation (NFR-17) | **204**, no body; deletes the community with its memberships and community posts, with their media, likes and comments | `forbidden`; `not_found` | FR-09, FR-87 |
 
 **Community payloads and behavior**
 
-- `CommunityResponse` contains `{id, name, slug, description, status, member_count,
-  joined_by_me, my_role, created_at}`. `my_role` is the caller's community role:
+- `CommunityResponse` contains `{id, name, slug, description, cover_image_url, status,
+  member_count, joined_by_me, my_role, created_at}`. `my_role` is the caller's community role:
   `null` when not joined, otherwise `member` or `admin`. `CommunityRequestResponse`
   contains `{id, name, slug, description, status, requester, reviewer, reviewed_at,
   rejection_reason, created_at}`, visible only to requester or platform
@@ -435,6 +448,11 @@ becomes the community ID when approved. The public resource name is `community`.
   pending or approved community already holds it, also when a parallel request
   takes the slug first; a rename keeps the slug when only case or punctuation
   changes.
+- Cover: the client sends the image to `POST /media` and its `id` as `cover_media_id` in
+  `PATCH /communities/{community_id}`. It must be an unattached image upload of the caller;
+  anything else is a `validation_error` on `cover_media_id`. `null` removes the cover, and
+  leaving the field out keeps it. A replaced or removed cover is deleted. `cover_image_url`
+  is signed and expires (NFR-05), so clients never store it; it is `null` without a cover.
 - `MembershipResponse` contains `{community_id, user_id, role, joined_at}`.
   `MemberResponse` is `UserSummary` plus `role` and `joined_at`.
 - Statuses are exactly `pending`, `approved`, `rejected`, `archived`. Names are
@@ -449,7 +467,7 @@ becomes the community ID when approved. The public resource name is `community`.
   community. Anyone signed in can read an approved community/feed and its member
   list; only joined members can create its posts through `POST /posts` with
   `community_id`. The community feed is in the Post & Feed table.
-- A community admin, in their own community only, edits its name and description
+- A community admin, in their own community only, edits its name, description and cover
   (the name stays reserved under the rules above), promotes a member, demotes
   another admin or themselves while another admin remains, removes a member, and
   deletes any of its posts with their comments (`DELETE /posts/{post_id}`). An
@@ -690,6 +708,22 @@ Its core record IDs and `event_id` support idempotent processing and UI deduplic
   seen notification (or exhaust `next_cursor`). Merge by notification ID so
   backfill and live delivery neither lose nor double-display items. Reconnection
   is a client responsibility; GET history supplies recovery data.
+
+## Saved items
+
+Owning module/tag: `saved`. An addition to the
+[Requirements Specification](../requirement_spec_v1.0.md#21-functional-requirements): no FR
+asks for it. `kind` is `post`, `article` or `issue`. The list is private to the caller.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| GET | `/users/me/saved-items` | Member, own list | `C` | **200** `CursorPage[SavedItemResponse]`, newest first | Common only | None |
+| PUT | `/users/me/saved-items/{kind}/{item_id}` | Member | None | **201** new / **200** already saved, `SavedItemResponse` | `not_found` when missing or not visible | None |
+| DELETE | `/users/me/saved-items/{kind}/{item_id}` | Member, own list | None | **204**, no body; also when it was not saved | Common only | None |
+
+`SavedItemResponse {kind, id, saved_at}` is a reference; `id` is the id of the post, article
+or issue, which the client loads from its own module. Content hidden after it was saved stays
+on the list and can be removed. Deleting the content removes it from every list.
 
 ## FRs without an endpoint of their own
 

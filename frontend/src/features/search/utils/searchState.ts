@@ -98,6 +98,20 @@ export const SEARCH_TYPE_LABELS: Record<SearchType, string> = {
   user: 'Person',
 };
 
+const RESULT_NOUNS: Record<SearchType | 'all', [string, string]> = {
+  all: ['result', 'results'],
+  post: ['post', 'posts'],
+  article: ['article', 'articles'],
+  issue: ['issue', 'issues'],
+  community: ['community', 'communities'],
+  user: ['person', 'people'],
+};
+
+/** What `count` hits of a type are called: "1 issue", "3 people"; `null` (All) says results. */
+export function resultNoun(type: SearchType | null, count: number): string {
+  return RESULT_NOUNS[type ?? 'all'][count === 1 ? 0 : 1];
+}
+
 /** The field whose whole value is the hit's title, highlighted whole by the backend. */
 export const SEARCH_TITLE_FIELDS: Record<SearchType, string> = {
   post: 'body',

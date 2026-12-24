@@ -80,14 +80,21 @@ def _words(text: str) -> list[str]:
     return [word.lower() for word in _WORD.findall(text)]
 
 
-def _highlighted(value: str, terms: set[str], pre: str, post: str) -> str:
+def _hit(word: str, terms: set[str], prefix: str | None) -> bool:
+    word = word.lower()
+    return word in terms or (prefix is not None and word.startswith(prefix))
+
+
+def _highlighted(
+    value: str, terms: set[str], pre: str, post: str, prefix: str | None = None
+) -> str:
     out: list[str] = []
     position = 0
     for found in _WORD.finditer(value):
         out.append(html_encode(value[position : found.start()]))
         word = found.group()
         out.append(
-            f"{pre}{html_encode(word)}{post}" if word.lower() in terms else html_encode(word)
+            f"{pre}{html_encode(word)}{post}" if _hit(word, terms, prefix) else html_encode(word)
         )
         position = found.end()
     out.append(html_encode(value[position:]))
@@ -271,13 +278,29 @@ class FakeElasticsearch:
         if self.state.fail_search:
             raise self.state.fail_search.popleft()
 
-        (multi_match,) = [clause["multi_match"] for clause in query["bool"]["must"]]
+        ((dis_max),) = [clause["dis_max"] for clause in query["bool"]["must"]]
+        full = dis_max["queries"][0]["multi_match"]
+        assert full["type"] == "best_fields"
         filters = query["bool"]["filter"]
-        terms = set(_words(multi_match["query"]))
-        boosts: dict[str, float] = {}
-        for spec in multi_match["fields"]:
-            name, _, boost = spec.partition("^")
-            boosts[name] = float(boost or 1)
+        terms = set(_words(full["query"]))
+
+        def _boosts(clause: dict[str, Any]) -> dict[str, float]:
+            out: dict[str, float] = {}
+            for spec in clause["fields"]:
+                name, _, boost = spec.partition("^")
+                out[name] = float(boost or 1)
+            return out
+
+        boosts = _boosts(full)
+        # `bool_prefix`: every word but the last matches whole, the last also as a prefix.
+        prefix_boosts: dict[str, float] = {}
+        prefix: str | None = None
+        for extra in dis_max["queries"][1:]:
+            clause = extra["multi_match"]
+            assert clause["type"] == "bool_prefix"
+            prefix_boosts = _boosts(clause)
+            words = _words(clause["query"])
+            prefix = words[-1] if words else None
         pre, post = highlight["pre_tags"][0], highlight["post_tags"][0]
 
         matches: list[dict[str, Any]] = []
@@ -288,6 +311,7 @@ class FakeElasticsearch:
                 if not all(_matches(source_doc, clause) for clause in filters):
                     continue
                 score = 0.0
+                prefix_score = 0.0
                 fragments: dict[str, list[str]] = {}
                 for field_name, boost in boosts.items():
                     value = source_doc.get(field_name)
@@ -298,6 +322,16 @@ class FakeElasticsearch:
                         score += boost * hits
                         if field_name in highlight["fields"]:
                             fragments[field_name] = [_highlighted(value, terms, pre, post)]
+                for field_name, boost in prefix_boosts.items():
+                    value = source_doc.get(field_name)
+                    if field_name not in mapped or not isinstance(value, str):
+                        continue
+                    hits = sum(1 for word in _words(value) if _hit(word, terms, prefix))
+                    if hits:
+                        prefix_score += boost * hits
+                        if field_name in highlight["fields"]:
+                            fragments[field_name] = [_highlighted(value, terms, pre, post, prefix)]
+                score = max(score, prefix_score)
                 if score:
                     matches.append(
                         {

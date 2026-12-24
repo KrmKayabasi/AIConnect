@@ -1,15 +1,8 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-  type Ref,
-} from 'react';
-import { ErrorAlert, LoadingSpinner } from '@/components/ui';
+import { useId, type ReactNode, type Ref } from 'react';
+import { ErrorAlert, SubmitActions } from '@/components/ui';
 import { COMMENT_MAX_LENGTH } from '@/config/posts';
 import { ApiError } from '@shared/api/client';
+import { useTextForm, type TextFormErrors } from '@shared/hooks/useTextForm';
 import { commentBodyLimitMessage, isCommentBodyTooLong } from '../utils/bodyLimit';
 import { BodyCounter } from './BodyCounter';
 
@@ -55,41 +48,23 @@ function assignRef<T>(ref: Ref<T> | undefined, value: T | null): void {
   }
 }
 
-function formatSubmitError(caught: unknown): {
-  fieldError: string | null;
-  formError: string | null;
-} {
-  if (caught instanceof ApiError) {
-    if (caught.fieldErrors.body) {
-      return { fieldError: caught.fieldErrors.body, formError: null };
-    }
-    if (caught.status === 409) {
-      return {
-        fieldError: null,
-        formError: caught.detail || 'This comment can no longer be modified.',
-      };
-    }
-    if (caught.status === 404) {
-      return {
-        fieldError: null,
-        formError: 'This post or comment is no longer available.',
-      };
-    }
-    if (caught.status === 0) {
-      return {
-        fieldError: null,
-        formError: 'We could not reach AI Connect. Your text is kept; try again.',
-      };
-    }
-    return {
-      fieldError: null,
-      formError: caught.detail || 'Could not save your comment. Your text is kept; try again.',
-    };
+function mapSubmitError(caught: unknown): TextFormErrors {
+  if (caught instanceof ApiError && caught.fieldErrors.body) {
+    return { fieldError: caught.fieldErrors.body, formError: null };
   }
-  return {
-    fieldError: null,
-    formError: 'Could not save your comment. Your text is kept; try again.',
-  };
+  let formError = 'Could not save your comment. Your text is kept; try again.';
+  if (caught instanceof ApiError) {
+    if (caught.status === 409) {
+      formError = caught.detail || 'This comment can no longer be modified.';
+    } else if (caught.status === 404) {
+      formError = 'This post or comment is no longer available.';
+    } else if (caught.status === 0) {
+      formError = 'We could not reach AI Connect. Your text is kept; try again.';
+    } else {
+      formError = caught.detail || formError;
+    }
+  }
+  return { fieldError: null, formError };
 }
 
 /** Shared comment composer for root comments, inline replies and inline edits (FR-18, FR-19). */
@@ -110,26 +85,16 @@ export function CommentForm({
   clearOnSuccess = true,
 }: CommentFormProps) {
   const fieldId = useId();
-  const localRef = useRef<HTMLTextAreaElement | null>(null);
-  const submittingRef = useRef(false);
-
-  const [body, setBody] = useState(initialValue);
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [fieldError, setFieldError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (autoFocus && localRef.current) {
-      localRef.current.focus();
-      const end = localRef.current.value.length;
-      localRef.current.setSelectionRange(end, end);
-    }
-  }, [autoFocus]);
-
-  const isBlank = body.trim().length === 0;
-  const tooLong = isCommentBodyTooLong(body);
-  const unchanged = Boolean(requireChange && body.trim() === initialValue.trim());
-  const canSubmit = !isBlank && !tooLong && !unchanged && !submitting;
+  const form = useTextForm({
+    initialValue,
+    isTooLong: isCommentBodyTooLong,
+    requireChange,
+    autoFocus,
+    clearOnSuccess,
+    onSubmit,
+    mapError: mapSubmitError,
+  });
+  const { value: body, submitting, tooLong, fieldError, formError } = form;
 
   const counterId = `${fieldId}-counter`;
   const errorId = `${fieldId}-error`;
@@ -138,39 +103,14 @@ export function CommentForm({
     .filter(Boolean)
     .join(' ');
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!canSubmit || submittingRef.current) {
-      return;
-    }
-    submittingRef.current = true;
-    setSubmitting(true);
-    setFormError(null);
-    setFieldError(null);
-
-    try {
-      await onSubmit(body);
-      if (clearOnSuccess) {
-        setBody('');
-      }
-    } catch (caught) {
-      const mapped = formatSubmitError(caught);
-      setFieldError(mapped.fieldError);
-      setFormError(mapped.formError);
-    } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
-    }
-  };
-
   return (
     <form
       className={`aic-comment-form ${compact ? 'is-compact' : ''}`.trim()}
-      onSubmit={(event) => void handleSubmit(event)}
+      onSubmit={form.handleSubmit}
       noValidate
     >
       {formError ? (
-        <ErrorAlert message={formError} onDismiss={() => setFormError(null)} className="mb-2" />
+        <ErrorAlert message={formError} onDismiss={form.clearFormError} className="mb-2" />
       ) : null}
 
       <div className="aic-comment-form-row">
@@ -186,19 +126,14 @@ export function CommentForm({
 
           <textarea
             ref={(node) => {
-              localRef.current = node;
+              form.textareaRef.current = node;
               assignRef(textareaRef, node);
             }}
             id={fieldId}
             className={`form-control aic-comment-textarea ${fieldError || tooLong ? 'is-invalid' : ''}`.trim()}
             rows={compact ? 2 : 3}
             value={body}
-            onChange={(event) => {
-              setBody(event.target.value);
-              if (fieldError) {
-                setFieldError(null);
-              }
-            }}
+            onChange={(event) => form.change(event.target.value)}
             placeholder={placeholder}
             readOnly={submitting}
             aria-invalid={fieldError || tooLong ? true : undefined}
@@ -227,34 +162,14 @@ export function CommentForm({
             </div>
 
             <div className="d-flex gap-2">
-              {onCancel ? (
-                <button
-                  type="button"
-                  className="btn aic-btn-surface btn-sm"
-                  onClick={onCancel}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-              ) : null}
-              <button
-                type="submit"
-                className="btn btn-primary btn-sm px-3"
-                disabled={!canSubmit}
-                aria-busy={submitting || undefined}
-              >
-                {submitting ? (
-                  <LoadingSpinner
-                    size="sm"
-                    variant="inherit"
-                    label={submittingLabel}
-                    showLabel
-                    inline
-                  />
-                ) : (
-                  submitLabel
-                )}
-              </button>
+              <SubmitActions
+                small
+                submitLabel={submitLabel}
+                pendingLabel={submittingLabel}
+                pending={submitting}
+                submitDisabled={!form.canSubmit}
+                onCancel={onCancel}
+              />
             </div>
           </div>
         </div>

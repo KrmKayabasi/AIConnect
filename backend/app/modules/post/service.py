@@ -264,7 +264,7 @@ def create_post(
     if len(media_ids) > settings.POST_MAX_IMAGES:
         raise validation_error(
             "media_ids",
-            f"A post may attach at most {settings.POST_MAX_IMAGES} images.",
+            f"A post may attach at most {settings.POST_MAX_IMAGES} files.",
         )
 
     try:
@@ -278,19 +278,16 @@ def create_post(
                         "media_ids",
                         "Every media attachment must exist and belong to the post author.",
                     )
-                if media_row.post_id is not None:
+                if media_row.in_use:
                     raise validation_error(
                         "media_ids",
-                        "One or more media attachments are already attached to a post.",
+                        "One or more media attachments are already in use.",
                     )
                 ordered_media.append(media_row)
 
-            kinds = {item.kind for item in ordered_media}
-            if MediaKind.VIDEO in kinds and len(ordered_media) > 1:
-                raise validation_error(
-                    "media_ids",
-                    "Attachments must be either images or a single video, never mixed.",
-                )
+            # Images and a video may share a post (FR-11); only one video per post.
+            if sum(item.kind == MediaKind.VIDEO for item in ordered_media) > 1:
+                raise validation_error("media_ids", "A post may attach at most one video.")
 
         post = repository.create_post(
             db, author_id=author.id, body=cleaned_body, community_id=community_id
@@ -591,7 +588,7 @@ def list_community_posts(
 
 
 def community_media_keys(db: Session, community_id: uuid.UUID) -> list[str]:
-    """MinIO keys of the media on a community's posts, read before the community is deleted.
+    """MinIO keys of a community's cover and its posts' media, read before it is deleted.
 
     Never commits; the caller deletes the objects after its own commit (FR-87).
     """
@@ -679,6 +676,7 @@ def list_follows(
 def delete_user_content(db: Session, user_id: uuid.UUID) -> list[str]:
     """Prepare a user's post data for account deletion and return media object keys.
 
+    Deletes the user's media rows, except community covers, which stay with the community.
     Applies the `[deleted]` placeholder rule to comments with replies and deletes leaf
     comments before the caller deletes the `users` row (preserving `live_has_author`).
     Schedules after-commit feed cache invalidation for the user and all their followers.
@@ -687,7 +685,7 @@ def delete_user_content(db: Session, user_id: uuid.UUID) -> list[str]:
     db.flush()
     follower_ids = repository.get_follower_ids(db, user_id)
     cache.schedule_feed_invalidation(db, [user_id, *follower_ids])
-    object_keys = repository.get_user_media_object_keys(db, user_id)
+    object_keys = repository.delete_user_media(db, user_id)
     repository.delete_user_leaf_comments(db, user_id)
     repository.anonymize_user_comments(db, user_id, datetime.now(UTC))
     return object_keys

@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
-import { EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import { EmptyState, ErrorAlert, LoadingSpinner, RowSkeleton } from '@/components/ui';
+import { flattenPages } from '@shared/utils/pages';
 import { useUserIssues } from '../hooks/issueQueries';
-import { dedupeById, formatIssueError } from '../utils/issueFormat';
-import { IssueCardSkeleton, IssueSummaryCard } from './IssueSummaryCard';
+import { formatIssueError } from '../utils/issueFormat';
+import { IssueRow } from './IssueRow';
 
 export interface UserIssueListProps {
   userId: string;
@@ -22,9 +23,8 @@ export function UserIssueList({ userId, username, isOwn }: UserIssueListProps) {
 
   if (query.isPending) {
     return (
-      <div className="d-flex flex-column gap-3" aria-busy="true" aria-label="Loading issues">
-        <IssueCardSkeleton />
-        <IssueCardSkeleton />
+      <div className="aic-row-list" aria-busy="true" aria-label="Loading issues">
+        <RowSkeleton rows={3} short />
       </div>
     );
   }
@@ -45,7 +45,7 @@ export function UserIssueList({ userId, username, isOwn }: UserIssueListProps) {
     );
   }
 
-  const issues = dedupeById(query.data);
+  const issues = flattenPages(query.data);
 
   if (issues.length === 0) {
     return (
@@ -55,7 +55,7 @@ export function UserIssueList({ userId, username, isOwn }: UserIssueListProps) {
           description={
             isOwn
               ? 'Technical issues you open will appear here.'
-              : `u/${username} has not opened any issues yet.`
+              : `@${username} has not opened any issues yet.`
           }
           action={
             isOwn ? (
@@ -71,9 +71,11 @@ export function UserIssueList({ userId, username, isOwn }: UserIssueListProps) {
 
   return (
     <div className="d-flex flex-column gap-3">
-      {issues.map((issue) => (
-        <IssueSummaryCard key={issue.id} issue={issue} />
-      ))}
+      <div className="aic-row-list">
+        {issues.map((issue) => (
+          <IssueRow key={issue.id} issue={issue} />
+        ))}
+      </div>
 
       {nextPageFailed ? (
         <ErrorAlert

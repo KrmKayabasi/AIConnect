@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ErrorAlert } from '@/components/ui';
+import { ArticleIcon, ErrorAlert, IssueIcon } from '@/components/ui';
 import { RECOMMENDATION_WIDGET_SIZE } from '@/config/recommendations';
 import type { ContentRecommendation } from '@/types/recommendation';
 import { useContentRecommendationsWidget } from '../hooks/recommendationQueries';
@@ -7,6 +7,7 @@ import { useContentRecommendationsWidget } from '../hooks/recommendationQueries'
 export interface SuggestedForYouWidgetProps {
   enabled?: boolean;
   limit?: number;
+  showEmpty?: boolean;
 }
 
 function itemPath(item: ContentRecommendation): string {
@@ -14,11 +15,13 @@ function itemPath(item: ContentRecommendation): string {
 }
 
 /**
- * Home rail / inline widget for "Suggested for you" (board 21, FR-54, FR-56).
+ * Home rail / inline widget for "Suggested for you" (Paper R1 "RecItem", FR-54, FR-56): a type
+ * tile, the title, then "Article by author, #tag". The whole row opens the item.
  * Loads and retries independently from the home feed; hidden when empty.
  */
 export function SuggestedForYouWidget({
   enabled = true,
+  showEmpty = false,
   limit = RECOMMENDATION_WIDGET_SIZE,
 }: SuggestedForYouWidgetProps) {
   const { data, isPending, isError, isRefetching, refetch } = useContentRecommendationsWidget(
@@ -73,7 +76,7 @@ export function SuggestedForYouWidget({
   }
 
   const items = (data?.items ?? []).slice(0, limit);
-  if (items.length === 0) {
+  if (!showEmpty && items.length === 0) {
     return null;
   }
 
@@ -83,43 +86,47 @@ export function SuggestedForYouWidget({
         <h2 id="suggested-for-you-heading" className="aic-card-title mb-0">
           Suggested for you
         </h2>
-        <Link to="/recommendations" className="aic-rec-see-all">
+        <Link to="/explore" className="aic-rec-see-all">
           See all
         </Link>
       </div>
 
-      <ul className="aic-rec-list">
-        {items.map((item) => {
-          const authorName = item.author.display_name || item.author.username;
-          const isArticle = item.type === 'article';
-          return (
-            <li key={`${item.type}-${item.id}`} className="aic-rec-item">
-              <div className="aic-rec-item-top">
-                <span
-                  className={`aic-rec-type-badge ${isArticle ? 'aic-rec-type-badge--article' : 'aic-rec-type-badge--issue'}`}
-                >
-                  {isArticle ? 'Article' : 'Issue'}
+      {items.length === 0 ? (
+        <p className="mb-0">
+          No picks yet. Add interests in Explore to help us find articles and issues for you.
+        </p>
+      ) : (
+        <ul className="aic-rec-list">
+          {items.map((item) => {
+            const authorName = item.author.display_name || item.author.username;
+            const isArticle = item.type === 'article';
+            const TypeIcon = isArticle ? ArticleIcon : IssueIcon;
+            return (
+              <li
+                key={`${item.type}-${item.id}`}
+                className={`aic-rec-item ${isArticle ? 'is-article' : 'is-issue'}`}
+              >
+                <span className="aic-rec-item-tile" aria-hidden="true">
+                  <TypeIcon size={18} />
                 </span>
-                <span className="aic-rec-item-author">{authorName}</span>
-              </div>
-
-              <Link to={itemPath(item)} className="aic-rec-item-title">
-                {item.title}
-              </Link>
-
-              {item.tags.length > 0 ? (
-                <div className="aic-rec-tags" aria-label="Tags">
-                  {item.tags.map((tag) => (
-                    <span key={tag.id} className="aic-rec-tag">
-                      #{tag.name}
-                    </span>
-                  ))}
+                <div className="aic-rec-item-text">
+                  <Link to={itemPath(item)} className="aic-rec-item-title">
+                    {item.title}
+                  </Link>
+                  <span className="aic-rec-item-meta">
+                    <span>{isArticle ? 'Article' : 'Issue'}</span> by {authorName}
+                    {item.tags.slice(0, 3).map((tag) => (
+                      <span key={tag.id}>
+                        , <span>#{tag.name}</span>
+                      </span>
+                    ))}
+                  </span>
                 </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

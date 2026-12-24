@@ -29,10 +29,22 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+// Bootstrap's red is too dark on the dark canvas; the role has a value for each mode.
+.text-danger {
+  color: var(--aic-critical) !important;
+}
+
 #root {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+}
+
+// Only bare (prose) links underline on hover. Classed links (buttons, pills, menus)
+// opt in from their own styles, or with `.aic-text-link`.
+a:where(:not([class])):hover,
+.aic-text-link:hover {
+  text-decoration: underline;
 }
 
 h1,

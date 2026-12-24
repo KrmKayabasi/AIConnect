@@ -149,5 +149,9 @@ SEARCH_FIELDS: MappingProxyType[str, tuple[str, ...]] = MappingProxyType(
 # Short fields are highlighted whole; long ones in fragments of the configured size.
 WHOLE_VALUE_FIELDS = frozenset({"title", "name", "username", "display_name"})
 
+# Fields whose words also match the keyword's last word as a prefix, so a partial name or
+# title finds its result while it is still being typed.
+PREFIX_FIELDS = WHOLE_VALUE_FIELDS
+
 # The only types `tag_id` applies to (catalogue, FR-52).
 TAGGED_TYPES: tuple[str, ...] = ("article", "issue")

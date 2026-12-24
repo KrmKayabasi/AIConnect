@@ -43,7 +43,7 @@ Journeys locate elements by **accessible role and name**, **form label**, or a
 **stable `id`** already present in the app — in that order of preference. No
 `data-testid` attributes were added for J1–J5: every control the journeys touch
 already has an accessible name or a stable id (e.g. `#issue-title`,
-`#issue-tag-select`, the `Submit solution` / `Approve` / `Join` buttons, the
+`#issue-tag-select`, the `Propose solution` / `Approve` / `Join` buttons, the
 `Post text` label). If a future journey needs an element with no accessible name
 and no stable id, add a `data-testid` and record it in this section.
 
@@ -84,7 +84,7 @@ journey. They are recorded here so the scoping is deliberate and visible.
 | # | Step | Expected state / message |
 | - | ---- | ------------------------ |
 | 1 | Open `/register`, fill username, e-mail, password, confirm password; submit **Create account**. | Redirect to `/login`; banner **"Account created successfully."** (FR-01). |
-| 2 | On `/login`, fill identifier + password; submit **Log in**. | Authenticated app shell: **Log out** is visible; lands on the home feed (FR-02). |
+| 2 | On `/login`, fill identifier + password; submit **Log in**. On the welcome screen choose **Start Connect**, then **Skip tour**. | A new member's first sign-in opens `/welcome?tour=1`; the app then lands on the home feed with the account menu visible (FR-02). |
 | 3 | Click **Log out**. | Returns to `/login`; **Log in** is visible and **Log out** is gone (FR-04). |
 
 ---
@@ -137,11 +137,11 @@ journey. They are recorded here so the scoping is deliberate and visible.
 | # | Step | Expected state / message |
 | - | ---- | ------------------------ |
 | 1 | Author logs in; at `/issues/new` fills title + Markdown description, adds **one tag**; submits **Open issue**. | Navigates to `/issues/{id}`; the detail title matches and the status pill reads **Open** (FR-30, status *open*). |
-| 2 | Author posts a reply (**Add a reply · Markdown** → **Reply**). | The reply text appears in the **Replies** thread (FR-32). |
+| 2 | Author posts a reply (**Add a reply** → **Reply**). | The reply text appears in the **Replies** thread (FR-32). |
 | 3 | **A11y gate** on the populated, open issue-detail screen. | No serious/critical violations in `#aic-main` (NFR-18). |
-| 4 | Author logs out; solver logs in, opens the issue, proposes a solution (**Propose a solution · Markdown** → **Submit solution**). | The solution appears in the **Solutions** column (FR-33). |
-| 5 | Solver logs out; author logs in, opens the issue, clicks **Accept solution by {solver}**. | The accepted solution is pinned with the **"Accepted solution · {solver}"** eyebrow and still shows the body (FR-34). |
-| 6 | Author clicks **Close issue** (header actions). | Status pill reads **Closed**; the **"Closed issue notice"** read-only banner appears; the reply and solution composers are gone (FR-35). |
+| 4 | Author logs out; solver logs in, opens the issue, proposes a solution (**Propose a solution** → **Propose solution**). | The solution appears in the **Solutions** section (FR-33). |
+| 5 | Solver logs out; author logs in, opens the issue, clicks **Accept solution by {solver}**. | The accepted solution is pinned first under **"Accepted by you"** and still shows the body (FR-34). |
+| 6 | Author clicks **Close issue** (header actions). | Status pill reads **Closed** with the date; the **"Closed issue notice"** read-only banner appears; the reply and solution composers are gone (FR-35). |
 | 7 | Author clicks **Reopen issue** (header actions). | Status pill reads **Open**; the reply composer is available again (FR-35). |
 
 **Confirmations (NFR-17):** Close / reopen / accept are **direct** (no dialog).
@@ -167,9 +167,9 @@ unit layer (TS-34, TS-36) and are listed here for completeness.
 | 2 | Requester logs out; **administrator** logs in and opens `/admin/communities`. | The pending request appears in the review queue as its own panel (FR-40/FR-43, admin-only). |
 | 3 | Admin clicks **Approve** on that request's panel. | The request leaves the default **pending** queue (approved; requester becomes first member + community admin) (FR-43). |
 | 4 | Admin logs out; poster logs in, opens `/communities`, clicks the community in the **Directory**. | Opens `/communities/{id}`; the community title is shown (FR-42, FR-45). |
-| 5 | Poster clicks **Join**. | **Create post** and **Leave** appear (membership granted, *member* role) (FR-47). |
+| 5 | Poster clicks **Join to post here**. | The composer and **Joined** appear (membership granted, *member* role) (FR-47). |
 | 6 | **A11y gate** on the joined, empty community feed. | No serious/critical violations in `#aic-main` (NFR-18). |
-| 7 | Poster clicks **Create post**, composes a post, submits **Post**. | Navigates back to `/communities/{id}`; the post appears in the **community feed** (FR-46, FR-48). |
+| 7 | Poster writes in the community's composer and submits **Post**. | The composer empties; the post appears in the **community feed** (FR-46, FR-48). |
 | 8 | Poster opens the home feed `/`. | The community post is **not** present in the global home feed (FR-48). |
 
 **Confirmations (NFR-17):** Join / approve are **direct**. **Leave** shows

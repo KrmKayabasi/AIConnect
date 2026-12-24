@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ConfirmModal } from '@/components/ui';
+import { CheckIcon, ConfirmModal, PlusIcon } from '@/components/ui';
 import type { FollowToggleState } from '../hooks/useFollowToggle';
 
 export interface FollowButtonProps {
@@ -12,32 +12,9 @@ export interface FollowButtonProps {
   className?: string;
 }
 
-function CheckIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d="M5 12.5l4.5 4.5L19 7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function PlusIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 /**
- * Follow / Following toggle (wireframe 04, FR-15). Following asks for confirmation before
- * unfollowing; the label swap on hover is visual only, so the accessible name stays stable.
+ * Follow / Following toggle (wireframe 04, FR-15). The label only says what is true; Following
+ * opens the dialog that offers to unfollow.
  */
 export function FollowButton({
   follow,
@@ -81,18 +58,13 @@ export function FollowButton({
         onClick={handleClick}
       >
         {followed ? (
-          <>
-            <span className="aic-follow-label">
-              <CheckIcon />
-              Following
-            </span>
-            <span className="aic-follow-label-hover" aria-hidden="true">
-              Unfollow
-            </span>
-          </>
+          <span className="aic-follow-label">
+            <CheckIcon strokeWidth={2.5} />
+            Following
+          </span>
         ) : (
           <span className="aic-follow-label">
-            <PlusIcon />
+            <PlusIcon strokeWidth={2.5} />
             Follow
           </span>
         )}

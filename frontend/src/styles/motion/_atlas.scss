@@ -1,0 +1,67 @@
+.orbit-tool {
+  position: relative;
+  z-index: 2;
+  padding: 0.38rem 0.76rem;
+  border-radius: 2rem;
+  color: var(--aic-accent-text);
+  background: var(--aic-accent-soft);
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.35;
+  transition:
+    background 0.25s,
+    color 0.25s;
+  &:is(:hover, [aria-pressed='true']) {
+    background: #3749dd;
+    color: white;
+  }
+}
+.aic-community-cover:has(.flying-island) {
+  background:
+    radial-gradient(ellipse at 60% 98%, var(--haze, #ffe6e0), transparent 76%),
+    linear-gradient(140deg, var(--sky, #829cff), var(--dawn, #d6d7ff));
+  .vista {
+    display: none;
+  }
+}
+:root[data-bs-theme='dark'] .aic-community-cover:has(.flying-island) {
+  background:
+    radial-gradient(ellipse at 60% 100%, #72509d, transparent 70%),
+    linear-gradient(140deg, #101c50, #423281);
+  .cloud-pass {
+    opacity: 0.17;
+  }
+}
+.flying-island {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.aic-new-community .flying-island,
+.aic-new-communities .flying-island {
+  scale: 1.5;
+}
+.aic-community-cover:has(.flying-island) {
+  &:has([data-habitat='0']) {
+    --sky: #86c5ed;
+    --dawn: #bdffee;
+    --haze: #fff9ce;
+  }
+  &:has([data-habitat='1']) {
+    --sky: #93a3ff;
+    --dawn: #fbcafa;
+    --haze: #ffebc3;
+  }
+  &:has([data-habitat='2']) {
+    --sky: #eca0aa;
+    --dawn: #ffdecf;
+    --haze: #ffefa9;
+  }
+  &:has([data-habitat='4']) {
+    --sky: #ae8ff7;
+    --dawn: #f6caff;
+    --haze: #afffff;
+  }
+}

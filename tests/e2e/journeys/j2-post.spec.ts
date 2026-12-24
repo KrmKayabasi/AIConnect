@@ -11,7 +11,7 @@ import { logInViaUi, logOutViaUi } from '../fixtures/ui';
 
 const SAMPLE_IMAGE = fileURLToPath(new URL('../fixtures/assets/sample.png', import.meta.url));
 
-test.describe('J2 — post-with-image journey', () => {
+test.describe('J2 — post-with-image journey', { tag: '@core' }, () => {
   test('author posts an image; a follower sees, likes and comments on it', async ({ page, api }) => {
     // Preconditions over the API: an author and a follower (unique per run).
     const author = newCredentials('author');
@@ -24,8 +24,8 @@ test.describe('J2 — post-with-image journey', () => {
     // --- Author: compose a post with an image ---
     await logInViaUi(page, author.username, author.password);
     await page.goto('/posts/new');
-    await page.getByRole('tab', { name: 'Images' }).click();
-    await page.getByLabel('Add image').setInputFiles(SAMPLE_IMAGE);
+    // One media input takes images and a video; there are no media tabs.
+    await page.getByLabel('Attach media').setInputFiles(SAMPLE_IMAGE);
     await page.getByLabel('Post text').fill(body);
 
     const postButton = page.getByRole('button', { name: 'Post', exact: true });
@@ -37,7 +37,8 @@ test.describe('J2 — post-with-image journey', () => {
     await expect(page).toHaveURL(/\/posts\/[0-9a-fA-F-]+$/);
     const postPath = new URL(page.url()).pathname;
     await expect(page.getByText(body)).toBeVisible();
-    await expect(page.locator('main img').first()).toBeVisible();
+    // By its text alternative: the first <img> is the blurred, decorative copy behind it.
+    await expect(page.getByAltText(/^Image 1 of 1 in /)).toBeVisible();
 
     // It is in the author's own profile.
     await page.goto('/profile');

@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { consumeFirstVisit } from '../firstVisit';
+import { LoginRejected } from '@/components/motion/authReaction';
+import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ErrorAlert, FormField, InfoIcon, LoadingSpinner } from '@/components/ui';
+import { ErrorAlert, FormField, InfoIcon, PendingLabel } from '@/components/ui';
 import {
   formatRetryAfterMinutes,
   validateLoginIdentifier,
@@ -53,6 +55,7 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     clearSessionExpired,
   } = useAuth();
   const navigate = useNavigate();
+  const reactToRejection = useContext(LoginRejected);
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const state = location.state as LoginLocationState | null;
@@ -150,10 +153,6 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     apiFieldErrors.password ??
     (hasAttemptedSubmit || touched.password ? clientErrors.password : null);
 
-  const defaultLoginHandler = async (payload: LoginRequest) => {
-    await login(payload);
-  };
-
   const submitLogin = async () => {
     if (submittingRef.current || isRateLimited) {
       return;
@@ -184,11 +183,11 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     };
 
     try {
-      const handler = onSubmitLogin ?? defaultLoginHandler;
-      await handler(payload);
+      const member = await (onSubmitLogin ?? login)(payload);
+      const firstVisit = member && consumeFirstVisit(member.id);
       setLatchedAuthExpired(false);
       clearSessionExpired();
-      navigate(redirectTarget, { replace: true });
+      navigate(firstVisit ? '/welcome?tour=1' : redirectTarget, { replace: true });
     } catch (error) {
       const parsed = parseAccountApiError(error);
       const nextFieldErrors: LoginFieldErrors = {};
@@ -222,6 +221,7 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           variant: 'warning',
         });
       } else if (parsed.status === 401 || parsed.code === 'invalid_credentials') {
+        reactToRejection();
         // UC-02 5a / US-02: one generic error for wrong credentials without revealing which field failed
         setPassword('');
         setTouched((prev) => ({ ...prev, password: false }));
@@ -356,11 +356,9 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           disabled={isSubmitting || isRateLimited}
           aria-busy={isSubmitting}
         >
-          {isSubmitting ? (
-            <LoadingSpinner size="sm" variant="inherit" label="Signing in..." showLabel inline />
-          ) : (
-            'Log in'
-          )}
+          <PendingLabel pending={isSubmitting} pendingLabel="Signing in...">
+            Log in
+          </PendingLabel>
         </button>
       </form>
     </div>

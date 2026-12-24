@@ -1,45 +1,30 @@
 import type { ReactNode } from 'react';
-import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
-import { EmptyState, LoadingSpinner } from '@/components/ui';
+import { Link, Outlet } from 'react-router-dom';
+import { EmptyState } from '@/components/ui';
 import { useAuth } from '@features/account';
-import { buildLoginRedirectUrl } from '@shared/utils/navigation';
+import { ProtectedRoute } from './ProtectedRoute';
 
 export interface AdminRouteProps {
   children?: ReactNode;
 }
 
 /**
- * Route guard enforcing platform administrator access (`user.role === 'admin'`).
+ * Route guard enforcing platform administrator access (`user.role === 'admin'`); guests go to
+ * sign-in first, as on every protected route.
  * Backend endpoints still enforce 403 independently (FR-09).
  */
 export function AdminRoute({ children }: AdminRouteProps) {
-  const { user, isAuthenticated, isLoading, sessionExpired } = useAuth();
-  const location = useLocation();
+  return (
+    <ProtectedRoute>
+      <AdminOnly>{children}</AdminOnly>
+    </ProtectedRoute>
+  );
+}
 
-  if (isLoading) {
-    return (
-      <div className="py-5 d-flex justify-content-center" role="status" aria-live="polite">
-        <LoadingSpinner size="md" label="Checking session..." showLabel />
-      </div>
-    );
-  }
+function AdminOnly({ children }: AdminRouteProps) {
+  const { user } = useAuth();
 
-  if (!isAuthenticated || !user) {
-    const loginTarget = buildLoginRedirectUrl(location, { sessionExpired });
-    return (
-      <Navigate
-        to={loginTarget}
-        state={{
-          from: location,
-          sessionExpired,
-          reason: sessionExpired ? 'session_expired' : undefined,
-        }}
-        replace
-      />
-    );
-  }
-
-  if (user.role !== 'admin') {
+  if (user?.role !== 'admin') {
     return (
       <div className="aic-page-main aic-page-narrow">
         <div className="aic-card">

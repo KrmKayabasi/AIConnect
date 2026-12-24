@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { PostCard } from '@/components/ui';
 import type { PostResponse } from '@/types/feed';
+import { profilePath } from '@shared/utils/paths';
 import { getPost } from '../api/feedApi';
 import {
   editedTooltip,
   formatPostAge,
+  formatPostDate,
   postPath,
-  profilePath,
   toPostAuthor,
 } from '../utils/postFormat';
 import { PostActionPills } from './PostActionPills';
@@ -28,18 +30,21 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
     setPost(initialPost);
   }
 
+  const navigate = useNavigate();
   const author = toPostAuthor(post.author);
   const href = postPath(post.id);
 
   return (
     <PostCard
       layout="card"
+      onOpen={(newTab) => (newTab ? window.open(href, '_blank', 'noopener') : navigate(href))}
       className={className}
       author={author}
       authorHref={profilePath(post.author.username)}
       href={href}
       timestamp={formatPostAge(post.created_at)}
       dateTime={post.created_at}
+      timeInActions
       edited={post.edited_at ? (editedTooltip(post) ?? true) : false}
       aiAssisted={post.ai_assisted}
       headerActions={headerActions}
@@ -59,6 +64,12 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
           likedByMe={post.liked_by_me}
           likeCount={post.like_count}
           commentCount={post.comment_count}
+          shareText={post.body ?? ''}
+          time={
+            <Link to={href} className="aic-post-link">
+              <time dateTime={post.created_at}>{formatPostDate(post.created_at)}</time>
+            </Link>
+          }
         />
       }
     >

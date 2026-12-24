@@ -235,8 +235,11 @@ jobs:
       - name: Install pip-audit
         run: pip install "$(grep -E '^pip-audit==' requirements-dev.txt)"
 
+      # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): Pillow <= 13.0.0 can crash in ImageMath
+      # integer divide/modulo. The backend never calls ImageMath and there is no fixed
+      # release yet; drop the ignore once Pillow ships one.
       - name: Audit dependencies
-        run: pip-audit -r requirements.txt -r requirements-dev.txt
+        run: pip-audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CVE-2026-137940
 
   frontend:
     name: frontend

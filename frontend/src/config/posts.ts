@@ -11,9 +11,9 @@ export const POST_MAX_LENGTH = 2000;
 export const COMMENT_MAX_LENGTH = 2000;
 
 export const POST_LIMITS = {
-  /** Most images one post can carry. */
-  maxImages: 4,
-  /** Videos per post. A post has images or one video, never both. */
+  /** Most files (images and video together) one post can carry, mirroring `POST_MAX_IMAGES`. */
+  maxAttachments: 4,
+  /** Videos per post. Images and one video can be mixed. */
   maxVideos: 1,
   imageMaxBytes: 10 * MIB,
   videoMaxBytes: 100 * MIB,
