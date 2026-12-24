@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
@@ -52,26 +52,39 @@ function getHeader(init: RequestInit | undefined, name: string): string | null {
   return new Headers(init.headers).get(name);
 }
 
+/** The layout loads the member's saved items, so it needs a query client. */
+function WithQueries({ children }: { children: ReactNode }) {
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
 function TestAppShell({ initialEntries }: { initialEntries: string[] }) {
   return (
-    <AuthProvider>
-      <MemoryRouter initialEntries={initialEntries}>
-        <Routes>
-          <Route element={<MainLayout />}>
-            <Route path="/" element={<HomeProbe />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route element={<ProtectedRoute />}>
-              <Route
-                path="/settings"
-                element={<ProtectedProbe label="Protected settings page" />}
-              />
-              <Route path="/profile" element={<ProtectedProbe label="Protected profile page" />} />
+    <WithQueries>
+      <AuthProvider>
+        <MemoryRouter initialEntries={initialEntries}>
+          <Routes>
+            <Route element={<MainLayout />}>
+              <Route path="/" element={<HomeProbe />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route element={<ProtectedRoute />}>
+                <Route
+                  path="/settings"
+                  element={<ProtectedProbe label="Protected settings page" />}
+                />
+                <Route
+                  path="/profile"
+                  element={<ProtectedProbe label="Protected profile page" />}
+                />
+              </Route>
             </Route>
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </AuthProvider>
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </WithQueries>
   );
 }
 
@@ -529,7 +542,9 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
 
     render(<TestAppShell initialEntries={['/']} />);
 
-    const logoutButton = await screen.findByRole('button', { name: 'Log out' });
+    window.localStorage['aic.search.recent'] = '["lora rank"]';
+    fireEvent.click(await screen.findByRole('button', { name: /^Account menu\b/ }));
+    const logoutButton = screen.getByRole('menuitem', { name: 'Log out' });
     fireEvent.click(logoutButton);
 
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
@@ -537,6 +552,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     expect(getAccessToken()).toBeNull();
     expect(screen.queryByText('Session expired')).not.toBeInTheDocument();
     expect(setItemSpy).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem('aic.search.recent')).toBeNull();
   });
 
   it('does not trap users in a redirect loop on public routes after session expiration', async () => {
@@ -598,7 +614,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     expect(router.state.location.pathname).toBe('/');
 
     // Subsequent navigation to a protected route shows the normal prompt, not stale "Session expired".
-    fireEvent.click(screen.getByRole('link', { name: 'My profile' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Profile' }));
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     expect(screen.getByText('/profile')).toBeInTheDocument();
     expect(screen.queryByText('Session expired')).not.toBeInTheDocument();
@@ -652,7 +668,8 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     setAccessToken(null);
     vi.stubGlobal('fetch', setupActiveSessionFetch());
     const router2 = renderRealLayoutRouter(['/settings']);
-    const navLogout = await screen.findByRole('button', { name: 'Log out' });
+    fireEvent.click(await screen.findByRole('button', { name: /^Account menu\b/ }));
+    const navLogout = screen.getByRole('menuitem', { name: 'Log out' });
     fireEvent.click(navLogout);
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     expect(router2.state.location.pathname).toBe('/login');
@@ -784,22 +801,24 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     }
 
     render(
-      <AuthProvider>
-        <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route element={<MainLayout />}>
-              <Route path="/" element={<BootRaceProbe />} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </AuthProvider>,
+      <WithQueries>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <Routes>
+              <Route element={<MainLayout />}>
+                <Route path="/" element={<BootRaceProbe />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </WithQueries>,
     );
 
     await waitFor(() => {
       expect(resolveBootMe).toBeDefined();
     });
     // Navbar must not display Log out before /users/me completes.
-    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Account menu\b/ })).not.toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Force logout' }));
@@ -812,7 +831,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       expect(screen.getByTestId('boot-status')).toHaveTextContent('guest');
     });
     expect(getAccessToken()).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Account menu\b/ })).not.toBeInTheDocument();
   });
 
   it('deduplicates rapid Log out clicks and ignores startup getMe 401 without firing onSessionExpired', async () => {
@@ -857,19 +876,21 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     }
 
     render(
-      <AuthProvider onSessionExpired={onSessionExpired}>
-        <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route element={<MainLayout />}>
-              <Route path="/" element={<RapidLogoutProbe />} />
-              <Route path="/login" element={<LoginPage />} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </AuthProvider>,
+      <WithQueries>
+        <AuthProvider onSessionExpired={onSessionExpired}>
+          <MemoryRouter initialEntries={['/']}>
+            <Routes>
+              <Route element={<MainLayout />}>
+                <Route path="/" element={<RapidLogoutProbe />} />
+                <Route path="/login" element={<LoginPage />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </WithQueries>,
     );
 
-    await screen.findByRole('button', { name: 'Log out' });
+    await screen.findByRole('button', { name: /^Account menu\b/ });
     const rapidBtn = screen.getByRole('button', { name: 'Rapid programmatic logout' });
     fireEvent.click(rapidBtn);
     fireEvent.click(rapidBtn);
@@ -1314,9 +1335,11 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     );
 
     render(
-      <AuthProvider>
-        <RouterProvider router={router1} />
-      </AuthProvider>,
+      <WithQueries>
+        <AuthProvider>
+          <RouterProvider router={router1} />
+        </AuthProvider>
+      </WithQueries>,
     );
 
     await waitFor(() => {
@@ -1744,7 +1767,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       await router2.navigate('/posts/new');
     });
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Create post' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'New post' })).toBeInTheDocument();
       expect(mainImageSources()).toEqual(['https://cdn.example.com/kerem.png']);
     });
 
@@ -1836,7 +1859,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
     });
 
-    const navProfileLink = screen.getByRole('link', { name: 'Your profile' });
+    const navProfileLink = screen.getByRole('button', { name: /^Account menu\b/ });
     expect(navProfileLink).toHaveAttribute('title', 'Alperen K. Updated (@alperen)');
     expect(navProfileLink.querySelector('img')).toHaveAttribute(
       'src',
@@ -1928,7 +1951,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
 
     const router = renderRealLayoutRouter(['/profile/edit']);
     const fileInput = (await screen.findByLabelText(/profile photo/i)) as HTMLInputElement;
-    const navProfileLink = screen.getByRole('link', { name: 'Your profile' });
+    const navProfileLink = screen.getByRole('button', { name: /^Account menu\b/ });
     expect(navProfileLink.querySelector('img')).toHaveAttribute(
       'src',
       'https://cdn.example.com/initial.webp',
@@ -1978,6 +2001,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       expect(screen.getByRole('link', { name: 'Edit profile' })).toBeInTheDocument();
       expect(navProfileLink.querySelector('img')).toBeNull();
       expect(navProfileLink).toHaveTextContent('AK');
+      expect(navProfileLink).toHaveAccessibleName('Account menu for AK');
     });
   });
 
@@ -2045,7 +2069,8 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     const displayNameField = await screen.findByLabelText(/display name/i);
     fireEvent.change(displayNameField, { target: { value: 'Dirty Name' } });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Log out' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Account menu\b/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Log out' }));
 
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');

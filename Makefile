@@ -114,6 +114,10 @@ shell-db: ## Open interactive psql shell connected to PostgreSQL database
 shell-redis: ## Open interactive redis-cli shell
 	$(COMPOSE) exec redis redis-cli
 
+.PHONY: reset-login-limit
+reset-login-limit: ## Clear sign-in lockouts (Redis keeps them across down/up; they last 15 min)
+	$(COMPOSE) exec redis sh -c "redis-cli --scan --pattern 'rate:login:*' | xargs -r redis-cli del"
+
 migrate: ## Run Alembic database migrations (one-shot migrator; no running backend needed)
 	$(COMPOSE) run --rm migrator
 
@@ -165,7 +169,7 @@ build-frontend: ## Build the frontend production bundle on the host
 	$(NPM) run build
 
 audit: ## Audit backend (pip-audit) and frontend (npm audit) dependencies
-	$(BACKEND_EXEC) pip-audit -r requirements.txt -r requirements-dev.txt
+	$(BACKEND_EXEC) pip-audit -r requirements.txt -r requirements-dev.txt --ignore-vuln CVE-2026-137940 # see ci.yml
 	$(NPM) audit --audit-level=high
 
 security-scan: env ## Run OWASP ZAP baseline scan against frontend and /api/v1 of the full stack

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { AuthProvider } from '@features/account';
 import type { PublicProfileResponse, UserResponse } from '@/types/account';
 import type { MediaResponse, PostResponse } from '@/types/feed';
@@ -20,6 +20,7 @@ vi.mock('./api/feedApi', async (importOriginal) => {
 const uploadMedia = vi.mocked(feedApi.uploadMedia);
 const createPost = vi.mocked(feedApi.createPost);
 const deleteMedia = vi.mocked(feedApi.deleteMedia);
+import { LockedMediaStrip } from './components/MediaStrip';
 import { PostMedia } from './components/PostMedia';
 import { ProfileCard } from './components/ProfileCard';
 import { UserList } from './components/UserList';
@@ -143,12 +144,11 @@ describe('Post composer (07)', () => {
     deleteMedia.mockReset().mockResolvedValue(undefined);
   });
 
-  it('refuses mixed image + video, a fifth image and an oversized file before anything uploads', async () => {
+  it('accepts images mixed with one video and refuses a fifth file and an oversized file before anything uploads', async () => {
     uploadMedia.mockImplementation(() => new Promise<MediaResponse>(() => undefined));
 
     renderRoutes(composerRoutes, ['/posts/new']);
-    fireEvent.click(await screen.findByRole('tab', { name: /images/i }));
-    const input = screen.getByLabelText('Add image');
+    const input = await screen.findByLabelText('Attach media');
 
     fireEvent.change(input, {
       target: {
@@ -166,19 +166,43 @@ describe('Post composer (07)', () => {
 
     const alert = screen.getByRole('alert');
     expect(within(alert).getByText('3 files were not added')).toBeInTheDocument();
-    expect(within(alert).getByText(/not both/)).toBeInTheDocument();
     expect(within(alert).getByText(/14\.2 MB\. Images can be up to 10 MB\./)).toBeInTheDocument();
-    expect(within(alert).getByText(/up to 4 images/)).toBeInTheDocument();
+    expect(within(alert).getAllByText(/up to 4 files/)).toHaveLength(2);
 
-    // Only the four valid images were sent; the video and the oversized file never left the browser.
+    // Three images and the video were sent; the oversized file and the extras never left the browser.
     expect(uploadMedia).toHaveBeenCalledTimes(4);
     expect(uploadMedia.mock.calls.map(([file]) => file.name)).toEqual([
       'a.png',
+      'demo.mp4',
       'b.png',
       'c.png',
-      'd.png',
     ]);
-    expect(screen.getByRole('tab', { name: /video/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Media/ })).toBeDisabled();
+  });
+
+  it('keeps showing the local preview after the upload instead of loading the picture again', async () => {
+    const { createObjectURL, revokeObjectURL } = URL;
+    onTestFinished(() => {
+      Object.assign(URL, { createObjectURL, revokeObjectURL });
+    });
+    URL.createObjectURL = () => 'blob:local-preview';
+    URL.revokeObjectURL = () => undefined;
+    const upload = deferred<MediaResponse>();
+    uploadMedia.mockReturnValue(upload.promise);
+
+    renderRoutes(composerRoutes, ['/posts/new']);
+    fireEvent.change(await screen.findByLabelText('Attach media'), {
+      target: { files: [makeFile('chart.png', 'image/png')] },
+    });
+    const preview = screen.getByAltText('Preview of chart.png');
+    expect(preview).toHaveAttribute('src', 'blob:local-preview');
+
+    await act(async () => {
+      upload.resolve(media('m1'));
+    });
+    expect(await screen.findByRole('button', { name: 'Remove chart.png' })).toBeInTheDocument();
+    expect(screen.getByAltText('Preview of chart.png')).toBe(preview);
+    expect(preview).toHaveAttribute('src', 'blob:local-preview');
   });
 
   it('keeps Post disabled while an upload runs and publishes once on a double click', async () => {
@@ -198,9 +222,7 @@ describe('Post composer (07)', () => {
       target: { value: 'Quantized VLM notes' },
     });
     expect(postButton).toBeEnabled();
-
-    fireEvent.click(screen.getByRole('tab', { name: /images/i }));
-    fireEvent.change(screen.getByLabelText('Add image'), {
+    fireEvent.change(screen.getByLabelText('Attach media'), {
       target: { files: [makeFile('latency.png', 'image/png')] },
     });
 
@@ -235,8 +257,7 @@ describe('Post composer (07)', () => {
 
     renderRoutes(composerRoutes, ['/posts/new']);
     fireEvent.change(await screen.findByLabelText('Post text'), { target: { value: 'Text' } });
-    fireEvent.click(screen.getByRole('tab', { name: /images/i }));
-    fireEvent.change(screen.getByLabelText('Add image'), {
+    fireEvent.change(screen.getByLabelText('Attach media'), {
       target: { files: [makeFile('shelf-03.jpg', 'image/jpeg')] },
     });
 
@@ -412,7 +433,10 @@ describe('Follow button (04)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Follow Mira Chen' }));
     expect(await screen.findByText('1,210')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Following Mira Chen' })).toBeInTheDocument();
+    // The label never offers Unfollow, so the pointer that clicked still reads "Following".
+    expect(screen.getByRole('button', { name: 'Following Mira Chen' })).toHaveTextContent(
+      /^Following$/,
+    );
   });
 
   it('asks for confirmation before unfollowing', async () => {
@@ -491,22 +515,46 @@ describe('Post detail (08)', () => {
     );
   });
 
-  it('shows Edit and Delete only to the owner', async () => {
+  it('follows the author from the author row, but not on your own post', async () => {
+    const fetchMock = stubPosts(
+      [makePost(), makePost({ id: 'p2', author: { ...MIRA, followed_by_me: false } })],
+      (url, init) =>
+        url.endsWith(`/users/${MIRA.id}/followers/me`) && init?.method === 'PUT'
+          ? jsonResponse({ detail: 'Unavailable' }, 503)
+          : undefined,
+    );
+    const router = renderRoutes(detailRoutes, ['/posts/p1']);
+
+    expect(await screen.findByRole('button', { name: 'Back' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Follow / })).not.toBeInTheDocument();
+
+    await act(async () => {
+      await router.navigate('/posts/p2');
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Follow / }));
+    expect(await screen.findByText(/^Couldn't follow/)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(`/users/${MIRA.id}/followers/me`),
+      expect.objectContaining({ method: 'PUT' }),
+    );
+  });
+
+  it('shows Edit and Delete only to the owner, inside the ··· menu', async () => {
     stubPosts([makePost(), makePost({ id: 'p2', author: { ...MIRA, followed_by_me: false } })]);
     const router = renderRoutes(detailRoutes, ['/posts/p1']);
 
-    expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute(
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for this post' }));
+    expect(screen.getByRole('menuitem', { name: 'Edit post' })).toHaveAttribute(
       'href',
       '/posts/p1/edit',
     );
-    fireEvent.click(screen.getByRole('button', { name: 'More actions for this post' }));
+    expect(screen.getByRole('menuitem', { name: 'Copy link' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Delete post' })).toBeInTheDocument();
 
     await act(async () => {
       await router.navigate('/posts/p2');
     });
     expect(await screen.findByText('Original text')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'More actions for this post' }),
     ).not.toBeInTheDocument();
@@ -542,27 +590,31 @@ describe('Post detail (08)', () => {
     expect(deleteCalls()).toBe(1);
   });
 
-  it('starts the gallery at the first image when moving to another post', async () => {
-    stubPosts([
-      makePost({ media: images('a', 3) }),
-      makePost({ id: 'p2', body: 'Second post', media: images('b', 3) }),
-    ]);
-    const router = renderRoutes(detailRoutes, ['/posts/p1']);
-    expect(await screen.findByText('1 / 3')).toBeInTheDocument();
+  it('closes the viewer from the dark area around the image, not from the image', async () => {
+    stubPosts([makePost({ media: [media('m1'), media('m2')] })]);
+    renderRoutes(detailRoutes, ['/posts/p1']);
 
-    await act(async () => {
-      await router.navigate('/posts/p2');
-    });
-    expect(await screen.findByText('Second post')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Next image' }));
-    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Open image 1 of 2' }));
+    const image = within(screen.getByRole('dialog')).getByRole('img');
+    fireEvent.mouseDown(image);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.mouseDown(image.parentElement!);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 
-    // p1 is cached, so the page renders it without a loading state in between.
-    await act(async () => {
-      await router.navigate('/posts/p1');
-    });
-    expect(await screen.findByText('Original text')).toBeInTheDocument();
-    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+  it('opens the viewer at the tile that was clicked and moves with Next', async () => {
+    stubPosts([makePost({ media: images('a', 3) })]);
+    renderRoutes(detailRoutes, ['/posts/p1']);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open image 2 of 3' }));
+    const viewer = screen.getByRole('dialog');
+    expect(within(viewer).getByText('2 / 3')).toBeInTheDocument();
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Next' }));
+    expect(within(viewer).getByText('3 / 3')).toBeInTheDocument();
+    expect(within(viewer).queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 
@@ -611,6 +663,32 @@ describe('Post media (08)', () => {
   });
 });
 
+describe('Posts that mix images and a video', () => {
+  it.each([
+    ['image', 'video', "Video couldn't load"],
+    ['video', 'image', "Image couldn't load"],
+  ] as const)('names the file that failed, not the first one (%s first)', (first, failed, text) => {
+    const { container } = render(
+      <PostMedia media={[media('a', first), media('b', failed)]} ownerLabel="Mira Chen's post" />,
+    );
+
+    fireEvent.error(container.querySelector(failed === 'video' ? 'video' : 'img') as HTMLElement);
+    expect(screen.getByRole('group', { name: 'Media unavailable' })).toHaveTextContent(text);
+  });
+
+  it.each([
+    [['image', 'video', 'image'], '2 images and 1 video'],
+    [['video', 'image'], '1 image and 1 video'],
+    [['video'], '1 video'],
+    [['image', 'image'], '2 images'],
+  ] as const)('counts both kinds in edit mode: %j', (kinds, label) => {
+    render(<LockedMediaStrip media={kinds.map((kind, i) => media(`m${i}`, kind))} />);
+    expect(screen.getByText(/can't be changed after posting/)).toHaveTextContent(
+      `${label} · can't be changed after posting`,
+    );
+  });
+});
+
 describe('Followers / following list (04)', () => {
   const ARDA = {
     id: 'a1',
@@ -647,7 +725,7 @@ describe('Followers / following list (04)', () => {
     });
     renderList('followers');
 
-    const list = await screen.findByRole('list', { name: 'Followers of u/mira' });
+    const list = await screen.findByRole('list', { name: 'Followers of @mira' });
     expect(within(list).getByRole('link', { name: 'Arda Y.' })).toBeInTheDocument();
     expect(within(list).getByText('You')).toBeInTheDocument();
     expect(within(list).queryByRole('link', { name: 'Selin K.' })).not.toBeInTheDocument();
@@ -668,7 +746,7 @@ describe('Followers / following list (04)', () => {
     renderList('following');
 
     expect(await screen.findByText('Not following anyone yet')).toBeInTheDocument();
-    expect(screen.getByText('u/mira does not follow anyone yet.')).toBeInTheDocument();
+    expect(screen.getByText('@mira does not follow anyone yet.')).toBeInTheDocument();
   });
 
   it('refreshes the open list after following someone in it', async () => {

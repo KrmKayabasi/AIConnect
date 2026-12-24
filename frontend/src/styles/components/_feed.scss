@@ -31,11 +31,29 @@
   min-width: 0;
 
   .aic-post-meta {
-    font-size: var(--aic-text-meta);
+    font-size: var(--aic-text-post, 0.9375rem);
   }
 
   .aic-post-name {
     font-weight: 700;
+  }
+}
+
+// The whole card opens the post (FeedPostCard); its links and buttons keep their own click.
+// The card stays white on hover: the canvas is the panel gray, so a gray fill would make the card
+// melt into the page. A hairline and a soft lift say "this opens" instead.
+.aic-post-card.is-clickable {
+  cursor: pointer;
+  transition: box-shadow 150ms ease-out;
+
+  &:hover {
+    box-shadow:
+      0 0 0 1px var(--aic-control-line),
+      0 4px 16px rgb(14 14 16 / 6%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }
 
@@ -52,6 +70,29 @@
   flex-shrink: 0;
   align-items: center;
   gap: 0.375rem;
+}
+
+// Phone: the author row trims the handle, not the AI label.
+@include media-breakpoint-down(sm) {
+  .aic-post-card-meta .aic-post-meta:has(.aic-ai-badge):not(:has(.aic-post-community)) {
+    flex-wrap: nowrap;
+
+    .aic-post-name,
+    .aic-post-handle {
+      overflow: hidden;
+      min-width: 0;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .aic-post-handle {
+      flex-shrink: 1000;
+    }
+
+    .aic-ai-badge {
+      flex-shrink: 0;
+    }
+  }
 }
 
 .aic-post-link {
@@ -77,15 +118,16 @@
   line-height: 1.5;
 }
 
-.aic-post-text-lg {
-  font-size: var(--aic-text-body);
-  line-height: 1.5;
-}
-
-.aic-post-detail-time {
-  margin: 0;
+// When the post was shared: the far end of its action row.
+.aic-post-stamp {
+  margin-left: auto;
   color: var(--aic-muted);
   font-size: var(--aic-text-small);
+  white-space: nowrap;
+
+  a {
+    color: inherit;
+  }
 }
 
 .aic-ai-badge {
@@ -337,6 +379,7 @@
 .aic-comment-action {
   display: inline-flex;
   align-items: center;
+  gap: 0.375rem;
   min-height: 1.875rem;
   padding: 0 0.5rem;
   border: 0;
@@ -424,25 +467,6 @@
   padding: 0.25rem 0;
 }
 
-.aic-icon-pill {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background-color: var(--aic-wash);
-  color: var(--aic-text);
-  @include aic-focus-ring;
-
-  &:hover {
-    background-color: var(--aic-line);
-  }
-}
-
 // Owner menu (Edit / Delete).
 .aic-menu {
   position: relative;
@@ -495,6 +519,9 @@
 }
 
 // ---------------------------------------------------------------- media
+// X's rules so charts are never cut off: one image keeps its shape (a tall one sits whole over a
+// blurred copy of itself, like Reddit); 2–4 files share a 16:9 grid with 2px gaps; a lone video
+// gets the player. Every tile opens the full-screen viewer.
 
 .aic-media {
   position: relative;
@@ -503,23 +530,96 @@
   background-color: var(--aic-wash);
 }
 
-.aic-media-gallery img {
-  display: block;
+.aic-media-single {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  height: 100%;
-  max-height: 32rem;
+  max-height: 32.5rem;
+  padding: 0;
+  border: 0;
+  background-color: #0e0e10;
+  cursor: zoom-in;
+  @include aic-focus-ring;
+}
+
+.aic-media-backdrop {
+  position: absolute;
+  inset: -2.5rem;
+  width: calc(100% + 5rem);
+  height: calc(100% + 5rem);
+  object-fit: cover;
+  filter: blur(28px) brightness(0.75);
+}
+
+.aic-media-image {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  max-height: 32.5rem;
+  min-height: 10rem;
   object-fit: contain;
 }
 
-.aic-media-card .aic-media-gallery img,
-.aic-media-card.aic-media-gallery img {
-  max-height: 26rem;
+.aic-media-detail.aic-media-single,
+.aic-media-detail .aic-media-image {
+  max-height: 40rem;
 }
 
-.aic-media-video video {
+.aic-media-grid {
+  display: grid;
+  gap: 2px;
+  aspect-ratio: 16 / 9;
+  background-color: var(--aic-bg);
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+
+  &.is-2 {
+    grid-template-rows: 1fr;
+  }
+
+  &.is-3 > :first-child {
+    grid-row: span 2;
+  }
+}
+
+.aic-media-tile {
+  position: relative;
   display: block;
-  width: 100%;
-  max-height: 32rem;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background-color: var(--aic-line);
+  cursor: zoom-in;
+  @include aic-focus-ring;
+
+  img,
+  video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.aic-media-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background-color: rgb(255 255 255 / 92%);
+  color: #0e0e10;
+  transform: translate(-50%, -50%);
+}
+
+.aic-media-video {
   background-color: #0e0e10;
 }
 
@@ -534,66 +634,452 @@
   font-size: var(--aic-text-meta);
 }
 
-.aic-media-counter {
-  position: absolute;
-  top: 0.75rem;
-  right: 0.75rem;
-  padding: 0.125rem 0.625rem;
-  border-radius: var(--aic-radius-pill);
-  background-color: rgba(14, 14, 16, 0.7);
-  color: #ffffff;
-  font-size: 0.75rem;
-  font-weight: 600;
+// ---------------------------------------------------------------- video player
+// Calm: a time chip and a round play button. Hover or keyboard focus: a bar with a thin
+// scrubber, play, time, speed, sound and full screen.
+
+.aic-player {
+  position: relative;
+  width: 100%;
+  max-height: 32.5rem;
+  overflow: hidden;
+  background-color: #0e0e10;
+  outline: none;
+
+  &:focus-visible {
+    box-shadow: inset 0 0 0 3px var(--aic-focus, rgb(42 63 229 / 60%));
+  }
+
+  video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: inherit;
+    object-fit: contain;
+    cursor: pointer;
+  }
+
+  &.is-full {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-height: none;
+  }
 }
 
-.aic-media-nav {
+.aic-player-calm {
   position: absolute;
-  top: 50%;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.aic-player-chip {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  background-color: rgb(0 0 0 / 62%);
+  color: #fff;
+  font-size: var(--aic-text-xs, 0.75rem);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.aic-player-big-play {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border: 0;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: 50%;
-  // Theme tokens so the chevron keeps contrast in dark mode; the ring separates the button
-  // from bright or dark media behind it.
-  background-color: var(--aic-bg);
-  box-shadow: 0 0 0 1px var(--aic-line);
-  color: var(--aic-text);
-  transform: translateY(-50%);
-  @include aic-focus-ring;
+  background-color: #fff;
+  color: #0e0e10;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
 }
 
-.aic-media-nav-prev {
-  left: 0.75rem;
-}
-
-.aic-media-nav-next {
-  right: 0.75rem;
-}
-
-.aic-media-dots {
+.aic-player-bar {
   position: absolute;
   right: 0;
-  bottom: 0.75rem;
+  bottom: 0;
   left: 0;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
   gap: 0.375rem;
+  padding: 1.75rem 0.75rem 0.625rem;
+  background: linear-gradient(to bottom, transparent, rgb(0 0 0 / 70%));
+  opacity: 0;
+  transition: opacity 0.15s ease;
 }
 
-.aic-media-dot {
-  width: 0.5rem;
-  height: 0.5rem;
+.aic-player:hover,
+.aic-player:focus-within {
+  .aic-player-calm {
+    opacity: 0;
+  }
+
+  .aic-player-bar {
+    opacity: 1;
+  }
+}
+
+// Touch screens have no hover: keep the bar while paused.
+@media (hover: none) {
+  .aic-player:not(.is-playing) .aic-player-bar {
+    opacity: 1;
+  }
+
+  .aic-player:not(.is-playing) .aic-player-calm {
+    opacity: 0;
+  }
+}
+
+.aic-player-scrubber {
+  width: 100%;
+  height: 0.75rem;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+
+  &::-webkit-slider-runnable-track {
+    height: 3px;
+    border-radius: 999px;
+    background-image: var(--fill);
+  }
+
+  &::-webkit-slider-thumb {
+    width: 0.75rem;
+    height: 0.75rem;
+    margin-top: -4.5px;
+    border-radius: 50%;
+    background-color: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 40%);
+    appearance: none;
+  }
+
+  &::-moz-range-track {
+    height: 3px;
+    border-radius: 999px;
+    background-image: var(--fill);
+  }
+
+  &::-moz-range-thumb {
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 0;
+    border-radius: 50%;
+    background-color: #fff;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+.aic-player-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 2rem;
+}
+
+.aic-player-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.25rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #fff;
+
+  &:hover {
+    background-color: rgb(255 255 255 / 15%);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+  }
+}
+
+.aic-player-rate {
+  font-size: var(--aic-text-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.aic-player-time {
+  flex: 1;
+  min-width: 0;
+  padding-left: 0.25rem;
+  overflow: hidden;
+  color: #fff;
+  font-size: var(--aic-text-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  span {
+    color: rgb(255 255 255 / 70%);
+    font-weight: 400;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aic-player-calm,
+  .aic-player-bar {
+    transition: none;
+  }
+}
+
+// ---------------------------------------------------------------- full-screen viewer
+
+.aic-modal-backdrop-dark {
   padding: 0;
+  background-color: rgb(8 8 10 / 94%);
+}
+
+.aic-viewer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+.aic-viewer-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 4rem 5rem;
+
+  img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  @include media-breakpoint-down(md) {
+    padding: 3.5rem 0;
+  }
+}
+
+.aic-viewer-video {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--aic-radius-lg);
+}
+
+.aic-viewer-close,
+.aic-viewer-nav {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: 0;
   border-radius: 50%;
-  background-color: var(--aic-faint);
-  box-shadow: 0 0 0 1px var(--aic-bg);
+  background-color: rgb(255 255 255 / 12%);
+  color: #fff;
 
-  &.is-active {
-    background-color: var(--aic-text);
+  &:hover {
+    background-color: rgb(255 255 255 / 22%);
+  }
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+.aic-viewer-close {
+  top: 1rem;
+  left: 1rem;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.aic-viewer-nav {
+  top: 50%;
+  width: 2.75rem;
+  height: 2.75rem;
+  transform: translateY(-50%);
+
+  &.is-prev {
+    left: 1.5rem;
+  }
+
+  &.is-next {
+    right: 1.5rem;
+  }
+
+  @include media-breakpoint-down(md) {
+    top: auto;
+    bottom: 1rem;
+    transform: none;
+  }
+}
+
+.aic-viewer-counter {
+  position: absolute;
+  top: 1.25rem;
+  right: 1.25rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: var(--aic-radius-pill);
+  background-color: rgb(255 255 255 / 12%);
+  color: #fff;
+  font-size: var(--aic-text-meta);
+  font-weight: 600;
+}
+
+// ---------------------------------------------------------------- share sheet
+
+.aic-share-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 27.5rem;
+  padding: 1.25rem 1.5rem 1rem;
+}
+
+.aic-share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.aic-share-title {
+  margin: 0;
+  font-size: var(--aic-text-h4, 1.125rem);
+  font-weight: 700;
+}
+
+.aic-share-targets {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aic-share-target {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 3.5rem;
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-xs, 0.75rem);
+  text-decoration: none;
+  border-radius: var(--aic-radius-md);
+  @include aic-focus-ring;
+
+  &:hover {
+    color: var(--aic-text);
+  }
+
+  &:hover .aic-share-mark {
+    transform: translateY(-1px);
+  }
+}
+
+.aic-share-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 1.125rem;
+  font-weight: 700;
+  transition: transform 0.15s ease;
+
+  &.is-x {
+    background-color: #0e0e10;
+  }
+
+  &.is-linkedin {
+    background-color: #0a66c2;
+  }
+
+  &.is-reddit {
+    background-color: #ff4500;
+  }
+
+  &.is-whatsapp {
+    background-color: #25d366;
+  }
+
+  &.is-email {
+    background-color: var(--aic-wash);
+    color: var(--aic-text);
+  }
+}
+
+.aic-share-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.375rem 0.375rem 0.875rem;
+  border-radius: var(--aic-radius-lg);
+  box-shadow: inset 0 0 0 1px var(--aic-line);
+  color: var(--aic-muted);
+
+  input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--aic-text);
+    font-size: var(--aic-text-small);
+    outline: none;
+  }
+}
+
+.aic-share-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: var(--aic-radius-md);
+  background-color: var(--aic-text);
+  color: var(--aic-bg);
+  font-size: var(--aic-text-meta);
+  font-weight: 600;
+  @include aic-focus-ring;
+
+  &.is-copied {
+    background-color: var(--aic-positive-soft);
+    color: var(--aic-positive-on-soft);
+  }
+}
+
+.aic-share-status {
+  min-height: 1rem;
+  margin: -0.75rem 0 0;
+  color: var(--aic-critical);
+  font-size: var(--aic-text-xs, 0.75rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aic-share-mark {
+    transition: none;
   }
 }
 
@@ -670,7 +1156,7 @@
   box-shadow: inset 0 -1px 0 var(--aic-line);
   font-size: var(--aic-text-small);
 
-  span {
+  span:not(.aic-icon) {
     color: var(--aic-muted);
     font-size: var(--aic-text-meta);
   }
@@ -709,12 +1195,6 @@
     color: var(--aic-critical-on-soft);
     font-weight: 600;
   }
-}
-
-.aic-editor-hint {
-  margin: 0;
-  color: var(--aic-muted);
-  font-size: 0.75rem;
 }
 
 .aic-editor-footer {
@@ -800,37 +1280,6 @@
     height: 100%;
     object-fit: cover;
   }
-}
-
-.aic-tile-add-wrapper {
-  background: transparent;
-}
-
-.aic-tile-add {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  width: 100%;
-  height: 100%;
-  border: 1.5px dashed var(--aic-control-line);
-  border-radius: var(--aic-radius-lg);
-  background: transparent;
-  color: var(--aic-text-2);
-  font-size: var(--aic-text-meta);
-  @include aic-focus-ring;
-
-  &:hover,
-  &.is-dragging {
-    border-color: var(--aic-accent);
-    background-color: var(--aic-accent-soft);
-  }
-}
-
-.aic-tile-hint {
-  color: var(--aic-muted);
-  font-size: 0.6875rem;
 }
 
 .aic-tile-name {
@@ -946,30 +1395,6 @@
 }
 
 // Right-rail helpers.
-.aic-rules-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: rule;
-
-  li {
-    display: flex;
-    gap: 0.75rem;
-    padding: 0.625rem 0;
-    box-shadow: inset 0 1px 0 var(--aic-line);
-    font-size: var(--aic-text-small);
-    counter-increment: rule;
-
-    &::before {
-      flex-shrink: 0;
-      width: 1rem;
-      color: var(--aic-muted);
-      font-weight: 700;
-      content: counter(rule);
-    }
-  }
-}
-
 .aic-facts {
   margin: 0;
 
@@ -1012,6 +1437,115 @@
   background-color: var(--aic-wash);
   color: var(--aic-muted);
   font-size: var(--aic-text-small);
+}
+
+// Home feed composer (X): type and post in place; Media and Ask AI open the full composer.
+.aic-inline-composer {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.aic-inline-composer-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+// The field and an invisible copy of its text share one grid cell, so the copy sets the height.
+.aic-inline-composer-grow {
+  display: grid;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+
+  &::after {
+    content: attr(data-value) ' ';
+    visibility: hidden;
+    white-space: pre-wrap;
+  }
+
+  &::after,
+  .aic-inline-composer-field {
+    grid-area: 1 / 1;
+    min-width: 0;
+    min-height: 2.5rem;
+    padding: 0.5rem 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.aic-inline-composer-field {
+  width: 100%;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--aic-text);
+  font: inherit;
+  resize: none;
+  outline: none;
+
+  &::placeholder {
+    color: var(--aic-muted);
+  }
+}
+
+.aic-inline-composer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--aic-line);
+}
+
+.aic-inline-composer-status {
+  flex: 1;
+  min-width: 0;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-meta);
+  text-align: right;
+}
+
+.aic-inline-composer .aic-editor-counter {
+  align-self: center;
+  margin: 0;
+}
+
+.aic-composer-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2.25rem;
+  padding: 0 0.75rem 0 0.625rem;
+  border: 0;
+  border-radius: var(--aic-radius-pill);
+  background: transparent;
+  color: var(--aic-accent-text);
+  font-size: var(--aic-text-small);
+  font-weight: 600;
+  @include aic-focus-ring;
+
+  &:hover:not(:disabled) {
+    background-color: var(--aic-accent-soft);
+  }
+
+  &:disabled {
+    color: var(--aic-muted);
+    opacity: 0.6;
+  }
+}
+
+.aic-composer-tool-count {
+  color: var(--aic-muted);
+  font-size: var(--aic-text-meta);
+  font-weight: 400;
+}
+
+.aic-icon-button.is-open {
+  background-color: var(--aic-wash);
+  color: var(--aic-text);
 }
 
 // ---------------------------------------------------------------- profile
@@ -1202,45 +1736,58 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  // Fits both labels, so the change never moves the row.
   min-width: 7.5rem;
+  transition:
+    color 160ms ease-out,
+    background-color 160ms ease-out,
+    border-color 160ms ease-out,
+    transform 120ms ease-out;
+
+  &:active {
+    transform: scale(0.97);
+  }
 
   .aic-follow-label {
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
   }
-
-  .aic-follow-label-hover {
-    display: none;
-  }
 }
 
 .btn-sm.aic-follow-btn {
-  min-width: 6.5rem;
+  min-width: 7.375rem;
 }
 
+// X-style: an ink pill to follow; Following is white with a hairline (Paper "FollowButton").
+.aic-follow-btn.btn-primary {
+  --bs-btn-color: var(--aic-bg);
+  --bs-btn-bg: var(--aic-text);
+  --bs-btn-border-color: var(--aic-text);
+  --bs-btn-hover-color: var(--aic-bg);
+  --bs-btn-hover-bg: var(--aic-ink-hover);
+  --bs-btn-hover-border-color: var(--aic-ink-hover);
+  --bs-btn-active-color: var(--aic-bg);
+  --bs-btn-active-bg: var(--aic-ink-hover);
+  --bs-btn-active-border-color: var(--aic-ink-hover);
+  --bs-btn-disabled-bg: var(--aic-text);
+  --bs-btn-disabled-border-color: var(--aic-text);
+  font-weight: 700;
+}
+
+// Quiet on hover too: it opens a dialog, it does not unfollow or leave by itself.
 .aic-follow-btn-following {
   --bs-btn-color: var(--aic-text);
-  --bs-btn-bg: var(--aic-wash);
-  --bs-btn-border-color: transparent;
-  --bs-btn-hover-color: var(--aic-critical-on-soft);
-  --bs-btn-hover-bg: var(--aic-critical-soft);
-  --bs-btn-hover-border-color: var(--aic-critical-line);
-  --bs-btn-active-color: var(--aic-critical-on-soft);
-  --bs-btn-active-bg: var(--aic-critical-soft);
-  --bs-btn-active-border-color: var(--aic-critical-line);
+  --bs-btn-bg: var(--aic-bg);
+  --bs-btn-border-color: var(--aic-control-line);
+  font-weight: 700;
+  --bs-btn-hover-color: var(--aic-text);
+  --bs-btn-hover-bg: var(--aic-wash);
+  --bs-btn-hover-border-color: var(--aic-control-line);
+  --bs-btn-active-color: var(--aic-text);
+  --bs-btn-active-bg: var(--aic-wash);
+  --bs-btn-active-border-color: var(--aic-control-line);
   --bs-btn-focus-shadow-rgb: var(--bs-primary-rgb);
-
-  // Same width for both labels so the swap does not shift the layout.
-  &:hover .aic-follow-label,
-  &:focus-visible .aic-follow-label {
-    display: none;
-  }
-
-  &:hover .aic-follow-label-hover,
-  &:focus-visible .aic-follow-label-hover {
-    display: inline;
-  }
 }
 
 .aic-follow-btn[aria-busy='true'] {
@@ -1324,39 +1871,6 @@
 }
 
 // ---------------------------------------------------------------- mini posts + skeletons
-
-.aic-mini-posts {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.aic-mini-post {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
-  padding: 0.625rem 0;
-  color: var(--aic-text);
-  text-decoration: none;
-
-  &:hover .aic-mini-post-text {
-    text-decoration: underline;
-  }
-}
-
-.aic-mini-post-text {
-  display: -webkit-box;
-  overflow: hidden;
-  font-size: var(--aic-text-small);
-  font-weight: 600;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.aic-mini-post-meta {
-  color: var(--aic-muted);
-  font-size: 0.75rem;
-}
 
 .aic-skeleton {
   display: block;

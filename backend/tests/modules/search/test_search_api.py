@@ -186,9 +186,8 @@ def test_surrounding_whitespace_does_not_count_against_the_limit(
     response = _search(client, caller, q=f"  {'a' * limit}  ")
 
     assert response.status_code == 200
-    assert es.state.searches[-1]["query"]["bool"]["must"][0]["multi_match"]["query"] == (
-        "a" * limit
-    )
+    (full, *_) = es.state.searches[-1]["query"]["bool"]["must"][0]["dis_max"]["queries"]
+    assert full["multi_match"]["query"] == "a" * limit
 
 
 @pytest.mark.parametrize("entity_type", ["post", "community", "user"])
@@ -393,6 +392,29 @@ def test_finds_every_type_with_its_identity_author_and_highlights(
     assert hits["user"]["author"] is None
     assert [h["field"] for h in hits["user"]["highlights"]] == ["display_name", "bio"]
     assert hits["user"]["created_at"]
+
+
+def test_a_partial_name_finds_the_member_while_it_is_being_typed(
+    client: TestClient,
+    caller,
+    session: Session,
+    make_member: Callable[..., User],
+    index: Callable[..., None],
+) -> None:
+    mira = make_member(display_name="Mira Kaya")
+    other = make_member(display_name="Deniz Aksoy", bio="Mirrors and lenses.")
+    post = _post(session, other, "Mirage of a model")
+    index(mira, other, post)
+
+    response = _search(client, caller, q="mir", type="user")
+
+    assert response.status_code == 200
+    items = response.json()["items"]
+    assert [hit["id"] for hit in items] == [str(mira.id)]
+    assert items[0]["highlights"][0] == {
+        "field": "display_name",
+        "segments": [{"text": "Mira", "match": True}, {"text": " Kaya", "match": False}],
+    }
 
 
 def test_title_match_ranks_above_a_body_only_match_then_newest_first(

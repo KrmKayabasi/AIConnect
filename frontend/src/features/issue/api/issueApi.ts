@@ -1,4 +1,5 @@
 import { apiFetch } from '@shared/api/client';
+import { buildQuery } from '@shared/api/query';
 import type { CursorPage } from '@/types/api';
 import type {
   AcceptedSolutionResponse,
@@ -19,48 +20,12 @@ import type {
   SolutionUpdateRequest,
 } from '@/types/issue';
 
-function buildIssuesQuery(params?: ListIssuesParams): string {
-  if (!params) {
-    return '';
-  }
-  const search = new URLSearchParams();
-  if (params.tag_id) {
-    search.set('tag_id', params.tag_id);
-  }
-  if (params.status) {
-    search.set('status', params.status);
-  }
-  if (params.cursor) {
-    search.set('cursor', params.cursor);
-  }
-  if (params.limit !== undefined) {
-    search.set('limit', String(params.limit));
-  }
-  const qs = search.toString();
-  return qs ? `?${qs}` : '';
-}
-
-function buildCursorQuery(params?: IssueCursorParams): string {
-  if (!params) {
-    return '';
-  }
-  const search = new URLSearchParams();
-  if (params.cursor) {
-    search.set('cursor', params.cursor);
-  }
-  if (params.limit !== undefined) {
-    search.set('limit', String(params.limit));
-  }
-  const qs = search.toString();
-  return qs ? `?${qs}` : '';
-}
-
 /** Issues ordered newest first, with optional tag and status intersection (FR-40). */
 export async function listIssues(
   params?: ListIssuesParams,
   signal?: AbortSignal,
 ): Promise<CursorPage<IssueSummary>> {
-  return apiFetch<CursorPage<IssueSummary>>(`/issues${buildIssuesQuery(params)}`, { signal });
+  return apiFetch<CursorPage<IssueSummary>>(`/issues${buildQuery(params)}`, { signal });
 }
 
 /** Issues opened by one user, newest first (FR-05, FR-31). */
@@ -70,7 +35,7 @@ export async function listUserIssues(
   signal?: AbortSignal,
 ): Promise<CursorPage<IssueSummary>> {
   return apiFetch<CursorPage<IssueSummary>>(
-    `/users/${encodeURIComponent(userId)}/issues${buildCursorQuery(params)}`,
+    `/users/${encodeURIComponent(userId)}/issues${buildQuery(params)}`,
     { signal },
   );
 }
@@ -117,7 +82,7 @@ export async function listSolutions(
   signal?: AbortSignal,
 ): Promise<CursorPage<SolutionResponse>> {
   return apiFetch<CursorPage<SolutionResponse>>(
-    `/issues/${encodeURIComponent(issueId)}/solutions${buildCursorQuery(params)}`,
+    `/issues/${encodeURIComponent(issueId)}/solutions${buildQuery(params)}`,
     { signal },
   );
 }
@@ -183,7 +148,7 @@ export async function listReplies(
   signal?: AbortSignal,
 ): Promise<CursorPage<IssueReplyResponse>> {
   return apiFetch<CursorPage<IssueReplyResponse>>(
-    `/issues/${encodeURIComponent(issueId)}/replies${buildCursorQuery(params)}`,
+    `/issues/${encodeURIComponent(issueId)}/replies${buildQuery(params)}`,
     { signal },
   );
 }
@@ -195,7 +160,7 @@ export async function listChildReplies(
   signal?: AbortSignal,
 ): Promise<CursorPage<IssueReplyResponse>> {
   return apiFetch<CursorPage<IssueReplyResponse>>(
-    `/issue-replies/${encodeURIComponent(replyId)}/replies${buildCursorQuery(params)}`,
+    `/issue-replies/${encodeURIComponent(replyId)}/replies${buildQuery(params)}`,
     { signal },
   );
 }

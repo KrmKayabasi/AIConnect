@@ -1,9 +1,9 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { SparkleIcon } from '@/components/ui';
 import { POST_LIMITS } from '@/config/posts';
 import type { AISuggestionResponse } from '@/types/ai';
 import { codePointLength } from '@shared/utils/validators';
-import type { ComposerAiController } from '../hooks/useComposerAi';
+import { appendsToText, type ComposerAiController } from '../hooks/useComposerAi';
 import { AiDiffView } from './AiDiffView';
 
 const NEAR_BODY_LIMIT_RATIO = 0.9;
@@ -12,13 +12,28 @@ const numberFormat = new Intl.NumberFormat('en-US');
 export interface AiSuggestionCardProps {
   suggestion: AISuggestionResponse;
   ai: ComposerAiController;
+  /** Replaces the card heading when the suggestion fills the pane beside the text. */
+  heading?: ReactNode;
+  /** Replaces the text and its diff, for the same reason. */
+  text?: ReactNode;
+  /** Extra action after Discard. */
+  extraAction?: ReactNode;
+  /** After the text was used or the suggestion discarded. */
+  onDecided?: () => void;
 }
 
 /**
  * Pending AI suggestion review card with `"AI-generated"` label (FR-68), word-level diff
  * when available, Accept / inline Edit / Reject controls (FR-64–66), and overwrite confirmation.
  */
-export function AiSuggestionCard({ suggestion, ai }: AiSuggestionCardProps) {
+export function AiSuggestionCard({
+  suggestion,
+  ai,
+  heading,
+  text,
+  extraAction,
+  onDecided,
+}: AiSuggestionCardProps) {
   const editFieldId = useId();
   const editCounterId = `${editFieldId}-counter`;
   const editErrorId = `${editFieldId}-error`;
@@ -26,6 +41,7 @@ export function AiSuggestionCard({ suggestion, ai }: AiSuggestionCardProps) {
   const [editedContent, setEditedContent] = useState(suggestion.content);
 
   const hasDiff = Boolean(suggestion.diff && suggestion.diff.length > 0);
+  const useLabel = appendsToText(ai.body ?? '', suggestion) ? 'Add to my text' : 'Use this';
   const showOverwritePrompt = ai.pendingOverwrite?.suggestionId === suggestion.id;
 
   const maxBodyLength = POST_LIMITS.bodyMaxLength;
@@ -64,6 +80,7 @@ export function AiSuggestionCard({ suggestion, ai }: AiSuggestionCardProps) {
     const decided = await ai.editSuggestion(suggestion.id, editedContent);
     if (decided !== null) {
       setIsEditing(false);
+      onDecided?.();
     }
   };
 
@@ -71,6 +88,19 @@ export function AiSuggestionCard({ suggestion, ai }: AiSuggestionCardProps) {
     const decided = await ai.confirmOverwrite();
     if (decided !== null) {
       setIsEditing(false);
+      onDecided?.();
+    }
+  };
+
+  const handleAccept = async () => {
+    if ((await ai.acceptSuggestion(suggestion.id)) !== null) {
+      onDecided?.();
+    }
+  };
+
+  const handleReject = async () => {
+    if ((await ai.rejectSuggestion(suggestion.id)) !== null) {
+      onDecided?.();
     }
   };
 
@@ -80,13 +110,15 @@ export function AiSuggestionCard({ suggestion, ai }: AiSuggestionCardProps) {
       data-testid={`ai-suggestion-${suggestion.id}`}
       aria-label={hasDiff ? 'Edit suggestion' : 'Suggestion'}
     >
-      <div className="aic-ai-suggestion-head">
-        <h4 className="aic-ai-suggestion-title">{hasDiff ? 'Edit suggestion' : 'Suggestion'}</h4>
-        <span className="aic-ai-badge">
-          <SparkleIcon size={12} />
-          AI-generated
-        </span>
-      </div>
+      {heading ?? (
+        <div className="aic-ai-suggestion-head">
+          <h3 className="aic-ai-suggestion-title">{hasDiff ? 'Edit suggestion' : 'Suggestion'}</h3>
+          <span className="aic-ai-badge">
+            <SparkleIcon size={12} />
+            AI-generated
+          </span>
+        </div>
+      )}
 
       {isEditing ? (
         <div className="aic-ai-inline-editor">
@@ -120,7 +152,7 @@ export function AiSuggestionCard({ suggestion, ai }: AiSuggestionCardProps) {
           <div className="aic-ai-card-actions">
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className={`btn ${heading ? 'btn-ink' : 'btn-primary'} btn-sm`}
               disabled={Boolean(editError) || ai.isDecidingSuggestion}
               onClick={() => void handleConfirmEdit()}
             >
@@ -138,40 +170,38 @@ export function AiSuggestionCard({ suggestion, ai }: AiSuggestionCardProps) {
         </div>
       ) : (
         <>
-          {hasDiff && suggestion.diff ? (
-            <AiDiffView diff={suggestion.diff} content={suggestion.content} />
-          ) : (
-            <p className="aic-ai-suggestion-text mb-0">{suggestion.content}</p>
-          )}
+          {text ??
+            (hasDiff && suggestion.diff ? (
+              <AiDiffView diff={suggestion.diff} content={suggestion.content} />
+            ) : (
+              <p className="aic-ai-suggestion-text mb-0">{suggestion.content}</p>
+            ))}
           <div className="aic-ai-card-actions">
             <button
               type="button"
-              className="btn btn-ink btn-sm"
+              className={`btn ${heading ? 'btn-ink' : 'btn-primary'} btn-sm`}
               disabled={ai.isDecidingSuggestion}
-              onClick={() => {
-                void ai.acceptSuggestion(suggestion.id);
-              }}
+              onClick={() => void handleAccept()}
             >
-              Accept
+              {useLabel}
             </button>
             <button
               type="button"
-              className="btn btn-quiet btn-sm"
+              className="btn aic-btn-surface btn-sm"
               disabled={ai.isDecidingSuggestion}
               onClick={openEditor}
             >
-              Edit
+              Edit first
             </button>
             <button
               type="button"
               className="btn btn-quiet btn-sm"
               disabled={ai.isDecidingSuggestion}
-              onClick={() => {
-                void ai.rejectSuggestion(suggestion.id);
-              }}
+              onClick={() => void handleReject()}
             >
-              Reject
+              Discard
             </button>
+            {extraAction}
           </div>
         </>
       )}
@@ -182,7 +212,7 @@ export function AiSuggestionCard({ suggestion, ai }: AiSuggestionCardProps) {
           <div className="d-flex flex-wrap gap-2">
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className={`btn ${heading ? 'btn-ink' : 'btn-primary'} btn-sm`}
               disabled={ai.isDecidingSuggestion}
               onClick={() => void handleConfirmOverwrite()}
             >

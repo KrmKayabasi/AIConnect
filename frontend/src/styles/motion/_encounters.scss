@@ -1,0 +1,95 @@
+// Shared physical cues. Decorative layers do not intercept controls.
+.aic-welcome-list li button {
+  background: none;
+  border: 0;
+  text-align: left;
+  color: inherit;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0;
+  transition: translate 0.28s var(--spring);
+  &:hover,
+  &:focus-visible {
+    translate: 0.3rem 0;
+    strong {
+      color: var(--aic-accent-text);
+    }
+  }
+}
+.aic-composer-tool-ai .pilot {
+  font-size: 1.42rem;
+  margin-top: -0.2rem;
+}
+.aic-flight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1150;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 5px #101e6754);
+}
+.post-flight {
+  width: 54px;
+  height: 52px;
+  i {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(140deg, #99bcff, #233bef);
+    clip-path: polygon(0 42%, 100% 0, 37% 61%);
+    scale: -1 1;
+    animation: fold-plane 0.22s both;
+    & + i {
+      background: linear-gradient(135deg, #1b27ab, #8495ff);
+      clip-path: polygon(40% 63%, 100% 0, 70% 100%);
+      animation-name: fold-plane-tail;
+    }
+  }
+}
+@keyframes fold-plane-tail {
+  from {
+    clip-path: polygon(0 0, 100% 100%, 0 100%);
+    rotate: -56deg;
+  }
+}
+@keyframes fold-plane {
+  from {
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+    rotate: -56deg;
+  }
+}
+:root[data-eclipse] {
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  &::view-transition-new(root) {
+    animation: eclipse-in 0.62s cubic-bezier(0.25, 0.7, 0.26, 1) both;
+  }
+}
+@keyframes eclipse-in {
+  from {
+    clip-path: circle(0 at var(--origin-x) var(--origin-y));
+  }
+  to {
+    clip-path: circle(145vmax at var(--origin-x) var(--origin-y));
+  }
+}
+.vista .lodge-light {
+  fill: #e6bcad;
+}
+:root[data-bs-theme='dark'] .vista {
+  .lodge-light {
+    fill: #ffef84;
+    filter: drop-shadow(0 0 8px #ffbc38);
+  }
+  .sun-disc {
+    fill: #dfedff;
+  }
+  .moon-cut {
+    transform: translate(23px, -18px);
+  }
+  &[data-scene='orbit'] .moon-cut {
+    transform: translate(114px, -13px);
+  }
+}

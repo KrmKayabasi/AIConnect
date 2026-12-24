@@ -131,6 +131,38 @@
         }
       }
     },
+    "/api/v1/auth/stats": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Public member and community counts",
+        "description": "Counts of registered members and approved communities, for the sign-in and sign-up pages. Needs no authentication.",
+        "operationId": "platform_stats_api_v1_auth_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformStatsResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -8304,6 +8336,255 @@
           }
         }
       }
+    },
+    "/api/v1/users/me/saved-items": {
+      "get": {
+        "tags": [
+          "saved"
+        ],
+        "summary": "List the caller's saved items, newest first",
+        "operationId": "list_saved_items_api_v1_users_me_saved_items_get",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_SavedItemResponse_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/saved-items/{kind}/{item_id}": {
+      "put": {
+        "tags": [
+          "saved"
+        ],
+        "summary": "Save a post, article or issue for later",
+        "operationId": "save_item_api_v1_users_me_saved_items__kind___item_id__put",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SavedKind"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedItemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedItemResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "saved"
+        ],
+        "summary": "Remove a saved item",
+        "operationId": "remove_saved_item_api_v1_users_me_saved_items__kind___item_id__delete",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SavedKind"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8889,6 +9170,17 @@
             "type": "string",
             "title": "Excerpt"
           },
+          "cover_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image Url"
+          },
           "type": {
             "type": "string",
             "const": "article",
@@ -8907,7 +9199,8 @@
           "published_at",
           "created_at",
           "edited_at",
-          "excerpt"
+          "excerpt",
+          "cover_image_url"
         ],
         "title": "ArticleRecommendation",
         "description": "Recommended published article summary with type discriminator (FR-54, FR-56)."
@@ -8978,6 +9271,13 @@
           "body_md": {
             "type": "string",
             "title": "Body Md"
+          },
+          "media": {
+            "items": {
+              "$ref": "#/components/schemas/MediaResponse"
+            },
+            "type": "array",
+            "title": "Media"
           }
         },
         "type": "object",
@@ -8991,7 +9291,8 @@
           "published_at",
           "created_at",
           "edited_at",
-          "body_md"
+          "body_md",
+          "media"
         ],
         "title": "ArticleResponse"
       },
@@ -9070,6 +9371,17 @@
           "excerpt": {
             "type": "string",
             "title": "Excerpt"
+          },
+          "cover_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image Url"
           }
         },
         "type": "object",
@@ -9083,7 +9395,8 @@
           "published_at",
           "created_at",
           "edited_at",
-          "excerpt"
+          "excerpt",
+          "cover_image_url"
         ],
         "title": "ArticleSummary"
       },
@@ -9460,6 +9773,17 @@
             ],
             "title": "Description"
           },
+          "cover_image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Image Url"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -9506,6 +9830,7 @@
           "name",
           "slug",
           "description",
+          "cover_image_url",
           "status",
           "member_count",
           "joined_by_me",
@@ -9590,12 +9915,25 @@
             ],
             "title": "Description",
             "description": "Up to 500 characters; an empty string clears it."
+          },
+          "cover_media_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Media Id",
+            "description": "An unused image from the caller's `POST /media`; null removes the cover."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "CommunityUpdate",
-        "description": "Edit of an approved community's name or description (FR-49)."
+        "description": "Edit of an approved community's name, description or cover (FR-49)."
       },
       "ContentRecommendation": {
         "oneOf": [
@@ -9910,6 +10248,33 @@
           "items"
         ],
         "title": "CursorPage[PostResponse]"
+      },
+      "CursorPage_SavedItemResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedItemResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "CursorPage[SavedItemResponse]"
       },
       "CursorPage_SolutionResponse_": {
         "properties": {
@@ -11041,6 +11406,25 @@
         ],
         "title": "Page[SearchHit]"
       },
+      "PlatformStatsResponse": {
+        "properties": {
+          "members": {
+            "type": "integer",
+            "title": "Members"
+          },
+          "communities": {
+            "type": "integer",
+            "title": "Communities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "members",
+          "communities"
+        ],
+        "title": "PlatformStatsResponse",
+        "description": "Public platform figures shown to guests on the sign-in and sign-up pages."
+      },
       "PostCreate": {
         "properties": {
           "body": {
@@ -11337,6 +11721,41 @@
             "username": "Alperen_KARA"
           }
         ]
+      },
+      "SavedItemResponse": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/SavedKind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Saved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "saved_at"
+        ],
+        "title": "SavedItemResponse",
+        "description": "A reference to saved content; `id` is the id of the post, article or issue."
+      },
+      "SavedKind": {
+        "type": "string",
+        "enum": [
+          "post",
+          "article",
+          "issue"
+        ],
+        "title": "SavedKind",
+        "description": "What can be saved."
       },
       "SearchHit": {
         "properties": {
@@ -11936,6 +12355,10 @@
     {
       "name": "notification",
       "description": "Event-driven notifications, WebSocket delivery, and unread counts (D-13)."
+    },
+    {
+      "name": "saved",
+      "description": "Posts, articles and issues a member saved for later."
     }
   ]
 }

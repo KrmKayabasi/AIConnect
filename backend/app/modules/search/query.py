@@ -4,6 +4,10 @@ One `multi_match` runs over the text fields of every searched index, with the fi
 of `indices.FIELD_BOOSTS`. A `multi_match` never parses query syntax, so a keyword cannot
 change the shape of the query. A field that one of the indices does not map matches nothing
 there, which lets one request cover all five indices.
+
+Names and titles also match as you type: a second, `bool_prefix` `multi_match` over the short
+fields lets "mir" find "mira" and "Mira Kaya". The two sit in a `dis_max`, so a document
+scores by its better match and is never counted twice.
 """
 
 from __future__ import annotations
@@ -14,7 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .highlights import POST_TAG, PRE_TAG
-from .indices import FIELD_BOOSTS, SEARCH_FIELDS, WHOLE_VALUE_FIELDS
+from .indices import FIELD_BOOSTS, PREFIX_FIELDS, SEARCH_FIELDS, WHOLE_VALUE_FIELDS
 
 # Relevance first, then newest first, then id so that pages never overlap (catalogue).
 SORT: tuple[dict[str, Any], ...] = (
@@ -40,6 +44,11 @@ def search_fields(entity_types: Sequence[str]) -> list[str]:
     return list(dict.fromkeys(f for t in entity_types for f in SEARCH_FIELDS[t]))
 
 
+def prefix_fields(entity_types: Sequence[str]) -> list[str]:
+    """The fields of `entity_types` that also match a keyword's last word as a prefix."""
+    return [field for field in search_fields(entity_types) if field in PREFIX_FIELDS]
+
+
 def _boosted(field: str) -> str:
     boost = FIELD_BOOSTS[field]
     return field if boost == 1.0 else f"{field}^{boost:g}"
@@ -53,19 +62,31 @@ def build_search_body(
     filters: list[dict[str, Any]] = []
     if request.tag_id is not None:
         filters.append({"term": {"tag_ids": str(request.tag_id)}})
+    matches: list[dict[str, Any]] = [
+        {
+            "multi_match": {
+                "query": request.text,
+                "fields": [_boosted(field) for field in fields],
+                "type": "best_fields",
+                "tie_breaker": 0.3,
+            }
+        }
+    ]
+    prefixed = prefix_fields(request.entity_types)
+    if prefixed:
+        matches.append(
+            {
+                "multi_match": {
+                    "query": request.text,
+                    "fields": [_boosted(field) for field in prefixed],
+                    "type": "bool_prefix",
+                }
+            }
+        )
     return {
         "query": {
             "bool": {
-                "must": [
-                    {
-                        "multi_match": {
-                            "query": request.text,
-                            "fields": [_boosted(field) for field in fields],
-                            "type": "best_fields",
-                            "tie_breaker": 0.3,
-                        }
-                    }
-                ],
+                "must": [{"dis_max": {"queries": matches}}],
                 "filter": filters,
             }
         },

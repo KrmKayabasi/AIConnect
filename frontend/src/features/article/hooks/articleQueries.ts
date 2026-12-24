@@ -31,12 +31,16 @@ export function useArticles(filters: ArticleListFilters, pageSize = ARTICLE_PAGE
   });
 }
 
-/** Single article detail query (FR-26). */
+// Uploaded images come with links that expire after 15 minutes (MEDIA_URL_TTL_SECONDS).
+const IMAGE_LINK_REFRESH_MS = 10 * 60 * 1000;
+
+/** Single article detail query (FR-26); fetches fresh image links while the page stays open. */
 export function useArticle(articleId: string | undefined) {
   return useQuery({
     queryKey: articleKeys.detail(articleId ?? ''),
     queryFn: ({ signal }) => getArticle(articleId as string, signal),
     enabled: Boolean(articleId),
+    refetchInterval: (query) => (query.state.data?.media?.length ? IMAGE_LINK_REFRESH_MS : false),
   });
 }
 

@@ -1,25 +1,44 @@
+import { useArticleArrival } from '../hooks/useArticleTransition';
+import { SaveButton } from '@/components/studio/SaveButton';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, ConfirmModal, EmptyState, ErrorAlert, MarkdownContent } from '@/components/ui';
-import { useAuth } from '@features/account';
+import {
+  Avatar,
+  BackIcon,
+  ConfirmModal,
+  EmptyState,
+  ErrorAlert,
+  MarkdownContent,
+  OwnerMenu,
+  ShareIcon,
+} from '@/components/ui';
+import { useAuth, useProfile } from '@features/account';
+import { FollowButton, ShareDialog, useFollowToggle } from '@features/feed';
 import { ApiError } from '@shared/api/client';
+import type { UserSummary } from '@/types/feed';
+import type { PublicProfileResponse } from '@/types/account';
+import { profilePath } from '@shared/utils/paths';
+import { formatDate } from '@shared/utils/date';
 import { deleteArticle } from '../api/articleApi';
 import { articleKeys } from '../api/queryKeys';
 import { useArticle } from '../hooks/articleQueries';
+import { useArticleOutline } from '../hooks/useArticleOutline';
 import {
   articleEditPath,
+  articleImageUrls,
   articleListFilterPath,
-  authorProfilePath,
+  articlePath,
   formatArticleEditedTooltip,
-  formatArticleTimestamp,
+  readingMinutes,
 } from '../utils/articleFormat';
 
 function ArticleDetailSkeleton() {
   return (
-    <div className="aic-card aic-reading-width" aria-busy="true" aria-label="Loading article">
-      <span className="aic-skeleton mb-3" style={{ width: '120px', height: '1.25rem' }} />
-      <span className="aic-skeleton mb-3" style={{ width: '78%', height: '1.75rem' }} />
+    <div className="aic-article-sheet" aria-busy="true" aria-label="Loading article">
+      <span className="aic-skeleton mb-3" style={{ width: '120px' }} />
+      <span className="aic-skeleton mb-2" style={{ width: '86%', height: '2rem' }} />
+      <span className="aic-skeleton mb-4" style={{ width: '58%', height: '2rem' }} />
       <div className="d-flex align-items-center gap-2 mb-4">
         <span className="aic-skeleton aic-skeleton-circle" />
         <span className="aic-skeleton" style={{ width: '180px' }} />
@@ -32,9 +51,42 @@ function ArticleDetailSkeleton() {
   );
 }
 
+function FollowAuthor({ profile }: { profile: PublicProfileResponse }) {
+  const follow = useFollowToggle({
+    userId: profile.id,
+    displayName: profile.display_name || profile.username,
+    followed: profile.followed_by_me,
+    followerCount: profile.follower_count,
+  });
+  return <FollowButton follow={follow} size="sm" />;
+}
+
+/** "About the author" in the rail: name, handle, bio and Follow (not on your own article). */
+function AuthorCard({ author, isSelf }: { author: UserSummary; isSelf: boolean }) {
+  const profile = useProfile(author.username);
+  const name = author.display_name || author.username;
+  const href = profilePath(author.username);
+  return (
+    <section className="aic-card aic-article-author-card" aria-label="About the author">
+      <div className="aic-article-author-card-head">
+        <Avatar name={name} src={author.avatar_url} size="md" tone="accent" decorative />
+        <div className="min-w-0">
+          <Link to={href} className="aic-article-author-card-name">
+            {name}
+          </Link>
+          <span className="aic-article-author-card-handle">@{author.username}</span>
+        </div>
+      </div>
+      {profile.data?.bio ? <p className="aic-article-author-card-bio">{profile.data.bio}</p> : null}
+      {!isSelf && profile.data ? <FollowAuthor profile={profile.data} /> : null}
+    </section>
+  );
+}
+
 /**
- * Full article reader with shared safe Markdown rendering, topic/tag filter links, and
- * author-only edit/delete actions (board 11, FR-08, FR-24, FR-25, FR-26).
+ * The article reader (Paper R7, FR-08, FR-24, FR-25, FR-26): breadcrumb, title, byline with
+ * reading time, Share and the author's ··· menu, the shared safe Markdown body and its tags.
+ * The right rail has "On this page" for longer articles and a card about the author.
  */
 export function ArticleDetailPage() {
   const { articleId } = useParams<{ articleId: string }>();
@@ -47,16 +99,17 @@ export function ArticleDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const sheet = useArticleArrival(query.data?.id);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const outline = useArticleOutline(bodyRef, query.data?.body_md ?? '');
 
   if (query.isPending) {
     return (
-      <div className="aic-page-main aic-reading-width">
-        <div className="mb-2">
-          <Link to="/articles" className="aic-pill aic-pill-sm">
-            ← Back to articles
-          </Link>
+      <div className="aic-article-layout">
+        <div className="aic-article-column">
+          <ArticleDetailSkeleton />
         </div>
-        <ArticleDetailSkeleton />
       </div>
     );
   }
@@ -96,9 +149,10 @@ export function ArticleDetailPage() {
 
   const article = query.data;
   const authorName = article.author.display_name || article.author.username;
-  const authorHref = authorProfilePath(article.author.username);
+  const authorHref = profilePath(article.author.username);
   const displayDate = article.published_at ?? article.created_at;
   const editedTooltip = formatArticleEditedTooltip(article.edited_at);
+  const minutes = readingMinutes(article.body_md);
   // Only the author sees Edit and Delete (FR-08); platform admins have no bypass.
   const isAuthor = Boolean(user && user.id === article.author.id);
 
@@ -124,38 +178,36 @@ export function ArticleDetailPage() {
   };
 
   return (
-    <div className="aic-page-main aic-reading-width">
-      <div className="d-flex align-items-center justify-content-between gap-2">
-        <Link to="/articles" className="aic-pill aic-pill-sm">
-          ← Back to articles
-        </Link>
-      </div>
-
-      {deleteError ? (
-        <ErrorAlert
-          message={deleteError}
-          onRetry={() => setConfirmDelete(true)}
-          onDismiss={() => setDeleteError(null)}
-        />
-      ) : null}
-
-      <article className="aic-card aic-article-detail">
-        <header className="aic-article-detail-head">
+    <div className="aic-article-layout">
+      <div className="aic-article-column">
+        <nav className="aic-breadcrumb" aria-label="Breadcrumb">
+          <Link to="/articles">
+            <BackIcon size={14} aria-hidden="true" />
+            Articles
+          </Link>
           {article.topic ? (
-            <div className="mb-2">
-              <Link
-                to={articleListFilterPath({ topicId: article.topic.id })}
-                className="aic-topic-chip"
-              >
+            <>
+              <span aria-hidden="true">/</span>
+              <Link to={articleListFilterPath({ topicId: article.topic.id })} className="is-topic">
                 {article.topic.name}
               </Link>
-            </div>
+            </>
           ) : null}
+        </nav>
 
-          <h1 className="aic-article-detail-title">{article.title}</h1>
+        {deleteError ? (
+          <ErrorAlert
+            message={deleteError}
+            onRetry={() => setConfirmDelete(true)}
+            onDismiss={() => setDeleteError(null)}
+          />
+        ) : null}
 
-          <div className="aic-article-detail-bar">
-            <div className="aic-article-detail-author">
+        <article ref={sheet} className="aic-article-sheet aic-article-detail">
+          <header className="aic-article-detail-head">
+            <h1 className="aic-article-detail-title">{article.title}</h1>
+
+            <div className="aic-article-byline">
               <Link
                 to={authorHref}
                 className="d-inline-flex flex-shrink-0"
@@ -170,66 +222,108 @@ export function ArticleDetailPage() {
                   decorative
                 />
               </Link>
-              <div className="min-w-0">
-                <div className="d-flex flex-wrap align-items-baseline gap-2">
+              <div className="aic-article-byline-text">
+                <div className="aic-article-byline-name">
                   <Link to={authorHref} className="aic-post-link fw-semibold">
                     {authorName}
                   </Link>
-                  <span className="aic-article-handle">u/{article.author.username}</span>
+                  <span className="aic-article-handle">@{article.author.username}</span>
                 </div>
                 <p className="aic-article-detail-meta">
-                  <span>
-                    Published{' '}
-                    <time dateTime={displayDate}>{formatArticleTimestamp(displayDate)}</time>
-                  </span>
+                  <time dateTime={displayDate}>{formatDate(displayDate)}</time>
+                  <span> · {minutes} min read</span>
                   {article.edited_at ? (
-                    <span className="aic-post-edited" title={editedTooltip}>
-                      {' '}
-                      · edited
-                    </span>
+                    <span title={editedTooltip}> · Edited {formatDate(article.edited_at)}</span>
                   ) : null}
                 </p>
               </div>
-            </div>
 
-            {isAuthor ? (
-              <div className="aic-article-detail-actions">
-                <Link to={articleEditPath(article.id)} className="btn aic-btn-surface btn-sm">
-                  Edit
-                </Link>
+              <div className="aic-article-byline-actions">
+                <SaveButton kind="article" id={article.id} />
                 <button
                   type="button"
-                  className="btn aic-btn-danger-soft btn-sm"
-                  onClick={() => {
-                    setDeleteError(null);
-                    setConfirmDelete(true);
-                  }}
+                  className="aic-pill-button"
+                  onClick={() => setShareOpen(true)}
                 >
-                  Delete
+                  <ShareIcon size={16} aria-hidden="true" />
+                  Share
                 </button>
+                {isAuthor ? (
+                  <OwnerMenu
+                    label="More actions for this article"
+                    noun="article"
+                    path={articlePath(article.id)}
+                    editPath={articleEditPath(article.id)}
+                    onDelete={() => {
+                      setDeleteError(null);
+                      setConfirmDelete(true);
+                    }}
+                  />
+                ) : null}
               </div>
-            ) : null}
+            </div>
+          </header>
+
+          <div ref={bodyRef}>
+            <MarkdownContent
+              content={article.body_md}
+              className="aic-article-detail-body"
+              imageUrls={articleImageUrls(article.media)}
+            />
           </div>
-        </header>
 
-        <hr className="aic-article-divider" />
+          {article.tags.length > 0 ? (
+            <footer className="aic-article-detail-tags" aria-label="Article tags">
+              {article.tags.map((tag) => (
+                <Link
+                  key={tag.id}
+                  to={articleListFilterPath({ tagId: tag.id })}
+                  className="aic-tag-pill"
+                  aria-label={tag.name}
+                >
+                  #{tag.name}
+                </Link>
+              ))}
+            </footer>
+          ) : null}
+        </article>
+      </div>
 
-        <MarkdownContent content={article.body_md} className="aic-article-detail-body" />
-
-        {article.tags.length > 0 ? (
-          <footer className="aic-article-detail-tags" aria-label="Article tags">
-            {article.tags.map((tag) => (
-              <Link
-                key={tag.id}
-                to={articleListFilterPath({ tagId: tag.id })}
-                className="aic-tag aic-tag-link"
-              >
-                {tag.name}
-              </Link>
-            ))}
-          </footer>
+      <aside className="aic-article-aside" aria-label="About this article">
+        {outline.items.length >= 2 ? (
+          <nav className="aic-article-toc" aria-labelledby="article-toc-title">
+            <h2 id="article-toc-title" className="aic-article-toc-title">
+              On this page
+            </h2>
+            <ul>
+              {outline.items.map((item) => (
+                <li key={item.id} className={item.level === 3 ? 'is-sub' : undefined}>
+                  <a
+                    href={`#${item.id}`}
+                    aria-current={outline.activeId === item.id ? 'location' : undefined}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      outline.goTo(item.id);
+                      history.replaceState(null, '', `#${item.id}`);
+                    }}
+                  >
+                    {item.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
         ) : null}
-      </article>
+        <AuthorCard author={article.author} isSelf={isAuthor} />
+      </aside>
+
+      <ShareDialog
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        path={articlePath(article.id)}
+        text={article.title}
+        noun="article"
+      />
 
       <ConfirmModal
         isOpen={confirmDelete}

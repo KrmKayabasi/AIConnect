@@ -77,6 +77,9 @@ export function Avatar({
   return (
     <span
       className={classes}
+      data-tint={
+        tone === 'accent' && resolvedInitials ? resolvedInitials.charCodeAt(0) % 4 : undefined
+      }
       role={decorative ? undefined : 'img'}
       aria-label={decorative ? undefined : resolvedLabel}
       aria-hidden={decorative || undefined}

@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { SaveButton } from '@/components/studio/SaveButton';
+import { useState, type ReactNode } from 'react';
+import { ActionBar } from '@/components/ui';
 import { useLikeToggle } from '../hooks/useLikeToggle';
-import { numberFormat } from '../utils/bodyLimit';
+import { ShareDialog } from './ShareDialog';
 
 export interface PostActionPillsProps {
   postId: string;
@@ -9,36 +10,17 @@ export interface PostActionPillsProps {
   likedByMe: boolean;
   likeCount: number;
   commentCount: number;
+  /** Post text, used as the share text on X, Reddit and WhatsApp. */
+  shareText?: string;
   /** On the post detail page, clicking Comments focuses the comment composer instead of navigating. */
   onCommentsClick?: () => void;
-}
-
-function Icon({ path, filled = false }: { path: string; filled?: boolean }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d={path}
-        fill={filled ? 'currentColor' : 'none'}
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-const HEART = 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z';
-const BUBBLE = 'M4 12a8 8 0 1 1 3.2 6.4L4 20l1-3.6A8 8 0 0 1 4 12z';
-const SHARE = 'M12 3v12M7 8l5-5 5 5M5 14v6h14v-6';
-
-function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-  return `${numberFormat.format(count)} ${count === 1 ? singular : plural}`;
+  /** When the post was shared, at the far end of the row. */
+  time?: ReactNode;
 }
 
 /**
- * Like / Comments / Share row (FR-17, FR-18, wireframes 06 & 08).
- * Like updates optimistically, disables while pending, adopts `LikeResponse`, and rolls back on error.
+ * Comments · Like · Save · Share for a post (FR-17, FR-18). Like updates optimistically, disables while
+ * pending and rolls back on error; Share opens the share sheet.
  */
 export function PostActionPills({
   postId,
@@ -46,77 +28,28 @@ export function PostActionPills({
   likedByMe,
   likeCount,
   commentCount,
+  shareText,
   onCommentsClick,
+  time,
 }: PostActionPillsProps) {
-  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [sharing, setSharing] = useState(false);
   const like = useLikeToggle({ postId, liked: likedByMe, likeCount });
 
-  const share = async () => {
-    const absolute =
-      typeof window !== 'undefined' ? new URL(postUrl, window.location.origin).toString() : postUrl;
-    try {
-      await navigator.clipboard.writeText(absolute);
-      setCopied('copied');
-    } catch {
-      setCopied('failed');
-    }
-    window.setTimeout(() => setCopied('idle'), 2500);
-  };
-
   return (
-    <div className="aic-pill-group">
-      <div className="aic-pill-row">
-        <button
-          type="button"
-          className={`aic-pill aic-pill-like ${like.liked ? 'is-active' : ''}`.trim()}
-          aria-pressed={like.liked}
-          aria-label={`Like, ${pluralize(like.likeCount, 'like')}`}
-          aria-busy={like.pending || undefined}
-          disabled={like.pending}
-          onClick={() => void like.toggle()}
-        >
-          <Icon path={HEART} filled={like.liked} />
-          <span aria-hidden="true">Like</span>
-          <span className="aic-pill-count" aria-hidden="true">
-            {numberFormat.format(like.likeCount)}
-          </span>
-        </button>
-
-        {onCommentsClick ? (
-          <button
-            type="button"
-            className="aic-pill"
-            aria-label={`Comments, ${pluralize(commentCount, 'comment')}`}
-            onClick={onCommentsClick}
-          >
-            <Icon path={BUBBLE} />
-            <span aria-hidden="true">Comments</span>
-            <span className="aic-pill-count" aria-hidden="true">
-              {numberFormat.format(commentCount)}
-            </span>
-          </button>
-        ) : (
-          <Link
-            to={`${postUrl}#comments`}
-            className="aic-pill"
-            aria-label={`Comments, ${pluralize(commentCount, 'comment')}`}
-          >
-            <Icon path={BUBBLE} />
-            <span aria-hidden="true">Comments</span>
-            <span className="aic-pill-count" aria-hidden="true">
-              {numberFormat.format(commentCount)}
-            </span>
-          </Link>
-        )}
-
-        <button type="button" className="aic-pill" onClick={() => void share()}>
-          <Icon path={SHARE} />
-          Share
-        </button>
-
-        <span className="aic-pill-status" role="status" aria-live="polite">
-          {copied === 'copied' ? 'Link copied' : copied === 'failed' ? 'Copy failed' : ''}
-        </span>
+    <div className="aic-post-actions">
+      <div className="studio-actions">
+        <ActionBar
+          comments={commentCount}
+          likes={like.likeCount}
+          liked={like.liked}
+          likePending={like.pending}
+          onLike={() => void like.toggle()}
+          commentsHref={onCommentsClick ? undefined : `${postUrl}#comments`}
+          onComments={onCommentsClick}
+          onShare={() => setSharing(true)}
+          extra={<SaveButton kind="post" id={postId} className="aic-action" />}
+        />
+        {time ? <span className="aic-post-stamp">{time}</span> : null}
       </div>
 
       {like.error ? (
@@ -130,6 +63,13 @@ export function PostActionPills({
           />
         </div>
       ) : null}
+
+      <ShareDialog
+        isOpen={sharing}
+        onClose={() => setSharing(false)}
+        path={postUrl}
+        text={shareText}
+      />
     </div>
   );
 }

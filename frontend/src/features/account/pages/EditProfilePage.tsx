@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, ConfirmModal, ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
+import {
+  Avatar,
+  ConfirmModal,
+  ErrorAlert,
+  FormField,
+  LoadingSpinner,
+  PendingLabel,
+} from '@/components/ui';
 import { getAccessToken } from '@shared/api/client';
 import { isAbortError } from '@shared/api/upload';
 import { useLeaveGuard } from '@shared/hooks/useLeaveGuard';
@@ -668,17 +675,9 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
                   disabled={avatarBusy || isSubmitting}
                   aria-busy={isRemovingAvatar || undefined}
                 >
-                  {isRemovingAvatar ? (
-                    <LoadingSpinner
-                      size="sm"
-                      variant="inherit"
-                      label="Removing..."
-                      showLabel
-                      inline
-                    />
-                  ) : (
-                    'Remove photo'
-                  )}
+                  <PendingLabel pending={isRemovingAvatar} pendingLabel="Removing...">
+                    Remove photo
+                  </PendingLabel>
                 </button>
               ) : null}
             </div>
@@ -855,17 +854,9 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
               disabled={isSubmitting || avatarBusy}
               aria-busy={isSubmitting}
             >
-              {isSubmitting ? (
-                <LoadingSpinner
-                  size="sm"
-                  variant="inherit"
-                  label="Saving changes..."
-                  showLabel
-                  inline
-                />
-              ) : (
-                'Save changes'
-              )}
+              <PendingLabel pending={isSubmitting} pendingLabel="Saving changes...">
+                Save changes
+              </PendingLabel>
             </button>
           </div>
         </form>

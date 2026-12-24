@@ -35,6 +35,12 @@ def get_community(
     return db.scalar(statement)
 
 
+def count_approved(db: Session) -> int:
+    """Number of approved (listed, not archived) communities."""
+    statement = select(func.count()).where(Community.status == CommunityStatus.APPROVED)
+    return int(db.scalar(statement) or 0)
+
+
 def approved_after(db: Session, after_id: uuid.UUID | None, limit: int) -> list[Community]:
     """Approved communities in ascending id order after `after_id` (search reindex)."""
     statement = (

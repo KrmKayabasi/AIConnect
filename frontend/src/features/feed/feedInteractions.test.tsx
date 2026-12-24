@@ -12,6 +12,7 @@ import { COMMENT_MAX_LENGTH } from '@/config/posts';
 import { AuthProvider } from '@features/account';
 import type { UserResponse } from '@/types/account';
 import type { CommentResponse, PostResponse, UserSummary } from '@/types/feed';
+import { HomeRoute } from '@/routes/HomeRoute';
 import { HomePage } from './pages/HomePage';
 import { PostComposerPage } from './pages/PostComposerPage';
 import { PostDetailPage } from './pages/PostDetailPage';
@@ -147,7 +148,7 @@ describe('Home feed (wireframe 06, FR-21)', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows skeleton cards while loading, then renders the welcome empty state with profile-link shortcut usable', async () => {
+  it('shows skeleton cards while loading, then renders the welcome empty state', async () => {
     const feedRequest = deferred<Response>();
     stubApi((url) => (url.includes('/api/v1/feed') ? feedRequest.promise : undefined));
 
@@ -172,10 +173,10 @@ describe('Home feed (wireframe 06, FR-21)', () => {
       'href',
       '/posts/new',
     );
-
-    // Direct profile-link entry stays usable in the empty state.
-    fireEvent.click(screen.getByRole('button', { name: 'Open profile' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/u/mira'));
+    // No debug card or profile-link box on the home feed any more.
+    expect(screen.queryByText(/connectivity check/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open profile' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
   });
 
   it('retries initial load and Load more independently and deduplicates items across pages', async () => {
@@ -271,15 +272,14 @@ describe('Home feed (wireframe 06, FR-21)', () => {
 
     expect(await screen.findByText('Earlier followed post')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('link', { name: /create a post/i }));
-    const textarea = await screen.findByLabelText('Post text');
+    // The inline composer at the top of the feed posts without leaving the page.
+    const textarea = screen.getByLabelText('Post text');
     fireEvent.change(textarea, { target: { value: 'Fresh benchmark result' } });
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
 
-    expect(await screen.findByText('Fresh benchmark result')).toBeInTheDocument();
-    await act(async () => {
-      await router.navigate('/');
-    });
+    expect(await screen.findByText('Posted.')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+    expect(textarea).toHaveValue('');
 
     const articles = await screen.findAllByRole('article');
     expect(articles).toHaveLength(2);
@@ -287,11 +287,18 @@ describe('Home feed (wireframe 06, FR-21)', () => {
     expect(articles[1]).toHaveTextContent('Earlier followed post');
   });
 
-  it('does not fetch /feed for guests and offers sign-in actions', async () => {
+  it('sends guests to the welcome page without fetching /feed', async () => {
     const fetchMock = stubApi(() => undefined, { signedIn: false });
-    renderRoutes([{ path: '/', element: <HomePage /> }], ['/']);
+    const { router } = renderRoutes(
+      [
+        { path: '/', element: <HomeRoute /> },
+        { path: '/welcome', element: <div>Welcome stub</div> },
+      ],
+      ['/'],
+    );
 
-    expect(await screen.findByText('Join AI Connect')).toBeInTheDocument();
+    expect(await screen.findByText('Welcome stub')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/welcome');
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/feed'))).toBe(false);
   });
 });
@@ -323,11 +330,11 @@ describe('Likes on feed cards and post detail (FR-17)', () => {
     const likeBtn = await screen.findByRole('button', { name: 'Like, 2 likes' });
     expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
 
-    // Double click while pending: button disables and only one PUT leaves the browser.
+    // Double click while pending: the second click is ignored and only one PUT leaves the browser.
     fireEvent.click(likeBtn);
     fireEvent.click(likeBtn);
 
-    expect(likeBtn).toBeDisabled();
+    expect(likeBtn).toHaveAttribute('aria-busy', 'true');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
     expect(likeBtn).toHaveAccessibleName('Like, 3 likes');
     expect(
@@ -341,7 +348,7 @@ describe('Likes on feed cards and post detail (FR-17)', () => {
       likeReq.resolve(jsonResponse({ post_id: 'p1', liked_by_me: true, like_count: 5 }, 201));
     });
 
-    await waitFor(() => expect(likeBtn).toBeEnabled());
+    await waitFor(() => expect(likeBtn).not.toHaveAttribute('aria-busy'));
     expect(likeBtn).toHaveAccessibleName('Like, 5 likes');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
 
@@ -376,13 +383,13 @@ describe('Likes on feed cards and post detail (FR-17)', () => {
     // Optimistic flip to 8.
     expect(likeBtn).toHaveAccessibleName('Like, 8 likes');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(likeBtn).toBeDisabled();
+    expect(likeBtn).toHaveAttribute('aria-busy', 'true');
 
     await act(async () => {
       failedLike.reject(new TypeError('Failed to fetch'));
     });
 
-    await waitFor(() => expect(likeBtn).toBeEnabled());
+    await waitFor(() => expect(likeBtn).not.toHaveAttribute('aria-busy'));
     expect(likeBtn).toHaveAccessibleName('Like, 7 likes');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't like this post");
@@ -410,13 +417,13 @@ describe('Likes on feed cards and post detail (FR-17)', () => {
 
     expect(likeBtn).toHaveAccessibleName('Like, 2 likes');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(likeBtn).toBeDisabled();
+    expect(likeBtn).toHaveAttribute('aria-busy', 'true');
 
     await act(async () => {
       failedUnlike.resolve(jsonResponse({ detail: 'Unavailable' }, 503));
     });
 
-    await waitFor(() => expect(likeBtn).toBeEnabled());
+    await waitFor(() => expect(likeBtn).not.toHaveAttribute('aria-busy'));
     expect(likeBtn).toHaveAccessibleName('Like, 3 likes');
     expect(likeBtn).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('alert')).toHaveTextContent("Couldn't remove your like");
@@ -682,6 +689,10 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
     expect(replyItems).toHaveLength(2);
     expect(replyItems[0]).toHaveTextContent('First reply (oldest)');
     expect(replyItems[1]).toHaveTextContent('Second reply (newer)');
+
+    // Replies are not indented, so one that is not right under its parent says who it answers.
+    expect(replyItems[0]).not.toHaveTextContent('Replying to');
+    expect(replyItems[1]).toHaveTextContent('Replying to a deleted comment');
   });
 
   it('enforces COMMENT_MAX_LENGTH counter, renders comments strictly as plain text, and retains text on failed submit', async () => {
@@ -892,7 +903,7 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
     );
 
     await waitFor(() => expect(screen.queryByText('My feed post')).not.toBeInTheDocument());
-    expect(screen.getByRole('status')).toHaveTextContent('Your post was deleted.');
+    expect(screen.getByText('Your post was deleted.')).toHaveAttribute('role', 'status');
     expect(deleteAttempts).toBe(2);
   });
 
@@ -965,7 +976,7 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
 
     const p1Btn = screen.getByRole('button', { name: 'Like, 2 likes' });
     fireEvent.click(p1Btn);
-    expect(p1Btn).toBeDisabled();
+    expect(p1Btn).toHaveAttribute('aria-busy', 'true');
     expect(p1Btn).toHaveAccessibleName('Like, 3 likes');
 
     // Switch props to p2 while p1's request is still pending.
@@ -982,7 +993,7 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
     );
 
     const p2Btn = screen.getByRole('button', { name: 'Like, 10 likes' });
-    expect(p2Btn).toBeEnabled();
+    expect(p2Btn).not.toHaveAttribute('aria-busy');
     expect(p2Btn).toHaveAttribute('aria-pressed', 'true');
 
     // p1 fails after switching -> must NOT corrupt p2's state or render an error alert on p2.

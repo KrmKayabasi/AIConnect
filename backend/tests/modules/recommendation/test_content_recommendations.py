@@ -267,6 +267,7 @@ def test_content_recommendations_fr54_seeded_tags_interactions_and_own_exclusion
         assert item_tag_ids & member_tag_ids
         if item["type"] == "article":
             assert "excerpt" in item and "body_md" not in item
+            assert item["cover_image_url"] is None
             assert item["status"] == "published"
         else:
             assert item["type"] == "issue"

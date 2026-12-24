@@ -1,44 +1,80 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { ConfirmModal, EmptyState, ErrorAlert, PostCard } from '@/components/ui';
+import {
+  BackIcon,
+  ConfirmModal,
+  EmptyState,
+  ErrorAlert,
+  PlayIcon,
+  PostCard,
+  TagList,
+} from '@/components/ui';
 import { useAuth, useProfile } from '@features/account';
+import { SuggestedForYouWidget } from '@features/recommendation';
 import { ApiError } from '@shared/api/client';
-import type { PostResponse } from '@/types/feed';
+import { useMediaQuery } from '@shared/hooks/useMediaQuery';
+import type { PublicProfileResponse } from '@/types/account';
+import type { MediaResponse, PostResponse, UserSummary } from '@/types/feed';
+import { profilePath } from '@shared/utils/paths';
 import { deletePost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { CommentSection, CommentSkeleton } from '../components/CommentSection';
+import { FollowButton } from '../components/FollowButton';
 import { PostActionPills } from '../components/PostActionPills';
 import { PostMedia } from '../components/PostMedia';
 import { PostOwnerMenu } from '../components/PostOwnerMenu';
-import { ProfileCard } from '../components/ProfileCard';
 import { usePost, useUserPosts } from '../hooks/feedQueries';
+import { useFollowToggle } from '../hooks/useFollowToggle';
+import { numberFormat } from '../utils/bodyLimit';
 import { removePostFromCaches } from '../utils/cacheHelpers';
 import {
   editedTooltip,
-  formatPostAge,
-  formatPostTimestamp,
+  formatPostDate,
+  formatPostDay,
+  isLeadPost,
   postPath,
-  profilePath,
   toPostAuthor,
 } from '../utils/postFormat';
 
-function BackIcon() {
+const countLabel = (count: number, noun: string) =>
+  `${numberFormat.format(count)} ${noun}${count === 1 ? '' : 's'}`;
+
+/** Follow for the post's author, in the author row so it is in reach on a phone too. */
+function AuthorFollow({ author }: { author: UserSummary }) {
+  const profile = useProfile(author.username);
+  const follow = useFollowToggle({
+    userId: author.id,
+    displayName: author.display_name || author.username,
+    followed: profile.data?.followed_by_me ?? author.followed_by_me ?? false,
+  });
+  return <FollowButton follow={follow} />;
+}
+
+function MiniPostThumb({ media }: { media: MediaResponse }) {
+  if (media.kind === 'video') {
+    return (
+      <span className="aic-mini-post-thumb" aria-hidden="true">
+        <PlayIcon size={18} filled />
+      </span>
+    );
+  }
   return (
-    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d="M19 12H5M11 6l-6 6 6 6"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <img
+      className="aic-mini-post-thumb"
+      src={media.url}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      // Media links expire; the row reads fine without its picture.
+      onError={(event) => {
+        event.currentTarget.hidden = true;
+      }}
+    />
   );
 }
 
-function MoreFromAuthor({ post }: { post: PostResponse }) {
+function MoreFromAuthor({ post, name }: { post: PostResponse; name: string }) {
   const query = useUserPosts(post.author.id, 4);
   const others = (query.data?.pages[0]?.items ?? [])
     .filter((item) => item.id !== post.id)
@@ -48,11 +84,11 @@ function MoreFromAuthor({ post }: { post: PostResponse }) {
   }
   return (
     <section className="aic-card" aria-labelledby="more-from-title">
-      <div className="d-flex justify-content-between align-items-baseline mb-1">
-        <h2 id="more-from-title" className="aic-eyebrow-title">
-          More from u/{post.author.username}
+      <div className="aic-detail-rail-head">
+        <h2 id="more-from-title" className="aic-card-title mb-0">
+          More from {name}
         </h2>
-        <Link to={profilePath(post.author.username)} className="small fw-medium">
+        <Link to={profilePath(post.author.username)} className="aic-text-link fw-medium">
           See all
         </Link>
       </div>
@@ -60,17 +96,17 @@ function MoreFromAuthor({ post }: { post: PostResponse }) {
         {others.map((item) => (
           <li key={item.id}>
             <Link to={postPath(item.id)} className="aic-mini-post">
-              <span className="aic-mini-post-text">
-                {item.body?.trim() ||
-                  (item.media[0]?.kind === 'video' ? 'Video post' : 'Image post')}
+              <span className="aic-mini-post-main">
+                <span className="aic-mini-post-text">
+                  {item.body?.trim() ||
+                    (item.media[0]?.kind === 'video' ? 'Video post' : 'Image post')}
+                </span>
+                <span className="aic-mini-post-meta">
+                  {formatPostDay(item.created_at)}
+                  {item.like_count > 0 ? ` · ${countLabel(item.like_count, 'like')}` : ''}
+                </span>
               </span>
-              <span className="aic-mini-post-meta">
-                {formatPostAge(item.created_at)}
-                {item.media.length > 0
-                  ? ` · ${item.media[0]?.kind === 'video' ? 'video' : `${item.media.length} image${item.media.length === 1 ? '' : 's'}`}`
-                  : ''}
-                {item.edited_at ? ' · edited' : ''}
-              </span>
+              {item.media[0] ? <MiniPostThumb media={item.media[0]} /> : null}
             </Link>
           </li>
         ))}
@@ -79,23 +115,50 @@ function MoreFromAuthor({ post }: { post: PostResponse }) {
   );
 }
 
+function AboutAuthor({
+  profile,
+  name,
+  isOwn,
+}: {
+  profile: PublicProfileResponse;
+  name: string;
+  isOwn: boolean;
+}) {
+  const base = profilePath(profile.username);
+  return (
+    <section className="aic-card aic-detail-about" aria-labelledby="about-author-title">
+      <div className="aic-detail-rail-head">
+        <h2 id="about-author-title" className="aic-card-title mb-0">
+          {isOwn ? 'About you' : `About ${name}`}
+        </h2>
+        {isOwn ? (
+          <Link to="/profile/edit" className="aic-text-link fw-medium">
+            Edit profile
+          </Link>
+        ) : null}
+      </div>
+      {profile.bio ? <p className="aic-detail-bio">{profile.bio}</p> : null}
+      <TagList tags={profile.interest_tags} label="Interests" />
+      <div className="aic-detail-counts">
+        <Link to={`${base}/followers`}>
+          <strong>{numberFormat.format(profile.follower_count)}</strong>{' '}
+          {profile.follower_count === 1 ? 'follower' : 'followers'}
+        </Link>
+        <Link to={`${base}/following`}>
+          <strong>{numberFormat.format(profile.following_count)}</strong> following
+        </Link>
+      </div>
+    </section>
+  );
+}
+
 function AuthorRail({ post, isOwn }: { post: PostResponse; isOwn: boolean }) {
   const profile = useProfile(post.author.username);
+  const name = post.author.display_name || post.author.username;
   return (
     <>
-      {profile.data ? (
-        <ProfileCard
-          profile={profile.data}
-          isOwn={isOwn}
-          compact
-          ownActions={
-            <Link to="/profile/edit" className="btn aic-btn-surface w-100">
-              Edit profile
-            </Link>
-          }
-        />
-      ) : null}
-      <MoreFromAuthor post={post} />
+      {profile.data ? <AboutAuthor profile={profile.data} name={name} isOwn={isOwn} /> : null}
+      <MoreFromAuthor post={post} name={isOwn ? 'you' : name} />
     </>
   );
 }
@@ -136,6 +199,7 @@ export function PostDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const isDesktop = useMediaQuery('(min-width: 1200px)');
   const hasPostData = Boolean(query.data);
 
   // Reset post-scoped deletion state when switching posts via the author rail.
@@ -179,7 +243,7 @@ export function PostDetailPage() {
 
   if (query.isPending) {
     return (
-      <div className="aic-page-grid">
+      <div className="aic-page-grid aic-home aic-detail">
         <div className="aic-page-main">
           <PostDetailSkeleton />
         </div>
@@ -245,8 +309,13 @@ export function PostDetailPage() {
   };
 
   return (
-    <div className="aic-page-grid">
+    <div className="aic-page-grid aic-home aic-detail">
       <div className="aic-page-main">
+        <button type="button" className="aic-detail-back" onClick={goBack}>
+          <BackIcon />
+          Back
+        </button>
+
         {deleteError ? (
           <ErrorAlert
             className="mb-3"
@@ -261,15 +330,11 @@ export function PostDetailPage() {
           className="aic-post-detail"
           author={author}
           authorHref={profilePath(post.author.username)}
-          timestamp={formatPostAge(post.created_at)}
+          timestamp={formatPostDate(post.created_at)}
+          timeInActions
           dateTime={post.created_at}
           edited={post.edited_at ? (editedTooltip(post) ?? true) : false}
           aiAssisted={post.ai_assisted}
-          leading={
-            <button type="button" className="aic-icon-pill" aria-label="Back" onClick={goBack}>
-              <BackIcon />
-            </button>
-          }
           headerActions={
             isOwn ? (
               <PostOwnerMenu
@@ -277,6 +342,8 @@ export function PostDetailPage() {
                 postId={post.id}
                 onDelete={() => setConfirmDelete(true)}
               />
+            ) : user ? (
+              <AuthorFollow key={post.author.id} author={post.author} />
             ) : null
           }
           attachments={
@@ -293,34 +360,29 @@ export function PostDetailPage() {
             ) : undefined
           }
           actions={
-            <>
-              <p className="aic-post-detail-time">
-                <time dateTime={post.created_at}>{formatPostTimestamp(post.created_at)}</time>
-                {post.edited_at ? (
-                  <>
-                    {' · '}
-                    <span className="aic-edited-marker">{editedTooltip(post)}</span>
-                  </>
-                ) : null}
-              </p>
-              <PostActionPills
-                key={post.id}
-                postId={post.id}
-                postUrl={postPath(post.id)}
-                likedByMe={post.liked_by_me}
-                likeCount={post.like_count}
-                commentCount={post.comment_count}
-                onCommentsClick={focusCommentComposer}
-              />
-            </>
+            <PostActionPills
+              key={post.id}
+              postId={post.id}
+              postUrl={postPath(post.id)}
+              likedByMe={post.liked_by_me}
+              likeCount={post.like_count}
+              commentCount={post.comment_count}
+              onCommentsClick={focusCommentComposer}
+              time={<time dateTime={post.created_at}>{formatPostDate(post.created_at)}</time>}
+            />
           }
         >
-          {post.body ? <p className="aic-post-text-body aic-post-text-lg">{post.body}</p> : null}
+          {post.body ? (
+            <p className={`aic-post-text-body ${isLeadPost(post) ? 'is-lead' : ''}`.trim()}>
+              {post.body}
+            </p>
+          ) : null}
         </PostCard>
 
         <CommentSection
           key={post.id}
           postId={post.id}
+          postAuthorId={post.author.id}
           commentCount={post.comment_count}
           composerRef={commentComposerRef}
         />
@@ -328,6 +390,7 @@ export function PostDetailPage() {
 
       <aside className="aic-page-rail" aria-label="About the author">
         <AuthorRail post={post} isOwn={isOwn} />
+        {user && isDesktop ? <SuggestedForYouWidget /> : null}
       </aside>
 
       <ConfirmModal

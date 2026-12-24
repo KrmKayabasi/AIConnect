@@ -24,7 +24,7 @@ test.describe('J3 — article journey', { tag: '@core' }, () => {
     await page.goto('/articles/new');
     await page.locator('#article-title').fill(title);
     await page
-      .getByPlaceholder('Write your article in Markdown...')
+      .locator('#article-body')
       .fill(`${bodyMarker}\n\nPublished during the J3 end-to-end journey.\n`);
 
     // Topic: pick the first real option; remember its name for the filter step.
@@ -33,10 +33,10 @@ test.describe('J3 — article journey', { tag: '@core' }, () => {
     const topicName = ((await topicSelect.locator('option:checked').textContent()) ?? '').trim();
     expect(topicName.length).toBeGreaterThan(0);
 
-    // Tags: choose one and add it (at least one is required).
-    await page.locator('#article-tag-select').selectOption({ index: 1 });
-    await page.getByRole('button', { name: '+ Add tag' }).click();
-    await expect(page.getByLabel('Selected tags')).not.toContainText('No tags selected yet.');
+    // Tags: open the tag box and choose the first tag (at least one is required).
+    await page.locator('#article-tag-select').click();
+    await page.getByRole('listbox', { name: 'Tags options' }).getByRole('option').first().click();
+    await expect(page.getByRole('list', { name: 'Selected tags' }).getByRole('listitem')).toHaveCount(1);
 
     await page.getByRole('button', { name: 'Publish article' }).click();
     await expect(page).toHaveURL(/\/articles\/[0-9a-fA-F-]+$/);
@@ -47,7 +47,10 @@ test.describe('J3 — article journey', { tag: '@core' }, () => {
 
     // --- Filter the list by the topic ---
     await page.goto('/articles');
-    await page.locator('#articles-topic-filter').selectOption({ label: topicName });
+    await page
+      .getByRole('group', { name: 'Topic' })
+      .getByRole('button', { name: topicName, exact: true })
+      .click();
     await expect(page).toHaveURL(/[?&]topic=/);
     await expect(page.getByText(title)).toBeVisible();
   });

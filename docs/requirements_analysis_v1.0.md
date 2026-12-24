@@ -58,7 +58,7 @@ Grouped by module; `member` includes `admin`. Each entry reads as *The system* *
 
 | ID | Requirement | Pri | Accept |
 |---|---|---|---|
-| FR-11 | shall create a post from text (≤ max), images (≤ max) or one video; text or an attachment is required. | Must | Empty/mixed/over-limit rejected. |
+| FR-11 | shall create a post from text (≤ max) and attachments (≤ max, at most one video, mixed allowed); text or an attachment is required. | Must | Empty/two-video/over-limit rejected. |
 | FR-12 | shall show a post with author, time, attachments, likes, AI-assisted label, comments. | Must | All fields shown. |
 | FR-13 | shall let an author edit their own post text, marked edited. | Must | "Edited" marker. |
 | FR-14 | shall delete a post with attachments, likes, comments. | Must | Gone everywhere. |
@@ -508,7 +508,7 @@ One detailed use case per module (Template §3.4), with Actor/System steps and a
 
 **Main flow:**
 
-1. **Actor:** writes text and/or attaches images or one video.
+1. **Actor:** writes text and/or attaches images and at most one video.
 2. **System:** validates and uploads media.
 3. **Actor:** publishes.
 4. **System:** stores the post, shows it in feed and profile, indexes it.
@@ -707,7 +707,7 @@ Newest-first own and followed posts with Like, Comments, own-post Edit/Delete an
 
 ![Post composer](design/wireframes/07-post-composer.png)
 
-The member writes text and attaches images or one video. The AI entry shows the first-use notice (FR-69) and the accept/edit/reject review; a failed request can be retried (UC-06, 27–29).
+The member writes text and attaches images and at most one video. The AI entry shows the first-use notice (FR-69) and the accept/edit/reject review; a failed request can be retried (UC-06, 27–29).
 
 ### 4.7 UI-07 — Post detail
 

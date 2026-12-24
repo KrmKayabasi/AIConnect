@@ -6,6 +6,13 @@ import { appRoutes } from '@/app/router';
 import { ARTICLE_MAX_TAGS } from '@/config/articles';
 import type { PublicProfileResponse, UserResponse } from '@/types/account';
 import type { ArticleResponse, ArticleSummary, TagResponse, TopicResponse } from '@/types/article';
+import type { MediaResponse } from '@/types/feed';
+import * as uploadApi from '@shared/api/upload';
+
+vi.mock('@shared/api/upload', async (importOriginal) => {
+  const actual = await importOriginal<typeof uploadApi>();
+  return { ...actual, uploadFile: vi.fn(actual.uploadFile) };
+});
 
 const AUTHOR_USER: UserResponse = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -81,6 +88,7 @@ function makeSummary(overrides: Partial<ArticleSummary> = {}): ArticleSummary {
     },
     title: 'Evaluating small language models',
     excerpt: 'Practical checklists for deterministic benchmark harnesses.',
+    cover_image_url: null,
     topic: TOPIC_EVAL,
     tags: [TAG_LIST[0], TAG_LIST[1]],
     status: 'published',
@@ -96,6 +104,7 @@ function makeDetail(overrides: Partial<ArticleResponse> = {}): ArticleResponse {
   return {
     ...summary,
     body_md: '## Benchmark setup\n\nRun deterministic prompts with `seed=42`.',
+    media: [],
     ...overrides,
   };
 }
@@ -179,6 +188,14 @@ function renderApp(initialEntries: string[]) {
   return router;
 }
 
+/** Types `name` into the tag picker labelled `label` and picks it from the list. */
+async function pickTag(label: RegExp | string, name: string) {
+  const input = screen.getByRole('combobox', { name: label });
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: name } });
+  fireEvent.click(await screen.findByRole('option', { name }));
+}
+
 describe('Articles & Taxonomy UI (WBS-6.2)', () => {
   beforeEach(() => {
     mockDesktopViewport(false);
@@ -235,20 +252,19 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
         pageDeferred.resolve(jsonResponse({ items: [newest, older], next_cursor: null }));
       });
 
-      const headings = await screen.findAllByRole('heading', { level: 2 });
-      expect(headings.map((h) => h.textContent)).toEqual([
-        'Deterministic eval harnesses',
-        'Routing requests across small models',
-      ]);
+      const rows = await screen.findAllByRole('article');
+      expect(rows.map((row) => within(row).getByRole('heading', { level: 2 }).textContent)).toEqual(
+        ['Deterministic eval harnesses', 'Routing requests across small models'],
+      );
       expect(screen.getByText('First summary excerpt.')).toBeInTheDocument();
 
       // Wait for filter taxonomy options to load before selecting
-      await screen.findByRole('option', { name: TOPIC_SYSTEMS.name });
+      const topicTabs = screen.getByRole('group', { name: 'Topic' });
+      await within(topicTabs).findByRole('button', { name: TOPIC_SYSTEMS.name });
       await screen.findByRole('option', { name: TAG_LIST[2].name });
 
-      // Topic filter updates URL and API request
-      const topicSelect = screen.getByLabelText('Topic');
-      fireEvent.change(topicSelect, { target: { value: TOPIC_SYSTEMS.id } });
+      // Topic tab updates URL and API request
+      fireEvent.click(within(topicTabs).getByRole('button', { name: TOPIC_SYSTEMS.name }));
       await waitFor(() => {
         expect(router.state.location.search).toBe(`?topic=${TOPIC_SYSTEMS.id}`);
         expect(recordedQueries).toContainEqual({ topicId: TOPIC_SYSTEMS.id, tagId: null });
@@ -278,7 +294,11 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       });
 
       // Empty combination shows filter-empty state with Clear filters
-      fireEvent.change(screen.getByLabelText('Topic'), { target: { value: TOPIC_EVAL.id } });
+      fireEvent.click(
+        within(screen.getByRole('group', { name: 'Topic' })).getByRole('button', {
+          name: TOPIC_EVAL.name,
+        }),
+      );
       fireEvent.change(screen.getByLabelText('Tag'), { target: { value: TAG_LIST[2].id } });
       expect(
         await screen.findByRole('heading', { name: 'No matching articles' }),
@@ -287,6 +307,9 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       // Clear filters button resets URL & reloads unfiltered list
       const filterRegion = screen.getByRole('region', { name: 'Article filters' });
       fireEvent.click(within(filterRegion).getByRole('button', { name: 'Clear filters' }));
+      expect(
+        within(screen.getByRole('group', { name: 'Topic' })).getByRole('button', { name: 'All' }),
+      ).toHaveAttribute('aria-pressed', 'true');
       await waitFor(() => {
         expect(router.state.location.search).toBe('');
       });
@@ -311,7 +334,11 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       expect(
         await screen.findByRole('heading', { name: 'No matching articles' }),
       ).toBeInTheDocument();
-      expect((screen.getByLabelText('Topic') as HTMLSelectElement).value).toBe(TOPIC_EVAL.id);
+      expect(
+        await within(screen.getByRole('group', { name: 'Topic' })).findByRole('button', {
+          name: TOPIC_EVAL.name,
+        }),
+      ).toHaveAttribute('aria-pressed', 'true');
       expect((screen.getByLabelText('Tag') as HTMLSelectElement).value).toBe(TAG_LIST[0].id);
       expect(seenParams).toContainEqual({ topicId: TOPIC_EVAL.id, tagId: TAG_LIST[0].id });
     });
@@ -422,7 +449,7 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       const textarea = await screen.findByLabelText(/markdown/i);
       fireEvent.change(textarea, { target: { value: SHARED_MD } });
       fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
-      const previewEl = document.querySelector('.aic-article-preview-box .aic-markdown');
+      const previewEl = document.querySelector('.aic-editor-preview .aic-markdown');
       expect(previewEl).not.toBeNull();
       const previewHtml = previewEl?.innerHTML ?? '';
       expect(previewHtml).toContain('href="https://example.com/docs"');
@@ -441,8 +468,12 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       expect(detailEl?.innerHTML).toBe(previewHtml);
 
       // Metadata: author link, published time, and · edited marker
-      expect(screen.getByRole('link', { name: 'Mira Chen' })).toHaveAttribute('href', '/u/mira');
+      expect(screen.getAllByRole('link', { name: 'Mira Chen' })[0]).toHaveAttribute(
+        'href',
+        '/u/mira',
+      );
       expect(screen.getByText(/· edited/i)).toBeInTheDocument();
+      expect(screen.getByText(/min read/)).toBeInTheDocument();
 
       // Clicking tag chip filters /articles?tag=...
       fireEvent.click(screen.getByRole('link', { name: 'RAG' }));
@@ -478,11 +509,16 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       });
 
       const router = renderApp([`/articles/${article.id}`]);
-      expect(await screen.findByRole('link', { name: 'Edit' })).toHaveAttribute(
+      const openMenu = async () =>
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'More actions for this article' }),
+        );
+      await openMenu();
+      expect(screen.getByRole('menuitem', { name: 'Edit article' })).toHaveAttribute(
         'href',
         `/articles/${article.id}/edit`,
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete article' }));
 
       // Cancel keeps article intact
       const dialog1 = await screen.findByRole('dialog');
@@ -491,7 +527,8 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       expect(screen.getByRole('heading', { name: article.title })).toBeInTheDocument();
 
       // Confirm with error keeps article and shows alert
-      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      await openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete article' }));
       const dialog2 = await screen.findByRole('dialog');
       fireEvent.click(within(dialog2).getByRole('button', { name: 'Delete article' }));
       expect(
@@ -501,7 +538,8 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
 
       // Retry confirm succeeds and navigates to /articles
       failDelete = false;
-      fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+      await openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete article' }));
       const dialog3 = await screen.findByRole('dialog');
       fireEvent.click(within(dialog3).getByRole('button', { name: 'Delete article' }));
       await waitFor(() => {
@@ -516,9 +554,10 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
         return undefined;
       });
       renderApp([`/articles/${article.id}`]);
-      expect(await screen.findByText('Mira Chen')).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+      expect((await screen.findAllByText('Mira Chen')).length).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.queryByRole('button', { name: 'More actions for this article' }),
+      ).not.toBeInTheDocument();
 
       // Another member sees NO Edit or Delete buttons
       installApi(OTHER_MEMBER, (path) => {
@@ -531,8 +570,10 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       await waitFor(() => {
         expect(screen.getAllByText('Mira Chen').length).toBeGreaterThanOrEqual(1);
       });
-      expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'More actions for this article' }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
     });
 
     it('renders unavailable empty state on 404 article lookup', async () => {
@@ -563,7 +604,7 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       const previewTab = screen.getByRole('tab', { name: 'Preview' });
       expect(writeTab).not.toHaveAttribute('aria-controls');
       expect(writeTab).toHaveAttribute('aria-selected', 'true');
-      await screen.findByRole('option', { name: TAG_LIST[0].name });
+      await waitFor(() => expect(screen.getByRole('combobox', { name: /^tags/i })).toBeEnabled());
 
       const textarea = screen.getByLabelText(/markdown/i) as HTMLTextAreaElement;
       fireEvent.change(textarea, { target: { value: '## Live heading' } });
@@ -581,28 +622,36 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       expect(textarea.value).toBe('## Live heading');
 
       // Tag picker caps at ARTICLE_MAX_TAGS (5) and removes cleanly
-      const tagSelect = screen.getByLabelText(/^tags/i) as HTMLSelectElement;
-      const addTagBtn = screen.getByRole('button', { name: /\+ Add tag/i });
+      const tagInput = screen.getByRole('combobox', { name: /^tags/i });
       for (let i = 0; i < ARTICLE_MAX_TAGS; i += 1) {
-        fireEvent.change(tagSelect, { target: { value: TAG_LIST[i].id } });
-        fireEvent.click(addTagBtn);
+        await pickTag(/^tags/i, TAG_LIST[i].name);
       }
-      expect(tagSelect).toBeDisabled();
-      expect(
-        screen.getByText(/5 \/ 5 selected · Remove a tag to add another/i),
-      ).toBeInTheDocument();
+      expect(tagInput).toHaveAttribute('readonly');
+      expect(screen.getByText('5 of 5')).toBeInTheDocument();
+      expect(screen.getByText('Remove a tag to add another.')).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: `Remove tag ${TAG_LIST[0].name}` }));
-      expect(tagSelect).toBeEnabled();
-      expect(screen.getByText(/4 \/ 5 selected/i)).toBeInTheDocument();
+      expect(tagInput).not.toHaveAttribute('readonly');
+      expect(screen.getByText('4 of 5')).toBeInTheDocument();
+
+      // Backspace on the empty box removes the last chip
+      fireEvent.keyDown(tagInput, { key: 'Backspace' });
+      expect(screen.getByText('3 of 5')).toBeInTheDocument();
 
       cleanup();
 
-      // Desktop layout renders side-by-side without tablist
+      // Wide screens start side by side and can switch to either part
       mockDesktopViewport(true);
       renderApp(['/articles/new']);
-      expect(await screen.findByLabelText(/title/i)).toBeInTheDocument();
-      expect(screen.queryByRole('tablist', { name: 'Editor view' })).not.toBeInTheDocument();
+      expect(await screen.findByRole('tab', { name: 'Side by side' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      expect(screen.getByLabelText(/title/i)).toBeVisible();
+      expect(screen.getByRole('region', { name: 'Preview' })).toBeVisible();
+      fireEvent.click(screen.getByRole('tab', { name: 'Write' }));
+      expect(screen.queryByRole('region', { name: 'Preview' })).not.toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'How it looks in lists' })).toBeInTheDocument();
     });
 
     it('maps 422 field errors with aria-describedby, switches Preview->Write to focus body_md, locks double-submit, and guards unsaved changes', async () => {
@@ -649,9 +698,8 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       const titleInput = (await screen.findByLabelText(/title/i)) as HTMLInputElement;
       const bodyInput = screen.getByLabelText(/markdown/i) as HTMLTextAreaElement;
       const topicSelect = screen.getByLabelText(/^topic/i) as HTMLSelectElement;
-      const tagSelect = screen.getByLabelText(/^tags/i) as HTMLSelectElement;
+      const tagSelect = screen.getByRole('combobox', { name: /^tags/i });
       await screen.findByRole('option', { name: TOPIC_EVAL.name });
-      await screen.findByRole('option', { name: TAG_LIST[0].name });
 
       // Client validation while on Preview tab auto-switches to Write and focuses body_md
       fireEvent.change(titleInput, { target: { value: 'Draft Title' } });
@@ -676,8 +724,7 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       // Fill remaining fields and submit -> server 422 maps all 4 fields via aria-describedby & focuses title
       fireEvent.change(bodyInput, { target: { value: 'Valid markdown body' } });
       fireEvent.change(topicSelect, { target: { value: TOPIC_EVAL.id } });
-      fireEvent.change(tagSelect, { target: { value: TAG_LIST[0].id } });
-      fireEvent.click(screen.getByRole('button', { name: /\+ Add tag/i }));
+      await pickTag(/^tags/i, TAG_LIST[0].name);
       fireEvent.click(screen.getByRole('button', { name: 'Publish article' }));
 
       expect(await screen.findByText('Title blocked by server rule.')).toBeInTheDocument();
@@ -705,6 +752,93 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
         expect(router.state.location.pathname).toBe(`/articles/${createdArticle.id}`);
       });
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('uploads an image, publishes its reference, retries a failure and deletes what is not used', async () => {
+      const media = (id: string): MediaResponse => ({
+        id,
+        kind: 'image',
+        content_type: 'image/png',
+        size_bytes: 3,
+        url: `https://storage.test/${id}.png?sig=1`,
+      });
+      const file = (name: string, type = 'image/png') => new File(['abc'], name, { type });
+      const uploads: ReturnType<typeof deferred<MediaResponse>>[] = [];
+      const upload = vi.mocked(uploadApi.uploadFile).mockImplementation(() => {
+        const next = deferred<MediaResponse>();
+        uploads.push(next);
+        return next.promise as Promise<never>;
+      });
+      const removed: string[] = [];
+      let payload: { body_md: string } | null = null;
+      const first = '11111111-1111-4111-8111-111111111111';
+      const second = '22222222-2222-4222-8222-222222222222';
+
+      installApi(AUTHOR_USER, (path, init) => {
+        if (path.endsWith('/articles') && init?.method === 'POST') {
+          payload = JSON.parse(String(init.body)) as { body_md: string };
+          return jsonResponse(
+            makeDetail({ id: 'art-img', body_md: payload.body_md, media: [media(first)] }),
+            201,
+          );
+        }
+        if (init?.method === 'DELETE') {
+          removed.push(path);
+          return jsonResponse(null, 204);
+        }
+        return undefined;
+      });
+      mockDesktopViewport(true);
+      renderApp(['/articles/new']);
+      const body = (await screen.findByLabelText(/markdown/i)) as HTMLTextAreaElement;
+      const publish = screen.getByRole('button', { name: 'Publish article' });
+      const pick = (picked: File) => {
+        fireEvent.click(screen.getByRole('button', { name: 'Image' }));
+        fireEvent.change(screen.getByTestId('editor-image-file'), { target: { files: [picked] } });
+      };
+
+      // A file the server would refuse never leaves the page
+      pick(file('notes.gif', 'image/gif'));
+      expect(screen.getByRole('alert')).toHaveTextContent(/JPEG, PNG or WebP/);
+      expect(screen.getByRole('button', { name: 'Add image' })).toBeDisabled();
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      expect(upload).not.toHaveBeenCalled();
+
+      // Publishing waits for the upload; a failed one can be tried again
+      pick(file('chart.png'));
+      fireEvent.change(screen.getByLabelText('What it shows'), { target: { value: 'A chart' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add image' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(publish).toBeDisabled();
+      await act(async () => uploads[0].reject(new Error('Network down.')));
+      expect(screen.getByRole('alert')).toHaveTextContent('chart.png was not uploaded.');
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await act(async () => uploads[1].resolve(media(first)));
+      expect(body.value).toContain(`![A chart](media:${first})`);
+      const preview = screen.getByRole('region', { name: 'Preview' });
+      expect(within(preview).getByRole('img', { name: 'A chart' })).toBeInTheDocument();
+
+      // Taken out of the text again: the upload is deleted once the article is saved
+      pick(file('other.png'));
+      fireEvent.click(screen.getByRole('button', { name: 'Add image' }));
+      await act(async () => uploads[2].resolve(media(second)));
+      fireEvent.change(body, { target: { value: `![A chart](media:${first})` } });
+      expect(publish).toBeEnabled();
+
+      fireEvent.change(screen.getByLabelText(/title/i), { target: { value: 'With a chart' } });
+      fireEvent.change(screen.getByLabelText(/^topic/i), { target: { value: TOPIC_EVAL.id } });
+      await pickTag(/^tags/i, TAG_LIST[0].name);
+      fireEvent.click(publish);
+
+      // The published page loads the image from the link the API sent
+      await waitFor(() =>
+        expect(screen.getByRole('img', { name: 'A chart' })).toHaveAttribute(
+          'src',
+          media(first).url,
+        ),
+      );
+      expect(payload).toMatchObject({ body_md: `![A chart](media:${first})` });
+      expect(removed).toEqual([expect.stringMatching(new RegExp(`/media/${second}$`))]);
     });
 
     it('prefills and patches in edit mode and blocks non-authors on /articles/:id/edit', async () => {
@@ -913,7 +1047,7 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
 
       // Topics panel: create & attempt delete on in-use topic (409)
       const topicsPanel = await screen.findByRole('region', { name: 'Topics' });
-      fireEvent.click(within(topicsPanel).getByRole('button', { name: '+ New topic' }));
+      fireEvent.click(within(topicsPanel).getByRole('button', { name: 'New topic' }));
       fireEvent.change(within(topicsPanel).getByRole('textbox', { name: /name/i }), {
         target: { value: 'Safety & Alignment' },
       });
@@ -930,7 +1064,7 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
 
       // Tags panel: duplicate 409 focuses name input, then retry creates, rename, delete in-use vs unused
       const tagsPanel = screen.getByRole('region', { name: 'Tags' });
-      fireEvent.click(within(tagsPanel).getByRole('button', { name: '+ New tag' }));
+      fireEvent.click(within(tagsPanel).getByRole('button', { name: 'New tag' }));
       const tagNameInput = within(tagsPanel).getByRole('textbox', { name: /name/i });
       fireEvent.change(tagNameInput, { target: { value: 'LLM' } });
       fireEvent.click(within(tagsPanel).getByRole('button', { name: 'Create tag' }));

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -54,6 +54,16 @@ def _visible_post_condition():
             )
         ),
     )
+
+
+def get_article_media(db: Session, article_ids: Iterable[uuid.UUID]) -> list[Media]:
+    """The uploaded images of the given articles."""
+    return list(db.scalars(select(Media).where(Media.article_id.in_(set(article_ids)))).all())
+
+
+def get_community_covers(db: Session, community_ids: Iterable[uuid.UUID]) -> list[Media]:
+    """The cover images of the given communities; at most one row each."""
+    return list(db.scalars(select(Media).where(Media.community_id.in_(set(community_ids)))).all())
 
 
 def get_media_for_update(db: Session, media_ids: list[uuid.UUID]) -> dict[uuid.UUID, Media]:
@@ -201,9 +211,13 @@ def get_posts_by_ids(
 
 
 def get_community_media_object_keys(db: Session, community_id: uuid.UUID) -> list[str]:
-    """Distinct MinIO object keys of the media attached to a community's posts."""
+    """Distinct MinIO object keys of a community's cover and the media attached to its posts."""
     community_posts = select(Post.id).where(Post.community_id == community_id)
-    stmt = select(Media.object_key).where(Media.post_id.in_(community_posts)).distinct()
+    stmt = (
+        select(Media.object_key)
+        .where(or_(Media.community_id == community_id, Media.post_id.in_(community_posts)))
+        .distinct()
+    )
     return list(db.scalars(stmt).all())
 
 
@@ -405,13 +419,22 @@ def list_follow_relations(
     ).all()
 
 
-def get_user_media_object_keys(db: Session, user_id: uuid.UUID) -> list[str]:
-    """Return distinct MinIO object keys for media owned by `user_id` or attached to their posts."""
+def delete_user_media(db: Session, user_id: uuid.UUID) -> list[str]:
+    """Delete media owned by `user_id` or attached to their posts; return the MinIO object keys.
+
+    Community covers stay: they belong to the community, which outlives its uploader. One
+    statement deletes and reports, so an upload that becomes a cover meanwhile is either
+    deleted or kept as a whole, never left as a row without its object.
+    """
     user_posts = select(Post.id).where(Post.author_id == user_id)
     stmt = (
-        select(Media.object_key)
-        .where(or_(Media.owner_id == user_id, Media.post_id.in_(user_posts)))
-        .distinct()
+        delete(Media)
+        .where(
+            Media.community_id.is_(None),
+            or_(Media.owner_id == user_id, Media.post_id.in_(user_posts)),
+        )
+        .returning(Media.object_key)
+        .execution_options(synchronize_session=False)
     )
     return list(db.scalars(stmt).all())
 

@@ -41,7 +41,7 @@ $body-tertiary-bg: map.get($aic-light, panel);
 $border-color: map.get($aic-light, line);
 $link-color: map.get($aic-light, accent-text);
 $link-decoration: none;
-$link-hover-decoration: underline;
+$link-hover-decoration: null; // hover underline for bare links lives in `_base.scss`
 $code-color: map.get($aic-light, accent-on-soft);
 
 $primary-bg-subtle: map.get($aic-light, accent-soft);

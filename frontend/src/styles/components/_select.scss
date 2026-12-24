@@ -1,0 +1,53 @@
+// The shared `Select`: one shape and spacing for every filter and toolbar select.
+
+.aic-select {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+
+  select {
+    width: 100%;
+    height: 2.5rem;
+    padding: 0 2.5rem 0 1rem;
+    border: 1px solid var(--aic-control-line);
+    border-radius: var(--aic-radius-pill);
+    background-color: var(--aic-bg);
+    color: var(--aic-text);
+    font: 500 var(--aic-text-small) / 1.2 inherit;
+    text-overflow: ellipsis;
+    appearance: none;
+    cursor: pointer;
+    @include aic-focus-ring;
+
+    &:hover:not(:disabled) {
+      background-color: var(--aic-wash);
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+  }
+
+  &.has-icon select {
+    padding-left: 2.375rem;
+  }
+}
+
+.aic-select-icon,
+.aic-select-arrow {
+  display: inline-flex;
+  position: absolute;
+  color: var(--aic-muted);
+  pointer-events: none;
+}
+
+.aic-select-icon {
+  left: 0.875rem;
+}
+
+.aic-select-arrow {
+  right: 0.875rem;
+}
