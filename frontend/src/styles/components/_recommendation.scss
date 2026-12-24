@@ -67,7 +67,8 @@
   }
 
   // A closed issue: the greys of its status badge.
-  .is-issue.is-closed > & {
+  .is-issue.is-closed > &,
+  &.is-issue.is-closed {
     background-color: var(--aic-wash);
     color: var(--aic-text-2);
   }

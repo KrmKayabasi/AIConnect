@@ -11937,6 +11937,16 @@
             ],
             "title": "Username"
           },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -11959,7 +11969,7 @@
           "highlights"
         ],
         "title": "SearchHit",
-        "description": "One search result: enough to show it and open it (FR-51).\n\n`title_or_excerpt` is the title of an article or issue, the name of a community, the\ndisplay name of a user, or the start of a post. `author` is set for posts, articles and\nissues. `username` is set for user hits only, to open `/u/:username`."
+        "description": "One search result: enough to show it and open it (FR-51).\n\n`title_or_excerpt` is the title of an article or issue, the name of a community, the\ndisplay name of a user, or the start of a post. `author` is set for posts, articles and\nissues. `username` is set for user hits only, to open `/u/:username`, and\n`status` for issue hits only."
       },
       "SolutionCreate": {
         "properties": {

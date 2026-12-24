@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArticleIcon, Avatar, CommunityIcon, IssueIcon } from '@/components/ui';
+import { ArticleIcon, Avatar, ClosedIssueIcon, CommunityIcon, IssueIcon } from '@/components/ui';
 import { formatDay } from '@shared/utils/date';
 import type { SearchHighlight, SearchHit } from '@/types/search';
 import { SEARCH_TITLE_FIELDS, SEARCH_TYPE_LABELS, searchHitPath } from '../utils/searchState';
@@ -40,10 +40,15 @@ function Lead({ hit, singleType }: Required<SearchResultRowProps>) {
       />
     );
   }
+  const isClosed = hit.status === 'closed';
+  const OwnIssueIcon = isClosed ? ClosedIssueIcon : IssueIcon;
   const TypeIcon =
-    hit.type === 'article' ? ArticleIcon : hit.type === 'issue' ? IssueIcon : CommunityIcon;
+    hit.type === 'article' ? ArticleIcon : hit.type === 'issue' ? OwnIssueIcon : CommunityIcon;
   return (
-    <span className={`aic-rec-item-tile is-${hit.type}`} aria-hidden="true">
+    <span
+      className={`aic-rec-item-tile is-${hit.type} ${isClosed ? 'is-closed' : ''}`.trim()}
+      aria-hidden="true"
+    >
       <TypeIcon size={20} />
     </span>
   );
@@ -73,10 +78,12 @@ function Meta({ hit, singleType }: Required<SearchResultRowProps>) {
     phrase = author ? (
       <>
         {singleType ? 'By' : `${label} by`} {author}, {date}
+        {hit.status === 'closed' ? ', closed' : null}
       </>
     ) : (
       <>
         {label}, {date}
+        {hit.status === 'closed' ? ', closed' : null}
       </>
     );
   }
