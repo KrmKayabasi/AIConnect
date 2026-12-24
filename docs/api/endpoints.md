@@ -213,8 +213,12 @@ shared public APIs used by profiles and the upcoming feed.
 
 **Post payloads and behavior**
 
-- `MediaResponse` contains `{id, kind, content_type, size_bytes, url}`; the signed
-  URL expires. Uploads initially have no `post_id`. A post may attach only the
+- `MediaResponse` contains `{id, kind, content_type, size_bytes, url, preview_url}`; the
+  signed URLs expire. They stay the same for half of their lifetime, so a browser can cache
+  the file. Every image is converted to WebP on upload, at most 2560 px on its longer side,
+  and the original is not kept; an animated WebP keeps only its first frame. `preview_url`
+  is a copy of at most 1280 px for cards and lists, and null for a smaller image or a
+  video. Uploads initially have no `post_id`. A post may attach only the
   caller's valid media; a file has one use: a post, an article, an issue or a community cover. Attachment order follows
   `media_ids`. A cleanup job can remove abandoned uploads without a user endpoint.
 - Creating a post requires nonblank text or an attachment. Attachments are images

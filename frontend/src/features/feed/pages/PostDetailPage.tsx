@@ -62,7 +62,7 @@ function MiniPostThumb({ media }: { media: MediaResponse }) {
   return (
     <img
       className="aic-mini-post-thumb"
-      src={media.url}
+      src={media.preview_url ?? media.url}
       alt=""
       loading="lazy"
       decoding="async"

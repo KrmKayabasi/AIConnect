@@ -28,7 +28,7 @@ E2E_SEED_ENV = SEED_ADMIN_USERNAME=$(E2E_ADMIN_USERNAME) SEED_ADMIN_EMAIL=$(E2E_
         demo demo-down demo-reset \
         logs logs-backend logs-frontend logs-db logs-redis logs-minio \
         shell-backend shell-frontend shell-db shell-redis \
-        config-check migrate migrate-status search-reindex ai-usage test test-backend test-backend-cov test-frontend \
+        config-check migrate migrate-status convert-images search-reindex ai-usage test test-backend test-backend-cov test-frontend \
         lint format format-check typecheck build-frontend audit security-scan ci \
         e2e e2e-install fault-test \
         load-test perf-seed perf-upload perf-ai-timeout perf-ai-real perf-restore
@@ -135,6 +135,9 @@ search-reindex: ## Rebuild the Elasticsearch indices from the database (full pro
 
 migrate-status: ## Show current database migration revision
 	$(COMPOSE) run --rm migrator alembic current
+
+convert-images: ## Convert images uploaded before WebP conversion (deletes the originals; run once after migrating)
+	$(COMPOSE) run --rm migrator python scripts/convert_images.py
 
 ai-usage: ## Print AI calls, failures, tokens and cost per day and provider (last 7 days)
 	$(BACKEND_EXEC) python scripts/ai_usage_report.py

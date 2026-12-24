@@ -273,11 +273,11 @@ def get_community_media_object_keys(db: Session, community_id: uuid.UUID) -> lis
     """Distinct MinIO object keys of a community's cover and the media attached to its posts."""
     community_posts = select(Post.id).where(Post.community_id == community_id)
     stmt = (
-        select(Media.object_key)
+        select(Media.object_key, Media.preview_key)
         .where(or_(Media.community_id == community_id, Media.post_id.in_(community_posts)))
         .distinct()
     )
-    return list(db.scalars(stmt).all())
+    return [key for row in db.execute(stmt) for key in row if key]
 
 
 def get_post_engagement(
@@ -519,10 +519,10 @@ def delete_user_media(db: Session, user_id: uuid.UUID) -> list[str]:
             Media.community_id.is_(None),
             or_(Media.owner_id == user_id, Media.post_id.in_(user_posts)),
         )
-        .returning(Media.object_key)
+        .returning(Media.object_key, Media.preview_key)
         .execution_options(synchronize_session=False)
     )
-    return list(db.scalars(stmt).all())
+    return [key for row in db.execute(stmt) for key in row if key]
 
 
 def comment_has_replies(db: Session, comment_id: uuid.UUID) -> bool:

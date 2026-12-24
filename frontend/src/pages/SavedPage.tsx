@@ -31,7 +31,9 @@ function SavedItem({ kind, id, shelf }: Entry & { shelf: boolean }) {
   });
   if (shelf && kind === 'article' && data && 'topic' in data) {
     const image =
-      data.media?.[0]?.url ?? /!\[[^\]]*\]\((https?:\/\/[^\s)]+)/.exec(data.body_md)?.[1];
+      data.media?.[0]?.preview_url ??
+      data.media?.[0]?.url ??
+      /!\[[^\]]*\]\((https?:\/\/[^\s)]+)/.exec(data.body_md)?.[1];
     return (
       <li className="volume">
         <Link className="binding" to={'/articles/' + id} title={data.title}>

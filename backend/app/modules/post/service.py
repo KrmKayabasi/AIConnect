@@ -58,13 +58,11 @@ def _ai_service():
 
 
 def _to_media_response(media: Media) -> schemas.MediaResponse:
-    return schemas.MediaResponse(
-        id=media.id,
-        kind=media.kind.value,
-        content_type=media.content_type,
-        size_bytes=media.size_bytes,
-        url=storage.presigned_get_url(media.object_key),
-    )
+    # Imported on use: schemas, account and this module load each other, and media needs
+    # schemas to be complete.
+    from .media import to_response
+
+    return to_response(media)
 
 
 def _sanitize_post_body(raw_body: str, max_length: int) -> str | None:
@@ -485,7 +483,7 @@ def delete_post(
             "Only the author or a community admin of this community may delete this post."
         )
 
-    object_keys = [item.object_key for item in post.media]
+    object_keys = [key for item in post.media for key in item.object_keys]
     deleted_post_id = post.id
     try:
         _schedule_feeds_showing(db, post)

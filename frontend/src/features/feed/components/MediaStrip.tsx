@@ -210,7 +210,7 @@ export function LockedMediaStrip({ media }: { media: MediaResponse[] }) {
                 <span>{formatBytes(item.size_bytes)}</span>
               </div>
             ) : (
-              <img src={item.url} alt={`Published image ${index + 1}`} />
+              <img src={item.preview_url ?? item.url} alt={`Published image ${index + 1}`} />
             )}
           </li>
         ))}

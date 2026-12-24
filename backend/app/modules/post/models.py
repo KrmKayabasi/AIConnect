@@ -118,10 +118,17 @@ class Media(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     position: Mapped[int | None] = mapped_column(SmallInteger)
     kind: Mapped[MediaKind] = mapped_column(string_enum(MediaKind, name="kind_valid", length=20))
     object_key: Mapped[str] = mapped_column(String(255), unique=True)
+    # Smaller copy of an image for cards and lists; NULL when the image is small, or a video.
+    preview_key: Mapped[str | None] = mapped_column(String(255), unique=True)
     content_type: Mapped[str] = mapped_column(String(100))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
 
     post: Mapped[Post | None] = relationship(back_populates="media")
+
+    @property
+    def object_keys(self) -> list[str]:
+        """Every stored object of this media: delete them all along with the row."""
+        return [key for key in (self.object_key, self.preview_key) if key]
 
     @property
     def in_use(self) -> bool:

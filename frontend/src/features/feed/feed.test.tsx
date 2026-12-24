@@ -620,6 +620,24 @@ describe('Post detail (08)', () => {
 });
 
 describe('Post media (08)', () => {
+  it('shows the smaller copy in the post and the full picture in the viewer', () => {
+    const image = { ...media('m1'), preview_url: 'https://cdn.test/m1-small' };
+    const { container } = render(<PostMedia media={[image]} ownerLabel="Mira Chen's post" />);
+
+    const pictures = [...container.querySelectorAll('img')];
+    expect(pictures).toHaveLength(2); // the picture and the blurred copy behind it
+    for (const picture of pictures) {
+      expect(picture).toHaveAttribute('src', 'https://cdn.test/m1-small');
+      expect(picture).toHaveAttribute('loading', 'lazy');
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: "Open image in Mira Chen's post" }));
+    expect(within(screen.getByRole('dialog')).getByRole('img')).toHaveAttribute(
+      'src',
+      'https://cdn.test/m1',
+    );
+  });
+
   it('refetches once when an image URL has expired, then shows Reload on a second failure', async () => {
     const refetch = deferred<void>();
     const onExpired = vi.fn(() => refetch.promise);

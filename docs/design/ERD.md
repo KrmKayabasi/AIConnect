@@ -118,6 +118,7 @@ erDiagram
         smallint position "nullable until attached to a post"
         varchar kind "image | video"
         varchar object_key UK
+        varchar preview_key UK "nullable; smaller copy of a large image"
         varchar content_type
         bigint size_bytes
         timestamptz created_at
@@ -340,7 +341,8 @@ Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table
 | `posts` | `ai_assisted boolean NOT NULL DEFAULT false` | Drives the "AI-assisted" label (FR-68) without a query into the AI module for every post in the feed (NFR-26). |
 | `posts` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-13). `updated_at` also changes on other updates, so it cannot be used for the marker. |
 | `media` | `owner_id → users.id`, nullable; `post_id → posts.id`, nullable; `article_id → articles.id`, nullable; `issue_id → issues.id`, nullable; `community_id → communities.id`, nullable | Media is uploaded first, then attached to a post, an article, an issue or, as its cover, a community. `owner_id` is `NULL` only on a cover whose uploader deleted their account. |
-| `media` | `UNIQUE (object_key)`; `UNIQUE (post_id, position)`; `UNIQUE (community_id)` | One row per MinIO object; ordered attachments per post; one cover per community. |
+| `media` | `UNIQUE (object_key)`; `UNIQUE (preview_key)`; `UNIQUE (post_id, position)`; `UNIQUE (community_id)` | One row per upload; ordered attachments per post; one cover per community. |
+| `media` | `preview_key varchar(255)`, nullable | Images are stored as WebP. One larger than 1280 px also has a smaller copy for cards and lists; it is deleted with the row. |
 | `media` | `CHECK ((post_id IS NULL) = (position IS NULL))`; `CHECK (position >= 0)`; `CHECK (kind IN ('image', 'video'))`; `CHECK (size_bytes > 0)` | An item attached to a post always has a position. |
 | `media` | `CHECK (num_nonnulls(post_id, article_id, issue_id, community_id) <= 1)` | A file belongs to one post, article, issue or community. The Markdown of an article or issue decides where its images appear, so they have no position. |
 | `media` | `INDEX (owner_id)`; `INDEX (article_id)`; `INDEX (issue_id)`; `INDEX (created_at) WHERE post_id IS NULL AND article_id IS NULL AND issue_id IS NULL AND community_id IS NULL` | Owner lookups; images of an article or issue; cleanup job for media never attached to anything. |

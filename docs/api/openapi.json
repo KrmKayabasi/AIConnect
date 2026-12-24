@@ -11194,6 +11194,17 @@
           "url": {
             "type": "string",
             "title": "Url"
+          },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Url"
           }
         },
         "type": "object",
@@ -11205,7 +11216,7 @@
           "url"
         ],
         "title": "MediaResponse",
-        "description": "Public view of an uploaded object. Holds a time-limited URL, never the object key."
+        "description": "Public view of an uploaded object. Holds time-limited URLs, never an object key.\n\n`preview_url` is a smaller copy for cards and lists; null when `url` is already small\nenough, and for videos."
       },
       "MemberResponse": {
         "properties": {
