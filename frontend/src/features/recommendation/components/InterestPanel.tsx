@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { ErrorAlert, RowSkeleton } from '@/components/ui';
 import { articleListFilterPath, useArticles } from '@features/article';
-import { issueListFilterPath, useIssues } from '@features/issue';
+import { IssueRow, issueListFilterPath, useIssues } from '@features/issue';
 import type { TagResponse } from '@/types/article';
 import { flattenPages } from '@shared/utils/pages';
-import { ArticleRow, ExploreSection, IssueRow } from './ExploreItems';
+import { ArticleRow, ExploreSection } from './ExploreItems';
 
 const ROWS = 5;
 
@@ -81,7 +81,7 @@ export function InterestPanel({ tag }: { tag: TagResponse }) {
       >
         <ListState query={issuesQuery} noun="issues" tagName={tag.name} count={issues.length}>
           {issues.map((item) => (
-            <IssueRow key={item.id} item={item} interestIds={interestIds} />
+            <IssueRow key={item.id} issue={item} preferredTagIds={interestIds} headingLevel="h3" />
           ))}
         </ListState>
       </ExploreSection>

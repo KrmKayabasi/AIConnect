@@ -254,7 +254,12 @@ describe('Issues UI (WBS-7.2)', () => {
     expect(await screen.findByText('Recall drop on long queries')).toBeInTheDocument();
     expect(screen.getByText('Split near-duplicate prompts')).toBeInTheDocument();
     expect(screen.getAllByText('Open').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Closed').length).toBeGreaterThan(0);
+    // The same row as on Explore: its tag, who and when, whether it is closed, and the counts.
+    const row = screen.getByText('Split near-duplicate prompts').closest('article')!;
+    expect(within(row).getByRole('link', { name: `#${TAGS[1].name}` })).toBeInTheDocument();
+    expect(within(row).getByText(/, closed$/)).toBeInTheDocument();
+    expect(within(row).getByText('2 solutions')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Save issue' })).toBeInTheDocument();
 
     // Load more page 2
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));

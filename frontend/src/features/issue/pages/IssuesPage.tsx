@@ -1,9 +1,9 @@
 import { SectionArt } from '@/components/motion/SectionArt';
 import type { ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { EmptyState, ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
+import { EmptyState, ErrorAlert, FormField, LoadingSpinner, RowSkeleton } from '@/components/ui';
 import type { IssueStatus } from '@/types/issue';
-import { IssueCardSkeleton, IssueSummaryCard } from '../components/IssueSummaryCard';
+import { IssueRow } from '../components/IssueRow';
 import { useIssues, useIssueTags } from '../hooks/issueQueries';
 import { dedupeById, formatIssueError } from '../utils/issueFormat';
 
@@ -61,6 +61,8 @@ export function IssuesPage() {
   };
 
   const issues = dedupeById(issuesQuery.data);
+  // A filtered list shows the tag it was filtered by.
+  const filterTag = new Set(rawTagId ? [rawTagId] : []);
   const isInitialLoading = issuesQuery.isPending;
   const isInitialError = issuesQuery.isError && !issuesQuery.data;
 
@@ -139,10 +141,8 @@ export function IssuesPage() {
       </section>
 
       {isInitialLoading ? (
-        <div className="d-flex flex-column gap-3" aria-busy="true" aria-label="Loading issues">
-          <IssueCardSkeleton />
-          <IssueCardSkeleton />
-          <IssueCardSkeleton />
+        <div className="aic-row-list" aria-busy="true" aria-label="Loading issues">
+          <RowSkeleton rows={4} short />
         </div>
       ) : null}
 
@@ -190,9 +190,11 @@ export function IssuesPage() {
 
       {issues.length > 0 ? (
         <div className="d-flex flex-column gap-3" aria-label="Issue list">
-          {issues.map((issue) => (
-            <IssueSummaryCard key={issue.id} issue={issue} />
-          ))}
+          <div className="aic-row-list">
+            {issues.map((issue) => (
+              <IssueRow key={issue.id} issue={issue} preferredTagIds={filterTag} />
+            ))}
+          </div>
 
           {nextPageFailed ? (
             <ErrorAlert

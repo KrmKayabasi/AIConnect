@@ -96,7 +96,7 @@ export function WhoToFollowWidget({
 
       <ul className="aic-user-list">
         {users.map((member) => (
-          <UserRow key={member.id} user={member} compare />
+          <UserRow key={member.id} user={member} />
         ))}
       </ul>
       {!expandable ? (

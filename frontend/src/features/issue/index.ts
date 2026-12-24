@@ -1,5 +1,6 @@
 export { useIssues } from './hooks/issueQueries';
-export { IssueCounts } from './components/IssueCounts';
+export { IssueRow } from './components/IssueRow';
+export type { IssueRowProps } from './components/IssueRow';
 export { issueListFilterPath, issuePath } from './utils/issueFormat';
 export { getIssue } from './api/issueApi';
 export { IssuesPage } from './pages/IssuesPage';

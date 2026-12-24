@@ -1,4 +1,3 @@
-import type { InterestTag } from '@/types/account';
 import { SectionArt } from '@/components/motion/SectionArt';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -9,11 +8,11 @@ import {
 } from '@/config/recommendations';
 import { InterestPicker, useAuth, useProfile } from '@features/account';
 import { NewCommunitiesWidget } from '@features/community';
-import { issueListFilterPath } from '@features/issue';
+import { IssueRow, issueListFilterPath } from '@features/issue';
 import type { ArticleRecommendation, IssueRecommendation } from '@/types/recommendation';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { flattenPages } from '@shared/utils/pages';
-import { ArticleRow, ExploreSection, IssueRow, LeadArticle } from '../components/ExploreItems';
+import { ArticleRow, ExploreSection, LeadArticle } from '../components/ExploreItems';
 import { InterestPanel } from '../components/InterestPanel';
 import { WhoToFollowWidget } from '../components/WhoToFollowWidget';
 import { useInfiniteContentRecommendations } from '../hooks/recommendationQueries';
@@ -31,7 +30,6 @@ export function RecommendationsPage() {
   const { isAuthenticated, user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const isDesktop = useMediaQuery('(min-width: 1200px)');
-  const [preview, previewTag] = useState<InterestTag>();
   const [editing, setEditing] = useState(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -62,7 +60,6 @@ export function RecommendationsPage() {
   const selectTag = (id: string | null) => setSearchParams(id ? { tag: id } : {});
   const closePicker = () => {
     setEditing(false);
-    previewTag(undefined);
     titleRef.current?.focus();
   };
 
@@ -144,7 +141,7 @@ export function RecommendationsPage() {
           linkLabel={isDesktop ? 'All open issues' : 'See all'}
         >
           {openIssues.map((item) => (
-            <IssueRow key={item.id} item={item} interestIds={interestIds} />
+            <IssueRow key={item.id} issue={item} preferredTagIds={interestIds} headingLevel="h3" />
           ))}
         </ExploreSection>
       ) : null}
@@ -160,7 +157,12 @@ export function RecommendationsPage() {
             item.type === 'article' ? (
               <ArticleRow key={item.id} item={item} interestIds={interestIds} />
             ) : (
-              <IssueRow key={item.id} item={item} interestIds={interestIds} />
+              <IssueRow
+                key={item.id}
+                issue={item}
+                preferredTagIds={interestIds}
+                headingLevel="h3"
+              />
             ),
           )}
         </ExploreSection>
@@ -202,7 +204,6 @@ export function RecommendationsPage() {
 
         {showPicker && user && interests ? (
           <InterestPicker
-            onExplore={previewTag}
             username={user.username}
             interests={interests}
             onSaved={closePicker}
@@ -210,9 +211,7 @@ export function RecommendationsPage() {
           />
         ) : null}
 
-        {preview ? (
-          <InterestPanel tag={preview} />
-        ) : resolvingTag ? (
+        {resolvingTag ? (
           <div aria-busy="true" aria-label="Loading recommendations">
             <RowSkeleton rows={4} />
           </div>
