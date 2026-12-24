@@ -21,12 +21,30 @@ export async function signUpViaUi(page: Page, creds: Credentials): Promise<void>
   await expect(page.getByText('Account created successfully.')).toBeVisible();
 }
 
-/** Sign in through the /login form (FR-02). Lands on the authenticated home feed. */
-export async function logInViaUi(page: Page, identifier: string, password: string): Promise<void> {
+async function submitLoginForm(page: Page, identifier: string, password: string): Promise<void> {
   await page.goto('/login');
   await page.locator('#login-identifier').fill(identifier);
   await page.locator('#login-password').fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
+}
+
+/**
+ * The first sign-in after `signUpViaUi`: the welcome screen, then the home tour, which is
+ * skipped. Accounts registered over the API never see either. Lands on the home feed.
+ */
+export async function firstLogInViaUi(page: Page, creds: Credentials): Promise<void> {
+  await submitLoginForm(page, creds.username, creds.password);
+  await expect(page).toHaveURL(/\/welcome\?tour=1$/);
+  await page.getByRole('link', { name: 'Start Connect' }).click();
+  const tour = page.getByRole('dialog', { name: 'Home tour' });
+  await tour.getByRole('button', { name: 'Skip tour' }).click();
+  await expect(tour).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
+}
+
+/** Sign in through the /login form (FR-02). Lands on the authenticated home feed. */
+export async function logInViaUi(page: Page, identifier: string, password: string): Promise<void> {
+  await submitLoginForm(page, identifier, password);
   // The authenticated app shell shows the account menu (Log out lives inside it).
   await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
 }

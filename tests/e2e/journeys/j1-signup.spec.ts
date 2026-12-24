@@ -2,18 +2,18 @@
  * J1 — register → sign in → home feed → sign out (WBS-12.2b).
  *
  * The happy-path identity loop: a brand-new member creates an account, signs in,
- * reaches the authenticated home feed, and signs back out. Exercises FR-01, FR-02
+ * goes through the welcome screen to the home feed, and signs back out. Exercises FR-01, FR-02
  * and the session lifecycle.
  */
 import { test, expect, newCredentials } from '../fixtures/api';
-import { signUpViaUi, logInViaUi, logOutViaUi } from '../fixtures/ui';
+import { signUpViaUi, firstLogInViaUi, logOutViaUi } from '../fixtures/ui';
 
 test.describe('J1 — sign-up journey', { tag: '@core' }, () => {
   test('a new member registers, signs in, reaches the feed, and signs out', async ({ page }) => {
     const creds = newCredentials('j1');
 
     await signUpViaUi(page, creds);
-    await logInViaUi(page, creds.username, creds.password);
+    await firstLogInViaUi(page, creds);
 
     // On the home feed, the authenticated shell offers the Post action: the side nav's
     // "Create a post" on desktop, the floating "Create" button at 375px.

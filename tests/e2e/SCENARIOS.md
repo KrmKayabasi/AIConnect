@@ -84,7 +84,7 @@ journey. They are recorded here so the scoping is deliberate and visible.
 | # | Step | Expected state / message |
 | - | ---- | ------------------------ |
 | 1 | Open `/register`, fill username, e-mail, password, confirm password; submit **Create account**. | Redirect to `/login`; banner **"Account created successfully."** (FR-01). |
-| 2 | On `/login`, fill identifier + password; submit **Log in**. | Authenticated app shell: **Log out** is visible; lands on the home feed (FR-02). |
+| 2 | On `/login`, fill identifier + password; submit **Log in**. On the welcome screen choose **Start Connect**, then **Skip tour**. | A new member's first sign-in opens `/welcome?tour=1`; the app then lands on the home feed with the account menu visible (FR-02). |
 | 3 | Click **Log out**. | Returns to `/login`; **Log in** is visible and **Log out** is gone (FR-04). |
 
 ---
