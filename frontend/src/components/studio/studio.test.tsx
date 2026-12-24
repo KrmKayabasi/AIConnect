@@ -1,11 +1,11 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { StudioProvider } from './StudioProvider';
 import { HomeVista } from './HomeVista';
 import { SaveButton } from './SaveButton';
-import { loadEntries, Studio } from './studio';
-import { useContext } from 'react';
+import type { Entry } from './studio';
 
 beforeEach(() => {
   // jsdom doesn't emulate the browser's top layer.
@@ -27,86 +27,133 @@ afterEach(() => {
   vi.useRealTimers();
   localStorage.clear();
 });
-function app(userId?: string) {
+
+/** A small server: one newest-first list per signed-in user, paged two at a time. */
+let lists: Record<string, Entry[]>;
+let user: string;
+let failWrites: boolean;
+const json = (body: unknown, status = 200) =>
+  new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+function serve(input: RequestInfo | URL, init?: RequestInit) {
+  const url = new URL(String(input), 'http://localhost');
+  const list = (lists[user] ??= []);
+  const method = init?.method ?? 'GET';
+  if (method === 'GET') {
+    const start = Number(url.searchParams.get('cursor') ?? 0);
+    return json({
+      items: list.slice(start, start + 2),
+      next_cursor: start + 2 < list.length ? String(start + 2) : null,
+    });
+  }
+  if (failWrites) return json({ code: 'service_unavailable', detail: 'Down' }, 503);
+  const [kind, id] = url.pathname.split('/').slice(-2) as [Entry['kind'], string];
+  if (id === 'gone') return json({ code: 'not_found', detail: 'Post not found.' }, 404);
+  const others = list.filter((item) => item.kind !== kind || item.id !== id);
+  lists[user] = method === 'PUT' ? [{ kind, id }, ...others] : others;
+  return method === 'PUT' ? json({ kind, id }, 201) : json(null, 204);
+}
+beforeEach(() => {
+  lists = {};
+  user = 'first';
+  failWrites = false;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => Promise.resolve(serve(input, init))),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function app(client: QueryClient, userId?: string) {
   return (
-    <MemoryRouter>
-      <StudioProvider userId={userId}>
-        <SaveButton kind="article" id="a1" />
-        <SaveButton kind="issue" id="a1" />
-        <input aria-label="Search" />
-      </StudioProvider>
-    </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <StudioProvider userId={userId}>
+          <SaveButton kind="article" id="a1" />
+          <SaveButton kind="issue" id="a1" />
+          <input aria-label="Search" />
+        </StudioProvider>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const button = (name: string) => screen.getByRole('button', { name });
 const click = (name: string) => fireEvent.click(button(name));
+const pressed = (name: string, value: boolean) =>
+  waitFor(() => expect(button(name)).toHaveAttribute('aria-pressed', String(value)));
 
-it('preserves the shell across sign-in and isolates private lists on account changes', () => {
-  const { rerender } = render(app());
+it('preserves the shell across sign-in and isolates private lists on account changes', async () => {
+  const client = newClient();
+  const { rerender } = render(app(client));
   const input = screen.getByLabelText('Search');
   fireEvent.change(input, { target: { value: 'models' } });
   expect(screen.queryByRole('button', { name: 'Save article' })).toBeNull();
-  rerender(app('first'));
+  expect(fetch).not.toHaveBeenCalled();
+  rerender(app(client, 'first'));
   expect(screen.getByLabelText('Search')).toHaveValue('models');
   click('Save article');
-  expect(button('Save issue')).toHaveAttribute('aria-pressed', 'false');
-  expect(localStorage.getItem('aic.saved.first')).toBe(
-    JSON.stringify([{ kind: 'article', id: 'a1' }]),
-  );
-  rerender(app('second'));
+  await pressed('Save article', true);
+  await pressed('Save issue', false);
+  await waitFor(() => expect(lists.first).toEqual([{ kind: 'article', id: 'a1' }]));
+  expect(localStorage).toHaveLength(0);
+
+  user = 'second';
+  rerender(app(client, 'second'));
   expect(button('Save article')).toHaveAttribute('aria-pressed', 'false');
-  rerender(app('first'));
-  expect(button('Save article')).toHaveAttribute('aria-pressed', 'true');
-  click('Save article');
-  click('Undo');
-  expect(button('Save article')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByText('Saved')).toBeNull();
 });
-it('restores the original position and reading progress when undoing a removal', () => {
-  function MarkRead() {
-    const studio = useContext(Studio)!;
-    return <button onClick={() => studio.markRead({ kind: 'issue', id: 'a1' })}>Read issue</button>;
-  }
-  render(
-    <MemoryRouter>
-      <StudioProvider userId="orbit">
-        <SaveButton kind="article" id="a1" />
-        <SaveButton kind="issue" id="a1" />
-        <MarkRead />
-      </StudioProvider>
-    </MemoryRouter>,
-  );
-  click('Save issue');
-  click('Read issue');
-  click('Save article');
-  click('Save issue');
-  const getSaved = () => loadEntries(localStorage.getItem('aic.saved.orbit'));
-  expect(getSaved()).toEqual([{ kind: 'article', id: 'a1' }]);
-  click('Undo');
-  expect(getSaved()).toEqual([
+
+it('reads every page of the list, removes an item and undoes it', async () => {
+  lists.first = [
+    { kind: 'post', id: 'p1' },
+    { kind: 'post', id: 'p2' },
     { kind: 'article', id: 'a1' },
-    { kind: 'issue', id: 'a1', read: true },
-  ]);
+  ];
+  render(app(newClient(), 'first'));
+  await pressed('Save article', true);
+  click('Save article');
+  await pressed('Save article', false);
+  await waitFor(() => expect(lists.first).toHaveLength(2));
+  click('Undo');
+  await pressed('Save article', true);
+  await waitFor(() => expect(lists.first[0]).toEqual({ kind: 'article', id: 'a1' }));
 });
-it('survives corrupt data, ignores invalid paths and synchronizes another tab', () => {
-  expect(loadEntries('{bad')).toEqual([]);
-  expect(loadEntries('[{"kind":"post","id":"../evil"},{"kind":"bad","id":"a1"}]')).toEqual([]);
-  render(app('first'));
-  fireEvent(
-    window,
-    new StorageEvent('storage', {
-      key: 'aic.saved.first',
-      newValue: '[{"kind":"issue","id":"a1"}]',
-    }),
-  );
-  expect(button('Save issue')).toHaveAttribute('aria-pressed', 'true');
-});
-it('reports a session-only bookmark when storage is denied', () => {
-  render(app('private'));
-  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-    throw new Error('unavailable');
-  });
+
+it('takes a failed save back, says so and offers another try', async () => {
+  render(app(newClient(), 'first'));
+  failWrites = true;
   click('Save issue');
-  expect(screen.getByText('Saved in this tab only')).toBeVisible();
+  expect(await screen.findByText('Couldn’t save this issue')).toBeVisible();
+  await pressed('Save issue', false);
+  failWrites = false;
+  click('Try again');
+  await pressed('Save issue', true);
+  await waitFor(() => expect(lists.first).toEqual([{ kind: 'issue', id: 'a1' }]));
+});
+
+it('moves a list from this browser to the account once, in the same order', async () => {
+  const key = 'aic.saved.first';
+  const local = [
+    { kind: 'article', id: 'a1' },
+    { kind: 'post', id: 'gone' },
+    { kind: 'issue', id: 'a1' },
+  ];
+  localStorage.setItem(key, JSON.stringify(local));
+  failWrites = true;
+  const { unmount } = render(app(newClient(), 'first'));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+  expect(localStorage.getItem(key)).not.toBeNull();
+  unmount();
+
+  failWrites = false;
+  render(app(newClient(), 'first'));
+  await pressed('Save issue', true);
+  await pressed('Save article', true);
+  expect(lists.first).toEqual([local[0], local[2]]);
+  expect(localStorage.getItem(key)).toBeNull();
 });
 
 it('rotates the scenery at five seconds without manual controls', () => {

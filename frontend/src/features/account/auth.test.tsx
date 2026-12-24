@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
@@ -52,26 +52,39 @@ function getHeader(init: RequestInit | undefined, name: string): string | null {
   return new Headers(init.headers).get(name);
 }
 
+/** The layout loads the member's saved items, so it needs a query client. */
+function WithQueries({ children }: { children: ReactNode }) {
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
 function TestAppShell({ initialEntries }: { initialEntries: string[] }) {
   return (
-    <AuthProvider>
-      <MemoryRouter initialEntries={initialEntries}>
-        <Routes>
-          <Route element={<MainLayout />}>
-            <Route path="/" element={<HomeProbe />} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route element={<ProtectedRoute />}>
-              <Route
-                path="/settings"
-                element={<ProtectedProbe label="Protected settings page" />}
-              />
-              <Route path="/profile" element={<ProtectedProbe label="Protected profile page" />} />
+    <WithQueries>
+      <AuthProvider>
+        <MemoryRouter initialEntries={initialEntries}>
+          <Routes>
+            <Route element={<MainLayout />}>
+              <Route path="/" element={<HomeProbe />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route element={<ProtectedRoute />}>
+                <Route
+                  path="/settings"
+                  element={<ProtectedProbe label="Protected settings page" />}
+                />
+                <Route
+                  path="/profile"
+                  element={<ProtectedProbe label="Protected profile page" />}
+                />
+              </Route>
             </Route>
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </AuthProvider>
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </WithQueries>
   );
 }
 
@@ -786,15 +799,17 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     }
 
     render(
-      <AuthProvider>
-        <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route element={<MainLayout />}>
-              <Route path="/" element={<BootRaceProbe />} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </AuthProvider>,
+      <WithQueries>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <Routes>
+              <Route element={<MainLayout />}>
+                <Route path="/" element={<BootRaceProbe />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </WithQueries>,
     );
 
     await waitFor(() => {
@@ -859,16 +874,18 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     }
 
     render(
-      <AuthProvider onSessionExpired={onSessionExpired}>
-        <MemoryRouter initialEntries={['/']}>
-          <Routes>
-            <Route element={<MainLayout />}>
-              <Route path="/" element={<RapidLogoutProbe />} />
-              <Route path="/login" element={<LoginPage />} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </AuthProvider>,
+      <WithQueries>
+        <AuthProvider onSessionExpired={onSessionExpired}>
+          <MemoryRouter initialEntries={['/']}>
+            <Routes>
+              <Route element={<MainLayout />}>
+                <Route path="/" element={<RapidLogoutProbe />} />
+                <Route path="/login" element={<LoginPage />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </WithQueries>,
     );
 
     await screen.findByRole('button', { name: /^Account menu\b/ });
@@ -1316,9 +1333,11 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     );
 
     render(
-      <AuthProvider>
-        <RouterProvider router={router1} />
-      </AuthProvider>,
+      <WithQueries>
+        <AuthProvider>
+          <RouterProvider router={router1} />
+        </AuthProvider>
+      </WithQueries>,
     );
 
     await waitFor(() => {
@@ -1746,7 +1765,7 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       await router2.navigate('/posts/new');
     });
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Create post' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'New post' })).toBeInTheDocument();
       expect(mainImageSources()).toEqual(['https://cdn.example.com/kerem.png']);
     });
 

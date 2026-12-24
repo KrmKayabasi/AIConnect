@@ -1,5 +1,4 @@
 import { consumeFirstVisit } from '../firstVisit';
-import { takePilot } from '@/components/motion/journeys';
 import { LoginRejected } from '@/components/motion/authReaction';
 import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -184,13 +183,11 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     };
 
     try {
-      const flight = redirectTarget === '/' ? takePilot() : undefined;
       const member = await (onSubmitLogin ?? login)(payload);
       const firstVisit = member && consumeFirstVisit(member.id);
       setLatchedAuthExpired(false);
       clearSessionExpired();
       navigate(firstVisit ? '/welcome?tour=1' : redirectTarget, { replace: true });
-      if (!firstVisit) flight?.();
     } catch (error) {
       const parsed = parseAccountApiError(error);
       const nextFieldErrors: LoginFieldErrors = {};

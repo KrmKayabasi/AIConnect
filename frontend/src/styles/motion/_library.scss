@@ -1,36 +1,13 @@
 .studio-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.25rem 1rem;
 }
 .save-item {
   margin-left: auto;
   position: relative;
   z-index: 2;
-  color: var(--aic-muted);
-  &[aria-pressed='true'] svg {
-    animation: pin-drop 0.38s var(--spring);
-  }
-  &[aria-pressed='true']::after {
-    content: '';
-    position: absolute;
-    inset: 6px;
-    pointer-events: none;
-    border-radius: 50%;
-    border: 2px solid currentColor;
-    animation: pin-ring 0.5s ease-out forwards;
-  }
-}
-@keyframes pin-drop {
-  from {
-    transform: translateY(-5px) rotate(-22deg) scale(0.65);
-  }
-}
-@keyframes pin-ring {
-  to {
-    opacity: 0;
-    transform: scale(1.8);
-  }
 }
 .saved-toast {
   position: fixed;
@@ -88,27 +65,6 @@
     font-size: 4.5rem;
   }
 }
-.library-banner progress {
-  display: block;
-  margin-top: 0.75rem;
-  width: min(15rem, 100%);
-  height: 0.44rem;
-  border-radius: 1rem;
-  overflow: hidden;
-  appearance: none;
-  background: var(--aic-wash);
-  border: none;
-  &::-webkit-progress-bar {
-    background: var(--aic-wash);
-  }
-  &::-webkit-progress-value {
-    background: linear-gradient(90deg, #5a44ff, #27bfc8);
-    transition: width 0.5s;
-  }
-  &::-moz-progress-bar {
-    background: #4355ed;
-  }
-}
 .shelf {
   display: flex;
   flex-wrap: wrap;
@@ -121,8 +77,7 @@
 .shelf-tools {
   display: flex;
   gap: 0.45rem;
-  button,
-  select {
+  button {
     padding: 0.5rem 0.7rem;
     border-radius: 1.6rem;
     font-weight: 550;
@@ -169,33 +124,36 @@
   display: flex;
   gap: 0.4rem;
   width: min(100%, 22rem);
-  min-height: 4.6rem;
+  // Every ribbon is the same size; the closed ones are tucked behind the rail, so nothing is
+  // stretched and the text stays true.
+  clip-path: inset(0 -1rem -1rem);
   button {
     @include bookmark;
     border: none;
     flex: 1;
-    padding: 0.55rem 0 1rem;
+    padding: 1.35rem 0 1.25rem;
+    line-height: 1.35;
     text-transform: capitalize;
     font-weight: 620;
     font-size: 0.82rem;
-    transform: scaleY(0.88);
+    transform: translateY(-0.75rem);
     transition:
-      transform 0.4s var(--spring),
+      transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
       opacity 0.3s;
     span {
       display: block;
       font-size: 0.76rem;
       opacity: 0.92;
     }
-    &[aria-pressed='true'] {
-      transform: scaleY(1.1);
+    &[aria-pressed='true'],
+    &:focus-visible {
+      transform: none;
     }
     &:not([aria-pressed='true']) {
       opacity: 0.82;
     }
     &:hover {
       opacity: 1;
-      transform: scaleY(1.05) rotate(-3deg);
     }
     &:focus-visible {
       outline: 2px solid white;
@@ -219,15 +177,9 @@
     border-radius: 0.4rem 1.2rem 1.2rem 0.4rem;
     box-shadow:
       0 1px var(--aic-line),
-      0 4px var(--aic-bg),
-      0 5px var(--aic-line),
       var(--lift);
     border-inline-start: 0.2rem solid color-mix(in srgb, var(--ribbon) 52%, var(--aic-bg));
     animation: arrive 0.3s ease-out;
-    transition: transform 0.35s var(--spring);
-    &:hover {
-      transform: translateY(-2px);
-    }
     div {
       flex: 1;
       min-width: 0;
@@ -262,13 +214,6 @@
       border: 0;
       padding: 0;
     }
-    &:hover .library-icon {
-      transform: rotate(-5deg) scaleY(1.12);
-    }
-    &[data-read='true'] .library-icon {
-      filter: saturate(0.38);
-      transform: scaleY(0.82);
-    }
   }
   .library-icon {
     @include bookmark;
@@ -280,24 +225,6 @@
     height: 4.5rem;
     padding-bottom: 0.7rem;
     transition: transform 0.38s var(--spring);
-  }
-  .read-switch {
-    display: grid;
-    place-items: center;
-    width: 2.16rem;
-    height: 2.16rem;
-    background: transparent;
-    border: 1px solid var(--aic-line);
-    border-radius: 50%;
-    color: var(--aic-muted);
-    &:hover {
-      background: var(--aic-wash);
-    }
-    &[aria-pressed='true'] {
-      color: white;
-      background: #08736a;
-      animation: pin-drop 0.4s var(--spring);
-    }
   }
 }
 @media (max-width: 767.98px) {
@@ -329,94 +256,12 @@
     font-size: 0.92rem;
   }
 }
-.reader-open {
-  margin-left: auto;
-}
-.reader-room.studio-dialog {
-  width: 52rem;
-  .studio-close {
-    top: 0.7rem;
-  }
-}
-.reader-options {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.65rem 1rem;
-  button {
-    min-width: 2.25rem;
-    height: 2.25rem;
-    background: transparent;
-    color: var(--aic-text);
-    border: none;
-    border-radius: 1rem;
-    font-weight: 600;
-    &:last-child {
-      font-family: Georgia, serif;
-      padding: 0 0.85rem;
-    }
-    &:hover,
-    &[aria-pressed='true'] {
-      background: var(--aic-accent-soft);
-      color: var(--aic-accent-on-soft);
-    }
-    &:disabled {
-      opacity: 0.45;
-    }
-  }
-}
-.reader-scroll {
-  max-height: calc(90dvh - 3.65rem);
-  overflow: auto;
-  overscroll-behavior: contain;
-  &:focus-visible {
-    outline-offset: -3px;
-  }
-  &::before {
-    content: '';
-    display: block;
-    position: sticky;
-    z-index: 1;
-    top: 0;
-    height: 3px;
-    background: linear-gradient(90deg, #8c70ff, #4277ff, #42ebd5);
-    transform: scaleX(var(--read, 0));
-    transform-origin: left;
-  }
-  .reader-horizon {
-    aspect-ratio: 3.125;
-    margin-top: -3px;
-  }
-  article {
-    margin: auto;
-    padding: 2.5rem clamp(1.2rem, 6vw, 5rem) 4rem;
-    overflow-wrap: anywhere;
-    &.is-serif {
-      font-family: Georgia, 'Times New Roman', serif;
-    }
-    > p {
-      margin: 1rem 0 2.25rem;
-      color: var(--aic-muted);
-      font-size: 0.88rem;
-      font-family: var(--bs-body-font-family);
-    }
-    h1 {
-      font-size: 2em;
-      letter-spacing: -0.035em;
-      font-weight: 700;
-    }
-    .aic-markdown {
-      font: inherit;
-      line-height: 1.8;
-    }
-  }
-}
 @media (max-width: 767.98px) {
   .saved-toast {
     bottom: calc(5rem + env(safe-area-inset-bottom));
   }
-  .studio-actions .aic-action-bar {
-    gap: 0.55rem;
+  .studio-actions {
+    column-gap: 0.25rem;
   }
   .library-banner .home-art {
     width: 4rem;

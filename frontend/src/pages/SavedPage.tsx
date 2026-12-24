@@ -1,8 +1,8 @@
 import { Landscape } from '@/components/studio/Landscape';
-import { useContext, useState, type CSSProperties } from 'react';
+import { useContext, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArticleIcon, IssueIcon, TextIcon, CheckIcon, isAllowedImageUrl } from '@/components/ui';
+import { ArticleIcon, IssueIcon, TextIcon, Select, isAllowedImageUrl } from '@/components/ui';
 import { SectionArt } from '@/components/motion/SectionArt';
 import { Studio, sceneFor, type Kind, type Entry } from '@/components/studio/studio';
 import { SaveButton } from '@/components/studio/SaveButton';
@@ -14,8 +14,7 @@ const kinds = { article: ArticleIcon, issue: IssueIcon, post: TextIcon };
 const filters = ['all', 'post', 'article', 'issue'] as const;
 const pageSize = 8;
 
-function SavedItem({ kind, id, read, shelf }: Entry & { shelf: boolean }) {
-  const { markRead } = useContext(Studio)!;
+function SavedItem({ kind, id, shelf }: Entry & { shelf: boolean }) {
   const Icon = kinds[kind];
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['saved', kind, id],
@@ -31,12 +30,7 @@ function SavedItem({ kind, id, read, shelf }: Entry & { shelf: boolean }) {
       data.media?.[0]?.url ?? /!\[[^\]]*\]\((https?:\/\/[^\s)]+)/.exec(data.body_md)?.[1];
     return (
       <li className="volume">
-        <Link
-          className="binding"
-          to={'/articles/' + id}
-          title={data.title}
-          style={{ '--ribbon': read ? '26%' : '46%' } as CSSProperties}
-        >
+        <Link className="binding" to={'/articles/' + id} title={data.title}>
           <div aria-hidden="true">
             <Landscape scene={sceneFor(id)} />
             {image && isAllowedImageUrl(image) && (
@@ -52,23 +46,13 @@ function SavedItem({ kind, id, read, shelf }: Entry & { shelf: boolean }) {
           <small>{data.author.display_name || data.author.username}</small>
         </Link>
         <div>
-          <button
-            className="read-switch"
-            type="button"
-            aria-label="Read article"
-            aria-pressed={!!read}
-            onClick={() => markRead({ kind, id })}
-          >
-            <CheckIcon />
-          </button>
-          <span>{read ? 'Read' : 'New'}</span>
           <SaveButton kind={kind} id={id} />
         </div>
       </li>
     );
   }
   return (
-    <li className={'page-slip slip-' + kind} data-read={Boolean(read)}>
+    <li className={'page-slip slip-' + kind}>
       <span className={'library-icon is-' + kind}>
         <Icon size={22} />
       </span>
@@ -94,47 +78,26 @@ function SavedItem({ kind, id, read, shelf }: Entry & { shelf: boolean }) {
           </Link>
         )}
       </div>
-      <button
-        className="read-switch"
-        type="button"
-        aria-pressed={!!read}
-        onClick={() => markRead({ kind, id })}
-        aria-label={'Read ' + kind}
-        title={read ? 'Mark unread' : 'Mark as read'}
-      >
-        <CheckIcon />
-      </button>
       <SaveButton kind={kind} id={id} />
     </li>
   );
 }
 
 export function SavedPage() {
-  const { saved } = useContext(Studio)!;
+  const { saved, isPending, isError, reload } = useContext(Studio)!;
   const [books, setBooks] = useState(false);
   const [filter, setFilter] = useState<Kind | 'all'>('all');
   const [limit, setLimit] = useState(pageSize);
-  const [unread, setUnread] = useState(false);
   const [oldest, setOldest] = useState(false);
   const shelf = books && filter === 'article';
-  const completed = saved.filter((item) => item.read).length;
-  const items = saved.filter(
-    (item) => (filter === 'all' || item.kind === filter) && (!unread || !item.read),
-  );
+  const items = saved.filter((item) => filter === 'all' || item.kind === filter);
   if (oldest) items.reverse();
   return (
     <section className="library-page">
       <header className="library-banner aic-page-header section-mast">
         <div>
           <h1 className="aic-page-title">Saved</h1>
-          <p>
-            {saved.length
-              ? completed + ' of ' + saved.length + ' read on this device'
-              : 'Your reading list on this device.'}
-          </p>
-          {saved.length > 0 && (
-            <progress value={completed} max={saved.length} aria-label="Reading progress" />
-          )}
+          <p>Your reading list, on every device you sign in to.</p>
         </div>
         <SectionArt model="pilot" />
       </header>
@@ -172,39 +135,42 @@ export function SavedPage() {
               {shelf ? 'List view' : 'Bookshelf'}
             </button>
           )}
-          <button
-            type="button"
-            aria-pressed={unread}
-            onClick={() => {
-              setUnread(!unread);
-              setLimit(pageSize);
-            }}
-          >
-            Unread only
-          </button>
-          <select
+          <Select
             aria-label="Sort bookmarks"
             value={oldest ? 'old' : 'new'}
             onChange={(e) => setOldest(e.target.value === 'old')}
           >
             <option value="new">Newest saved</option>
             <option value="old">Oldest saved</option>
-          </select>
+          </Select>
         </div>
       </div>
-      {items.length ? (
+      {isPending ? (
+        <ul className="library-list" aria-busy="true" aria-label="Loading saved items">
+          {[0, 1, 2].map((n) => (
+            <li key={n} className="page-slip">
+              <span className="aic-skeleton aic-row-skeleton-tile" />
+              <div>
+                <span className="aic-skeleton" style={{ width: '30%' }} />
+                <span className="aic-skeleton" style={{ width: '65%' }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : isError ? (
+        <div className="library-empty" role="alert">
+          <h2>Your saved items didn’t load</h2>
+          <p>They are safe. Check your connection and try again.</p>
+          <button type="button" className="btn btn-primary" onClick={reload}>
+            Try again
+          </button>
+        </div>
+      ) : items.length ? (
         <ul className={shelf ? 'bookcase' : 'library-list'}>
           {items.slice(0, limit).map((item) => (
             <SavedItem shelf={shelf} key={item.kind + item.id} {...item} />
           ))}
         </ul>
-      ) : unread && saved.length ? (
-        <div className="library-empty">
-          <h2>You’re all caught up</h2>
-          <button className="btn btn-primary" onClick={() => setUnread(false)}>
-            Show read items
-          </button>
-        </div>
       ) : (
         <div className="library-empty">
           <h2>{filter === 'all' ? 'Start your reading list' : 'No saved ' + filter + 's yet'}</h2>

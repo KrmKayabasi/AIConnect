@@ -524,17 +524,6 @@ export function mountRobot(
     y = MathUtils.clamp((e.clientY - rect.top - rect.height / 2) / rect.height, -1, 1);
     hover = Math.hypot(x, y) < 0.31;
   }
-  function portrait(event: Event) {
-    const image = (event as CustomEvent<HTMLCanvasElement>).detail;
-    image.width = canvas.width;
-    image.height = canvas.height;
-    display.draw(1, 0, 0, true, true);
-    renderer.render(scene, camera);
-    image.getContext('2d')?.drawImage(canvas, 0, 0);
-    image.dataset.ready = 'true';
-    invalidate();
-  }
-  canvas.addEventListener('pilot-portrait', portrait);
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   window.addEventListener('pointermove', look);
@@ -562,7 +551,6 @@ export function mountRobot(
     },
     dispose() {
       cancelAnimationFrame(frame);
-      canvas.removeEventListener('pilot-portrait', portrait);
       observer.disconnect();
       window.removeEventListener('pointermove', look);
       document.removeEventListener('visibilitychange', invalidate);
