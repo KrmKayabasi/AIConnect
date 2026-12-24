@@ -1446,6 +1446,15 @@
   align-items: flex-start;
 }
 
+// A file is held over a place that takes pictures.
+.aic-inline-composer.is-dragging,
+.aic-drop-zone.is-dragging,
+.aic-community-edit.is-dragging {
+  border-radius: var(--aic-radius-xl);
+  background-color: var(--aic-accent-soft);
+  box-shadow: 0 0 0 2px var(--aic-accent);
+}
+
 .aic-inline-composer-main {
   display: flex;
   flex: 1;

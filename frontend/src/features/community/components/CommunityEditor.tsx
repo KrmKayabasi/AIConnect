@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react';
 import { ImagePlusIcon } from '@/components/ui';
 import { ACCEPTED_IMAGE_INPUT, formatBytes, POST_LIMITS } from '@/config/posts';
+import { useFileDrop } from '@shared/hooks/useFileDrop';
 import { CommunityForm } from '../components';
 import { pathFor, write, type Community } from '../api/community';
 import { useCoverDraft } from '../hooks/useCoverDraft';
@@ -16,13 +17,18 @@ export function CommunityEditor({ community, onClose }: CommunityEditorProps) {
   const cover = useCoverDraft();
   const inputRef = useRef<HTMLInputElement>(null);
   const hintId = useId();
+  const drop = useFileDrop({ onFiles: ([file]) => cover.pick(file), pastePage: true });
 
   const url =
     cover.kind === 'saved' ? community.cover_image_url : (cover.preview ?? cover.media?.url);
   const hasCover = Boolean(url);
 
   return (
-    <section className="aic-community-edit" aria-label={`Edit ${community.name}`}>
+    <section
+      className={`aic-community-edit ${drop.dragging ? 'is-dragging' : ''}`.trim()}
+      aria-label={`Edit ${community.name}`}
+      {...drop.dropProps}
+    >
       <CommunityCover name={community.name} url={url} className="is-page" eager>
         <div className="aic-community-cover-actions">
           <button
@@ -67,6 +73,7 @@ export function CommunityEditor({ community, onClose }: CommunityEditorProps) {
       />
       <p id={hintId} className="aic-community-cover-hint">
         JPEG, PNG or WebP, up to {formatBytes(POST_LIMITS.imageMaxBytes)}. Wide pictures work best.
+        You can also drop or paste one here.
       </p>
       {cover.error ? (
         <p className="aic-community-cover-error" role="alert">

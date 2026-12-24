@@ -11,6 +11,7 @@ import {
 } from '@/components/ui';
 import { getAccessToken } from '@shared/api/client';
 import { isAbortError } from '@shared/api/upload';
+import { useFileDrop } from '@shared/hooks/useFileDrop';
 import { useLeaveGuard } from '@shared/hooks/useLeaveGuard';
 import { focusFirstInvalidField } from '@shared/utils/navigation';
 import {
@@ -211,9 +212,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
     void queryClient.invalidateQueries({ queryKey: ['users'] });
   };
 
-  const handleAvatarFileChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
-    event.target.value = '';
+  const pickAvatar = (file: File | undefined) => {
     if (!file || avatarBusy || isSubmitting) {
       return;
     }
@@ -233,6 +232,17 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
     setAvatarError(null);
     setAvatarNotice(null);
   };
+
+  const handleAvatarFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    pickAvatar(file);
+  };
+  const avatarDrop = useFileDrop({
+    onFiles: ([file]) => pickAvatar(file),
+    disabled: avatarBusy || isSubmitting,
+    pastePage: true,
+  });
 
   const handleCancelAvatarUpload = () => {
     ++submitSeqRef.current;
@@ -591,7 +601,10 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
 
       <div className="aic-card">
         <form ref={formRef} onSubmit={handleSubmit} noValidate aria-label="Edit profile form">
-          <div className="d-flex flex-wrap align-items-start gap-3 mb-4">
+          <div
+            className={`aic-drop-zone d-flex flex-wrap align-items-start gap-3 mb-4 ${avatarDrop.dragging ? 'is-dragging' : ''}`.trim()}
+            {...avatarDrop.dropProps}
+          >
             <Avatar
               name={displayName || user.username}
               src={displayedAvatarUrl}
@@ -606,7 +619,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 onChange={handleAvatarFileChange}
-                hint="Accepted formats: PNG, JPEG, or WebP (max 5 MB)."
+                hint="Accepted formats: PNG, JPEG, or WebP (max 5 MB). You can also drop or paste one."
                 error={avatarError}
                 wrapperClassName="mb-2"
                 disabled={avatarBusy || isSubmitting}
