@@ -213,8 +213,12 @@ shared public APIs used by profiles and the upcoming feed.
 
 **Post payloads and behavior**
 
-- `MediaResponse` contains `{id, kind, content_type, size_bytes, url}`; the signed
-  URL expires. Uploads initially have no `post_id`. A post may attach only the
+- `MediaResponse` contains `{id, kind, content_type, size_bytes, url, preview_url}`; the
+  signed URLs expire. They stay the same for half of their lifetime, so a browser can cache
+  the file. Every image is converted to WebP on upload, at most 2560 px on its longer side,
+  and the original is not kept; an animated WebP keeps only its first frame. `preview_url`
+  is a copy of at most 1280 px for cards and lists, and null for a smaller image or a
+  video. Uploads initially have no `post_id`. A post may attach only the
   caller's valid media; a file has one use: a post, an article, an issue or a community cover. Attachment order follows
   `media_ids`. A cleanup job can remove abandoned uploads without a user endpoint.
 - Creating a post requires nonblank text or an attachment. Attachments are images
@@ -506,13 +510,14 @@ content may leak through snippets or highlights.
 |---|---|---|---|---|---|---|
 | GET | `/search` | Member | `P`, nonblank `q` (at most `SEARCH_QUERY_MAX_LENGTH`, 200), `type?` (`post`, `article`, `issue`, `community`, `user`), `tag_id?` | **200** `Page[SearchHit]` | `validation_error` on `q` (blank or too long), `tag_id` (with `post`, `community` or `user`) or `page` (`page × size` above `SEARCH_MAX_RESULT_WINDOW`, 1000); `503 service_unavailable` while Elasticsearch is down | FR-51, FR-52 |
 
-`SearchHit` is `{type, id, title_or_excerpt, author?, username?, created_at,
+`SearchHit` is `{type, id, title_or_excerpt, author?, username?, status?, created_at,
 highlights}`. `title_or_excerpt` is the title of an article or issue, the name of a
 community, the display name of a user, or the first 200 characters of a post.
 `author` is the public summary `{id, username, display_name, avatar_url}` of a
 post's, article's or issue's author, and null for communities and users. `username`
 is set for user hits only, so the page can open `/u/:username`; the other types open
-by `id`. `highlights` is `[{field, segments: [{text, match}]}]`, one entry per
+by `id`. `status` is `open` or `closed` for issue hits and null for the others.
+`highlights` is `[{field, segments: [{text, match}]}]`, one entry per
 matched fragment, following [Rendering user text](#rendering-user-text-nfr-04).
 
 Results sort by relevance, then creation time descending, with ID as a

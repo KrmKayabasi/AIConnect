@@ -108,6 +108,9 @@
 .slip-post {
   --ribbon: #b24559;
 }
+.library-icon.is-closed {
+  --ribbon: #5c6272;
+}
 @mixin bookmark {
   color: #fff;
   background:

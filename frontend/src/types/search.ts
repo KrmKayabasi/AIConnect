@@ -1,4 +1,5 @@
 import type { SEARCH_TYPES } from '@/config/search';
+import type { IssueStatus } from './issue';
 
 /** One searchable entity type, as the `type` query parameter and `SearchHit.type` spell it. */
 export type SearchType = (typeof SEARCH_TYPES)[number];
@@ -23,13 +24,14 @@ export interface SearchAuthor {
   avatar_url: string | null;
 }
 
-/** One search result (FR-51). `username` is set for user hits only. */
+/** One search result (FR-51). `username` is set for user hits only, `status` for issues only. */
 export interface SearchHit {
   type: SearchType;
   id: string;
   title_or_excerpt: string;
   author: SearchAuthor | null;
   username: string | null;
+  status: IssueStatus | null;
   created_at: string;
   highlights: SearchHighlight[];
 }

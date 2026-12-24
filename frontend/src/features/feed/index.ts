@@ -43,5 +43,9 @@ export {
   uploadMedia,
 } from './api/feedApi';
 export { imageProblem, mediaImageUrls, validateMediaSelection } from './utils/mediaRules';
-export { invalidateCommunityPosts, removePostFromCaches } from './utils/cacheHelpers';
+export {
+  invalidateCommunityPosts,
+  invalidateHomeFeeds,
+  removePostFromCaches,
+} from './utils/cacheHelpers';
 export { formatPostAge } from './utils/postFormat';

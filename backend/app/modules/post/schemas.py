@@ -36,13 +36,18 @@ class FollowResponse(BaseModel):
 
 
 class MediaResponse(BaseModel):
-    """Public view of an uploaded object. Holds a time-limited URL, never the object key."""
+    """Public view of an uploaded object. Holds time-limited URLs, never an object key.
+
+    `preview_url` is a smaller copy for cards and lists; null when `url` is already small
+    enough, and for videos.
+    """
 
     id: uuid.UUID
     kind: str
     content_type: str
     size_bytes: int
     url: str
+    preview_url: str | None = None
 
 
 class PostCreate(BaseModel):

@@ -130,7 +130,10 @@ html:has(.pilot-guide[open][data-menu]) .aic-sidenav {
   }
   &[data-side='left']::before {
     left: 100%;
-    top: 50%;
+    top: var(--tip-y);
+  }
+  &[data-side='over']::before {
+    display: none;
   }
   &[data-side='above']::before {
     top: 100%;

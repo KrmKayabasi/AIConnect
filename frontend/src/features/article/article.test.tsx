@@ -732,7 +732,8 @@ describe('Articles & Taxonomy UI (WBS-6.2)', () => {
       expect(bodyInput).toHaveAccessibleDescription(/Body rejected by server/i);
       expect(topicSelect).toHaveAccessibleDescription(/Invalid topic selected/i);
       expect(tagSelect).toHaveAccessibleDescription(/Choose valid tags/i);
-      expect(titleInput).toHaveFocus();
+      // Focus moves in an effect, which can run just after the messages are on screen.
+      await waitFor(() => expect(titleInput).toHaveFocus());
 
       // Fix title and resubmit -> double-submit protection keeps 1 request in flight, then navigates without discard modal
       fireEvent.change(titleInput, { target: { value: 'Published article' } });

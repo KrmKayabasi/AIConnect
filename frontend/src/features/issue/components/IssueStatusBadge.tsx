@@ -1,4 +1,4 @@
-import { IssueIcon, LockIcon } from '@/components/ui';
+import { ClosedIssueIcon, IssueIcon } from '@/components/ui';
 import type { IssueStatus } from '@/types/issue';
 import { formatDay } from '@shared/utils/date';
 
@@ -12,7 +12,7 @@ export interface IssueStatusBadgeProps {
 /** Accessible Open / Closed status pill for issue lists and issue detail headers. */
 export function IssueStatusBadge({ status, detailed = false, closedAt }: IssueStatusBadgeProps) {
   const isOpen = status === 'open';
-  const Icon = isOpen ? IssueIcon : LockIcon;
+  const Icon = isOpen ? IssueIcon : ClosedIssueIcon;
   return (
     <span
       className={`aic-issue-status ${isOpen ? 'is-open' : 'is-closed'} ${detailed ? 'is-detailed' : ''}`.trim()}

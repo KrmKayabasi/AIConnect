@@ -141,10 +141,34 @@ class Client:
         self.session.close()
 
 
+def _png(width: int, height: int, rows: bytes, level: int = 1) -> bytes:
+    """An RGB PNG of the given rows, each starting with its filter byte."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows, level))
+        + chunk(b"IEND", b"")
+    )
+
+
 def max_size_image(size: int) -> bytes:
-    """`size` bytes that the upload check takes for a JPEG (it reads the magic bytes only)."""
-    header = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
-    return header + os.urandom(size - len(header) - 2) + b"\xff\xd9"
+    """A real PNG of `size` bytes: the server decodes an image to store it as WebP.
+
+    Noise does not compress, so the pixels fill the file; bytes after the end are ignored.
+    """
+    edge = math.isqrt(size // 3) - 16
+    png = _png(edge, edge, b"".join(b"\x00" + os.urandom(edge * 3) for _ in range(edge)))
+    return png + b"\x00" * (size - len(png))
 
 
 def max_size_video(size: int) -> bytes:
@@ -159,22 +183,7 @@ def small_png(width: int = 256, height: int = 256) -> bytes:
         b"\x00" + bytes(v for x in range(width) for v in (x % 256, y % 256, (x + y) % 256))
         for y in range(height)
     )
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return (
-            struct.pack(">I", len(data))
-            + kind
-            + data
-            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-        )
-
-    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(rows, 9))
-        + chunk(b"IEND", b"")
-    )
+    return _png(width, height, rows, level=9)
 
 
 def save(output: Path, name: str, result: dict[str, Any], table: str) -> None:
@@ -194,7 +203,7 @@ def seconds(value: float) -> str:
 def run_upload(args: argparse.Namespace) -> int:
     client = Client(args.host, MEMBERS["upload"])
     files = {
-        "image": ("max-size.jpg", max_size_image(args.image_bytes), "image/jpeg"),
+        "image": ("max-size.png", max_size_image(args.image_bytes), "image/png"),
         "video": ("max-size.mp4", max_size_video(args.video_bytes), "video/mp4"),
     }
     result: dict[str, Any] = {"test": "TS-75", "nfr": "NFR-11", "date": _now(), "kinds": {}}

@@ -120,6 +120,17 @@ def _downscale_high_bit_grayscale(
     return image
 
 
+def longest_edge(buffer: BinaryIO) -> int:
+    """Longer side in pixels of an image `normalize_image` produced; rewinds the buffer."""
+    buffer.seek(0)
+    image = Image.open(buffer)
+    try:
+        return max(image.size)
+    finally:
+        _close_image(image)
+        buffer.seek(0)
+
+
 def normalize_image(
     buffer: BinaryIO,
     *,

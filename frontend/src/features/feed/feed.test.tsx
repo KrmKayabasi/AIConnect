@@ -104,9 +104,14 @@ function stubApi(handler: FetchHandler) {
   return fetchMock;
 }
 
-function renderRoutes(routes: RouteObject[], initialEntries: string[]) {
+function renderRoutes(
+  routes: RouteObject[],
+  initialEntries: string[],
+  seed?: (client: QueryClient) => void,
+) {
   const router = createMemoryRouter(routes, { initialEntries });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  seed?.(queryClient);
   render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -498,6 +503,24 @@ describe('Post detail (08)', () => {
     });
   }
 
+  it('opens from the copy in the feed, without a skeleton, then takes the current version', async () => {
+    const response = deferred<Response>();
+    stubPosts([], (url) => (/\/posts\/p1$/.test(url) ? response.promise : undefined));
+    const router = renderRoutes(detailRoutes, ['/'], (client) =>
+      client.setQueryData(['feed'], {
+        pages: [{ items: [makePost({ body: 'Copy in the feed' })], next_cursor: null }],
+        pageParams: [null],
+      }),
+    );
+
+    await act(() => router.navigate('/posts/p1'));
+    expect(screen.getByText('Copy in the feed')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Loading post')).not.toBeInTheDocument();
+
+    await act(async () => response.resolve(jsonResponse(makePost({ body: 'Current version' }))));
+    expect(await screen.findByText('Current version')).toBeInTheDocument();
+  });
+
   it('shows the AI-assisted and edited badges', async () => {
     stubPosts([
       makePost({
@@ -620,6 +643,24 @@ describe('Post detail (08)', () => {
 });
 
 describe('Post media (08)', () => {
+  it('shows the smaller copy in the post and the full picture in the viewer', () => {
+    const image = { ...media('m1'), preview_url: 'https://cdn.test/m1-small' };
+    const { container } = render(<PostMedia media={[image]} ownerLabel="Mira Chen's post" />);
+
+    const pictures = [...container.querySelectorAll('img')];
+    expect(pictures).toHaveLength(2); // the picture and the blurred copy behind it
+    for (const picture of pictures) {
+      expect(picture).toHaveAttribute('src', 'https://cdn.test/m1-small');
+      expect(picture).toHaveAttribute('loading', 'lazy');
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: "Open image in Mira Chen's post" }));
+    expect(within(screen.getByRole('dialog')).getByRole('img')).toHaveAttribute(
+      'src',
+      'https://cdn.test/m1',
+    );
+  });
+
   it('refetches once when an image URL has expired, then shows Reload on a second failure', async () => {
     const refetch = deferred<void>();
     const onExpired = vi.fn(() => refetch.promise);

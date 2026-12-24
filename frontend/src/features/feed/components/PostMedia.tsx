@@ -118,6 +118,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
 
   if (count === 1) {
     const image = media[0];
+    const src = image.preview_url ?? image.url;
     return (
       <>
         <button
@@ -127,10 +128,10 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
           onClick={() => setViewerAt(0)}
           data-no-open
         >
-          <img className="aic-media-backdrop" src={image.url} alt="" aria-hidden="true" />
+          <img className="aic-media-backdrop" src={src} alt="" aria-hidden="true" loading="lazy" />
           <img
             className="aic-media-image"
-            src={image.url}
+            src={src}
             alt={`Image 1 of 1 in ${ownerLabel}`}
             loading="lazy"
             onLoad={handleLoad}
@@ -176,7 +177,7 @@ export function PostMedia({ media, ownerLabel, onExpired, size = 'card' }: PostM
               </>
             ) : (
               <img
-                src={item.url}
+                src={item.preview_url ?? item.url}
                 alt={`Image ${index + 1} of ${count} in ${ownerLabel}`}
                 loading="lazy"
                 onLoad={handleLoad}

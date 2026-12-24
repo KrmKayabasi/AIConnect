@@ -78,3 +78,36 @@ it.each(['Skip tour', 'Close tour', 'Escape'])('can dismiss the guide with %s', 
   else press(name);
   expect(close).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  { place: 'on its right', viewport: 1440, side: 'right' },
+  { place: 'over its end on a phone', viewport: 390, side: 'over' },
+])('lights a whole tall post and puts the callout $place', ({ viewport, side }) => {
+  const post = document.createElement('div');
+  post.setAttribute('data-tour-feed', '');
+  document.body.append(post);
+  const width = Math.min(viewport - 24, 800);
+  vi.spyOn(post, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 100, width, 700));
+  const sizes = {
+    clientWidth: viewport,
+    clientHeight: 900,
+    offsetWidth: 366,
+    offsetHeight: 280,
+  };
+  const spies = Object.entries(sizes).map(([name, value]) =>
+    vi
+      .spyOn(
+        name.startsWith('client') ? Element.prototype : HTMLElement.prototype,
+        name as 'clientWidth',
+        'get',
+      )
+      .mockReturnValue(value),
+  );
+  render(<HomeTour close={vi.fn()} />);
+  for (let i = 0; i < 3; i++) press('Next');
+
+  expect(document.querySelector<HTMLElement>('.tour-light')!.style.height).toBe('712px');
+  expect(document.querySelector<HTMLElement>('.tour-sheet')!.dataset.side).toBe(side);
+  spies.forEach((spy) => spy.mockRestore());
+  post.remove();
+});

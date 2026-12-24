@@ -62,7 +62,7 @@ function MiniPostThumb({ media }: { media: MediaResponse }) {
   return (
     <img
       className="aic-mini-post-thumb"
-      src={media.url}
+      src={media.preview_url ?? media.url}
       alt=""
       loading="lazy"
       decoding="async"
@@ -191,7 +191,7 @@ export function PostDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const query = usePost(postId);
+  const query = usePost(postId, { showCached: true });
   const commentComposerRef = useRef<HTMLTextAreaElement | null>(null);
   const scrolledKeyRef = useRef<string | null>(null);
   const deletingRef = useRef(false);

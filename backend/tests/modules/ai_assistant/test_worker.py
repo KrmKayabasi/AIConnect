@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, delete, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -106,6 +106,8 @@ def worker_db(test_engine: Engine) -> Generator[tuple[Any, list[uuid.UUID]], Non
         if created_user_ids or created_role:
             with session_factory() as cleanup:
                 if created_user_ids:
+                    # Deleting the user would only clear owner_id and leave the row behind.
+                    cleanup.execute(delete(Media).where(Media.owner_id.in_(created_user_ids)))
                     users = cleanup.scalars(select(User).where(User.id.in_(created_user_ids))).all()
                     for user in users:
                         cleanup.delete(user)

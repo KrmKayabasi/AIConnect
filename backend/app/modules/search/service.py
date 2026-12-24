@@ -281,6 +281,7 @@ def _hits(db: Session, refs: list[SearchHitRef]) -> list[SearchHit]:
                 title_or_excerpt=_title_or_excerpt(ref.entity_type, document),
                 author=authors.get(author_id) if author_id is not None else None,
                 username=document.username if ref.entity_type == "user" else None,
+                status=document.status if ref.entity_type == "issue" else None,
                 created_at=document.created_at,
                 highlights=parse_highlights(ref.highlight, SEARCH_FIELDS[ref.entity_type]),
             )
