@@ -19,6 +19,35 @@ beforeEach(() => {
   };
 });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+it('keeps the whole first post lit when media loads and moves the guide out of its way', () => {
+  render(
+    <main id="aic-main">
+      <div data-testid="post" data-tour-feed="post" />
+      <HomeTour close={vi.fn()} />
+    </main>,
+  );
+  const dialog = screen.getByRole('dialog');
+  const card = dialog.querySelector<HTMLElement>('.tour-sheet')!;
+  const light = dialog.querySelector<HTMLElement>('.tour-light')!;
+  const post = screen.getByTestId('post');
+  Object.defineProperties(dialog, { clientWidth: { value: 1280 }, clientHeight: { value: 800 } });
+  Object.defineProperties(card, { offsetWidth: { value: 308 }, offsetHeight: { value: 300 } });
+  let height = 160;
+  vi.spyOn(post, 'getBoundingClientRect').mockImplementation(
+    () => new DOMRect(268, 100, 648, height),
+  );
+  for (let i = 0; i < 3; i++) press('Next');
+  expect(light.style.height).toBe('172px');
+  expect(card.dataset.side).toBe('below');
+
+  height = 560;
+  fireEvent.resize(window);
+  expect(light.style.height).toBe('572px');
+  expect(card.dataset.side).toBe('right');
+  expect(parseFloat(card.style.left)).toBeGreaterThan(268 + 648);
+});
+
 it('lets the user go backwards, navigate with arrows and finish at the avatar', () => {
   const close = vi.fn();
   render(<HomeTour close={close} />);

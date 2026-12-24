@@ -10,6 +10,7 @@ interface TourStep {
   menu?: 'Main menu' | 'Admin menu';
 }
 
+const feedSelector = '[data-tour-feed]';
 const homeSteps: TourStep[] = [
   {
     selector: '.home-vista',
@@ -27,7 +28,7 @@ const homeSteps: TourStep[] = [
     text: 'Try Ask AI for a draft. You can edit it or start over. Nothing goes live until you press Post.',
   },
   {
-    selector: '[data-tour-feed]',
+    selector: feedSelector,
     title: 'Your feed, your people',
     text: 'Following shows your posts, the people you follow and your communities. Latest shows what everyone is posting.',
   },
@@ -115,12 +116,51 @@ const adminTour = [...homeSteps, ...menuSteps, ...adminSteps, finishStep];
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
+// Keep the whole first post visible, including its action row. Compare the space
+// beside and below it before shrinking anything. Transforms leave feed layout intact.
+function fitPost(
+  post: HTMLElement,
+  space: { right: number; top: number; bottom: number },
+  cardWidth: number,
+  cardHeight: number,
+  gap: number,
+) {
+  post.style.removeProperty('--tour-post-transform');
+  const box = post.getBoundingClientRect();
+  if (!box.width || !box.height) return false;
+  const available = space.bottom - space.top;
+  const stacked = Math.min(1, (available - cardHeight - gap) / box.height);
+  const sideWidth = space.right - box.left - cardWidth - gap;
+  const side = Math.min(1, sideWidth / box.width, available / box.height);
+  const onRight = side > stacked;
+  const scale = Math.max(0, onRight ? side : stacked);
+  const centered = (box.width * (1 - scale)) / 2;
+  const offset = onRight ? Math.min(centered, sideWidth - box.width * scale) : centered;
+  const bottom = space.bottom - (onRight ? 0 : cardHeight + gap);
+  const top = clamp(box.top, space.top, bottom - box.height * scale);
+  if (top !== box.top) window.scrollBy({ top: box.top - top, behavior: 'instant' });
+  // A short feed may already be at the end of the document.
+  const dy = top - post.getBoundingClientRect().top;
+  if (scale < 1 || dy) {
+    post.style.setProperty(
+      '--tour-post-transform',
+      `translate(${offset}px, ${dy}px) scale(${scale})`,
+    );
+  }
+  return onRight;
+}
+
 // Fit the callout around the live target. On short screens scroll the page,
 // keeping the spotlight below the sticky bar and clear of the callout.
-function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
+function positionGuide(
+  selected: HTMLElement | null,
+  selector: string,
+  spot: HTMLElement,
+  card: HTMLElement,
+) {
   const target =
-    document.querySelector<HTMLElement>(selector) ??
-    (selector === '[data-tour-feed]'
+    selected ??
+    (selector === feedSelector
       ? document.querySelector<HTMLElement>('.aic-page-main .alert')
       : null) ??
     Array.from(
@@ -140,9 +180,23 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
     ? 4
     : (document.querySelector('.aic-topbar')?.getBoundingClientRect().bottom ?? 60) + 9;
   const padding = topBar ? 8 : 6;
+  const isPost = target.dataset.tourFeed === 'post';
+  const postOnRight =
+    isPost &&
+    fitPost(
+      target,
+      {
+        right: w - margin - padding,
+        top: safeTop + padding,
+        bottom: h - margin - padding,
+      },
+      cw,
+      ch,
+      gap,
+    );
   let box = target.getBoundingClientRect();
   const menu = target.closest<HTMLElement>('#aic-sidenav');
-  const onRight = menu && box.right + padding + gap + cw + margin <= w;
+  const onRight = postOnRight || (menu && box.right + padding + gap + cw + margin <= w);
   if (menu) {
     // Only scroll the drawer. The feed should stay in place while we tour the links.
     const bounds = menu.getBoundingClientRect();
@@ -154,9 +208,9 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
       box = target.getBoundingClientRect();
     }
   }
-  const beside = box.left >= cw + gap + margin + padding && box.height > ch && !topBar;
+  const beside = !isPost && box.left >= cw + gap + margin + padding && box.height > ch && !topBar;
   const space = Math.max(38, h - safeTop - 2 * padding - margin - (beside ? 0 : ch + gap));
-  let height = Math.min(box.height, space);
+  let height = isPost ? box.height : Math.min(box.height, space);
   // For a short viewport, stop at the last complete suggestion rather than cutting through an avatar.
   if (height < box.height) {
     const rows = Array.from(target.querySelectorAll('.aic-user-row')).map(
@@ -169,6 +223,7 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
   const fitsBelow = box.top + height + padding + gap + ch <= h - margin;
   const fitsAbove = box.top - padding - gap - ch >= margin;
   if (
+    !isPost &&
     !menu &&
     !topBar &&
     (box.top - padding < safeTop ||
@@ -238,10 +293,22 @@ export function HomeTour({ close, isAdmin = false }: { close: () => void; isAdmi
   useLayoutEffect(() => {
     const surface = card.current!,
       hole = spot.current!;
-    const layout = () => positionGuide(step.selector, hole, surface);
-    layout();
     // The feed and recommendation rail can replace their skeletons after we open.
+    let current: HTMLElement | null = null;
+    const layout = () => {
+      const target = document.querySelector<HTMLElement>(step.selector);
+      if (current !== target) {
+        if (current) {
+          resize?.unobserve(current);
+          current.style.removeProperty('--tour-post-transform');
+        }
+        current = target;
+        if (current) resize?.observe(current);
+      }
+      positionGuide(current, step.selector, hole, surface);
+    };
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(layout) : null;
+    layout();
     resize?.observe(surface);
     const main = document.getElementById('aic-main');
     const changes = new MutationObserver(layout);
@@ -249,8 +316,6 @@ export function HomeTour({ close, isAdmin = false }: { close: () => void; isAdmi
       resize?.observe(main);
       changes.observe(main, { childList: true, subtree: true });
     }
-    const current = document.querySelector(step.selector);
-    if (current) resize?.observe(current);
     window.addEventListener('resize', layout);
     window.addEventListener('scroll', layout);
     // Home has a short entrance transition, which does not trigger ResizeObserver.
@@ -261,6 +326,7 @@ export function HomeTour({ close, isAdmin = false }: { close: () => void; isAdmi
       window.removeEventListener('scroll', layout);
       resize?.disconnect();
       changes.disconnect();
+      current?.style.removeProperty('--tour-post-transform');
     };
   }, [step]);
   return createPortal(
@@ -284,7 +350,11 @@ export function HomeTour({ close, isAdmin = false }: { close: () => void; isAdmi
       }}
     >
       <div ref={spot} className="tour-light" aria-hidden="true" />
-      <div ref={card} className="tour-sheet">
+      <div
+        ref={card}
+        className="tour-sheet"
+        data-feed={step.selector === feedSelector || undefined}
+      >
         <div className="tour-interior">
           <div className="tour-top">
             <div className="tour-guide" inert aria-hidden="true">

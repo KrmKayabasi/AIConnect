@@ -231,7 +231,7 @@ export function HomePage() {
         ) : posts.length > 0 ? (
           <div
             className="d-flex flex-column gap-3"
-            data-tour-feed
+            data-tour-feed="post"
             aria-label="Home feed first post"
           >
             <FeedPostCard
