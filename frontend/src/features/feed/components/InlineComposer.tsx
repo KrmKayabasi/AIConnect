@@ -71,7 +71,8 @@ export function InlineComposer({ community }: { community?: { id: string; name: 
             '/communities/' + encodeURIComponent(community.id) + '/posts',
           ],
         });
-      } else prependPostToFeedCache(queryClient, post);
+      }
+      prependPostToFeedCache(queryClient, post);
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       setBody('');
       setPosted(true);

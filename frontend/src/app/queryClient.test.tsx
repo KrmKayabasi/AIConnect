@@ -167,7 +167,7 @@ describe('App QueryClient default retry policy (shouldRetryQuery)', () => {
       }),
     );
 
-    renderWithAppQueryClient([{ path: '/', element: <HomePage /> }], ['/']);
+    renderWithAppQueryClient([{ path: '/', element: <HomePage /> }], ['/?tab=following']);
 
     expect(await screen.findByText('Welcome to AI Connect')).toBeInTheDocument();
     expect(feedAttempts).toBe(2);

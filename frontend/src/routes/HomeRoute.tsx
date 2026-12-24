@@ -1,14 +1,10 @@
-import { Navigate } from 'react-router-dom';
 import { LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@features/account';
 import { HomePage } from '@features/feed';
 
-/**
- * `/`: the home feed for members. Every content API needs a session, so a signed-out visitor
- * goes to the welcome page instead of an empty feed (as X does).
- */
+/** `/`: the feed. Members get Following and Latest; a signed-out visitor reads Latest (FR-88). */
 export function HomeRoute() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isLoading } = useAuth();
 
   if (isLoading) {
     return (
@@ -18,5 +14,5 @@ export function HomeRoute() {
     );
   }
 
-  return isAuthenticated ? <HomePage /> : <Navigate to="/welcome" replace />;
+  return <HomePage />;
 }

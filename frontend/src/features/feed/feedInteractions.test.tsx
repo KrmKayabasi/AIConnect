@@ -69,6 +69,7 @@ function makePost(overrides: Partial<PostResponse> = {}): PostResponse {
     created_at: '2026-11-26T12:00:00Z',
     edited_at: null,
     community_id: null,
+    community: null,
     ai_assisted: false,
     like_count: 2,
     comment_count: 0,
@@ -166,6 +167,10 @@ describe('Home feed (wireframe 06, FR-21)', () => {
     await act(async () => {
       feedRequest.resolve(jsonResponse({ items: [], next_cursor: null }));
     });
+
+    // A new member lands on Latest; their own feed is one click away and says how to fill it.
+    expect(await screen.findByText(/your following feed is still empty/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Following' }));
 
     expect(await screen.findByText('Welcome to AI Connect')).toBeInTheDocument();
     expect(screen.getByText(/follow members/i)).toBeInTheDocument();
@@ -287,19 +292,93 @@ describe('Home feed (wireframe 06, FR-21)', () => {
     expect(articles[1]).toHaveTextContent('Earlier followed post');
   });
 
-  it('sends guests to the welcome page without fetching /feed', async () => {
-    const fetchMock = stubApi(() => undefined, { signedIn: false });
+  it('lets guests read Latest with community posts, and asks them to log in to like', async () => {
+    const post = makePost({
+      body: 'Open to everyone',
+      community_id: 'c1',
+      community: { id: 'c1', name: 'Vision' },
+    });
+    const fetchMock = stubApi(
+      (url) =>
+        url.includes('/api/v1/feed/latest')
+          ? jsonResponse({ items: [post], next_cursor: null })
+          : undefined,
+      { signedIn: false },
+    );
     const { router } = renderRoutes(
       [
         { path: '/', element: <HomeRoute /> },
-        { path: '/welcome', element: <div>Welcome stub</div> },
+        { path: '/login', element: <div>Login stub</div> },
       ],
       ['/'],
     );
 
-    expect(await screen.findByText('Welcome stub')).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/welcome');
-    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/feed'))).toBe(false);
+    expect(await screen.findByText('Open to everyone')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Vision' })).toHaveAttribute('href', '/communities/c1');
+    expect(screen.getByRole('link', { name: 'Create account' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Feed' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Write a post' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Like, 2 likes' }));
+    expect(await screen.findByText('Login stub')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/login');
+    const calls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(calls.some((url) => /\/api\/v1\/feed(\?|$)/.test(url))).toBe(false);
+    expect(calls.some((url) => url.includes('/likes/me'))).toBe(false);
+  });
+
+  it('opens Following when it has posts and switches to Latest from the tab', async () => {
+    const fetchMock = stubApi((url) => {
+      if (url.includes('/api/v1/feed/latest')) {
+        return jsonResponse({
+          items: [makePost({ id: 'p9', body: 'From a stranger' })],
+          next_cursor: null,
+        });
+      }
+      return url.includes('/api/v1/feed')
+        ? jsonResponse({ items: [makePost({ body: 'From a friend' })], next_cursor: null })
+        : undefined;
+    });
+    const { router } = renderRoutes([{ path: '/', element: <HomePage /> }], ['/']);
+
+    expect(await screen.findByText('From a friend')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Following' })).toHaveAttribute('aria-current', 'page');
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/feed/latest'))).toBe(false);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Latest' }));
+    expect(await screen.findByText('From a stranger')).toBeInTheDocument();
+    expect(screen.queryByText('From a friend')).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe('?tab=latest');
+  });
+
+  it('carries a picture pasted on the inline composer to the full one', async () => {
+    const fetchMock = stubApi((url) =>
+      url.includes('/api/v1/feed')
+        ? jsonResponse({ items: [makePost()], next_cursor: null })
+        : undefined,
+    );
+    const { router } = renderRoutes(
+      [
+        { path: '/', element: <HomePage /> },
+        { path: '/posts/new', element: <PostComposerPage /> },
+      ],
+      ['/'],
+    );
+    const text = await screen.findByLabelText('Post text');
+    fireEvent.change(text, { target: { value: 'Look at this' } });
+    fireEvent.paste(text, {
+      clipboardData: {
+        files: [new File(['x'], 'chart.gif', { type: 'image/gif' })],
+        types: ['Files'],
+        getData: () => '',
+      },
+    });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/posts/new'));
+    expect(await screen.findByDisplayValue('Look at this')).toBeInTheDocument();
+    // An unsupported type, so the full composer shows that it got the file without an upload.
+    expect(await screen.findByText(/chart\.gif/)).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/media'))).toBe(false);
   });
 });
 
@@ -958,7 +1037,9 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const wrap = (ui: ReactNode) => (
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>{ui}</MemoryRouter>
+        <AuthProvider>
+          <MemoryRouter>{ui}</MemoryRouter>
+        </AuthProvider>
       </QueryClientProvider>
     );
 
@@ -975,8 +1056,11 @@ describe('Comments on post detail (wireframe 08, FR-18..FR-20)', () => {
     );
 
     const p1Btn = screen.getByRole('button', { name: 'Like, 2 likes' });
-    fireEvent.click(p1Btn);
-    expect(p1Btn).toHaveAttribute('aria-busy', 'true');
+    await waitFor(() => {
+      // Signed in once the session check is back; until then a like asks to log in.
+      fireEvent.click(p1Btn);
+      expect(p1Btn).toHaveAttribute('aria-busy', 'true');
+    });
     expect(p1Btn).toHaveAccessibleName('Like, 3 likes');
 
     // Switch props to p2 while p1's request is still pending.

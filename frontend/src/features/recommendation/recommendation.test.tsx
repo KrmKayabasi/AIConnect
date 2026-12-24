@@ -52,6 +52,7 @@ const FEED_POST: PostResponse = {
   created_at: '2026-12-16T10:00:00Z',
   edited_at: null,
   community_id: null,
+  community: null,
   ai_assisted: false,
   like_count: 4,
   comment_count: 1,

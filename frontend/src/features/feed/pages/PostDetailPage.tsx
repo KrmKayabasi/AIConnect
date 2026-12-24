@@ -16,7 +16,7 @@ import { ApiError } from '@shared/api/client';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import type { PublicProfileResponse } from '@/types/account';
 import type { MediaResponse, PostResponse, UserSummary } from '@/types/feed';
-import { profilePath } from '@shared/utils/paths';
+import { communityPath, profilePath } from '@shared/utils/paths';
 import { deletePost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { CommentSection, CommentSkeleton } from '../components/CommentSection';
@@ -330,6 +330,8 @@ export function PostDetailPage() {
           className="aic-post-detail"
           author={author}
           authorHref={profilePath(post.author.username)}
+          community={post.community?.name}
+          communityHref={post.community ? communityPath(post.community.id) : undefined}
           timestamp={formatPostDate(post.created_at)}
           timeInActions
           dateTime={post.created_at}

@@ -33,7 +33,7 @@ class MediaKind(StrEnum):
 
 
 class Post(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Short post; `community_id` is NULL on the home feed and set for community posts."""
+    """Short post; `community_id` is set for a community post and NULL for any other."""
 
     __tablename__ = "posts"
 
@@ -53,6 +53,7 @@ class Post(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
+Index("ix_posts_created", Post.created_at.desc(), Post.id.desc())
 Index("ix_posts_author_feed", Post.author_id, Post.created_at.desc(), Post.id.desc())
 Index(
     "ix_posts_community_feed",
