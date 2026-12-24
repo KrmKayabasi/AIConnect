@@ -22,7 +22,7 @@ from app.core.errors import AppException, ConflictError, ForbiddenError, NotFoun
 from app.modules.account.dependencies import CurrentUser
 
 from . import repository
-from .models import Media, MediaKind
+from .models import DocumentKind, Media, MediaKind
 from .schemas import MediaResponse
 
 # ---------------------------------------------------------------- schema
@@ -121,6 +121,8 @@ def delete_media(db: DbSession, *, media_id: uuid.UUID, requester_id: uuid.UUID)
         raise ConflictError("This media is attached to a post and cannot be deleted.")
     if media.article_id is not None:
         raise ConflictError("This image is used in an article and cannot be deleted.")
+    if media.issue_id is not None:
+        raise ConflictError("This image is used in an issue and cannot be deleted.")
     if media.community_id is not None:
         raise ConflictError("This image is a community's cover and cannot be deleted.")
     storage.delete_objects([media.object_key])
@@ -168,52 +170,61 @@ def get_owned_media(
     return refs
 
 
+_DOCUMENT_FIELD: dict[DocumentKind, str] = {"article": "article_id", "issue": "issue_id"}
+
+
 class MediaNotUsable(Exception):
-    """An article or a community names an upload it can't show. The message is safe to return."""
+    """An article, an issue or a community names an upload it can't show.
+
+    The message is safe to return.
+    """
 
 
-def attach_article_media(
-    db: DbSession, *, owner_id: uuid.UUID, article_id: uuid.UUID, media_ids: Sequence[uuid.UUID]
+def attach_document_media(
+    db: DbSession,
+    kind: DocumentKind,
+    document_id: uuid.UUID,
+    *,
+    owner_id: uuid.UUID,
+    media_ids: Sequence[uuid.UUID],
 ) -> list[str]:
-    """Make `media_ids` exactly the images of the article, inside the caller's transaction.
+    """Make `media_ids` exactly the images of the article or issue, in the caller's transaction.
 
-    Images the article no longer uses lose their row. Returns their object keys, which the
+    Images the text no longer uses lose their row. Returns their object keys, which the
     caller deletes from storage after its commit.
     """
     rows = repository.get_media_for_update(db, list(media_ids))
+    current = {media.id: media for media in repository.get_document_media(db, kind, [document_id])}
     for media_id in media_ids:
         media = rows.get(media_id)
         if media is None or media.owner_id != owner_id:
             raise MediaNotUsable("An image in the text is not one of your uploads. Add it again.")
         if media.kind != MediaKind.IMAGE:
-            raise MediaNotUsable("Only images can be added to an article.")
-        if media.in_use and media.article_id != article_id:
+            raise MediaNotUsable(f"Only images can be added to an {kind}.")
+        if media.in_use and media.id not in current:
             raise MediaNotUsable("An image in the text is already used elsewhere. Upload it again.")
-    unused = [
-        media for media in repository.get_article_media(db, [article_id]) if media.id not in rows
-    ]
+    unused = [media for media_id, media in current.items() if media_id not in rows]
     for media in rows.values():
-        media.article_id = article_id
+        setattr(media, _DOCUMENT_FIELD[kind], document_id)
     for media in unused:
         db.delete(media)
     db.flush()
     return [media.object_key for media in unused]
 
 
-def article_media(
-    db: DbSession, article_ids: Iterable[uuid.UUID]
+def document_media(
+    db: DbSession, kind: DocumentKind, document_ids: Iterable[uuid.UUID]
 ) -> dict[uuid.UUID, list[MediaResponse]]:
-    """Uploaded images of each article with fresh time-limited URLs; no entry when it has none."""
+    """Uploaded images of each article or issue with fresh time-limited URLs; no entry if none."""
     found: dict[uuid.UUID, list[MediaResponse]] = {}
-    for media in repository.get_article_media(db, article_ids):
-        if media.article_id is not None:
-            found.setdefault(media.article_id, []).append(_to_response(media))
+    for media in repository.get_document_media(db, kind, document_ids):
+        found.setdefault(getattr(media, _DOCUMENT_FIELD[kind]), []).append(_to_response(media))
     return found
 
 
-def article_media_keys(db: DbSession, article_id: uuid.UUID) -> list[str]:
-    """Object keys of an article's images, read before the article is deleted."""
-    return [media.object_key for media in repository.get_article_media(db, [article_id])]
+def document_media_keys(db: DbSession, kind: DocumentKind, document_id: uuid.UUID) -> list[str]:
+    """Object keys of an article's or issue's images, read before it is deleted."""
+    return [media.object_key for media in repository.get_document_media(db, kind, [document_id])]
 
 
 def set_community_cover(

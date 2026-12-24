@@ -12,7 +12,7 @@ import {
   OwnerMenu,
 } from '@/components/ui';
 import { useAuth, useProfile } from '@features/account';
-import { UserRow } from '@features/feed';
+import { mediaImageUrls, UserRow } from '@features/feed';
 import { ApiError } from '@shared/api/client';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { flattenPages } from '@shared/utils/pages';
@@ -287,7 +287,7 @@ export function IssueDetailPage() {
               </p>
             </div>
           </header>
-          <MarkdownContent content={issue.body_md} />
+          <MarkdownContent content={issue.body_md} imageUrls={mediaImageUrls(issue.media)} />
         </article>
 
         <IssueSolutionSection issue={issue} />

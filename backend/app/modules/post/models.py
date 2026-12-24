@@ -3,6 +3,7 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from sqlalchemy import (
     BigInteger,
@@ -64,21 +65,31 @@ Index(
 )
 
 
+# Markdown documents whose text shows uploads as ![text](media:<id>).
+DocumentKind = Literal["article", "issue"]
+
+
 class Media(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """Uploaded MinIO object; after upload it gets one use: in a post, an article or as a cover."""
+    """Uploaded MinIO object; after upload it gets one use.
+
+    It goes in a post, an article or an issue, or becomes a community's cover.
+    """
 
     __tablename__ = "media"
     __table_args__ = (
         UniqueConstraint("post_id", "position"),
         CheckConstraint("(post_id IS NULL) = (position IS NULL)", name="position_iff_attached"),
         CheckConstraint("position >= 0", name="position_non_negative"),
-        CheckConstraint("num_nonnulls(post_id, article_id, community_id) <= 1", name="one_use"),
+        CheckConstraint(
+            "num_nonnulls(post_id, article_id, issue_id, community_id) <= 1", name="one_use"
+        ),
         CheckConstraint("size_bytes > 0", name="size_bytes_positive"),
         Index(
             "ix_media_unattached_created",
             "created_at",
             postgresql_where=text(
-                "post_id IS NULL AND article_id IS NULL AND community_id IS NULL"
+                "post_id IS NULL AND article_id IS NULL AND issue_id IS NULL "
+                "AND community_id IS NULL"
             ),
         ),
     )
@@ -90,9 +101,13 @@ class Media(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     post_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("posts.id", ondelete="CASCADE"))
-    # The article's Markdown decides where the image appears, so it has no position.
+    # The Markdown of an article or issue decides where the image appears: no position.
     article_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("articles.id", ondelete="CASCADE"),
+        index=True,
+    )
+    issue_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("issues.id", ondelete="CASCADE"),
         index=True,
     )
     # Set on the cover image of a community, which has at most one (FR-49).
@@ -110,8 +125,8 @@ class Media(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     @property
     def in_use(self) -> bool:
-        """True once a post, an article or a community has taken the upload."""
-        return any((self.post_id, self.article_id, self.community_id))
+        """True once a post, an article, an issue or a community has taken the upload."""
+        return any((self.post_id, self.article_id, self.issue_id, self.community_id))
 
 
 class Follow(CreatedAtMixin, Base):

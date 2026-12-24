@@ -14,8 +14,9 @@ from datetime import UTC, datetime
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.errors import ConflictError, NotFoundError, ServiceUnavailableError, validation_error
-from app.core.markdown import markdown_to_text
+from app.core.markdown import markdown_to_text, media_image_ids
 from app.core.outbox import record_event
 from app.core.pagination import (
     CursorPage,
@@ -28,7 +29,15 @@ from app.modules.account import ensure_author
 from app.modules.account.schemas import UserResponse
 from app.modules.account.service import get_public_users
 from app.modules.article import service as taxonomy
-from app.modules.post import build_user_summaries
+from app.modules.post import (
+    MediaNotUsable,
+    attach_document_media,
+    build_user_summaries,
+    document_media,
+    document_media_keys,
+)
+from app.modules.post.schemas import MediaResponse
+from app.modules.post.service import delete_media_objects
 
 from . import repository
 from .models import Issue, IssueReply, IssueSolution, IssueStatus
@@ -124,7 +133,9 @@ def _issues(
     solutions = repository.solution_counts(db, ids)
     authors = build_user_summaries(db, viewer_id, [issue.author_id for issue in issues])
     accepted: dict[uuid.UUID, SolutionResponse] = {}
+    images: dict[uuid.UUID, list[MediaResponse]] = {}
     if detail:
+        images = document_media(db, "issue", ids)
         rows = list(repository.accepted_solutions(db, ids).values())
         accepted = {row.issue_id: row for row in _solutions(db, viewer_id, rows)}
     items = []
@@ -147,7 +158,10 @@ def _issues(
         if detail:
             items.append(
                 IssueResponse(
-                    **fields, body_md=issue.body_md, accepted_solution=accepted.get(issue.id)
+                    **fields,
+                    body_md=issue.body_md,
+                    media=images.get(issue.id, []),
+                    accepted_solution=accepted.get(issue.id),
                 )
             )
         else:
@@ -214,6 +228,21 @@ def _owned_reply(db: Session, user: UserResponse, reply_id: uuid.UUID) -> tuple[
 # --- Issues -------------------------------------------------------------------------------
 
 
+def _use_images(db: Session, issue: Issue) -> list[str]:
+    """Attach the uploads shown in the body; returns object keys to delete after the commit."""
+    media_ids = media_image_ids(issue.body_md)
+    limit = get_settings().ISSUE_MAX_IMAGES
+    try:
+        if len(media_ids) > limit:
+            raise MediaNotUsable(f"An issue can have at most {limit} uploaded images.")
+        return attach_document_media(
+            db, "issue", issue.id, owner_id=issue.author_id, media_ids=media_ids
+        )
+    except MediaNotUsable as exc:
+        db.rollback()  # the issue row is already flushed
+        raise validation_error("body_md", str(exc)) from None
+
+
 def create_issue(db: Session, user: UserResponse, data: IssueCreate) -> IssueResponse:
     with _database(db):
         taxonomy.validate_tag_ids(db, data.tag_ids)
@@ -223,6 +252,7 @@ def create_issue(db: Session, user: UserResponse, data: IssueCreate) -> IssueRes
         db.add(issue)
         db.flush()
         repository.replace_tags(db, issue.id, data.tag_ids)
+        _use_images(db, issue)
         record_event(db, event_type="issue.created", entity_type="issue", entity_id=issue.id)
         result = _detail(db, user, issue)
         db.commit()
@@ -242,6 +272,7 @@ def update_issue(
         ensure_author(issue.author_id, user)
         _ensure_open(issue)
         changed = False
+        unused_keys: list[str] = []
         if data.tag_ids is not None:
             current = repository.tag_ids(db, [issue.id]).get(issue.id, [])
             if set(data.tag_ids) != set(current):
@@ -253,13 +284,16 @@ def update_issue(
             if value is not None and value != getattr(issue, field):
                 setattr(issue, field, value)
                 changed = True
+        if data.body_md is not None and changed:
+            unused_keys = _use_images(db, issue)
         if changed:
             issue.edited_at = _now()
             record_event(db, event_type="issue.updated", entity_type="issue", entity_id=issue.id)
         db.flush()
         result = _detail(db, user, issue)
         db.commit()
-        return result
+    delete_media_objects(unused_keys, context=f"editing issue {issue_id}")
+    return result
 
 
 def delete_issue(db: Session, user: UserResponse, issue_id: uuid.UUID) -> None:
@@ -268,9 +302,11 @@ def delete_issue(db: Session, user: UserResponse, issue_id: uuid.UUID) -> None:
         issue = _issue(db, issue_id, lock="update")
         ensure_author(issue.author_id, user)
         deleted_id = issue.id
+        object_keys = document_media_keys(db, "issue", deleted_id)
         db.delete(issue)
         record_event(db, event_type="issue.deleted", entity_type="issue", entity_id=deleted_id)
         db.commit()
+    delete_media_objects(object_keys, context=f"deleting issue {issue_id}")
 
 
 def set_status(

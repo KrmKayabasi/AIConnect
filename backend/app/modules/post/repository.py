@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.core.pagination import KeysetCursor
 
-from .models import Comment, Follow, Media, Post, PostLike
+from .models import Comment, DocumentKind, Follow, Media, Post, PostLike
 
 if TYPE_CHECKING:
     from .schemas import RelationList
@@ -62,9 +62,12 @@ def _visible_post_condition():
     )
 
 
-def get_article_media(db: Session, article_ids: Iterable[uuid.UUID]) -> list[Media]:
-    """The uploaded images of the given articles."""
-    return list(db.scalars(select(Media).where(Media.article_id.in_(set(article_ids)))).all())
+def get_document_media(
+    db: Session, kind: DocumentKind, document_ids: Iterable[uuid.UUID]
+) -> list[Media]:
+    """The uploaded images of the given articles or issues."""
+    column = Media.article_id if kind == "article" else Media.issue_id
+    return list(db.scalars(select(Media).where(column.in_(set(document_ids)))).all())
 
 
 def get_community_covers(db: Session, community_ids: Iterable[uuid.UUID]) -> list[Media]:

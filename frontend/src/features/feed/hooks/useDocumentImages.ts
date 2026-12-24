@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ACCEPTED_IMAGE_INPUT, formatBytes, POST_LIMITS } from '@/config/posts';
 import type { MediaResponse } from '@/types/feed';
-import { deleteMedia, imageProblem, uploadMedia } from '@features/feed';
 import { isAbortError } from '@shared/api/upload';
 import type { EditorImages, ReplaceTarget } from '@shared/editor';
-import { articleImageUrls } from '../utils/articleFormat';
+import { deleteMedia, uploadMedia } from '../api/feedApi';
+import { imageProblem, mediaImageUrls } from '../utils/mediaRules';
 
 interface Upload {
   target: string;
@@ -22,10 +22,10 @@ let counter = 0;
 const removeUpload = (media: MediaResponse) => void deleteMedia(media.id).catch(() => undefined);
 
 /**
- * Images uploaded while writing an article. The text holds `media:<id>`; the article takes the
- * uploads it shows when it is saved, and the ones it doesn't are deleted again.
+ * Images uploaded while writing an article or an issue. The text holds `media:<id>`; the document
+ * takes the uploads it shows when it is saved, and the ones it doesn't are deleted again.
  */
-export function useArticleImages(saved: MediaResponse[] | undefined) {
+export function useDocumentImages(saved: MediaResponse[] | undefined) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const uploadsRef = useRef<Upload[]>([]);
   const controllers = useRef(new Map<string, AbortController>());
@@ -123,7 +123,7 @@ export function useArticleImages(saved: MediaResponse[] | undefined) {
   }, []);
 
   const editorImages = useMemo<EditorImages>(() => {
-    const urls = articleImageUrls(saved);
+    const urls = mediaImageUrls(saved);
     for (const { target, preview, media } of uploads) {
       if (preview) {
         urls[target] = preview;

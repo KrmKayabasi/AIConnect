@@ -11,6 +11,7 @@ import {
   ISSUE_TITLE_MIN_LENGTH,
 } from '@/config/issues';
 import { useAuth } from '@features/account';
+import { useDocumentImages } from '@features/feed';
 import { ApiError } from '@shared/api/client';
 import {
   DocumentEditor,
@@ -63,6 +64,7 @@ function IssueEditorForm({
   const issueClosedNow = closedConflict || liveStatus === 'closed';
 
   const { user } = useAuth();
+  const images = useDocumentImages(initialIssue?.media);
   const editor = useDocumentEditor({
     mode,
     initial: initialIssue,
@@ -76,11 +78,13 @@ function IssueEditorForm({
           ? await updateIssue(initialIssue.id, payload)
           : await createIssue(payload);
 
+      images.dropUnused(payload.body_md);
       queryClient.setQueryData(issueKeys.detail(saved.id), saved);
       void queryClient.invalidateQueries({ queryKey: issueKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: issueKeys.userIssues(saved.author.id) });
       return issuePath(saved.id);
     },
+    onDiscard: images.discard,
     describeError: (caught) => {
       if (!(caught instanceof ApiError) || caught.status !== 409) {
         return formatIssueError(
@@ -143,6 +147,7 @@ function IssueEditorForm({
           <strong>{user?.displayName}</strong>
         </div>
       }
+      images={images.editorImages}
     />
   );
 }
