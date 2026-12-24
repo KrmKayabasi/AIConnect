@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { ReadMap } from './ReadMap';
+import { QuoteTool } from './QuoteTool';
+import { useState, useRef } from 'react';
 import { MarkdownContent } from '@/components/ui';
 import { StudioDialog } from './StudioDialog';
 import { Landscape } from './Landscape';
-import { storageGet, storagePut } from './studio';
+import { storageGet, storagePut, sceneFor } from './studio';
 
 const sizes = [1, 1.125, 1.25, 1.4, 1.6];
 export function Reader({
@@ -10,13 +12,21 @@ export function Reader({
   content,
   byline,
   imageUrls,
+  progressKey,
+  startOpen,
+  author,
 }: {
   title: string;
   content: string;
   byline: string;
+  progressKey?: string;
+  startOpen?: boolean;
+  author?: string;
   imageUrls?: Readonly<Record<string, string>>;
 }) {
-  const [visible, show] = useState(false);
+  const [visible, show] = useState(!!startOpen);
+  const root = useRef<HTMLDivElement>(null);
+  const article = useRef<HTMLElement>(null);
   const [serif, setSerif] = useState(() => storageGet('aic.serif') !== 'false');
   const [size, setSize] = useState(() => {
     const i = Number(storageGet('aic.reader.size') ?? 1);
@@ -46,6 +56,7 @@ export function Reader({
       {visible && (
         <StudioDialog label="Reader" className="reader-room" close={() => show(false)}>
           <div className="reader-options">
+            <span className="reader-hint">Select text to create a quote</span>
             <button
               type="button"
               aria-label="A− Decrease text size"
@@ -74,26 +85,27 @@ export function Reader({
             </button>
           </div>
           <div
+            ref={root}
             className="reader-scroll"
             tabIndex={0}
             aria-label="Article text"
             role="region"
-            onScroll={({ currentTarget: t }) =>
-              t.style.setProperty(
-                '--read',
-                String(t.scrollTop / Math.max(1, t.scrollHeight - t.clientHeight)),
-              )
-            }
           >
             <div className="reader-horizon">
-              <Landscape scene="summit" />
+              <Landscape scene={sceneFor(title)} />
             </div>
-            <article className={serif ? 'is-serif' : ''} style={{ fontSize: sizes[size] + 'rem' }}>
+            <article
+              ref={article}
+              className={serif ? 'is-serif' : ''}
+              style={{ fontSize: sizes[size] + 'rem' }}
+            >
               <h1>{title}</h1>
               <p>{byline}</p>
               <MarkdownContent content={content} imageUrls={imageUrls} />
             </article>
           </div>
+          <ReadMap root={root} progressKey={progressKey} />
+          <QuoteTool title={title} author={author ?? byline} root={article} />
         </StudioDialog>
       )}
     </>

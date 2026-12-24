@@ -23,7 +23,10 @@ export function StudioDialog({
       ref={ref}
       aria-label={label}
       className={`studio-dialog ${className}`}
-      onCancel={close}
+      onCancel={(event) => {
+        event.stopPropagation();
+        close();
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) close();
       }}

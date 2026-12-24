@@ -1,3 +1,4 @@
+import { launchPost } from '@/components/motion/journeys';
 import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -160,6 +161,7 @@ export function PostComposerPage({
       }
       uploads.releaseAll();
       queryClient.setQueryData(feedKeys.post(post.id), post);
+      launchPost(post.id);
       if (community) {
         void queryClient.invalidateQueries({
           queryKey: [
@@ -294,6 +296,7 @@ export function PostComposerPage({
                 onCancel={uploads.cancel}
                 onRetry={uploads.retry}
                 onRemove={uploads.remove}
+                onMove={submitting ? undefined : uploads.reorder}
                 addTile={addTile}
               />
             ) : null}

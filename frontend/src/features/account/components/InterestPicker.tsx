@@ -1,3 +1,4 @@
+import { Constellation } from './Constellation';
 import { useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckIcon, ErrorAlert, PendingLabel } from '@/components/ui';
@@ -9,6 +10,8 @@ import { profileQueryKey } from '../hooks/useProfile';
 import { useTags } from '../hooks/useTags';
 
 export interface InterestPickerProps {
+  galaxy?: boolean;
+  onExplore?: (tag?: InterestTag) => void;
   username: string;
   interests: InterestTag[];
   onSaved: () => void;
@@ -17,7 +20,14 @@ export interface InterestPickerProps {
 }
 
 /** Picks interest tags in place and saves them to the profile (FR-06). */
-export function InterestPicker({ username, interests, onSaved, onCancel }: InterestPickerProps) {
+export function InterestPicker({
+  username,
+  interests,
+  onSaved,
+  onCancel,
+  galaxy,
+  onExplore,
+}: InterestPickerProps) {
   const queryClient = useQueryClient();
   const tagsQuery = useTags();
   const titleId = useId();
@@ -25,11 +35,14 @@ export function InterestPicker({ username, interests, onSaved, onCancel }: Inter
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [space, show] = useState(Boolean(galaxy));
   const atLimit = picked.size >= MAX_INTEREST_TAGS;
   const unchanged =
     picked.size === interests.length && interests.every((tag) => picked.has(tag.id));
 
   const toggle = (tagId: string) => {
+    if (space)
+      onExplore?.(picked.has(tagId) ? undefined : tagsQuery.data?.find((t) => t.id === tagId));
     setPicked((current) => {
       const next = new Set(current);
       if (!next.delete(tagId)) {
@@ -68,6 +81,17 @@ export function InterestPicker({ username, interests, onSaved, onCancel }: Inter
         </p>
       </div>
 
+      <button
+        type="button"
+        className="orbit-tool align-self-start"
+        aria-pressed={space}
+        onClick={() => {
+          show(!space);
+          onExplore?.();
+        }}
+      >
+        {space ? 'List view' : '✧ Galaxy view'}
+      </button>
       {error ? <ErrorAlert className="mb-0" message={error} /> : null}
 
       {tagsQuery.isError && !tagsQuery.data ? (
@@ -76,6 +100,13 @@ export function InterestPicker({ username, interests, onSaved, onCancel }: Inter
           message="Topics did not load."
           onRetry={() => void tagsQuery.refetch()}
           isRetrying={tagsQuery.isRefetching}
+        />
+      ) : space && tagsQuery.data ? (
+        <Constellation
+          tags={tagsQuery.data}
+          picked={picked}
+          disabled={(id) => saving || (!picked.has(id) && atLimit)}
+          toggle={toggle}
         />
       ) : (
         <div

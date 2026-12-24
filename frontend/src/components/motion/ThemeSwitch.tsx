@@ -1,3 +1,4 @@
+import { canMove } from './journeys';
 import { useEffect, useState, useRef } from 'react';
 
 const key = 'aic.theme';
@@ -25,10 +26,27 @@ export function ThemeSwitch() {
       system?.removeEventListener('change', sync);
     };
   }, []);
-  function toggle() {
+  function toggle(button: HTMLButtonElement) {
     const theme = dark ? 'light' : 'dark';
-    document.documentElement.dataset.bsTheme = theme;
-    setDark(!dark);
+    const root = document.documentElement;
+    function apply() {
+      root.dataset.bsTheme = theme;
+      setDark(theme === 'dark');
+    }
+    if (document.startViewTransition && canMove() && !root.hasAttribute('data-eclipse')) {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      root.style.setProperty('--origin-x', x + width / 2 + 'px');
+      root.style.setProperty('--origin-y', y + height / 2 + 'px');
+      root.dataset.eclipse = theme;
+      const move = document.startViewTransition(apply);
+      move.finished
+        .finally(() => {
+          delete root.dataset.eclipse;
+          root.style.removeProperty('--origin-x');
+          root.style.removeProperty('--origin-y');
+        })
+        .catch(() => {});
+    } else apply();
     try {
       localStorage.setItem(key, theme);
     } catch {
@@ -54,7 +72,7 @@ export function ThemeSwitch() {
         const distance =
           event.detail && dragStart.current !== null ? event.clientX - dragStart.current : 0;
         dragStart.current = null;
-        if (Math.abs(distance) < 6 || distance > 0 !== dark) toggle();
+        if (Math.abs(distance) < 6 || distance > 0 !== dark) toggle(event.currentTarget);
       }}
     >
       <span className="sky-track" aria-hidden="true">

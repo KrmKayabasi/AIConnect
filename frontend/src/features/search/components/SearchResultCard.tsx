@@ -1,3 +1,5 @@
+import { useState, useRef, useEffect } from 'react';
+import { QuickLook } from './QuickLook';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/ui';
 import { formatDate } from '@shared/utils/date';
@@ -52,6 +54,9 @@ function TitleContent({
  */
 export function SearchResultCard({ hit }: SearchResultCardProps) {
   const titleField = SEARCH_TITLE_FIELDS[hit.type];
+  const [peek, show] = useState<'pinned' | 'hover' | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const titleHighlights = hit.highlights.filter((highlight) => highlight.field === titleField);
   const usernameHighlight = hit.highlights.find((highlight) => highlight.field === 'username');
   const snippets = hit.highlights.filter(
@@ -62,11 +67,32 @@ export function SearchResultCard({ hit }: SearchResultCardProps) {
   const authorName = hit.author ? hit.author.display_name || hit.author.username : null;
 
   return (
-    <article className={`aic-card aic-search-hit aic-search-hit-${hit.type}`}>
+    <article
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse' && window.innerWidth >= 1200)
+          timer.current = window.setTimeout(() => show((p) => p ?? 'hover'), 460);
+      }}
+      onPointerLeave={() => {
+        clearTimeout(timer.current);
+        show((p) => (p === 'hover' ? null : p));
+      }}
+      className={`aic-card aic-search-hit aic-search-hit-${hit.type}`}
+    >
       <div className="aic-search-hit-meta">
         <span className="aic-search-hit-type">{label}</span>
         <span aria-hidden="true">·</span>
         <time dateTime={hit.created_at}>{hit.type === 'user' ? `Joined ${date}` : date}</time>
+        <button
+          className="orbit-tool ms-auto"
+          type="button"
+          onClick={() => {
+            clearTimeout(timer.current);
+            show('pinned');
+          }}
+        >
+          Preview
+        </button>
+        {peek && <QuickLook hit={hit} pinned={peek === 'pinned'} close={() => show(null)} />}
       </div>
 
       <h2 className="aic-search-hit-title">

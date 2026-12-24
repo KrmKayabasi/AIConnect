@@ -1,3 +1,4 @@
+export { CommonGround } from './components/CommonGround';
 export { AuthProvider } from './context/AuthContext';
 export type { AuthProviderProps } from './context/AuthContext';
 export type { AuthContextValue, LogoutOptions } from './context/auth-context';

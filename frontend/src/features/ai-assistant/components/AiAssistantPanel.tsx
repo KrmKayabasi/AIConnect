@@ -94,6 +94,25 @@ export function AiAssistantPanel({ ai }: AiAssistantPanelProps) {
         <AiNoticeCard ai={ai} />
       ) : ai.notice ? (
         <>
+          {ai.requests.length > 0 && (
+            <div
+              className="mini-press"
+              data-state={
+                (
+                  ai.requests.find((r) => r.status === 'running' || r.status === 'pending') ??
+                  ai.requests[0]
+                ).status
+              }
+              aria-hidden="true"
+            >
+              <PilotBadge />
+              <span className="press-hand" />
+              <span className="press-unit">
+                <i />
+              </span>
+              <b />
+            </div>
+          )}
           <AiRequestForm
             ai={ai}
             selectedKind={selectedKind}

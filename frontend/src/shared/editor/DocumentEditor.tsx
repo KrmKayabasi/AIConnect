@@ -376,6 +376,14 @@ export function DocumentEditor({
                 className={`aic-editor-upload ${item.error ? 'is-failed' : ''}`.trim()}
                 role={item.error ? 'alert' : undefined}
               >
+                {images?.urls[item.target] && (
+                  <img
+                    className="develop-image"
+                    src={images.urls[item.target]}
+                    alt=""
+                    style={{ filter: 'grayscale(' + (100 - item.percent) + '%)' }}
+                  />
+                )}
                 <span>
                   {item.error
                     ? `${item.fileName} was not uploaded. ${item.error}`

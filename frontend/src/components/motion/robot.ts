@@ -98,6 +98,7 @@ export function mountRobot(
   canvas: HTMLCanvasElement,
   gl: WebGL2RenderingContext,
   registration = false,
+  workshop = false,
 ) {
   const renderer = new WebGLRenderer({ canvas, context: gl, alpha: true, antialias: true });
   const camera = new OrthographicCamera(-3, 3, 2.65, -2.65, 0.1, 40);
@@ -255,6 +256,85 @@ export function mountRobot(
   let greeting = 'Welcome!',
     mail = false,
     lift = 0;
+  const accents: MeshStandardMaterial[] = [];
+  let task = 'idle',
+    lastAction = performance.now(),
+    photoLift = 0,
+    typing = 0,
+    sip = 0,
+    thinking = 0;
+  function deskScene() {
+    function accent(color: number) {
+      const material = new MeshStandardMaterial({ color, roughness: 0.48 });
+      accents.push(material);
+      return material;
+    }
+    const peach = accent(0xffab73),
+      sage = accent(0x47dcaf),
+      paper = accent(0xffdf94),
+      wood = accent(0xa66339);
+    const desk = new Group();
+    scene.add(desk);
+    desk.rotation.x = 0.15;
+    box(desk, wood, 0, -2.05, 1, 5.46, 0.24, 2.45, 0.11);
+    box(desk, paper, 0, -1.97, 1, 5.51, 0.16, 2.5, 0.08);
+    for (const s of [-1, 1])
+      box(desk, wood, 2.25 * s, -2.42, 1.55, 0.22, 0.8, 0.25, 0.05).rotation.z = 0.15 * s;
+    box(desk, trim, 0, -1.79, 1.08, 2.12, 0.14, 1.43, 0.07);
+    const lid = box(desk, trim, 0, -1.22, 1.91, 2.16, 1.2, 0.13, 0.06);
+    lid.rotation.x = 0.15;
+    oval(desk, shell, 0, -1.23, 2, 0.17, 0.17, 0.04);
+    for (let i = 0; i < 3; i++) {
+      box(
+        desk,
+        [enamel, shell, peach][i],
+        -1.88,
+        -1.8 + i * 0.18,
+        0.96,
+        1.08,
+        0.17,
+        0.85,
+        0.045,
+      ).rotation.y = 0.15 * (1 - i);
+    }
+    add(desk, new CylinderGeometry(0.35, 0.26, 0.48, 24), shell, -1.87, -1.12, 0.96);
+    for (let i = -2; i <= 2; i++) {
+      const leaf = oval(
+        desk,
+        i % 2 ? sage : accent(0x169e7f),
+        -1.86 + i * 0.155,
+        -0.66 - i * i * 0.062,
+        0.97,
+        0.125,
+        0.4,
+        0.12,
+      );
+      leaf.rotation.z = -i * 0.48;
+    }
+    const mug = new Group();
+    figure.add(mug);
+    add(mug, new CylinderGeometry(0.34, 0.29, 0.57, 32), peach, 0, 0, 0);
+    oval(mug, wood, 0, 0.287, 0, 0.3, 0.036, 0.3);
+    oval(mug, peach, 0.34, 0, 0, 0.15, 0.16, 0.068);
+    const photo = new Group();
+    figure.add(photo);
+    box(photo, shell, 0, 0, 0, 1.32, 1.19, 0.065, 0.03);
+    box(photo, enamel, 0, 0.08, 0.04, 1.13, 0.87, 0.025, 0.012);
+    oval(photo, paper, 0.24, 0.24, 0.075, 0.17, 0.17, 0.015);
+    oval(photo, trim, -0.18, -0.21, 0.064, 0.39, 0.14, 0.02);
+    oval(photo, sage, 0.2, -0.25, 0.09, 0.35, 0.1, 0.024);
+    const question = new Group();
+    figure.add(question);
+    // Raised question mark sculpted along its arc.
+    for (let i = 0; i <= 15; i++) {
+      const a = Math.PI - (i * Math.PI) / 10;
+      oval(question, paper, 0.25 * Math.cos(a), 0.18 + 0.25 * Math.sin(a), 0, 0.087, 0.087, 0.085);
+    }
+    box(question, paper, 0, -0.12, 0, 0.17, 0.25, 0.17, 0.08);
+    oval(question, paper, 0, -0.46, 0, 0.108, 0.108, 0.108);
+    return { mug, photo, question };
+  }
+  const desk = workshop ? deskScene() : null;
   function arm(side: number) {
     const shoulder = new Vector3(0.67 * side, -1.08, 0);
     const forearm = oval(figure, enamel, 0, 0, 0, 0.19, 0.19, 0.19);
@@ -276,6 +356,16 @@ export function mountRobot(
         -1.31 + 1.27 * wave + 0.05 * Math.sin(t + side),
         0.31 + 0.42 * wave,
       );
+      if (desk) {
+        rest.set(
+          side * (1.02 - typing * 0.36),
+          -1.32 + 0.14 * typing * Math.sin(t * 14 + side * 1.6),
+          0.75,
+        );
+        if (side === 1)
+          rest.lerp(grip.set(desk.mug.position.x - 0.25, desk.mug.position.y, 0.94), sip);
+        else rest.lerp(grip.set(-1.49, -0.62, 1.36), photoLift);
+      }
       if (sign) {
         grip.set(side * 1.64, sign.board.position.y - 0.03, 1.39);
         rest.lerp(grip, lift);
@@ -372,6 +462,30 @@ export function mountRobot(
         head.rotation.z += still ? 0 : Math.sin(t * 3) * 0.007;
       }
     }
+    if (desk) {
+      function ease(n: number, on: boolean) {
+        return still ? Number(on) : MathUtils.damp(n, Number(on), 9, dt);
+      }
+      const idle = (ms - lastAction) % 16000;
+      const coffee = !still && idle > 8750 && idle < 11500;
+      const active = idle < 8300 || still;
+      photoLift = ease(photoLift, task === 'photo' && active);
+      typing = ease(typing, task === 'write' && active);
+      thinking = ease(thinking, task === 'ask' && active);
+      sip = ease(sip, coffee);
+      figure.rotation.y *= 0.25;
+      figure.position.y = 0.06;
+      head.rotation.x += 0.19 * typing - 0.08 * sip;
+      head.rotation.z -= 0.18 * thinking;
+      desk.photo.position.set(-1.61, -1.37 + photoLift * 1.12, 1.1);
+      desk.photo.rotation.z = 0.18;
+      desk.photo.scale.setScalar(photoLift);
+      desk.mug.position.set(1.78 - 1.47 * sip, -1.81 + 1.58 * sip, 1.21);
+      desk.mug.rotation.z = 0.45 * sip;
+      desk.question.position.set(1.87, 1.64 + 0.055 * Math.sin(t * 4), 0.26);
+      desk.question.scale.setScalar(thinking);
+      desk.question.rotation.z = -0.21;
+    }
     const cheer = happy && !still ? Math.sin(turn * Math.PI) : 0;
     left(t, cover, cheer);
     right(t, cover, Math.max(cheer, wave));
@@ -395,7 +509,7 @@ export function mountRobot(
     if (!w || !h) return;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2, 1050 / Math.max(w, h)));
     renderer.setSize(w, h, false);
-    const half = Math.max(2.58, (2.45 * h) / w);
+    const half = workshop ? Math.max(3.04, (3.14 * h) / w) : Math.max(2.58, (2.45 * h) / w);
     camera.top = half;
     camera.bottom = -half;
     camera.right = (half * w) / h;
@@ -410,6 +524,17 @@ export function mountRobot(
     y = MathUtils.clamp((e.clientY - rect.top - rect.height / 2) / rect.height, -1, 1);
     hover = Math.hypot(x, y) < 0.31;
   }
+  function portrait(event: Event) {
+    const image = (event as CustomEvent<HTMLCanvasElement>).detail;
+    image.width = canvas.width;
+    image.height = canvas.height;
+    display.draw(1, 0, 0, true, true);
+    renderer.render(scene, camera);
+    image.getContext('2d')?.drawImage(canvas, 0, 0);
+    image.dataset.ready = 'true';
+    invalidate();
+  }
+  canvas.addEventListener('pilot-portrait', portrait);
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   window.addEventListener('pointermove', look);
@@ -417,6 +542,11 @@ export function mountRobot(
   motion.addEventListener('change', invalidate);
   resize();
   return {
+    work(action: string) {
+      task = action;
+      lastAction = performance.now();
+      invalidate();
+    },
     salute(active: boolean) {
       saluteStart = active ? performance.now() : null;
       invalidate();
@@ -432,6 +562,7 @@ export function mountRobot(
     },
     dispose() {
       cancelAnimationFrame(frame);
+      canvas.removeEventListener('pilot-portrait', portrait);
       observer.disconnect();
       window.removeEventListener('pointermove', look);
       document.removeEventListener('visibilitychange', invalidate);
@@ -441,6 +572,7 @@ export function mountRobot(
       });
       ball.dispose();
       for (const material of [screen, shell, joint, enamel, trim, lamp]) material.dispose();
+      accents.forEach((m) => m.dispose());
       sign?.dispose();
       display.texture.dispose();
       renderer.dispose();

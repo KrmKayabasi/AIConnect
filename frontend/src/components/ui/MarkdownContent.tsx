@@ -1,3 +1,4 @@
+import { Experiment } from '../studio/Experiment';
 import ReactMarkdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { isAllowedImageUrl, isAllowedLinkUrl, safeMarkdownUrl } from './markdownUrl';
@@ -49,11 +50,13 @@ function MarkdownPre({ children, node: _node, ...rest }: PreProps) {
 function MarkdownTable({ children, node: _node, ...rest }: TableProps) {
   void _node;
   return (
-    <div className="aic-md-table-wrap">
-      <table className="aic-md-table" {...rest}>
-        {children}
-      </table>
-    </div>
+    <Experiment node={_node}>
+      <div className="aic-md-table-wrap">
+        <table className="aic-md-table" {...rest}>
+          {children}
+        </table>
+      </div>
+    </Experiment>
   );
 }
 

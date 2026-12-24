@@ -1,9 +1,10 @@
+import { QRCodeCanvas } from 'qrcode.react';
 import { storageGet, storagePut } from './studio';
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { LinkIcon, ShareIcon } from '@/components/ui';
 import type { PublicProfileResponse } from '@/types/account';
 import { StudioDialog } from './StudioDialog';
-import { labelSky, paintSky, planets } from './planet';
+import { labelSky, paintSky, planets, paintPass } from './planet';
 
 function tilt({
   currentTarget: card,
@@ -92,12 +93,16 @@ export function ProfilePlanet({
     const stored = editable ? storageGet(key) : null;
     return stored && (choices.includes(stored) || custom(stored)) ? stored : 'Default';
   });
+  const [flipped, flip] = useState(false);
+  const qr = useRef<HTMLCanvasElement>(null);
+  const back = useRef<HTMLCanvasElement>(null);
   const [draft, setDraft] = useState(selected);
   const [photo, setPhoto] = useState(custom(selected) ? selected : null);
   const [error, setError] = useState('');
   const [processing, setProcessing] = useState(false);
   const [ready, setReady] = useState(false);
   const choose = (value: string) => {
+    flip(false);
     setError('');
     if (value !== draft) {
       setReady(false);
@@ -147,11 +152,26 @@ export function ProfilePlanet({
     });
   }, [open, profile, draft]);
 
+  useEffect(() => {
+    if (!open || !window.CanvasRenderingContext2D) return;
+    const frame = requestAnimationFrame(() => {
+      if (qr.current && back.current)
+        paintPass(
+          back.current,
+          qr.current,
+          profile.display_name || profile.username,
+          profile.username,
+          profile.interest_tags.map((tag) => tag.name),
+        );
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [profile, open, url]);
   function download() {
-    if (!card.current) return;
+    const face = flipped ? back.current : card.current;
+    if (!face) return;
     const link = document.createElement('a');
-    link.href = card.current.toDataURL('image/png');
-    link.download = profile.username + '-aiconnect.png';
+    link.href = face.toDataURL('image/png');
+    link.download = profile.username + (flipped ? '-aiconnect-pass.png' : '-aiconnect.png');
     link.click();
   }
   async function copy() {
@@ -170,6 +190,7 @@ export function ProfilePlanet({
         className="open-card"
         type="button"
         onClick={() => {
+          flip(false);
           setDraft(selected);
           setPhoto(custom(selected) ? selected : null);
           setError('');
@@ -184,28 +205,71 @@ export function ProfilePlanet({
       {open && (
         <StudioDialog label="Profile card" className="planet-dialog" close={() => setOpen(false)}>
           <h2>Profile card</h2>
+          {Boolean(window.CanvasRenderingContext2D) && (
+            <QRCodeCanvas
+              hidden
+              ref={qr}
+              size={360}
+              marginSize={4}
+              fgColor="#111739"
+              value={url}
+              level="M"
+            />
+          )}
           <div
             className="planet-card"
+            data-back={flipped}
             onPointerMove={tilt}
             onPointerLeave={(e) => {
               e.currentTarget.style.removeProperty('transform');
               e.currentTarget.style.removeProperty('--light');
             }}
           >
-            <canvas
-              width="1080"
-              height="540"
-              ref={card}
-              role="img"
-              aria-label={
-                profile.display_name +
-                ', @' +
-                profile.username +
-                ', ' +
-                profile.interest_tags.map((t) => t.name).join(', ')
-              }
-            />
+            <button
+              type="button"
+              className="pass-faces"
+              aria-label={flipped ? 'Show front' : 'Show profile QR code'}
+              onClick={() => flip(!flipped)}
+            >
+              <canvas
+                aria-hidden={flipped}
+                width="1080"
+                height="540"
+                ref={card}
+                role="img"
+                aria-label={
+                  profile.display_name +
+                  ', @' +
+                  profile.username +
+                  ', ' +
+                  profile.interest_tags.map((t) => t.name).join(', ')
+                }
+              />
+              <canvas
+                aria-hidden={!flipped}
+                className="pass-back"
+                width="1080"
+                height="540"
+                ref={back}
+                role="img"
+                aria-label={'Profile QR code for ' + url}
+              />
+            </button>
           </div>
+          <button type="button" className="pass-turn orbit-tool" onClick={() => flip(!flipped)}>
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              <path d="M3 10a9 9 0 0 1 15-5l3 3m0-6v6h-6M21 14a9 9 0 0 1-15 5l-3-3m0 6v-6h6" />
+            </svg>{' '}
+            {flipped ? 'Show front' : 'Flip for QR'}
+          </button>
           {editable && (
             <>
               <div className="planet-options" role="group" aria-label="Card designs">

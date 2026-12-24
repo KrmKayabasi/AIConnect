@@ -47,7 +47,9 @@ export function AuthLayout() {
 }
 
 function AuthScene() {
-  const registering = useLocation().pathname === '/register';
+  const { pathname } = useLocation();
+  const registering = pathname === '/register';
+  const [action, setAction] = useState('idle');
   const [handle, setHandle] = useState('');
   const [mail, setMail] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -68,6 +70,7 @@ function AuthScene() {
         </Link>
 
         <Mascot
+          workspace={pathname === '/welcome' ? action : undefined}
           hidden={hidden}
           failures={failures}
           greeting={registering ? (handle ? '@' + handle : 'Welcome!') : undefined}
@@ -95,7 +98,7 @@ function AuthScene() {
             setFailures((n) => n + 1);
           }}
         >
-          <Outlet />
+          <Outlet context={setAction} />
         </LoginRejected.Provider>
       </main>
     </div>

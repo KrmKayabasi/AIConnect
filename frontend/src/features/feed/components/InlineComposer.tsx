@@ -1,7 +1,9 @@
+import { PilotBadge } from '@/components/motion/Mascot';
+import { launchPost } from '@/components/motion/journeys';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { SendIcon, Avatar, ImagePlusIcon, LoadingSpinner, SparkleIcon } from '@/components/ui';
+import { SendIcon, Avatar, ImagePlusIcon, LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
 import { createPost } from '../api/feedApi';
@@ -53,6 +55,7 @@ export function InlineComposer({ community }: { community?: { id: string; name: 
     try {
       const post = await createPost({ body, media_ids: [], community_id: community?.id });
       queryClient.setQueryData(feedKeys.post(post.id), post);
+      launchPost(post.id);
       if (community) {
         void queryClient.invalidateQueries({
           queryKey: [
@@ -122,7 +125,7 @@ export function InlineComposer({ community }: { community?: { id: string; name: 
             className="aic-composer-tool aic-composer-tool-ai"
             onClick={openFullComposer}
           >
-            <SparkleIcon size={18} />
+            <PilotBadge />
             Ask AI
           </button>
           <span id={`${fieldId}-status`} className="aic-inline-composer-status" role="status">

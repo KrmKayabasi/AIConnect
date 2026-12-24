@@ -1,4 +1,4 @@
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useOutletContext } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 const WHAT_YOU_CAN_DO = [
@@ -22,6 +22,7 @@ const WHAT_YOU_CAN_DO = [
  * sign-up and sign-in, as X does for signed-out visitors.
  */
 export function WelcomePage() {
+  const choose = useOutletContext<((s: string) => void) | undefined>();
   const { isAuthenticated } = useAuth();
 
   // A member who lands here (an old link, the back button) belongs on their feed.
@@ -39,10 +40,17 @@ export function WelcomePage() {
       </header>
 
       <ul className="aic-welcome-list">
-        {WHAT_YOU_CAN_DO.map((item) => (
+        {WHAT_YOU_CAN_DO.map((item, index) => (
           <li key={item.title}>
-            <strong>{item.title}</strong>
-            <span>{item.text}</span>
+            <button
+              type="button"
+              onMouseEnter={() => choose?.(['photo', 'write', 'ask'][index])}
+              onFocus={() => choose?.(['photo', 'write', 'ask'][index])}
+              onClick={() => choose?.(['photo', 'write', 'ask'][index])}
+            >
+              <strong>{item.title}</strong>
+              <span>{item.text}</span>
+            </button>
           </li>
         ))}
       </ul>

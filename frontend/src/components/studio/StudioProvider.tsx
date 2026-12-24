@@ -1,3 +1,5 @@
+import { PilotBadge } from '@/components/motion/Mascot';
+import { flyBookmark } from '@/components/motion/journeys';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { BookmarkIcon } from '@/components/ui';
@@ -59,6 +61,9 @@ export function StudioProvider({ userId, children }: { userId?: string; children
   return (
     <Studio.Provider value={key ? { saved, toggle, markRead } : null}>
       {children}
+      <span hidden className="pilot-source">
+        <PilotBadge />
+      </span>
 
       <div aria-live="polite" className="saved-toast">
         {notice && (
@@ -77,6 +82,10 @@ export function StudioProvider({ userId, children }: { userId?: string; children
                     entries.splice(notice.position, 0, notice.entry);
                     storagePut(key, JSON.stringify(entries));
                     setSaved(entries);
+                    const previous = Array.from(
+                      document.querySelectorAll<HTMLElement>('[data-bookmark]'),
+                    ).find((el) => el.dataset.bookmark === notice.entry.kind + notice.entry.id);
+                    if (previous) flyBookmark(previous);
                   }
                   setNotice(null);
                 }}

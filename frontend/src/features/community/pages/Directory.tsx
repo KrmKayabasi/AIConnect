@@ -26,7 +26,12 @@ const STATUS_LABELS: Record<Status, string> = {
 function CommunityCard({ community, eager }: { community: Community; eager: boolean }) {
   return (
     <article className="aic-community-card">
-      <CommunityCover name={community.name} url={community.cover_image_url} eager={eager} />
+      <CommunityCover
+        joined={community.joined_by_me}
+        name={community.name}
+        url={community.cover_image_url}
+        eager={eager}
+      />
       <div className="aic-community-card-text">
         <h2 className="aic-community-card-name">
           <Link to={pathFor(community.id)} className="aic-row-link">

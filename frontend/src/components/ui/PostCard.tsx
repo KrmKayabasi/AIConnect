@@ -171,6 +171,7 @@ export function PostCard({
 
     return (
       <Root
+        data-path={href}
         className={`aic-post aic-post-card ${opensOnClick ? 'is-clickable' : ''} ${className ?? ''}`
           .replace(/\s+/g, ' ')
           .trim()}

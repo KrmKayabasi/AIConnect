@@ -271,3 +271,69 @@
     gap: 0.45rem;
   }
 }
+
+.pass-faces {
+  display: block;
+  width: 100%;
+  position: relative;
+  border: none;
+  padding: 0;
+  border-radius: inherit;
+  background: none;
+  transform-style: preserve-3d;
+  transition: transform 0.72s cubic-bezier(0.2, 0.72, 0.18, 1);
+  canvas {
+    backface-visibility: hidden;
+  }
+  .pass-back {
+    position: absolute;
+    inset: 0;
+    transform: rotateY(180deg);
+  }
+  &:focus-visible {
+    outline-offset: -4px;
+    outline: 3px solid #ffca66;
+  }
+}
+.planet-card {
+  perspective: 1050px;
+  background: #151936;
+  &::after {
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+      inset 0 0 0 1.5px #bfd6ff8a,
+      inset 1px 2px 9px #a1bfff38;
+  }
+  &::before {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(
+      125deg,
+      transparent calc(var(--light, 120%) - 25%),
+      #61ffed26 calc(var(--light, 120%) - 8%),
+      #eb97ff30 var(--light, 120%),
+      #ffe75e1a calc(var(--light, 120%) + 8%),
+      transparent calc(var(--light, 120%) + 25%)
+    );
+    mix-blend-mode: screen;
+  }
+  &[data-back='true'] {
+    .pass-faces {
+      transform: rotateY(180deg);
+    }
+    &::after,
+    &::before {
+      display: none;
+    }
+  }
+}
+.pass-turn.orbit-tool {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 1rem auto 0.35rem;
+}

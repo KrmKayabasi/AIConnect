@@ -1,3 +1,4 @@
+import { HiddenPilot } from '../motion/Scout';
 import { useState, useEffect, useRef } from 'react';
 import { Landscape } from './Landscape';
 import { scenes } from './studio';
@@ -79,6 +80,7 @@ export function HomeVista({ name }: { name?: string }) {
         scene={scenes[step % scenes.length]}
         previous={step ? scenes[(step - 1) % scenes.length] : undefined}
       />
+      {step % 3 !== 0 && <HiddenPilot key={step} scene={scenes[step % scenes.length]} />}
       <div className="vista-date">
         <b>Home</b>{' '}
         {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}

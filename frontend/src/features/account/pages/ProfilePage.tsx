@@ -1,3 +1,4 @@
+import { CommonGround } from '../components/CommonGround';
 import { ProfilePlanet } from '@/components/studio/ProfilePlanet';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -196,6 +197,9 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
             </div>
           )}
         </header>
+        {profile && !isOwn && (
+          <CommonGround key={profile.id} name={username} following={profile.followed_by_me} />
+        )}
 
         <nav className="aic-tabs" aria-label="Profile sections">
           {tabs.map((tab) => (

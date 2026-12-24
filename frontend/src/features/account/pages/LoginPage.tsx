@@ -1,3 +1,4 @@
+import { takePilot } from '@/components/motion/journeys';
 import { LoginRejected } from '@/components/motion/authReaction';
 import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -187,10 +188,12 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
 
     try {
       const handler = onSubmitLogin ?? defaultLoginHandler;
+      const flight = redirectTarget === '/' ? takePilot() : undefined;
       await handler(payload);
       setLatchedAuthExpired(false);
       clearSessionExpired();
       navigate(redirectTarget, { replace: true });
+      flight?.();
     } catch (error) {
       const parsed = parseAccountApiError(error);
       const nextFieldErrors: LoginFieldErrors = {};

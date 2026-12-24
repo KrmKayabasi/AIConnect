@@ -22,13 +22,16 @@ export function Mascot({
   hidden,
   failures,
   greeting,
+  workspace,
   mail,
 }: {
   hidden: boolean;
   failures: number;
   greeting?: string;
+  workspace?: string;
   mail?: boolean;
 }) {
+  const desk = workspace !== undefined;
   const registration = greeting !== undefined;
   const canvas = useRef<HTMLCanvasElement>(null);
   const bot = useRef<Robot | null>(null);
@@ -54,7 +57,7 @@ export function Mascot({
         if (disposed) return;
         const gl = element.getContext('webgl2', { alpha: true, antialias: true });
         if (!gl) return;
-        bot.current = mountRobot(element, gl, registration);
+        bot.current = mountRobot(element, gl, registration, desk);
         setReady(true);
       })
       .catch(lost);
@@ -64,7 +67,10 @@ export function Mascot({
       bot.current?.dispose();
       bot.current = null;
     };
-  }, [registration]);
+  }, [registration, desk]);
+  useEffect(() => {
+    bot.current?.work(workspace ?? 'idle');
+  }, [workspace, ready]);
   useEffect(
     () => bot.current?.update(hidden, failures, greeting, mail),
     [hidden, failures, greeting, mail, ready],

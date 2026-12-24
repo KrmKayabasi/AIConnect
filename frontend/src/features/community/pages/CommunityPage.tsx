@@ -37,7 +37,13 @@ const nameOf = (member: Member) => member.display_name || member.username;
 function CommunityHead({ c, onEdit }: { c: Community; onEdit?: () => void }) {
   return (
     <header>
-      <CommunityCover name={c.name} url={c.cover_image_url} className="is-page" eager />
+      <CommunityCover
+        joined={c.joined_by_me}
+        name={c.name}
+        url={c.cover_image_url}
+        className="is-page"
+        eager
+      />
       <div className="aic-community-head">
         <div className="aic-community-head-text">
           <h1 className="aic-explore-heading">{c.name}</h1>

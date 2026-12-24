@@ -1,4 +1,5 @@
-import { useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { canMove } from '@/components/motion/journeys';
+import { useLayoutEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { formatBytes } from '@/config/posts';
 import type { MediaResponse } from '@/types/feed';
 import type { DraftMedia } from '../hooks/useMediaUploads';
@@ -15,7 +16,7 @@ function Preview({ item }: { item: DraftMedia }) {
   }
   const src = item.media?.url ?? item.previewUrl;
   return src ? (
-    <img src={src} alt={`Preview of ${item.file.name}`} />
+    <img draggable={false} src={src} alt={`Preview of ${item.file.name}`} />
   ) : (
     <span className="aic-tile-name">{item.file.name}</span>
   );
@@ -26,6 +27,7 @@ export interface MediaStripProps {
   onCancel: (localId: string) => void;
   onRetry: (localId: string) => void;
   onRemove: (localId: string) => void;
+  onMove?: (id: string, to: number) => void;
   /** Shows the dashed "Add" tile when more files can be added. */
   addTile?: {
     label: string;
@@ -36,10 +38,44 @@ export interface MediaStripProps {
 }
 
 /** Draft media tiles: preview with remove, upload progress with cancel, failure with retry/remove. */
-export function MediaStrip({ items, onCancel, onRetry, onRemove, addTile }: MediaStripProps) {
+export function MediaStrip({
+  items,
+  onCancel,
+  onRetry,
+  onRemove,
+  onMove,
+  addTile,
+}: MediaStripProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
+  const strip = useRef<HTMLUListElement>(null);
+  const positions = useRef<Map<Element, DOMRect> | null>(null);
+  function move(localId: string, to: number) {
+    if (!onMove || !localId) return;
+    if (strip.current && canMove()) {
+      positions.current = new Map(
+        Array.from(strip.current.children, (tile) => [tile, tile.getBoundingClientRect()]),
+      );
+    }
+    onMove(localId, to);
+  }
+  useLayoutEffect(() => {
+    const old = positions.current;
+    if (!old) return;
+    positions.current = null;
+    old.forEach((before, tile) => {
+      if (!tile.isConnected) return;
+      const after = tile.getBoundingClientRect();
+      const dx = before.x - after.x,
+        dy = before.y - after.y;
+      if (Math.hypot(dx, dy) < 2) return;
+      tile.animate([{ translate: dx + 'px ' + dy + 'px' }, { translate: '0 0' }], {
+        duration: 370,
+        easing: 'cubic-bezier(.18,.84,.27,1)',
+      });
+    });
+  }, [items]);
   const handleInput = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
@@ -62,10 +98,21 @@ export function MediaStrip({ items, onCancel, onRetry, onRemove, addTile }: Medi
   }
 
   return (
-    <ul className="aic-media-strip" aria-label="Attached media">
-      {items.map((item) => (
+    <ul ref={strip} className="aic-media-strip" aria-label="Attached media">
+      {items.map((item, index) => (
         <li
           key={item.localId}
+          data-photo={item.kind === 'image' && item.status !== 'failed'}
+          draggable={!!onMove && items.length > 1}
+          onDragStart={(e) => e.dataTransfer.setData('application/x-aic-tile', item.localId)}
+          onDragOver={(e) => {
+            if (onMove) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            move(e.dataTransfer.getData('application/x-aic-tile'), index);
+          }}
+          style={{ '--tone': 100 - item.progress + '%' } as React.CSSProperties}
           className={`aic-tile aic-tile-${item.status}`}
           aria-label={`${item.file.name}, ${
             item.status === 'uploading'
@@ -100,6 +147,27 @@ export function MediaStrip({ items, onCancel, onRetry, onRemove, addTile }: Medi
           ) : (
             <>
               <Preview item={item} />
+              {onMove && items.length > 1 && item.status === 'done' && (
+                <div className="tile-step">
+                  <button
+                    type="button"
+                    disabled={!index}
+                    onClick={() => move(item.localId, index - 1)}
+                    aria-label={'Move ' + item.file.name + ' earlier'}
+                  >
+                    ←
+                  </button>
+                  <span>{index + 1}</span>
+                  <button
+                    type="button"
+                    disabled={index === items.length - 1}
+                    onClick={() => move(item.localId, index + 1)}
+                    aria-label={'Move ' + item.file.name + ' later'}
+                  >
+                    →
+                  </button>
+                </div>
+              )}
               {item.status === 'uploading' ? (
                 <div className="aic-tile-progress">
                   <div className="d-flex justify-content-between align-items-center">

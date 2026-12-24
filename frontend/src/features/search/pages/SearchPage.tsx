@@ -1,3 +1,4 @@
+import { ScopePilot } from '@/components/motion/Scout';
 import { SectionArt } from '@/components/motion/SectionArt';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EmptyState, ErrorAlert, LoadingSpinner, TagPicker } from '@/components/ui';
@@ -155,6 +156,7 @@ export function SearchPage() {
           </div>
         ) : null}
 
+        {Boolean(initialError) && <ScopePilot broken />}
         {initialError ? (
           isSearchUnavailable(initialError) ? (
             <div className="d-flex flex-column gap-2">
@@ -190,6 +192,7 @@ export function SearchPage() {
             {hits.length === 0 && !hasNextPage ? (
               <div className="aic-card">
                 <EmptyState
+                  icon={<ScopePilot />}
                   title="No results"
                   description={
                     tagId

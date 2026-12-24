@@ -1,0 +1,383 @@
+// Shared physical cues. Decorative layers do not intercept controls.
+.aic-welcome-list li button {
+  background: none;
+  border: 0;
+  text-align: left;
+  color: inherit;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0;
+  transition: translate 0.28s var(--spring);
+  &:hover,
+  &:focus-visible {
+    translate: 0.3rem 0;
+    strong {
+      color: var(--aic-accent-text);
+    }
+  }
+}
+.aic-composer-tool-ai .pilot {
+  font-size: 1.42rem;
+  margin-top: -0.2rem;
+}
+.aic-flight {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1150;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 5px #101e6754);
+}
+.pilot-flight {
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  &:before,
+  &:after {
+    content: '';
+    position: absolute;
+    top: 86%;
+    left: calc(50% - 12px);
+    background: linear-gradient(white, cyan, transparent);
+    width: 7px;
+    height: 22%;
+    border-radius: 50%;
+    animation: jet 0.13s infinite alternate;
+    z-index: -1;
+  }
+  &:after {
+    left: calc(50% + 5px);
+  }
+}
+@keyframes jet {
+  to {
+    scale: 0.8 1.32;
+  }
+}
+.mark-flight {
+  width: 19px;
+  height: 26px;
+  background: linear-gradient(110deg, #8192ff, #2137ec 70%);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
+}
+.mark-catch .pilot {
+  font-size: 2.75rem;
+}
+.post-flight {
+  width: 54px;
+  height: 52px;
+  i {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(140deg, #99bcff, #233bef);
+    clip-path: polygon(0 42%, 100% 0, 37% 61%);
+    animation: fold-plane 0.22s both;
+    & + i {
+      background: linear-gradient(135deg, #1b27ab, #8495ff);
+      clip-path: polygon(40% 63%, 100% 0, 70% 100%);
+      animation-name: fold-plane-tail;
+    }
+  }
+}
+@keyframes fold-plane-tail {
+  from {
+    clip-path: polygon(0 0, 100% 100%, 0 100%);
+    rotate: -56deg;
+  }
+}
+@keyframes fold-plane {
+  from {
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+    rotate: -56deg;
+  }
+}
+:root[data-eclipse] {
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  &::view-transition-new(root) {
+    animation: eclipse-in 0.62s cubic-bezier(0.25, 0.7, 0.26, 1) both;
+  }
+}
+@keyframes eclipse-in {
+  from {
+    clip-path: circle(0 at var(--origin-x) var(--origin-y));
+  }
+  to {
+    clip-path: circle(145vmax at var(--origin-x) var(--origin-y));
+  }
+}
+.vista .lodge-light {
+  fill: #e6bcad;
+}
+:root[data-bs-theme='dark'] .vista {
+  .lodge-light {
+    fill: #ffef84;
+    filter: drop-shadow(0 0 8px #ffbc38);
+  }
+  .sun-disc {
+    fill: #dfedff;
+  }
+  .moon-cut {
+    transform: translate(23px, -18px);
+  }
+  &[data-scene='orbit'] .moon-cut {
+    transform: translate(114px, -13px);
+  }
+}
+.scope-pilot {
+  width: 9rem;
+  height: 6rem;
+  position: relative;
+  display: grid;
+  place-content: center;
+  margin: 0.5rem auto;
+  .pilot {
+    margin-left: -2rem;
+    font-size: 4.6rem;
+  }
+  > span {
+    position: absolute;
+    left: 47%;
+    top: 52%;
+    width: 47%;
+    height: 1.1rem;
+    border-radius: 1rem;
+    background: linear-gradient(#cbd6ff, #4254b7);
+    transform-origin: left;
+    rotate: -24deg;
+    animation: search-scope 3.2s ease-in-out both;
+    &:before,
+    i {
+      content: '';
+      position: absolute;
+      right: 0;
+      top: -27%;
+      height: 154%;
+      width: 71%;
+      border-radius: 0.4rem;
+      background: linear-gradient(#fff, #dadeff, #8795d3);
+    }
+    i {
+      width: 25%;
+      height: 187%;
+      top: -42%;
+      background: radial-gradient(ellipse at 60% 20%, white, #56ccf7 20%, #1e3578 58%);
+      border: 3px solid #5563dc;
+      border-radius: 100%;
+    }
+  }
+  b {
+    position: absolute;
+    left: 6%;
+    top: 2%;
+    font-size: 1.35rem;
+    rotate: -18deg;
+    color: var(--aic-accent-text);
+  }
+  &.broken {
+    > span {
+      animation: none;
+      rotate: 18deg;
+      i:after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: white;
+        clip-path: polygon(15% 0, 67% 34%, 35% 53%, 72% 100%, 20% 54%, 50% 35%);
+      }
+    }
+    b {
+      animation: scope-fix 2s infinite;
+    }
+  }
+}
+.aic-empty-state-icon:has(.scope-pilot) {
+  width: auto;
+  height: auto;
+  background: none;
+}
+@keyframes search-scope {
+  0%,
+  70% {
+    rotate: -4deg;
+  }
+  23% {
+    rotate: -34deg;
+  }
+  55% {
+    rotate: 5deg;
+  }
+}
+@keyframes scope-fix {
+  to {
+    rotate: 342deg;
+  }
+}
+.peek-pilot {
+  position: absolute;
+  translate: -50% -50%;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  animation: peek-in 0.6s 1.6s var(--spring) backwards;
+  z-index: 1;
+  > span {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    animation: peek-bob 1.8s infinite alternate;
+  }
+  .pilot {
+    font-size: 1.86rem;
+    position: absolute;
+    inset: 0;
+  }
+  i,
+  b {
+    position: absolute;
+  }
+  i {
+    background: #454495;
+    bottom: 0;
+    left: 10%;
+    width: 80%;
+    height: 11px;
+    border-radius: 3px 3px 60% 60%;
+  }
+  b {
+    width: 7px;
+    height: 10px;
+    top: 50%;
+    right: -5px;
+    background: #edf5ff;
+    border-radius: 50%;
+    animation: peek-wave 0.55s infinite alternate;
+  }
+  &.boat {
+    i {
+      width: 145%;
+      left: -20%;
+      background: #cc7540;
+      clip-path: polygon(0 0, 100% 0, 80% 100%, 15% 100%);
+    }
+    b {
+      height: 33px;
+      top: -5px;
+      rotate: -30deg;
+      background: none;
+      border: 1.8px solid #272856;
+      border-right: none;
+      width: 23px;
+      right: -15px;
+      animation: none;
+    }
+  }
+  &.basket span:before {
+    content: '';
+    position: absolute;
+    bottom: 25px;
+    left: -2px;
+    width: 36px;
+    height: 42px;
+    border-radius: 50% 50% 42% 42%;
+    background: radial-gradient(ellipse, #ffe697 36%, #eb7262 38%);
+  }
+  &.tram,
+  &.skates {
+    animation:
+      peek-in 0.52s 1.4s backwards,
+      peek-ride 3.4s 1.4s both;
+  }
+  &.skates > span {
+    animation: skater 2.5s 1.45s both;
+  }
+  &.satellite > span {
+    animation: p-spin 3s infinite linear;
+  }
+  &.kite i {
+    background: #ffa855;
+    rotate: 25deg;
+    bottom: -8px;
+  }
+  &.dune i {
+    background: #d07e57;
+    height: 16px;
+    width: 52px;
+    left: -10px;
+    clip-path: polygon(0 100%, 44% 0, 100% 100%);
+  }
+  &.caught {
+    animation: peek-out 0.68s both;
+    em {
+      position: absolute;
+      color: white;
+      top: -18px;
+      font-size: 1.55rem;
+      font-weight: bold;
+    }
+  }
+}
+@keyframes peek-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+    translate: -50% 0;
+  }
+}
+@keyframes peek-out {
+  25% {
+    scale: 1.3;
+    rotate: -14deg;
+  }
+  to {
+    scale: 0.1;
+    opacity: 0;
+    translate: -50% 50%;
+  }
+}
+@keyframes peek-wave {
+  to {
+    translate: 2px -8px;
+    rotate: 28deg;
+  }
+}
+@keyframes peek-bob {
+  to {
+    translate: 2px -5px;
+    rotate: -9deg;
+  }
+}
+@keyframes peek-ride {
+  from {
+    transform: translateX(-65px);
+  }
+  to {
+    transform: translateX(64px);
+  }
+}
+@keyframes skater {
+  55% {
+    rotate: -16deg;
+  }
+  68%,
+  85% {
+    rotate: 80deg;
+  }
+  100% {
+    rotate: 0deg;
+  }
+}
+@keyframes p-spin {
+  to {
+    rotate: 360deg;
+  }
+}

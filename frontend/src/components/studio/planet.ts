@@ -196,3 +196,61 @@ export function labelSky(
     x += width + 12;
   }
 }
+
+export function paintPass(
+  canvas: HTMLCanvasElement,
+  qr: HTMLCanvasElement,
+  name: string,
+  handle: string,
+  tags: string[],
+) {
+  const c = canvas.getContext('2d');
+  if (!c) return;
+  const bg = c.createLinearGradient(0, 0, 1080, 540);
+  bg.addColorStop(0, '#171f54');
+  bg.addColorStop(0.6, '#101139');
+  bg.addColorStop(1, '#4a419f');
+  c.fillStyle = bg;
+  c.fillRect(0, 0, 1080, 540);
+  c.strokeStyle = '#adaeff49';
+  c.lineWidth = 1.5;
+  for (let i = 0; i < 24; i++) {
+    c.beginPath();
+    c.ellipse(970, 490, 420 + i * 14, 95 + i * 9, -0.65, 0, 2 * Math.PI);
+    c.stroke();
+  }
+  const strip = c.createLinearGradient(0, 0, 1080, 0);
+  strip.addColorStop(0, '#81f3d8');
+  strip.addColorStop(0.48, '#ab96ff');
+  strip.addColorStop(1, '#ffcbbc');
+  c.fillStyle = strip;
+  c.fillRect(0, 0, 1080, 13);
+  c.font = 'bold 29px Arial';
+  c.fillText('AI Connect   /   MEMBER', 58, 93);
+  c.fillStyle = '#fff';
+  c.font = 'bold 55px Arial';
+  c.fillText(name, 58, 240, 548);
+  c.fillStyle = '#c6d7ff';
+  c.font = '32px Arial';
+  c.fillText('@' + handle, 58, 300, 548);
+  c.fillStyle = '#fcfcff';
+  c.font = '26px Arial';
+  c.fillText(
+    tags
+      .slice(0, 3)
+      .map((t) => '#' + t)
+      .join('   '),
+    58,
+    384,
+    550,
+  );
+  c.fillStyle = strip;
+  c.font = 'bold 22px Arial';
+  c.fillText('SCAN TO OPEN PROFILE    →', 58, 475);
+  c.fillStyle = 'white';
+  c.beginPath();
+  c.roundRect(650, 80, 380, 380, 30);
+  c.fill();
+  c.imageSmoothingEnabled = false;
+  c.drawImage(qr, 660, 90, 360, 360);
+}

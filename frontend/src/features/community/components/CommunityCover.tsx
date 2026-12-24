@@ -1,3 +1,4 @@
+import { Island } from './Island';
 import { Landscape } from '@/components/studio/Landscape';
 import { sceneFor } from '@/components/studio/studio';
 import { useState, type ReactNode } from 'react';
@@ -5,6 +6,7 @@ import { isAllowedImageUrl } from '@/components/ui';
 
 export interface CommunityCoverProps {
   name: string;
+  joined?: boolean;
   url: string | null | undefined;
   className?: string;
   /** The first covers on a page are in view at once. */
@@ -32,6 +34,7 @@ const pictureOf = (src: string) => src.split('?')[0];
  */
 export function CommunityCover({
   name,
+  joined,
   url,
   className = '',
   eager = false,
@@ -57,6 +60,7 @@ export function CommunityCover({
       ) : (
         <>
           <Landscape scene={sceneFor(name)} />
+          <Island name={name} joined={joined} />
           <span className="aic-community-initials" aria-hidden="true">
             {initialsOf(name)}
           </span>

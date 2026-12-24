@@ -1,9 +1,18 @@
-import { useContext, useState } from 'react';
+import { Landscape } from '@/components/studio/Landscape';
+import { useAuth } from '@features/account';
+import { useContext, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArticleIcon, IssueIcon, TextIcon, CheckIcon } from '@/components/ui';
+import { ArticleIcon, IssueIcon, TextIcon, CheckIcon, isAllowedImageUrl } from '@/components/ui';
 import { SectionArt } from '@/components/motion/SectionArt';
-import { Studio, type Kind, type Entry } from '@/components/studio/studio';
+import {
+  Studio,
+  sceneFor,
+  readKey,
+  readRatio,
+  type Kind,
+  type Entry,
+} from '@/components/studio/studio';
 import { SaveButton } from '@/components/studio/SaveButton';
 import { getArticle } from '@features/article';
 import { getIssue } from '@features/issue';
@@ -13,7 +22,7 @@ const kinds = { article: ArticleIcon, issue: IssueIcon, post: TextIcon };
 const filters = ['all', 'post', 'article', 'issue'] as const;
 const pageSize = 8;
 
-function SavedItem({ kind, id, read }: Entry) {
+function SavedItem({ kind, id, read, shelf, viewer }: Entry & { shelf: boolean; viewer?: string }) {
   const { markRead } = useContext(Studio)!;
   const Icon = kinds[kind];
   const { data, isPending, isError, refetch } = useQuery({
@@ -25,6 +34,48 @@ function SavedItem({ kind, id, read }: Entry) {
     },
     retry: false,
   });
+  if (shelf && kind === 'article' && data && 'topic' in data) {
+    const ratio = viewer ? readRatio(readKey(viewer, id)) : 0;
+    const image =
+      data.media?.[0]?.url ?? /!\[[^\]]*\]\((https?:\/\/[^\s)]+)/.exec(data.body_md)?.[1];
+    return (
+      <li className="volume">
+        <Link
+          className="binding"
+          to={'/articles/' + id + '?reader=1'}
+          title={data.title}
+          style={{ '--ribbon': 15 + ratio * 55 + '%' } as CSSProperties}
+        >
+          <div aria-hidden="true">
+            <Landscape scene={sceneFor(id)} />
+            {image && isAllowedImageUrl(image) && (
+              <img
+                src={image}
+                referrerPolicy="no-referrer"
+                alt=""
+                onError={(e) => (e.currentTarget.hidden = true)}
+              />
+            )}
+          </div>
+          <strong>{data.title}</strong>
+          <small>{data.author.display_name || data.author.username}</small>
+        </Link>
+        <div>
+          <button
+            className="read-switch"
+            type="button"
+            aria-label="Read article"
+            aria-pressed={!!read}
+            onClick={() => markRead({ kind, id })}
+          >
+            <CheckIcon />
+          </button>
+          <span>{read ? 'Read' : ratio ? Math.round(ratio * 100) + '%' : 'New'}</span>
+          <SaveButton kind={kind} id={id} />
+        </div>
+      </li>
+    );
+  }
   return (
     <li className={'page-slip slip-' + kind} data-read={Boolean(read)}>
       <span className={'library-icon is-' + kind}>
@@ -69,10 +120,13 @@ function SavedItem({ kind, id, read }: Entry) {
 
 export function SavedPage() {
   const { saved } = useContext(Studio)!;
+  const { user } = useAuth();
+  const [books, setBooks] = useState(false);
   const [filter, setFilter] = useState<Kind | 'all'>('all');
   const [limit, setLimit] = useState(pageSize);
   const [unread, setUnread] = useState(false);
   const [oldest, setOldest] = useState(false);
+  const shelf = books && filter === 'article';
   const completed = saved.filter((item) => item.read).length;
   const items = saved.filter(
     (item) => (filter === 'all' || item.kind === filter) && (!unread || !item.read),
@@ -115,6 +169,19 @@ export function SavedPage() {
           ))}
         </div>
         <div className="shelf-tools">
+          {saved.some((s) => s.kind === 'article') && (
+            <button
+              type="button"
+              aria-pressed={shelf}
+              onClick={() => {
+                setBooks(!shelf);
+                setFilter('article');
+                setLimit(pageSize);
+              }}
+            >
+              {shelf ? 'List view' : 'Bookshelf'}
+            </button>
+          )}
           <button
             type="button"
             aria-pressed={unread}
@@ -136,9 +203,9 @@ export function SavedPage() {
         </div>
       </div>
       {items.length ? (
-        <ul className="library-list">
+        <ul className={shelf ? 'bookcase' : 'library-list'}>
           {items.slice(0, limit).map((item) => (
-            <SavedItem key={item.kind + item.id} {...item} />
+            <SavedItem viewer={user?.id} shelf={shelf} key={item.kind + item.id} {...item} />
           ))}
         </ul>
       ) : unread && saved.length ? (

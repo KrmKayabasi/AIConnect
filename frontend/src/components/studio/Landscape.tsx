@@ -71,6 +71,7 @@ function Alpine() {
         <path fill="var(--ink)" d="M0 57V20L32 0H83L113 23V57Z" />
         <path fill="#4254a1" d="M32 0H83L113 23H61Z" />
         <path
+          className="lodge-light"
           fill="#ffd7a3"
           d="M9 26H21V44H9Z M24 26H36V44H24Z M39 26H51V44H39Z M76 31H94V40H76Z"
         />
