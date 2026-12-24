@@ -59,6 +59,17 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const state = location.state as LoginLocationState | null;
+  // Shown once: the browser keeps history state across a reload, so it is taken out of there.
+  const [notice] = useState(() => (state?.accountDeleted || state?.registered ? state : null));
+  useEffect(() => {
+    if (!state?.accountDeleted && !state?.registered) return;
+    const { from, username } = state;
+    navigate(
+      { search: location.search, hash: location.hash },
+      { replace: true, state: { from, username } },
+    );
+  }, [state, navigate, location.search, location.hash]);
+
   const stateFromPath = state?.from
     ? `${state.from.pathname ?? '/'}${state.from.search ?? ''}${state.from.hash ?? ''}`
     : null;
@@ -257,15 +268,15 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
         </p>
       </header>
 
-      {state?.accountDeleted ? (
+      {notice?.accountDeleted ? (
         <div className="alert alert-info small mb-3" role="status">
-          {state.message || 'Your account was deleted.'}
+          {notice.message || 'Your account was deleted.'}
         </div>
       ) : null}
 
-      {state?.registered ? (
+      {notice?.registered ? (
         <div className="alert alert-success small mb-3" role="status">
-          {state.message ||
+          {notice.message ||
             'Account created successfully. Please sign in with your new credentials.'}
         </div>
       ) : null}
