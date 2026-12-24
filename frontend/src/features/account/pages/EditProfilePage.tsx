@@ -210,6 +210,8 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
     }
     void queryClient.invalidateQueries({ queryKey: ['posts'] });
     void queryClient.invalidateQueries({ queryKey: ['users'] });
+    void queryClient.invalidateQueries({ queryKey: ['feed'] });
+    void queryClient.invalidateQueries({ queryKey: ['latest'] });
   };
 
   const pickAvatar = (file: File | undefined) => {
@@ -474,6 +476,8 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
         void queryClient.invalidateQueries({ queryKey: ['profiles'] });
         void queryClient.invalidateQueries({ queryKey: ['posts'] });
         void queryClient.invalidateQueries({ queryKey: ['users'] });
+        void queryClient.invalidateQueries({ queryKey: ['feed'] });
+        void queryClient.invalidateQueries({ queryKey: ['latest'] });
       }
       if (!isMountedRef.current || submitSeqRef.current !== submitId) {
         return;

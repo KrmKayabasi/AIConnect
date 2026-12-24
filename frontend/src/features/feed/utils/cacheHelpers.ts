@@ -18,6 +18,31 @@ function isPostListQuery(query: Query): boolean {
   );
 }
 
+/** The post as a feed or list already shows it, if one does. */
+export function findCachedPost(client: QueryClient, postId: string): PostResponse | undefined {
+  const lists = client.getQueriesData<InfiniteData<CursorPage<PostResponse>>>({
+    predicate: (query) => query.queryKey[0] === feedKeys.feed[0] || isPostListQuery(query),
+  });
+  for (const [, data] of lists) {
+    for (const page of data?.pages ?? []) {
+      const found = page.items.find((post) => post.id === postId);
+      if (found) {
+        return found;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Following and Latest are reused for a while instead of refetched on every visit, so whatever
+ * changes who or what they show has to say so.
+ */
+export function invalidateHomeFeeds(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: feedKeys.feed });
+  void client.invalidateQueries({ queryKey: ['latest'] });
+}
+
 /** A new post in a community appears at the top of its feed. */
 export function refreshCommunityFeed(client: QueryClient, communityId: string) {
   const path = `/communities/${encodeURIComponent(communityId)}/posts`;
@@ -28,6 +53,7 @@ export function refreshCommunityFeed(client: QueryClient, communityId: string) {
 
 /** Archiving or deleting a community also changes profile lists and post availability. */
 export function invalidateCommunityPosts(client: QueryClient, communityId: string) {
+  invalidateHomeFeeds(client);
   return client.invalidateQueries({
     predicate: (query) => {
       const [scope, , resource] = query.queryKey;

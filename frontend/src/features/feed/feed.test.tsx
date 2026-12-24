@@ -104,9 +104,14 @@ function stubApi(handler: FetchHandler) {
   return fetchMock;
 }
 
-function renderRoutes(routes: RouteObject[], initialEntries: string[]) {
+function renderRoutes(
+  routes: RouteObject[],
+  initialEntries: string[],
+  seed?: (client: QueryClient) => void,
+) {
   const router = createMemoryRouter(routes, { initialEntries });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  seed?.(queryClient);
   render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -497,6 +502,24 @@ describe('Post detail (08)', () => {
       return undefined;
     });
   }
+
+  it('opens from the copy in the feed, without a skeleton, then takes the current version', async () => {
+    const response = deferred<Response>();
+    stubPosts([], (url) => (/\/posts\/p1$/.test(url) ? response.promise : undefined));
+    const router = renderRoutes(detailRoutes, ['/'], (client) =>
+      client.setQueryData(['feed'], {
+        pages: [{ items: [makePost({ body: 'Copy in the feed' })], next_cursor: null }],
+        pageParams: [null],
+      }),
+    );
+
+    await act(() => router.navigate('/posts/p1'));
+    expect(screen.getByText('Copy in the feed')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Loading post')).not.toBeInTheDocument();
+
+    await act(async () => response.resolve(jsonResponse(makePost({ body: 'Current version' }))));
+    expect(await screen.findByText('Current version')).toBeInTheDocument();
+  });
 
   it('shows the AI-assisted and edited badges', async () => {
     stubPosts([

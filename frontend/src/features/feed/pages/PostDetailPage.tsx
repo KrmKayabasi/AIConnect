@@ -191,7 +191,7 @@ export function PostDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const query = usePost(postId);
+  const query = usePost(postId, { showCached: true });
   const commentComposerRef = useRef<HTMLTextAreaElement | null>(null);
   const scrolledKeyRef = useRef<string | null>(null);
   const deletingRef = useRef(false);
