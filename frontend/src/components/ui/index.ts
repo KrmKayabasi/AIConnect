@@ -20,6 +20,8 @@ export type { EmptyStateProps } from './EmptyState';
 export { ErrorAlert } from './ErrorAlert';
 export type { ErrorAlertProps, ErrorAlertVariant } from './ErrorAlert';
 
+export { Select } from './Select';
+export type { SelectProps } from './Select';
 export { FormField } from './FormField';
 export type {
   FormFieldProps,
@@ -28,6 +30,8 @@ export type {
   TextareaFormFieldProps,
 } from './FormField';
 
+export { ListRow, ListRowByLine } from './ListRow';
+export type { ListRowByLineProps, ListRowProps } from './ListRow';
 export { LoadMore } from './LoadMore';
 export type { LoadMoreProps } from './LoadMore';
 

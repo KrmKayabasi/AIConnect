@@ -1,4 +1,4 @@
-import { SearchIcon } from '@/components/ui';
+import { SearchIcon, Select } from '@/components/ui';
 import { SectionArt } from '@/components/motion/SectionArt';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -197,7 +197,7 @@ export function Directory() {
               onChange={(e) => change('q', e.target.value)}
             />
           </label>
-          <select
+          <Select
             aria-label="Filter communities"
             value={membership}
             onChange={(e) => change('membership', e.target.value)}
@@ -206,7 +206,7 @@ export function Directory() {
             <option value="joined">Joined</option>
             <option value="discover">Not joined</option>
             <option value="admin">I manage</option>
-          </select>
+          </Select>
         </div>
         {active && (
           <div className="directory-status">

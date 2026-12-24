@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Select } from '../ui/Select';
 
 type Node = { tagName?: string; value?: string; children?: readonly Node[] };
 const value = (node: Node): string => node.value ?? node.children?.map(value).join('') ?? '';
@@ -50,13 +51,13 @@ export function Experiment({ node, children }: { node?: Node; children: ReactNod
         {active && (
           <label>
             Metric{' '}
-            <select value={active.index} onChange={(e) => set(Number(e.target.value))}>
+            <Select value={active.index} onChange={(e) => set(Number(e.target.value))}>
               {data.map((d) => (
                 <option key={d.index} value={d.index}>
                   {d.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
       </div>

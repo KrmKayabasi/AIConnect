@@ -1,7 +1,7 @@
 import { SectionArt } from '@/components/motion/SectionArt';
 import type { ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronDownIcon, EmptyState, ErrorAlert, LoadMore, TagIcon } from '@/components/ui';
+import { EmptyState, ErrorAlert, LoadMore, Select, TagIcon } from '@/components/ui';
 import { flattenPages } from '@shared/utils/pages';
 import { useArticles, useArticleTags, useTopics } from '../hooks/articleQueries';
 import { articleListFilterPath } from '../utils/articleFormat';
@@ -95,10 +95,10 @@ export function ArticlesPage() {
               {topics.map((topic) => topicTab(topic.id, topic.name))}
             </div>
 
-            <label className="aic-select-pill">
-              <TagIcon size={14} aria-hidden="true" />
+            <label className="aic-articles-tag">
               <span className="visually-hidden">Tag</span>
-              <select
+              <Select
+                icon={<TagIcon size={14} aria-hidden="true" />}
                 id="articles-tag-filter"
                 name="tag"
                 value={rawTagId ?? ''}
@@ -113,8 +113,7 @@ export function ArticlesPage() {
                     {tag.name}
                   </option>
                 ))}
-              </select>
-              <ChevronDownIcon size={14} aria-hidden="true" />
+              </Select>
             </label>
           </div>
 
