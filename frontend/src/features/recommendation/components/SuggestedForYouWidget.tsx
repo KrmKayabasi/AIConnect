@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArticleIcon, ErrorAlert, IssueIcon } from '@/components/ui';
+import { ArticleIcon, ClosedIssueIcon, ErrorAlert, IssueIcon } from '@/components/ui';
 import { RECOMMENDATION_WIDGET_SIZE } from '@/config/recommendations';
 import type { ContentRecommendation } from '@/types/recommendation';
 import { useContentRecommendationsWidget } from '../hooks/recommendationQueries';
@@ -100,11 +100,12 @@ export function SuggestedForYouWidget({
           {items.map((item) => {
             const authorName = item.author.display_name || item.author.username;
             const isArticle = item.type === 'article';
-            const TypeIcon = isArticle ? ArticleIcon : IssueIcon;
+            const isClosed = item.type === 'issue' && item.status === 'closed';
+            const TypeIcon = isArticle ? ArticleIcon : isClosed ? ClosedIssueIcon : IssueIcon;
             return (
               <li
                 key={`${item.type}-${item.id}`}
-                className={`aic-rec-item ${isArticle ? 'is-article' : 'is-issue'}`}
+                className={`aic-rec-item ${isArticle ? 'is-article' : 'is-issue'} ${isClosed ? 'is-closed' : ''}`.trim()}
               >
                 <span className="aic-rec-item-tile" aria-hidden="true">
                   <TypeIcon size={18} />
@@ -114,7 +115,8 @@ export function SuggestedForYouWidget({
                     {item.title}
                   </Link>
                   <span className="aic-rec-item-meta">
-                    <span>{isArticle ? 'Article' : 'Issue'}</span> by {authorName}
+                    <span>{isArticle ? 'Article' : isClosed ? 'Closed issue' : 'Issue'}</span> by{' '}
+                    {authorName}
                     {item.tags.slice(0, 3).map((tag) => (
                       <span key={tag.id}>
                         , <span>#{tag.name}</span>

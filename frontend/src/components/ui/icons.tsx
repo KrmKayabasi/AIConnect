@@ -198,6 +198,7 @@ export const MoonIcon = createIcon(Moon, 20, 'MoonIcon');
 export const SunIcon = createIcon(Sun, 20, 'SunIcon');
 export const ArticleIcon = createIcon(FileText, 20, 'ArticleIcon');
 export const IssueIcon = createIcon(CircleDot, 20, 'IssueIcon');
+export const ClosedIssueIcon = createIcon(Lock, 20, 'ClosedIssueIcon');
 export const SolutionIcon = createIcon(CircleCheck, 18, 'SolutionIcon');
 export const CommunityIcon = createIcon(Users, 20, 'CommunityIcon');
 export const RecommendationIcon = createIcon(Star, 20, 'RecommendationIcon');

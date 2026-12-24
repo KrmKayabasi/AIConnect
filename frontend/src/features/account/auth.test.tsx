@@ -703,6 +703,9 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
     expect(await screen.findByText('Your account was deleted.')).toBeInTheDocument();
     expect(router4.state.location.pathname).toBe('/login');
     expect(router4.state.location.search).toBe('');
+    // The message is not left in the history entry, where a reload would find it again.
+    await waitFor(() => expect(router4.state.location.state).not.toHaveProperty('accountDeleted'));
+    expect(screen.getByText('Your account was deleted.')).toBeInTheDocument();
     expect(logoutCalls).toBe(0);
     expect(onSessionExpired).not.toHaveBeenCalled();
     expect(getAccessToken()).toBeNull();

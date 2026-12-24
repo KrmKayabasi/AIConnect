@@ -1,5 +1,5 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import type { FollowListKind } from '@/types/feed';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { FollowListKind, PostResponse } from '@/types/feed';
 import {
   getLatestFeed,
   getFeed,
@@ -10,6 +10,7 @@ import {
   listUserPosts,
 } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
+import { findCachedPost } from '../utils/cacheHelpers';
 
 const PAGE_SIZE = 20;
 
@@ -20,7 +21,6 @@ export function useHomeFeed(enabled = true, pageSize = PAGE_SIZE) {
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     enabled,
-    staleTime: 0,
   });
 }
 
@@ -32,15 +32,24 @@ export function useLatestFeed(viewerId: string | undefined, enabled = true) {
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     enabled,
-    staleTime: 0,
   });
 }
 
-export function usePost(postId: string | undefined) {
-  return useQuery({
+export interface UsePostOptions {
+  /**
+   * Show the copy from a feed the reader came from while the post itself loads. Leave it off
+   * where the text is edited: a form must start from the current version.
+   */
+  showCached?: boolean;
+}
+
+export function usePost(postId: string | undefined, { showCached = false }: UsePostOptions = {}) {
+  const queryClient = useQueryClient();
+  return useQuery<PostResponse>({
     queryKey: feedKeys.post(postId ?? ''),
     queryFn: ({ signal }) => getPost(postId as string, signal),
     enabled: Boolean(postId),
+    placeholderData: showCached && postId ? () => findCachedPost(queryClient, postId) : undefined,
   });
 }
 

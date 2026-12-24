@@ -26,7 +26,7 @@ def test_demo_seed_is_repeatable_searchable_and_recommendable(session, monkeypat
     uploads = []
 
     def put(key, stream, size, content_type):
-        assert content_type == "image/png" and stream.read(8) == b"\x89PNG\r\n\x1a\n"
+        assert content_type == "image/webp" and stream.read(12)[8:] == b"WEBP"
         assert size < 16000
         uploads.append(key)
 

@@ -3,6 +3,7 @@ import { useQueryClient, type Query } from '@tanstack/react-query';
 import { ApiError } from '@shared/api/client';
 import { follow, unfollow } from '../api/feedApi';
 import { feedKeys, PROFILES_QUERY_KEY } from '../api/queryKeys';
+import { invalidateHomeFeeds } from '../utils/cacheHelpers';
 
 export interface UseFollowToggleOptions {
   userId: string;
@@ -103,8 +104,8 @@ export function useFollowToggle({
         // Any other open followers/following list (e.g. a third member's list the button sits
         // in) carries `followed_by_me` for this user, so refresh those too.
         void queryClient.invalidateQueries({ predicate: isFollowListQuery });
-        // Home feed membership depends on the follow graph (FR-21).
-        void queryClient.invalidateQueries({ queryKey: feedKeys.feed });
+        // Following depends on the follow graph (FR-21); Latest shows who is followed.
+        invalidateHomeFeeds(queryClient);
         onSuccess?.(result.followed_by_me);
       } catch (caught) {
         setState(previous);

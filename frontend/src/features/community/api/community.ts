@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@features/account';
+import { invalidateHomeFeeds } from '@features/feed';
 import { apiFetch } from '@shared/api/client';
 import type { CursorPage } from '@/types/api';
 import type { UserSummary } from '@/types/feed';
@@ -65,7 +66,10 @@ export function useCommunityAction() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
-    onSettled: () => client.invalidateQueries({ queryKey: ['communities'] }),
+    onSettled: () => {
+      invalidateHomeFeeds(client); // Following shows the communities the member joined
+      return client.invalidateQueries({ queryKey: ['communities'] });
+    },
   });
 }
 export const write = (path: string, method: string, body?: unknown) =>

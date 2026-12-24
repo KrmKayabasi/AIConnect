@@ -6,6 +6,7 @@ import {
   ConfirmModal,
   ErrorAlert,
   FormField,
+  ImagePlusIcon,
   LoadingSpinner,
   PendingLabel,
 } from '@/components/ui';
@@ -106,6 +107,7 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
   const [avatarUploadProgress, setAvatarUploadProgress] = useState(0);
   const [uploadingFileName, setUploadingFileName] = useState('');
   const [avatarError, setAvatarError] = useState<string | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
   const [avatarNotice, setAvatarNotice] = useState<string | null>(null);
 
   const [touchedDisplayName, setTouchedDisplayName] = useState(false);
@@ -210,6 +212,8 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
     }
     void queryClient.invalidateQueries({ queryKey: ['posts'] });
     void queryClient.invalidateQueries({ queryKey: ['users'] });
+    void queryClient.invalidateQueries({ queryKey: ['feed'] });
+    void queryClient.invalidateQueries({ queryKey: ['latest'] });
   };
 
   const pickAvatar = (file: File | undefined) => {
@@ -474,6 +478,8 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
         void queryClient.invalidateQueries({ queryKey: ['profiles'] });
         void queryClient.invalidateQueries({ queryKey: ['posts'] });
         void queryClient.invalidateQueries({ queryKey: ['users'] });
+        void queryClient.invalidateQueries({ queryKey: ['feed'] });
+        void queryClient.invalidateQueries({ queryKey: ['latest'] });
       }
       if (!isMountedRef.current || submitSeqRef.current !== submitId) {
         return;
@@ -612,18 +618,58 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
               tone="accent"
             />
             <div className="flex-grow-1" style={{ minWidth: 0 }}>
-              <FormField
+              <label
+                htmlFor="edit-avatar-file"
+                className="form-label small fw-medium mb-1 d-inline-flex align-items-center gap-1"
+              >
+                Profile photo
+              </label>
+              {/* The browser's own field says "No file chosen" even after a drop or a paste. */}
+              <input
+                ref={avatarInputRef}
                 id="edit-avatar-file"
                 name="avatar"
-                label="Profile photo"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
+                className="d-none"
                 onChange={handleAvatarFileChange}
-                hint="Accepted formats: PNG, JPEG, or WebP (max 5 MB). You can also drop or paste one."
-                error={avatarError}
-                wrapperClassName="mb-2"
                 disabled={avatarBusy || isSubmitting}
               />
+              <div className="input-group mb-2">
+                <button
+                  type="button"
+                  className="btn aic-btn-surface d-inline-flex align-items-center gap-2"
+                  aria-describedby={`edit-avatar-hint${avatarError ? ' edit-avatar-error' : ''}`}
+                  onClick={() => avatarInputRef.current?.click()}
+                  disabled={avatarBusy || isSubmitting}
+                >
+                  <ImagePlusIcon size={16} aria-hidden="true" />
+                  {displayedAvatarUrl || pendingAvatar.kind === 'upload'
+                    ? 'Change photo'
+                    : 'Choose photo'}
+                </button>
+                <label htmlFor="edit-avatar-file" className="form-control text-truncate mb-0">
+                  <span
+                    role="status"
+                    className={pendingAvatar.kind === 'upload' ? undefined : 'text-body-secondary'}
+                    title={pendingAvatar.kind === 'upload' ? pendingAvatar.file.name : undefined}
+                  >
+                    {pendingAvatar.kind === 'upload'
+                      ? pendingAvatar.file.name
+                      : displayedAvatarUrl
+                        ? 'Current photo'
+                        : 'No photo chosen'}
+                  </span>
+                </label>
+              </div>
+              <div id="edit-avatar-hint" className="form-text mb-2">
+                Accepted formats: PNG, JPEG, or WebP (max 5 MB). You can also drop or paste one.
+              </div>
+              {avatarError ? (
+                <div id="edit-avatar-error" className="invalid-feedback d-block mb-2">
+                  {avatarError}
+                </div>
+              ) : null}
 
               {isUploadingAvatar ? (
                 <div className="mb-2">
@@ -649,12 +695,6 @@ function EditProfileForm({ profile, user, onSubmitProfile }: EditProfileFormProp
                   >
                     <span style={{ width: `${avatarUploadProgress}%` }} />
                   </div>
-                </div>
-              ) : null}
-
-              {pendingAvatar.kind === 'upload' && !isUploadingAvatar ? (
-                <div className="small text-body-secondary mb-2" role="status">
-                  Selected {pendingAvatar.file.name}. Save changes to upload.
                 </div>
               ) : null}
 

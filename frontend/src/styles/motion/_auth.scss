@@ -127,6 +127,11 @@
   .input-group > .form-control {
     padding-right: 4.25rem;
     border-radius: 0.85rem !important;
+    // Bootstrap draws the error icon at the right edge, where Show / Hide sits.
+    &.is-invalid {
+      padding-right: 6rem;
+      background-position: right 4.25rem center;
+    }
   }
   .input-group > .aic-password-toggle {
     position: absolute;

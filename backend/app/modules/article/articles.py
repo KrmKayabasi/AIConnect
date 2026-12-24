@@ -216,7 +216,8 @@ def _summaries(db: Session, viewer_id: uuid.UUID, rows: Sequence[Article]) -> li
             **_metadata(row, authors[row.author_id]),
             excerpt=_excerpt(row.body_md),
             cover_image_url=first_image_url(
-                row.body_md, {image.id: image.url for image in images.get(row.id, [])}
+                row.body_md,
+                {image.id: image.preview_url or image.url for image in images.get(row.id, [])},
             ),
         )
         for row in rows

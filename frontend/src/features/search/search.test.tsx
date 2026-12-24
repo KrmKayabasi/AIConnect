@@ -57,6 +57,7 @@ function makeHit(overrides: Partial<SearchHit> = {}): SearchHit {
     title_or_excerpt: `A guide to retrieval evaluation ${hitCounter}`,
     author: AUTHOR,
     username: null,
+    status: null,
     created_at: '2026-12-01T10:00:00Z',
     highlights: [],
     ...overrides,
@@ -561,6 +562,22 @@ describe('Search page (/search)', () => {
         ),
       ).toBeInTheDocument();
     }
+  });
+
+  it('tells a closed issue from an open one', async () => {
+    const hits = [
+      makeHit({ type: 'issue', title_or_excerpt: 'Still open', status: 'open' }),
+      makeHit({ type: 'issue', title_or_excerpt: 'Already closed', status: 'closed' }),
+    ];
+    installApi(() => jsonResponse(page(hits)));
+    renderApp(['/search?q=recall']);
+
+    const open = (await screen.findByRole('link', { name: 'Still open' })).closest('article')!;
+    const closed = screen.getByRole('link', { name: 'Already closed' }).closest('article')!;
+    const icon = (row: Element) => row.querySelector('.aic-rec-item-tile svg')!.innerHTML;
+    expect(icon(closed)).not.toBe(icon(open));
+    expect(closed.querySelector('.aic-row-by')).toHaveTextContent(/, 1 Dec, closed$/);
+    expect(open.querySelector('.aic-row-by')).toHaveTextContent(/, 1 Dec$/);
   });
 
   it('shows the empty state and clears the tag from it', async () => {

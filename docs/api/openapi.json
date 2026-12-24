@@ -11194,6 +11194,17 @@
           "url": {
             "type": "string",
             "title": "Url"
+          },
+          "preview_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preview Url"
           }
         },
         "type": "object",
@@ -11205,7 +11216,7 @@
           "url"
         ],
         "title": "MediaResponse",
-        "description": "Public view of an uploaded object. Holds a time-limited URL, never the object key."
+        "description": "Public view of an uploaded object. Holds time-limited URLs, never an object key.\n\n`preview_url` is a smaller copy for cards and lists; null when `url` is already small\nenough, and for videos."
       },
       "MemberResponse": {
         "properties": {
@@ -11926,6 +11937,16 @@
             ],
             "title": "Username"
           },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IssueStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -11948,7 +11969,7 @@
           "highlights"
         ],
         "title": "SearchHit",
-        "description": "One search result: enough to show it and open it (FR-51).\n\n`title_or_excerpt` is the title of an article or issue, the name of a community, the\ndisplay name of a user, or the start of a post. `author` is set for posts, articles and\nissues. `username` is set for user hits only, to open `/u/:username`."
+        "description": "One search result: enough to show it and open it (FR-51).\n\n`title_or_excerpt` is the title of an article or issue, the name of a community, the\ndisplay name of a user, or the start of a post. `author` is set for posts, articles and\nissues. `username` is set for user hits only, to open `/u/:username`, and\n`status` for issue hits only."
       },
       "SolutionCreate": {
         "properties": {

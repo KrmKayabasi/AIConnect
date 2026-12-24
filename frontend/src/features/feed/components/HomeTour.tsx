@@ -117,6 +117,7 @@ const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(ma
 
 // Fit the callout around the live target. On short screens scroll the page,
 // keeping the spotlight below the sticky bar and clear of the callout.
+// Returns the target, so the caller can follow its size.
 function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
   const target =
     document.querySelector<HTMLElement>(selector) ??
@@ -127,11 +128,12 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
       document.querySelectorAll<HTMLElement>('.aic-topbar-search,.aic-topbar-search-icon'),
     ).find((node) => node.offsetWidth) ??
     document.querySelector<HTMLElement>('.aic-inline-composer');
-  if (!target) return;
+  if (!target) return null;
+  card.style.width = '';
   const view = card.parentElement!;
   const w = view.clientWidth,
-    h = view.clientHeight,
-    cw = card.offsetWidth,
+    h = view.clientHeight;
+  let cw = card.offsetWidth,
     ch = card.offsetHeight;
   const gap = 22,
     margin = 12;
@@ -142,7 +144,7 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
   const padding = topBar ? 8 : 6;
   let box = target.getBoundingClientRect();
   const menu = target.closest<HTMLElement>('#aic-sidenav');
-  const onRight = menu && box.right + padding + gap + cw + margin <= w;
+  let onRight = Boolean(menu) && box.right + padding + gap + cw + margin <= w;
   if (menu) {
     // Only scroll the drawer. The feed should stay in place while we tour the links.
     const bounds = menu.getBoundingClientRect();
@@ -155,8 +157,24 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
     }
   }
   const beside = box.left >= cw + gap + margin + padding && box.height > ch && !topBar;
-  const space = Math.max(38, h - safeTop - 2 * padding - margin - (beside ? 0 : ch + gap));
+  const room = h - safeTop - 2 * padding - margin;
+  // A post too tall to share the height with the callout gets it on its right, a little narrower
+  // when needed, so the spotlight can go around the whole post.
+  if (!menu && !topBar && !beside && box.height > room - ch - gap) {
+    const free = w - box.right - padding - gap - margin;
+    if (free >= 300) {
+      onRight = true;
+      if (free < cw) {
+        card.style.width = free + 'px';
+        cw = card.offsetWidth;
+        ch = card.offsetHeight;
+      }
+    }
+  }
+  const aside = beside || onRight;
+  const space = Math.max(38, room - (aside ? 0 : ch + gap));
   let height = Math.min(box.height, space);
+  let over = false;
   // For a short viewport, stop at the last complete suggestion rather than cutting through an avatar.
   if (height < box.height) {
     const rows = Array.from(target.querySelectorAll('.aic-user-row')).map(
@@ -164,6 +182,11 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
     );
     const last = rows.filter((y) => y <= space).pop();
     if (last) height = last;
+    else if (!aside && !menu && !topBar) {
+      // No room next to it either (a phone): light the whole post, with the callout over its end.
+      over = true;
+      height = Math.min(box.height, room);
+    }
   }
   const width = Math.min(w - 8, box.width + 2 * padding);
   const fitsBelow = box.top + height + padding + gap + ch <= h - margin;
@@ -173,7 +196,7 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
     !topBar &&
     (box.top - padding < safeTop ||
       box.top + height + padding > h - margin ||
-      (!beside && !fitsBelow && !fitsAbove))
+      (!aside && !fitsBelow && !fitsAbove))
   ) {
     window.scrollBy({ top: box.top - safeTop - padding, behavior: 'instant' });
     box = target.getBoundingClientRect();
@@ -188,7 +211,7 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
       ? x - gap - cw
       : clamp(x + (width - cw) / 2, margin, w - cw - margin);
   const top = clamp(
-    onRight || beside ? y + (height + 2 * padding - ch) / 2 : above ? y - gap - ch : bottom + gap,
+    aside ? y + (height + 2 * padding - ch) / 2 : over ? h : above ? y - gap - ch : bottom + gap,
     margin,
     h - ch - margin,
   );
@@ -201,8 +224,17 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
   });
   Object.assign(card.style, { left: left + 'px', top: top + 'px' });
   card.style.setProperty('--tip-y', clamp(y + (bottom - y) / 2 - top, 27, ch - 27) + 'px');
-  card.dataset.side = onRight ? 'right' : beside ? 'left' : above ? 'above' : 'below';
+  card.dataset.side = onRight
+    ? 'right'
+    : beside
+      ? 'left'
+      : over
+        ? 'over'
+        : above
+          ? 'above'
+          : 'below';
   card.style.setProperty('--tip', clamp(x + width / 2 - left, 27, cw - 27) + 'px');
+  return target;
 }
 
 export function HomeTour({ close, isAdmin = false }: { close: () => void; isAdmin?: boolean }) {
@@ -238,10 +270,18 @@ export function HomeTour({ close, isAdmin = false }: { close: () => void; isAdmi
   useLayoutEffect(() => {
     const surface = card.current!,
       hole = spot.current!;
-    const layout = () => positionGuide(step.selector, hole, surface);
-    layout();
-    // The feed and recommendation rail can replace their skeletons after we open.
+    // The feed and recommendation rail can replace their skeletons after we open, and a post
+    // grows when its picture arrives: follow the size of whatever is lit now.
+    let lit: HTMLElement | null = null;
+    const layout = () => {
+      const target = positionGuide(step.selector, hole, surface);
+      if (target === lit) return;
+      if (lit) resize?.unobserve(lit);
+      if (target) resize?.observe(target);
+      lit = target;
+    };
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(layout) : null;
+    layout();
     resize?.observe(surface);
     const main = document.getElementById('aic-main');
     const changes = new MutationObserver(layout);
@@ -249,8 +289,6 @@ export function HomeTour({ close, isAdmin = false }: { close: () => void; isAdmi
       resize?.observe(main);
       changes.observe(main, { childList: true, subtree: true });
     }
-    const current = document.querySelector(step.selector);
-    if (current) resize?.observe(current);
     window.addEventListener('resize', layout);
     window.addEventListener('scroll', layout);
     // Home has a short entrance transition, which does not trigger ResizeObserver.

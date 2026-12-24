@@ -265,7 +265,11 @@ describe('Issues UI (WBS-7.2)', () => {
     const closedTitle = await screen.findByText('Split near-duplicate prompts');
     expect(router.state.location.search).toBe('?status=all');
     expect(screen.getByText('Recall drop on long queries')).toBeInTheDocument();
-    expect(within(closedTitle.closest('article')!).getByText(/, closed$/)).toBeInTheDocument();
+    const closedRow = closedTitle.closest('article')!;
+    expect(within(closedRow).getByText(/, closed$/)).toBeInTheDocument();
+    const tile = (row: Element) => row.querySelector('.aic-rec-item-tile svg')!.innerHTML;
+    const openRow = screen.getByText('Recall drop on long queries').closest('article')!;
+    expect(tile(closedRow)).not.toBe(tile(openRow));
 
     // Load more page 2
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
