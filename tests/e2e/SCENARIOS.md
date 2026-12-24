@@ -8,8 +8,9 @@ the `full` Docker Compose stack with the **mock AI provider** (`make e2e`).
 For every journey it records the **starting data**, the **steps**, and the
 **expected state or message after each step** (including the confirmation
 dialogs required by NFR-17), and lists the Test Spec **TS cases** and **FR/NFR**
-requirements it covers. Journeys J1–J5 are implemented; J6–J7 are specified here
-and land in a later WBS-12.2 increment.
+requirements it covers. Journeys J1–J8 are implemented: J1–J5 and the
+accessibility gate in WBS-12.2a, and J6 (search), J7 (AI review) and J8 (account
+deletion) in the WBS-12.2c increment.
 
 ---
 
@@ -55,9 +56,10 @@ a "Show" toggle), so sign-in/sign-up target the field `id`s
 
 `fixtures/axe.ts` exports `expectNoSeriousA11yViolations(page, label)`, which runs
 axe-core and **fails on any serious or critical** violation (minor/moderate are
-listed but do not fail). It is called on the main screen of **J4** (issue detail)
-and **J5** (community feed). By default it scopes the scan to the page's main
-content landmark (`#aic-main`) — the screen the journey owns.
+listed but do not fail). It is called on the main screen of **J4** (issue detail),
+**J5** (community feed), **J6** (search page) and **J7** (the post composer with the
+AI panel). By default it scopes the scan to the page's main content landmark
+(`#aic-main`) — the screen the journey owns.
 
 Two **known, pre-existing** `label-content-name-mismatch` (WCAG 2.5.3) findings
 live in shared components and are therefore **out of scope** for these feature
@@ -180,54 +182,76 @@ triggered by J5's happy path; they are covered at the unit/security layer
 
 ---
 
-## J6 — Search (planned)
+## J6 — Search
 
-- **Status:** planned — later WBS-12.2 increment (depends on the search endpoint
-  and indexer, PR #148 / WBS-9.1b).
-- **FRs:** FR-51, FR-52, FR-53
-- **TS cases:** TS-51 (keyword search across types), TS-52 (filter by type/tag),
-  TS-53 (index stays in sync)
-- **Starting data:** a member registered over the API; content created in-journey
-  (a post/article/issue carrying a unique keyword) so indexing (NFR-12, ≤ 5 s) is
-  observable.
+- **Status:** implemented — `journeys/j6-search.spec.ts`
+- **FRs/NFRs:** FR-51, FR-52; **NFR-18** (a11y). Index freshness (NFR-12) is
+  awaited over the API before the UI steps, so the search is deterministic.
+- **TS cases:** TS-51 (keyword search across types), TS-52 (filter by type/tag)
+- **Starting data:** a member registered over the API; one article created
+  in-journey whose title and body carry a unique keyword, with a seeded topic and
+  one tag. The suite waits over the API (`waitForSearchHit`) until the article is
+  indexed before driving the UI.
 
-Planned steps → expected state:
-
-1. Create content carrying a unique keyword → content exists.
-2. Open `/search`, search the keyword → paginated results across posts,
-   articles, issues, communities and users (FR-51); allowing for the indexing
-   delay (NFR-12).
-3. Narrow by **type**, and by **tag** for articles/issues → results filtered
-   correctly (FR-52).
-4. (Index sync, FR-53) edit/delete the content and re-search → results update to
-   match. Timing is asserted by the integration layer (TS-53), not this journey.
+| # | Step | Expected state / message |
+| - | ---- | ------------------------ |
+| 1 | Create the keyword-bearing article over the API and wait until it is indexed. | The search API returns the article for the keyword (type `article`, its tag) within the indexing window (NFR-12). |
+| 2 | Author logs in and opens `/search`. **A11y gate** on the search screen. | No serious/critical violations in `#aic-main` (NFR-18). |
+| 3 | Fill the keyword in **Search keywords** and submit **Search**. | Results are returned for the keyword (FR-51). |
+| 4 | Switch to the **Articles** tab, pick the article's tag in the tag filter, and **+ Add tag**. | Results are filtered to articles carrying that tag (FR-52); the article hit is listed. |
+| 5 | Click the article hit. | Navigates to `/articles/{id}`; the detail title matches the article. |
+| 6 | Search a non-matching keyword. | The **No results** empty state is shown. |
 
 ---
 
-## J7 — AI suggestion review (planned)
+## J7 — AI suggestion review
 
-- **Status:** planned — later WBS-12.2 increment. Runs against the **mock AI
+- **Status:** implemented — `journeys/j7-ai.spec.ts`. Runs against the **mock AI
   provider** (deterministic, fast).
-- **FRs/NFRs:** FR-57 – FR-69; **NFR-28** (nothing published without an explicit
-  member action); **NFR-15** (UI stays usable while an AI request is pending).
-- **TS cases:** the AI-suggestion E2E cases (FR-57 – FR-69 row group, marked
-  *planned — WBS-12.2* in Test Spec §3).
-- **Starting data:** a member registered over the API.
+- **FRs/NFRs:** FR-57 – FR-69 (draft, accept, edit, reject, AI-assisted label,
+  first-use notice); **NFR-15** (UI stays usable while a request is pending);
+  **NFR-28** (nothing published without an explicit member action); **NFR-18**
+  (a11y).
+- **TS cases:** TS-57/58 (request draft/edit), TS-63/65 (accept/reject),
+  TS-67 (AI-assisted label), TS-68 (first-use notice), TS-81 (NFR-28 proof).
+- **Starting data:** two members registered over the API — the **author** and a
+  **peer**; the peer has one post and the author follows the peer, so the home
+  feed has a post to act on while the AI request is pending.
 
-Planned steps → expected state:
+| # | Step | Expected state / message |
+| - | ---- | ------------------------ |
+| 1 | Author logs in, opens `/posts/new`, and clicks **Acknowledge** on the first-use AI notice. | The notice is dismissed and the **Prompt** field appears (FR-69). |
+| 2 | **A11y gate** on the composer with the AI panel. | No serious/critical violations in `#aic-main` (NFR-18). |
+| 3 | Fill the **Prompt** and submit **Send** to request a draft. | The request is accepted and runs in the background. |
+| 4 | **While the request is pending** (NFR-15), open the home feed in a second tab and **Like** the peer's post. | The like succeeds (`aria-pressed=true`); no screen is blocked on the AI result. |
+| 5 | **Before accepting** (NFR-28), assert **via the API** that the author has no posts. | `listUserPosts` returns zero items — nothing has been published. |
+| 6 | Accept the returned draft suggestion, then submit **Post**. | Navigates to `/posts/{id}`; the post shows the **"AI-assisted"** label (FR-68). |
+| 7 | At `/posts/new`, type a manual draft, click **Improve my text**, send an edit prompt, then **Reject** the edit suggestion. | The **Post text** is unchanged — it still holds the manual draft (FR-65). |
 
-1. Acknowledge the AI notice, then request a draft/suggestion in the composer.
-   → a suggestion is returned (mock provider) and shown **for review**; it is
-   **not** yet published.
-2. **While the request is pending** (NFR-15), perform another UI action (e.g.
-   navigate, open another panel). → the action succeeds; no screen is blocked
-   waiting on the AI result.
-3. **Before accepting** (NFR-28), assert **via the API** that no post exists for
-   this member from the suggestion. → nothing has been published.
-4. Accept the suggestion into a post and publish. → the post is created and
-   carries the **"AI-assisted"** label (FR-12); only now does it exist via the
-   API.
+The NFR-28 check (step 5) is made **through the backend API**, not just the UI, so
+the journey proves the server published nothing before the explicit accept —
+matching the Test Spec's evidence for NFR-28 (TS-81).
 
-The NFR-28 check is made **through the backend API** (not just the UI) so the
-journey proves the server published nothing before the explicit accept, matching
-the Test Spec's evidence for NFR-28.
+---
+
+## J8 — Account deletion
+
+- **Status:** implemented — `journeys/j8-account-delete.spec.ts`
+- **FRs/NFRs:** FR-20 (delete a comment), FR-14 (delete a post), FR-10 (delete the
+  account); **NFR-17** (confirmation dialogs); **NFR-29** (account deletion removes
+  the member and their content).
+- **TS cases:** TS-19 (delete a leaf comment), TS-14 (delete a post), TS-10
+  (account deletion).
+- **Starting data:** two members registered over the API — the **member** (who is
+  deleted) and a **viewer**; the member has one post carrying one comment.
+
+| # | Step | Expected state / message |
+| - | ---- | ------------------------ |
+| 1 | Member logs in, opens the post, and deletes the comment (**Delete** → confirm **Delete** in the dialog). | The comment is removed from the thread (FR-20, NFR-17). |
+| 2 | Open **More actions for this post** → **Delete post**, and confirm **Delete post** in the dialog. | Navigates to the home feed `/`; the post is gone (FR-14, NFR-17). |
+| 3 | Open `/settings`, click **Delete account**, enter the password, and confirm **Delete account** in the dialog. | Redirect to `/login` with the banner **"Your account was deleted."** (FR-10, NFR-17, NFR-29). |
+| 4 | As the **viewer**, request the deleted member's public profile over the API. | The profile returns **404** — the account is gone (NFR-29). |
+
+**Confirmations (NFR-17):** every destructive step here goes through its own
+confirm dialog — comment delete, post delete, and the password-gated account
+delete — so J8 is the journey that exercises those dialogs end to end.
