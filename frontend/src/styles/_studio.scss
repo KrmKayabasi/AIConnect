@@ -1,0 +1,35 @@
+@import './motion/vista';
+@import './motion/library';
+@import './motion/cover';
+@import './motion/discovery';
+
+.save-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 0.4rem;
+  height: 2.25rem;
+  min-width: 2.25rem;
+  border: 0;
+  background: transparent;
+  border-radius: 2rem;
+  color: var(--aic-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  transition:
+    background 0.2s,
+    color 0.2s;
+  &:hover,
+  &[aria-pressed='true'] {
+    color: var(--aic-accent-on-soft);
+    background: var(--aic-accent-soft);
+  }
+}
+
+@keyframes studio-pop {
+  from {
+    opacity: 0;
+    transform: translateY(15px) scale(0.94);
+  }
+}

@@ -1,7 +1,6 @@
 // =============================================================================
 // Post detail. Source: Paper > AIConnect > "Post detail — yeni yorum".
-// Sits on top of `.aic-home` (white canvas, hairlines, rail type); this file adds what only the
-// detail page has: the Back row, the uncropped image, comments and the author rail.
+// What only the detail page has: the Back row, the uncropped image, comments and the author rail.
 // =============================================================================
 
 .aic-detail-back {
@@ -32,8 +31,16 @@
 }
 
 .aic-detail {
-  .aic-post-card {
-    padding: 0.75rem 0 1.25rem;
+  // A short post without media is set larger.
+  .aic-post-text-body.is-lead {
+    font-size: 1.25rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    line-height: 1.33;
+
+    @include media-breakpoint-up(md) {
+      font-size: 1.5rem;
+    }
   }
 
   .aic-post-card .aic-post-body {
@@ -142,11 +149,6 @@
   }
 
   // ---------------------------------------------------------------- comments
-
-  .aic-comments-section {
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--aic-line);
-  }
 
   .aic-comments-title {
     font-size: 1.125rem;
@@ -270,17 +272,6 @@
 
   .aic-comment-replies-bar {
     margin-left: 2rem;
-  }
-
-  // ---------------------------------------------------------------- rail
-
-  // Below the desktop width the rail follows the comments.
-  .aic-page-rail {
-    @include media-breakpoint-down(xl) {
-      gap: 2.25rem;
-      padding: 1.75rem 0 2rem;
-      border-top: 1px solid var(--aic-line);
-    }
   }
 }
 

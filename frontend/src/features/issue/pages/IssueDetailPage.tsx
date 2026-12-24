@@ -1,3 +1,4 @@
+import { SaveButton } from '@/components/studio/SaveButton';
 import { useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -248,7 +249,7 @@ export function IssueDetailPage() {
           <ErrorAlert message={actionError} onDismiss={() => setActionError(null)} />
         ) : null}
 
-        <article className="aic-issue-question">
+        <article className="aic-card aic-issue-question">
           <header>
             <div className="aic-issue-labels">
               <IssueStatusBadge status={issue.status} closedAt={issue.closed_at} detailed />
@@ -261,6 +262,7 @@ export function IssueDetailPage() {
                   #{tag.name}
                 </Link>
               ))}
+              <SaveButton kind="issue" id={issue.id} />
             </div>
             <h1 className="aic-issue-title">{issue.title}</h1>
             <div className="aic-issue-asker">

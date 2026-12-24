@@ -164,6 +164,8 @@ export function Collection<T extends { id: string }>({
   query,
   empty,
   loading,
+  matches,
+  scanning,
   render,
 }: {
   query: {
@@ -179,9 +181,12 @@ export function Collection<T extends { id: string }>({
   empty: string;
   /** Placeholder in the shape of the list; a spinner without one. */
   loading?: ReactNode;
+  matches?: (item: T) => boolean;
+  scanning?: boolean;
   render: (item: T) => ReactNode;
 }) {
-  const items = dedupeById(query.data?.pages.flatMap((p) => p.items) ?? []);
+  const all = dedupeById(query.data?.pages.flatMap((p) => p.items) ?? []);
+  const items = matches ? all.filter(matches) : all;
   return (
     <>
       <Problem error={query.isFetchNextPageError ? null : query.error} retry={query.refetch} />
@@ -191,12 +196,14 @@ export function Collection<T extends { id: string }>({
             <LoadingSpinner size="sm" label="Loading…" showLabel />
           </div>
         ))
-      ) : !items.length && !query.error ? (
+      ) : !items.length && !scanning && !query.error ? (
         <p className="aic-community-empty">{empty}</p>
       ) : (
         items.map(render)
       )}
-      <LoadMore query={query} errorMessage="The rest did not load." className="aic-home-more" />
+      {!scanning && (
+        <LoadMore query={query} errorMessage="The rest did not load." className="aic-home-more" />
+      )}
     </>
   );
 }

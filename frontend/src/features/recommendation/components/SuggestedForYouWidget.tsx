@@ -7,6 +7,7 @@ import { useContentRecommendationsWidget } from '../hooks/recommendationQueries'
 export interface SuggestedForYouWidgetProps {
   enabled?: boolean;
   limit?: number;
+  showEmpty?: boolean;
 }
 
 function itemPath(item: ContentRecommendation): string {
@@ -20,6 +21,7 @@ function itemPath(item: ContentRecommendation): string {
  */
 export function SuggestedForYouWidget({
   enabled = true,
+  showEmpty = false,
   limit = RECOMMENDATION_WIDGET_SIZE,
 }: SuggestedForYouWidgetProps) {
   const { data, isPending, isError, isRefetching, refetch } = useContentRecommendationsWidget(
@@ -74,7 +76,7 @@ export function SuggestedForYouWidget({
   }
 
   const items = (data?.items ?? []).slice(0, limit);
-  if (items.length === 0) {
+  if (!showEmpty && items.length === 0) {
     return null;
   }
 
@@ -89,36 +91,42 @@ export function SuggestedForYouWidget({
         </Link>
       </div>
 
-      <ul className="aic-rec-list">
-        {items.map((item) => {
-          const authorName = item.author.display_name || item.author.username;
-          const isArticle = item.type === 'article';
-          const TypeIcon = isArticle ? ArticleIcon : IssueIcon;
-          return (
-            <li
-              key={`${item.type}-${item.id}`}
-              className={`aic-rec-item ${isArticle ? 'is-article' : 'is-issue'}`}
-            >
-              <span className="aic-rec-item-tile" aria-hidden="true">
-                <TypeIcon size={18} />
-              </span>
-              <div className="aic-rec-item-text">
-                <Link to={itemPath(item)} className="aic-rec-item-title">
-                  {item.title}
-                </Link>
-                <span className="aic-rec-item-meta">
-                  <span>{isArticle ? 'Article' : 'Issue'}</span> by {authorName}
-                  {item.tags.slice(0, 3).map((tag) => (
-                    <span key={tag.id}>
-                      , <span>#{tag.name}</span>
-                    </span>
-                  ))}
+      {items.length === 0 ? (
+        <p className="mb-0">
+          No picks yet. Add interests in Explore to help us find articles and issues for you.
+        </p>
+      ) : (
+        <ul className="aic-rec-list">
+          {items.map((item) => {
+            const authorName = item.author.display_name || item.author.username;
+            const isArticle = item.type === 'article';
+            const TypeIcon = isArticle ? ArticleIcon : IssueIcon;
+            return (
+              <li
+                key={`${item.type}-${item.id}`}
+                className={`aic-rec-item ${isArticle ? 'is-article' : 'is-issue'}`}
+              >
+                <span className="aic-rec-item-tile" aria-hidden="true">
+                  <TypeIcon size={18} />
                 </span>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                <div className="aic-rec-item-text">
+                  <Link to={itemPath(item)} className="aic-rec-item-title">
+                    {item.title}
+                  </Link>
+                  <span className="aic-rec-item-meta">
+                    <span>{isArticle ? 'Article' : 'Issue'}</span> by {authorName}
+                    {item.tags.slice(0, 3).map((tag) => (
+                      <span key={tag.id}>
+                        , <span>#{tag.name}</span>
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }

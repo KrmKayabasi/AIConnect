@@ -1,11 +1,10 @@
+import { SaveButton } from '@/components/studio/SaveButton';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArticleIcon, Avatar, IssueIcon } from '@/components/ui';
+import { Avatar, ListRow, ListRowByLine } from '@/components/ui';
 import { ArticleCover, articleListFilterPath, articlePath } from '@features/article';
-import { IssueCounts, issueListFilterPath, issuePath } from '@features/issue';
 import type { ArticleSummary, TagResponse } from '@/types/article';
 import type { UserSummary } from '@/types/feed';
-import type { IssueSummary } from '@/types/issue';
 import { formatDay } from '@shared/utils/date';
 import { profilePath } from '@shared/utils/paths';
 
@@ -20,32 +19,7 @@ const nameOf = (author: UserSummary) => author.display_name || author.username;
 const withEllipsis = (excerpt: string) =>
   /[.!?…]$/.test(excerpt) ? excerpt : `${excerpt.replace(/[\s,;:]+$/, '')}…`;
 
-interface ByLineProps {
-  tag: TagResponse | undefined;
-  tagHref: (tagId: string) => string;
-  author: UserSummary;
-  date: string;
-  note?: string;
-}
-
-function ByLine({ tag, tagHref, author, date, note }: ByLineProps) {
-  return (
-    <p className="aic-row-by">
-      {tag ? (
-        <>
-          <Link to={tagHref(tag.id)} className="aic-row-tag">
-            #{tag.name}
-          </Link>{' '}
-        </>
-      ) : null}
-      by {nameOf(author)}, <time dateTime={date}>{formatDay(date)}</time>
-      {note ? `, ${note}` : null}
-    </p>
-  );
-}
-
 const articleTagHref = (tagId: string) => articleListFilterPath({ tagId });
-const issueTagHref = (tagId: string) => issueListFilterPath({ tagId });
 
 interface ItemProps<T> {
   item: T;
@@ -90,32 +64,15 @@ export function LeadArticle({ item, interestIds }: ItemProps<ArticleSummary>) {
           {nameOf(item.author)}
         </Link>
         <time dateTime={date}>{formatDay(date)}</time>
+        <SaveButton kind="article" id={item.id} />
       </div>
-    </article>
-  );
-}
-
-interface RowProps {
-  kind: 'article' | 'issue';
-  children: ReactNode;
-}
-
-function Row({ kind, children }: RowProps) {
-  const TypeIcon = kind === 'article' ? ArticleIcon : IssueIcon;
-  return (
-    <article className={`aic-row is-${kind}`}>
-      <span className="aic-rec-item-tile">
-        <TypeIcon size={20} aria-hidden="true" />
-        <span className="visually-hidden">{kind === 'article' ? 'Article' : 'Issue'}</span>
-      </span>
-      {children}
     </article>
   );
 }
 
 export function ArticleRow({ item, interestIds }: ItemProps<ArticleSummary>) {
   return (
-    <Row kind="article">
+    <ListRow kind="article">
       <div className="aic-row-text">
         <h3 className="aic-row-title">
           <Link to={articlePath(item.id)} className="aic-row-link">
@@ -123,7 +80,7 @@ export function ArticleRow({ item, interestIds }: ItemProps<ArticleSummary>) {
           </Link>
         </h3>
         {item.excerpt ? <p className="aic-row-excerpt">{item.excerpt}</p> : null}
-        <ByLine
+        <ListRowByLine
           tag={reasonTag(item.tags, interestIds)}
           tagHref={articleTagHref}
           author={item.author}
@@ -131,30 +88,8 @@ export function ArticleRow({ item, interestIds }: ItemProps<ArticleSummary>) {
         />
       </div>
       <ArticleCover url={item.cover_image_url} className="aic-explore-cover" />
-    </Row>
-  );
-}
-
-/** One issue: the question, then its solutions and replies as icons at the end of the row. */
-export function IssueRow({ item, interestIds }: ItemProps<IssueSummary>) {
-  return (
-    <Row kind="issue">
-      <div className="aic-row-text">
-        <h3 className="aic-row-title">
-          <Link to={issuePath(item.id)} className="aic-row-link">
-            {item.title}
-          </Link>
-        </h3>
-        <ByLine
-          tag={reasonTag(item.tags, interestIds)}
-          tagHref={issueTagHref}
-          author={item.author}
-          date={item.created_at}
-          note={item.status === 'closed' ? 'closed' : undefined}
-        />
-      </div>
-      <IssueCounts issue={item} />
-    </Row>
+      <SaveButton kind="article" id={item.id} />
+    </ListRow>
   );
 }
 

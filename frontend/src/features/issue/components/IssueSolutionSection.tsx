@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { canMove } from '@/components/motion/journeys';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -9,7 +10,6 @@ import {
   LoadingSpinner,
   LoadMore,
   MarkdownContent,
-  SolutionIcon,
 } from '@/components/ui';
 import { ISSUE_SOLUTION_MAX_LENGTH } from '@/config/issues';
 import { useAuth } from '@features/account';
@@ -65,6 +65,39 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
   const isClosed = issue.status === 'closed';
   const isIssueAuthor = Boolean(user && user.id === issue.author.id);
   const accepted = issue.accepted_solution;
+  const landing = useRef<HTMLElement>(null);
+  const stamp = useRef<{ id: string; from?: DOMRect } | null>(null);
+  useLayoutEffect(() => {
+    const target = landing.current;
+    const move = stamp.current;
+    if (!target || !move || accepted?.id !== move.id) return;
+    stamp.current = null;
+    if (!canMove()) return;
+    const rect = target.getBoundingClientRect();
+    if (rect.bottom <= 0 || rect.top >= innerHeight)
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const distance = Math.min(450, Math.max(0, (move.from?.top ?? rect.top) - rect.top));
+    target.animate(
+      [
+        { transform: 'translateY(' + distance + 'px) scale(.97)', opacity: 0.3 },
+        { transform: 'translateY(-4px)', opacity: 1, offset: 0.8 },
+        { transform: 'none' },
+      ],
+      { duration: 520, easing: 'cubic-bezier(.17,.8,.32,1)' },
+    );
+    target
+      .querySelector('.solution-seal')
+      ?.animate(
+        [
+          { transform: 'perspective(400px) translateZ(270px) rotate(-40deg)', opacity: 0 },
+          { transform: 'scale(.78) rotate(8deg)', opacity: 1, offset: 0.64 },
+          { transform: 'scale(1.15) rotate(-5deg)', offset: 0.84 },
+          { transform: 'none' },
+        ],
+        { delay: 310, duration: 540, fill: 'backwards' },
+      );
+  }, [accepted?.id]);
+
   const isMutating = acceptingId !== null || clearing || deleting;
 
   const refreshIssueAndSolutions = async () => {
@@ -120,7 +153,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
     }
   };
 
-  const handleAcceptSolution = async (solutionId: string) => {
+  const handleAcceptSolution = async (solutionId: string, from?: DOMRect) => {
     if (
       mutatingAcceptRef.current ||
       deletingRef.current ||
@@ -134,6 +167,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
     setActionError(null);
     try {
       const updated = await acceptSolution(issue.id, solutionId);
+      stamp.current = { id: solutionId, from };
       queryClient.setQueryData<IssueResponse>(issueKeys.detail(issue.id), (prev) =>
         prev ? { ...prev, accepted_solution: updated.accepted_solution } : prev,
       );
@@ -224,6 +258,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
     return (
       <article
         key={solution.id}
+        ref={isPinnedAccepted ? landing : undefined}
         className={`aic-issue-solution ${isPinnedAccepted ? 'is-accepted' : ''}`.trim()}
         aria-label={
           isPinnedAccepted ? `Accepted solution by ${authorName}` : `Solution by ${authorName}`
@@ -232,7 +267,18 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
         {isPinnedAccepted ? (
           <div className="aic-issue-accepted-head">
             <p>
-              <SolutionIcon aria-hidden="true" />
+              <span className="solution-seal" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24">
+                  <path
+                    d="M5 12l4.5 5L19 7"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
               {isIssueAuthor ? 'Accepted by you' : 'Accepted by the author'}
             </p>
             {isIssueAuthor && !isClosed ? (
@@ -273,7 +319,12 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
               type="button"
               className="btn aic-btn-accept"
               aria-label={`Accept solution by ${authorName}`}
-              onClick={() => void handleAcceptSolution(solution.id)}
+              onClick={(event) =>
+                void handleAcceptSolution(
+                  solution.id,
+                  event.currentTarget.closest('article')?.getBoundingClientRect(),
+                )
+              }
               disabled={isMutating || editingSolutionId !== null}
               aria-busy={acceptingId === solution.id || undefined}
             >
@@ -342,7 +393,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
   };
 
   return (
-    <section className="aic-issue-section" aria-labelledby="solutions-heading">
+    <section className="aic-card aic-issue-section" aria-labelledby="solutions-heading">
       <div className="aic-comments-header">
         <h2 id="solutions-heading" className="aic-comments-title">
           Solutions

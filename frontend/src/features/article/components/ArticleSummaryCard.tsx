@@ -1,3 +1,5 @@
+import { useArticleRow } from '../hooks/useArticleTransition';
+import { SaveButton } from '@/components/studio/SaveButton';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/ui';
 import type { ArticleSummary } from '@/types/article';
@@ -41,9 +43,10 @@ export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSumm
   const authorHref = profilePath(article.author.username);
   const displayDate = article.published_at ?? article.created_at;
   const Heading = headingLevel;
+  const { row, depart } = useArticleRow(article.id);
 
   return (
-    <article className="aic-article-row">
+    <article ref={row} className="aic-article-row">
       <div className="aic-article-row-meta">
         {article.topic ? (
           <>
@@ -60,10 +63,11 @@ export function ArticleSummaryCard({ article, headingLevel = 'h2' }: ArticleSumm
         {article.edited_at ? (
           <span title={formatArticleEditedTooltip(article.edited_at)}>· edited</span>
         ) : null}
+        <SaveButton kind="article" id={article.id} />
       </div>
 
       <Heading className="aic-article-row-title">
-        <Link to={articlePath(article.id)} className="aic-article-row-link">
+        <Link onClick={depart} to={articlePath(article.id)} className="aic-article-row-link">
           {article.title}
         </Link>
       </Heading>

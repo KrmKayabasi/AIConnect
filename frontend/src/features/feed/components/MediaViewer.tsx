@@ -1,3 +1,4 @@
+import { ImageCompare } from './ImageCompare';
 import { useEffect, useId, useState } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, Dialog } from '@/components/ui';
 import type { MediaResponse } from '@/types/feed';
@@ -14,9 +15,12 @@ export interface MediaViewerProps {
 /** Full-screen viewer for a post's files: ← and → move, Escape or the backdrop closes it. */
 export function MediaViewer({ media, openAt, onClose, ownerLabel }: MediaViewerProps) {
   const titleId = useId();
+  const images = media.filter((m) => m.kind === 'image');
+  const [compare, setCompare] = useState(false);
   const [index, setIndex] = useState(openAt ?? 0);
   const [lastOpenAt, setLastOpenAt] = useState(openAt);
   if (lastOpenAt !== openAt) {
+    setCompare(false);
     setLastOpenAt(openAt);
     setIndex(openAt ?? 0);
   }
@@ -25,7 +29,7 @@ export function MediaViewer({ media, openAt, onClose, ownerLabel }: MediaViewerP
   const item = media[Math.min(index, count - 1)];
 
   useEffect(() => {
-    if (openAt === null) {
+    if (openAt === null || compare) {
       return;
     }
     const onKey = (event: KeyboardEvent) => {
@@ -40,8 +44,9 @@ export function MediaViewer({ media, openAt, onClose, ownerLabel }: MediaViewerP
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [openAt, count]);
+  }, [openAt, count, compare]);
 
+  const comparing = compare && images.length > 1;
   if (!item) {
     return null;
   }
@@ -60,31 +65,45 @@ export function MediaViewer({ media, openAt, onClose, ownerLabel }: MediaViewerP
       <button type="button" className="aic-viewer-close" aria-label="Close" onClick={onClose}>
         <CloseIcon size={20} />
       </button>
-      {count > 1 ? (
+      {images.length > 1 && (
+        <button
+          type="button"
+          className="ab-trigger"
+          aria-pressed={comparing}
+          onClick={() => setCompare(!compare)}
+        >
+          {comparing ? 'Exit comparison' : 'Compare'}
+        </button>
+      )}
+      {!comparing && count > 1 ? (
         <span className="aic-viewer-counter" aria-live="polite">
           {index + 1} / {count}
         </span>
       ) : null}
 
-      <div className="aic-viewer-stage">
-        {item.kind === 'video' ? (
-          <VideoPlayer
-            key={item.id}
-            src={item.url}
-            label={`Video in ${ownerLabel}`}
-            autoPlay
-            className="aic-viewer-video"
-          />
-        ) : (
-          <img
-            key={item.id}
-            src={item.url}
-            alt={`Image ${index + 1} of ${count} in ${ownerLabel}`}
-          />
-        )}
-      </div>
+      {comparing ? (
+        <ImageCompare images={images} initial={Math.max(0, images.indexOf(item))} />
+      ) : (
+        <div className="aic-viewer-stage" data-backdrop>
+          {item.kind === 'video' ? (
+            <VideoPlayer
+              key={item.id}
+              src={item.url}
+              label={`Video in ${ownerLabel}`}
+              autoPlay
+              className="aic-viewer-video"
+            />
+          ) : (
+            <img
+              key={item.id}
+              src={item.url}
+              alt={`Image ${index + 1} of ${count} in ${ownerLabel}`}
+            />
+          )}
+        </div>
+      )}
 
-      {index > 0 ? (
+      {!comparing && index > 0 ? (
         <button
           type="button"
           className="aic-viewer-nav is-prev"
@@ -94,7 +113,7 @@ export function MediaViewer({ media, openAt, onClose, ownerLabel }: MediaViewerP
           <ChevronLeftIcon size={22} strokeWidth={2.25} />
         </button>
       ) : null}
-      {index < count - 1 ? (
+      {!comparing && index < count - 1 ? (
         <button
           type="button"
           className="aic-viewer-nav is-next"

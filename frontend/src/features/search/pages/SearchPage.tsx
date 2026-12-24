@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { PilotBadge } from '@/components/motion/Mascot';
 import { ErrorAlert, LoadMore, RowSkeleton, TagChip, TagPicker } from '@/components/ui';
 import { SEARCH_MAX_RESULT_WINDOW } from '@/config/search';
 import { useTags } from '@features/account';
@@ -76,6 +77,7 @@ interface NothingFoundProps {
 function NothingFound({ type, tagName, onClearTag, onShowAll }: NothingFoundProps) {
   return (
     <div className="aic-search-none">
+      <PilotBadge />
       <h2 className="aic-search-none-title">Nothing matches this search</h2>
       {tagName || type ? (
         <>
@@ -115,8 +117,7 @@ function NothingFound({ type, tagName, onClearTag, onShowAll }: NothingFoundProp
 }
 
 /**
- * Keyword search (FR-51, FR-52). Source: Paper > AIConnect > "Search — yeni yorum". The keyword is
- * typed in the top bar; the URL holds the state — `/search?q=…&type=…&tag=…` — so reload, back and
+ * Keyword search (FR-51, FR-52). The keyword is typed in the top bar; the URL holds the state — `/search?q=…&type=…&tag=…` — so reload, back and
  * forward restore the same results.
  */
 export function SearchPage() {
@@ -258,7 +259,7 @@ export function SearchPage() {
           id={RESULTS_PANEL_ID}
           role="tabpanel"
           aria-labelledby={searchTabId(type)}
-          className="aic-search-results"
+          className="aic-row-list aic-search-results"
         >
           {results.isPending ? (
             <div aria-busy="true" aria-label="Loading results">
@@ -266,6 +267,7 @@ export function SearchPage() {
             </div>
           ) : null}
 
+          {initialError ? <PilotBadge anger={1} /> : null}
           {initialError ? (
             isSearchUnavailable(initialError) ? (
               <>

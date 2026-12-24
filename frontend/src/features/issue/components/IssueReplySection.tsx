@@ -1,3 +1,4 @@
+import { ThreadPath } from '@/components/studio/ThreadPath';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ErrorAlert, LoadingSpinner, LoadMore, LockIcon } from '@/components/ui';
@@ -67,7 +68,7 @@ export function IssueReplySection({ issue, isAuthor }: IssueReplySectionProps) {
   const rootReplies = flattenPages(repliesQuery.data);
 
   return (
-    <section className="aic-issue-section" aria-labelledby="replies-heading">
+    <section className="aic-card aic-issue-section" aria-labelledby="replies-heading">
       <div className="aic-comments-header">
         <h2 id="replies-heading" className="aic-comments-title">
           Replies
@@ -136,19 +137,21 @@ export function IssueReplySection({ issue, isAuthor }: IssueReplySectionProps) {
             : 'No replies yet. Start the discussion above.'}
         </p>
       ) : (
-        <ul className="aic-comment-list" aria-label="Issue reply thread">
-          {rootReplies.map((reply) => (
-            <IssueReplyItem
-              key={reply.id}
-              issueId={issue.id}
-              issueAuthorId={issue.author.id}
-              reply={reply}
-              isClosed={isClosed}
-              listQueryKey={repliesListKey}
-              onPreserveDraft={setPreservedDraft}
-            />
-          ))}
-        </ul>
+        <ThreadPath>
+          <ul className="aic-comment-list" aria-label="Issue reply thread">
+            {rootReplies.map((reply) => (
+              <IssueReplyItem
+                key={reply.id}
+                issueId={issue.id}
+                issueAuthorId={issue.author.id}
+                reply={reply}
+                isClosed={isClosed}
+                listQueryKey={repliesListKey}
+                onPreserveDraft={setPreservedDraft}
+              />
+            ))}
+          </ul>
+        </ThreadPath>
       )}
 
       <LoadMore

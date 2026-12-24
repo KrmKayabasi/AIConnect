@@ -16,7 +16,7 @@ test.describe('J1 — sign-up journey', () => {
     await logInViaUi(page, creds.username, creds.password);
 
     // On the home feed, the authenticated shell offers the Post action: the side nav's
-    // "New post" on desktop, the floating "Create" button at 375px.
+    // "Create a post" on desktop, the floating "Create" button at 375px.
     await expect(page.locator('a[href="/posts/new"]:visible').first()).toBeVisible();
 
     await logOutViaUi(page);

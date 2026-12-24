@@ -1,52 +1,40 @@
+import { SaveButton } from '@/components/studio/SaveButton';
+import { ListRow, ListRowByLine } from '@/components/ui';
+import type { IssueSummary } from '@/types/issue';
 import { Link } from 'react-router-dom';
-import { Avatar } from '@/components/ui';
-import type { IssueListStatus, IssueSummary } from '@/types/issue';
-import { formatDay } from '@shared/utils/date';
 import { issueListFilterPath, issuePath } from '../utils/issueFormat';
 import { IssueCounts } from './IssueCounts';
-import { IssueStatusBadge } from './IssueStatusBadge';
 
 export interface IssueRowProps {
   issue: IssueSummary;
-  /** The list's status filter: its tag links keep it, and only a mixed list marks closed issues. */
-  listStatus: IssueListStatus;
+  /** Shown instead of the first tag when the issue has one of these. */
+  preferredTagIds?: ReadonlySet<string>;
+  headingLevel?: 'h2' | 'h3';
 }
 
-/** One issue on the issues list: the question, its tags, who asked it, and its counts. */
-export function IssueRow({ issue, listStatus }: IssueRowProps) {
-  const authorName = issue.author.display_name || issue.author.username;
+/**
+ * One issue wherever issues are listed (Issues, Explore, profile): the question, then its
+ * solutions and replies as icons at the end of the row.
+ */
+export function IssueRow({ issue, preferredTagIds, headingLevel: Heading = 'h2' }: IssueRowProps) {
   return (
-    <article className="aic-row is-issue">
-      <Avatar name={authorName} src={issue.author.avatar_url} tone="accent" decorative />
+    <ListRow kind="issue">
       <div className="aic-row-text">
-        <h2 className="aic-row-title">
+        <Heading className="aic-row-title">
           <Link to={issuePath(issue.id)} className="aic-row-link">
             {issue.title}
           </Link>
-        </h2>
-        <p className="aic-row-by">
-          {listStatus === 'all' && issue.status === 'closed' ? (
-            <>
-              <IssueStatusBadge status="closed" />{' '}
-            </>
-          ) : null}
-          {issue.tags.map((tag) => (
-            <span key={tag.id}>
-              <Link
-                to={issueListFilterPath({ tagId: tag.id, status: listStatus })}
-                className="aic-row-tag"
-              >
-                #{tag.name}
-              </Link>{' '}
-            </span>
-          ))}
-          by {authorName}
-          <span className="aic-issue-row-date">
-            , <time dateTime={issue.created_at}>{formatDay(issue.created_at)}</time>
-          </span>
-        </p>
+        </Heading>
+        <ListRowByLine
+          tag={issue.tags.find((tag) => preferredTagIds?.has(tag.id)) ?? issue.tags[0]}
+          tagHref={(tagId) => issueListFilterPath({ tagId })}
+          author={issue.author}
+          date={issue.created_at}
+          note={issue.status === 'closed' ? 'closed' : undefined}
+        />
       </div>
       <IssueCounts issue={issue} />
-    </article>
+      <SaveButton kind="issue" id={issue.id} />
+    </ListRow>
   );
 }

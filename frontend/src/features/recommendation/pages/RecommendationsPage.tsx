@@ -1,3 +1,4 @@
+import { SectionArt } from '@/components/motion/SectionArt';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { EditIcon, EmptyState, ErrorAlert, LoadMore, RowSkeleton } from '@/components/ui';
@@ -7,11 +8,11 @@ import {
 } from '@/config/recommendations';
 import { InterestPicker, useAuth, useProfile } from '@features/account';
 import { NewCommunitiesWidget } from '@features/community';
-import { issueListFilterPath } from '@features/issue';
+import { IssueRow, issueListFilterPath } from '@features/issue';
 import type { ArticleRecommendation, IssueRecommendation } from '@/types/recommendation';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { flattenPages } from '@shared/utils/pages';
-import { ArticleRow, ExploreSection, IssueRow, LeadArticle } from '../components/ExploreItems';
+import { ArticleRow, ExploreSection, LeadArticle } from '../components/ExploreItems';
 import { InterestPanel } from '../components/InterestPanel';
 import { WhoToFollowWidget } from '../components/WhoToFollowWidget';
 import { useInfiniteContentRecommendations } from '../hooks/recommendationQueries';
@@ -72,7 +73,7 @@ export function RecommendationsPage() {
   const inlineWidgets = isDesktop ? null : (
     <div className="aic-home-inline-widgets">
       {people}
-      <div className="d-none d-md-block">
+      <div>
         <NewCommunitiesWidget enabled={isAuthenticated} />
       </div>
     </div>
@@ -140,7 +141,7 @@ export function RecommendationsPage() {
           linkLabel={isDesktop ? 'All open issues' : 'See all'}
         >
           {openIssues.map((item) => (
-            <IssueRow key={item.id} item={item} interestIds={interestIds} />
+            <IssueRow key={item.id} issue={item} preferredTagIds={interestIds} headingLevel="h3" />
           ))}
         </ExploreSection>
       ) : null}
@@ -156,7 +157,12 @@ export function RecommendationsPage() {
             item.type === 'article' ? (
               <ArticleRow key={item.id} item={item} interestIds={interestIds} />
             ) : (
-              <IssueRow key={item.id} item={item} interestIds={interestIds} />
+              <IssueRow
+                key={item.id}
+                issue={item}
+                preferredTagIds={interestIds}
+                headingLevel="h3"
+              />
             ),
           )}
         </ExploreSection>
@@ -176,9 +182,12 @@ export function RecommendationsPage() {
     <div className="aic-page-grid aic-home aic-explore">
       <div className="aic-page-main">
         <header className="aic-explore-head">
-          <h1 ref={titleRef} tabIndex={-1} className="aic-explore-heading">
-            Explore
-          </h1>
+          <div className="aic-page-header section-mast">
+            <h1 ref={titleRef} tabIndex={-1} className="aic-explore-heading">
+              Explore
+            </h1>
+            <SectionArt model="compass" />
+          </div>
           {interests && interests.length > 0 && !editing ? (
             <>
               <div className="aic-explore-chips" role="group" aria-label="Interests">

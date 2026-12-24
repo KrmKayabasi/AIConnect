@@ -8,6 +8,7 @@ import { HomePage } from '@features/feed';
 import type { UserResponse } from '@/types/account';
 import type { PostResponse, UserSummary } from '@/types/feed';
 import type { ContentRecommendation } from '@/types/recommendation';
+import { SuggestedForYouWidget } from './components/SuggestedForYouWidget';
 import { RecommendationsPage } from './pages/RecommendationsPage';
 
 const ME: UserResponse = {
@@ -213,6 +214,21 @@ describe('WBS-9.4 Recommendation widgets and T-11 removal', () => {
     expect(screen.queryByRole('heading', { name: 'Who to follow' })).not.toBeInTheDocument();
   });
 
+  it('keeps the tour target and Explore link visible before a member has suggestions', async () => {
+    stubApi((url) =>
+      url.includes('/recommendations/content')
+        ? jsonResponse({ items: [], next_cursor: null })
+        : undefined,
+    );
+    renderWithApp(<SuggestedForYouWidget showEmpty />);
+    expect(await screen.findByText(/No picks yet/)).toBeVisible();
+    const widget = screen.getByRole('region', { name: 'Suggested for you' });
+    expect(within(widget).getByRole('link', { name: 'See all' })).toHaveAttribute(
+      'href',
+      '/explore',
+    );
+  });
+
   it('keeps a followed member in Who to follow as Following, and shows an error on failure', async () => {
     let failFollow = true;
     stubApi((url, init) => {
@@ -402,7 +418,10 @@ describe('WBS-9.4 Recommendation widgets and T-11 removal', () => {
 
       // A dead image link leaves a text-only article.
       fireEvent.error(cover);
-      expect(container.querySelector('.aic-cover')).toBeNull();
+      expect(lead.querySelector('.aic-cover')).toBeNull();
+      expect(
+        container.querySelector('.aic-new-communities .aic-community-cover'),
+      ).toBeInTheDocument();
     });
 
     it('puts the two newest articles side by side and lists the third below', async () => {

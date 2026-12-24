@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { SaveButton } from '@/components/studio/SaveButton';
+import { useState, type ReactNode } from 'react';
 import { ActionBar } from '@/components/ui';
 import { useLikeToggle } from '../hooks/useLikeToggle';
 import { ShareDialog } from './ShareDialog';
@@ -13,10 +14,12 @@ export interface PostActionPillsProps {
   shareText?: string;
   /** On the post detail page, clicking Comments focuses the comment composer instead of navigating. */
   onCommentsClick?: () => void;
+  /** When the post was shared, at the far end of the row. */
+  time?: ReactNode;
 }
 
 /**
- * Comments · Like · Share for a post (FR-17, FR-18). Like updates optimistically, disables while
+ * Comments · Like · Save · Share for a post (FR-17, FR-18). Like updates optimistically, disables while
  * pending and rolls back on error; Share opens the share sheet.
  */
 export function PostActionPills({
@@ -27,22 +30,27 @@ export function PostActionPills({
   commentCount,
   shareText,
   onCommentsClick,
+  time,
 }: PostActionPillsProps) {
   const [sharing, setSharing] = useState(false);
   const like = useLikeToggle({ postId, liked: likedByMe, likeCount });
 
   return (
     <div className="aic-post-actions">
-      <ActionBar
-        comments={commentCount}
-        likes={like.likeCount}
-        liked={like.liked}
-        likePending={like.pending}
-        onLike={() => void like.toggle()}
-        commentsHref={onCommentsClick ? undefined : `${postUrl}#comments`}
-        onComments={onCommentsClick}
-        onShare={() => setSharing(true)}
-      />
+      <div className="studio-actions">
+        <ActionBar
+          comments={commentCount}
+          likes={like.likeCount}
+          liked={like.liked}
+          likePending={like.pending}
+          onLike={() => void like.toggle()}
+          commentsHref={onCommentsClick ? undefined : `${postUrl}#comments`}
+          onComments={onCommentsClick}
+          onShare={() => setSharing(true)}
+          extra={<SaveButton kind="post" id={postId} className="aic-action" />}
+        />
+        {time ? <span className="aic-post-stamp">{time}</span> : null}
+      </div>
 
       {like.error ? (
         <div className="aic-like-error" role="alert">

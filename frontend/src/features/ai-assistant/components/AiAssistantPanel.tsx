@@ -1,3 +1,4 @@
+import { PilotBadge } from '@/components/motion/Mascot';
 import { ErrorAlert, LoadingSpinner } from '@/components/ui';
 import type { ComposerAiController } from '../hooks/useComposerAi';
 import type { SuggestionReview } from '../hooks/useSuggestionReview';
@@ -9,7 +10,7 @@ export interface AiAssistantPanelProps {
   ai: ComposerAiController;
   /**
    * The composer shows suggestions beside the text and passes its review state here. Without it
-   * the panel is a card that lists the suggestions itself.
+   * the panel lists the suggestions itself.
    */
   review?: SuggestionReview;
 }
@@ -25,10 +26,11 @@ export function AiAssistantPanel({ ai, review }: AiAssistantPanelProps) {
 
   return (
     <section
-      className={`aic-ai-panel ${review ? '' : 'aic-card'}`.trim()}
+      className={`aic-card aic-ai-panel ${ai.hasActiveRequests ? 'is-working' : ''}`.trim()}
       aria-labelledby="ask-ai-title"
     >
-      <h2 id="ask-ai-title" className="aic-card-title mb-0" tabIndex={-1}>
+      <h2 id="ask-ai-title" className="aic-card-title aic-ai-panel-title mb-0" tabIndex={-1}>
+        <PilotBadge anger={ai.error ? 1 : 0} />
         Ask AI
       </h2>
 
@@ -70,7 +72,7 @@ export function AiAssistantPanel({ ai, review }: AiAssistantPanelProps) {
             onView={review?.show}
           />
 
-          {ai.suggestionsQuery.hasNextPage ? (
+          {ai.pendingSuggestions.length === 0 && ai.suggestionsQuery.hasNextPage ? (
             <button
               type="button"
               className="btn aic-btn-surface btn-sm align-self-start"

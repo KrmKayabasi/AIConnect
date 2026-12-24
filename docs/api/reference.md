@@ -143,3 +143,11 @@ adds ownership and role rules. Members use a bearer token. Paths include the API
 | GET | `/api/v1/ai/suggestions` | List the caller's AI suggestions, newest first (FR-59, FR-67) | Member, own suggestions only |
 | GET | `/api/v1/ai/suggestions/{suggestion_id}` | Show one of the caller's AI suggestions (FR-59, FR-67) | Suggestion owner |
 | PATCH | `/api/v1/ai/suggestions/{suggestion_id}` | Accept, edit, or reject an AI suggestion (FR-64, FR-65, FR-66) | Suggestion owner |
+
+## Saved
+
+| Method | Path | Summary | Who may call it |
+| --- | --- | --- | --- |
+| GET | `/api/v1/users/me/saved-items` | List the caller's saved items, newest first | Member, own list |
+| PUT | `/api/v1/users/me/saved-items/{kind}/{item_id}` | Save a post, article or issue for later | Member |
+| DELETE | `/api/v1/users/me/saved-items/{kind}/{item_id}` | Remove a saved item | Member, own list |

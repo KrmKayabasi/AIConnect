@@ -767,6 +767,35 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows at most the newest five requests and suggestions even when the server sends more', async () => {
+    const history = Array.from({ length: 8 }, (_, i) => 8 - i);
+    let suggestions: AISuggestionResponse[] = [];
+    installApi((url) => {
+      if (url.endsWith('/users/me/ai-notice')) return jsonResponse(makeNotice());
+      if (url.includes('/ai/requests'))
+        return jsonResponse({
+          items: history.map((n) => makeRequest({ id: 'req-' + n, status: 'running' })),
+          next_cursor: 'older',
+        });
+      if (url.includes('/ai/suggestions'))
+        return jsonResponse({ items: suggestions, next_cursor: 'older' });
+      return undefined;
+    });
+    const routes = [{ path: '/posts/new', element: <PostComposerPage /> }];
+    renderRoutes(routes, ['/posts/new']);
+    const rows = await screen.findAllByTestId(/^ai-request-req-/);
+    expect(rows.map((el) => el.dataset.testid)).toEqual(
+      history.slice(0, 5).map((n) => 'ai-request-req-' + n),
+    );
+
+    // An open suggestion takes the task list's place.
+    cleanup();
+    suggestions = history.map((n) => makeSuggestion({ id: 'sug-' + n, request_id: 'old-' + n }));
+    renderRoutes(routes, ['/posts/new']);
+    expect(await screen.findByText('1 of 5')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more suggestions' })).toBeNull();
+  });
+
   it('keeps Load more suggestions visible when a page filters empty and restores post-bound edits in a fresh session (FR-67, FR-68)', async () => {
     let pageCalls = 0;
 
@@ -901,7 +930,10 @@ describe('WBS-10.4b AI suggestion review panel & composer integration', () => {
       expect(screen.getByRole('heading', { name: 'Ask AI' })).toBeInTheDocument();
     });
 
-    expect(screen.getByRole('link', { name: 'New post' })).toHaveAttribute('href', '/posts/new');
+    expect(screen.getByRole('link', { name: 'Create a post' })).toHaveAttribute(
+      'href',
+      '/posts/new',
+    );
     expect(screen.queryByText(/Coming soon/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/WBS-10\.4 Placeholder/i)).not.toBeInTheDocument();
   });

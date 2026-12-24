@@ -1,3 +1,4 @@
+import { launchPost } from '@/components/motion/journeys';
 import {
   useId,
   useMemo,
@@ -34,7 +35,7 @@ import { useLeaveGuard } from '../hooks/useLeaveGuard';
 import { useMediaUploads } from '../hooks/useMediaUploads';
 import type { MediaRejection } from '../utils/mediaRules';
 import { isPostBodyTooLong, postBodyLimitMessage } from '../utils/bodyLimit';
-import { prependPostToFeedCache, refreshCommunityFeed } from '../utils/cacheHelpers';
+import { prependPostToFeedCache } from '../utils/cacheHelpers';
 import { postPath } from '../utils/postFormat';
 
 const ACCEPTED_MEDIA_INPUT = `${ACCEPTED_IMAGE_INPUT},${ACCEPTED_VIDEO_INPUT}`;
@@ -70,7 +71,7 @@ export interface PostComposerPageProps {
 }
 
 /**
- * New post (FR-11). Source: Paper > AIConnect > "Create post — birleşik". One frame holds the
+ * New post (FR-11). One frame holds the
  * text, every attachment (up to four files, images and at most one video mixed) and the actions,
  * with the AI tasks in the rail. When a suggestion arrives the frame splits: your text on the
  * left, still editable, and the AI's on the right.
@@ -175,8 +176,15 @@ export function PostComposerPage({
       }
       uploads.releaseAll();
       queryClient.setQueryData(feedKeys.post(post.id), post);
+      launchPost(post.id);
       if (community) {
-        void refreshCommunityFeed(queryClient, community.id);
+        void queryClient.invalidateQueries({
+          queryKey: [
+            'communities',
+            user?.id,
+            '/communities/' + encodeURIComponent(community.id) + '/posts',
+          ],
+        });
       } else {
         prependPostToFeedCache(queryClient, post);
       }
@@ -233,7 +241,7 @@ export function PostComposerPage({
         </header>
 
         <form
-          className={`aic-compose-card ${dragging ? 'is-dragging' : ''}`.trim()}
+          className={`aic-card aic-compose-card ${dragging ? 'is-dragging' : ''}`.trim()}
           onSubmit={(event) => void handleSubmit(event)}
           onDragOver={(event) => {
             event.preventDefault();
@@ -259,7 +267,7 @@ export function PostComposerPage({
                     name={user.displayName}
                     initials={user.initials}
                     src={user.avatarUrl}
-                    tone="ink"
+                    tone="accent"
                     decorative
                   />
                   {reviewing ? (
@@ -347,6 +355,7 @@ export function PostComposerPage({
                 onCancel={uploads.cancel}
                 onRetry={uploads.retry}
                 onRemove={uploads.remove}
+                onMove={submitting ? undefined : uploads.reorder}
               />
             </div>
 

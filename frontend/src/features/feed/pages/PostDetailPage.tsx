@@ -331,7 +331,7 @@ export function PostDetailPage() {
           author={author}
           authorHref={profilePath(post.author.username)}
           timestamp={formatPostDate(post.created_at)}
-          timePlacement="footer"
+          timeInActions
           dateTime={post.created_at}
           edited={post.edited_at ? (editedTooltip(post) ?? true) : false}
           aiAssisted={post.ai_assisted}
@@ -368,6 +368,7 @@ export function PostDetailPage() {
               likeCount={post.like_count}
               commentCount={post.comment_count}
               onCommentsClick={focusCommentComposer}
+              time={<time dateTime={post.created_at}>{formatPostDate(post.created_at)}</time>}
             />
           }
         >

@@ -23,6 +23,7 @@
 @import './components/avatar';
 @import './components/icon';
 @import './components/form-field';
+@import './components/select';
 @import './components/empty-state';
 @import './components/alert';
 @import './components/modal';
@@ -32,17 +33,24 @@
 @import './components/result';
 @import './components/code';
 @import './components/feed';
-@import './components/article';
-@import './components/ai';
-@import './components/recommendation';
-@import './components/community';
-@import './components/home';
 @import './components/post-detail';
-@import './components/composer';
-@import './components/explore';
-@import './components/row';
+@import './components/article';
 @import './components/issue';
 @import './components/search';
+@import './components/ai';
+@import './components/composer';
+@import './components/recommendation';
+@import './components/community';
+@import './components/explore';
+@import './components/row';
 @import './components/editor';
 
 @import './dev/style-guide';
+@import './motion';
+@import './studio';
+@import './motion/encounters';
+@import './motion/workbench';
+@import './motion/atlas';
+@import './motion/reading';
+
+@import './motion/tour';

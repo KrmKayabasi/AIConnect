@@ -198,6 +198,16 @@ export function useMediaUploads() {
 
   return {
     items,
+    reorder: (id: string, to: number) => {
+      // Base the move on the latest upload progress, including updates in the same batch.
+      setItems((current) => {
+        const from = current.findIndex((i) => i.localId === id);
+        if (from === -1 || to < 0 || to >= current.length || to === from) return current;
+        const order = [...current];
+        order.splice(to, 0, order.splice(from, 1)[0]);
+        return order;
+      });
+    },
     addFiles,
     cancel: removeItem,
     remove: removeItem,

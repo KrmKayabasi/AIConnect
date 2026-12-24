@@ -1,9 +1,9 @@
 # Endpoint catalogue — WBS-3.3b
 
-AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04) and 23 December 2026 (article and community covers) · **Review draft**
+AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04), 23 December 2026 (article and community covers) and 24 December 2026 (saved items) · **Review draft**
 
 This catalogue connects the [Requirements Specification](../requirement_spec_v1.0.md#21-functional-requirements)
-to resource endpoints for the nine backend modules. Read it with the
+to resource endpoints for the backend modules. Read it with the
 [API conventions](README.md), [ERD](../design/ERD.md) and the implemented
 [Account contract](account.md). It specifies contracts for future module work;
 it does not claim that every endpoint is implemented.
@@ -24,7 +24,8 @@ they are not additional Pydantic classes introduced by this documentation PR.
 **Modules:** [Account](#account) · [Post & Feed](#post--feed) ·
 [Article and Taxonomy](#article-and-taxonomy) · [Issue](#issue) ·
 [Community](#community) · [Search](#search) · [Recommendation](#recommendation) ·
-[AI Assistant](#ai-assistant) · [Notification](#notification-optional).
+[AI Assistant](#ai-assistant) · [Notification](#notification-optional) ·
+[Saved items](#saved-items).
 See also [FRs without their own endpoint](#frs-without-an-endpoint-of-their-own),
 [validation](#validation-snapshot) and [review items](#review-items).
 
@@ -707,6 +708,22 @@ Its core record IDs and `event_id` support idempotent processing and UI deduplic
   seen notification (or exhaust `next_cursor`). Merge by notification ID so
   backfill and live delivery neither lose nor double-display items. Reconnection
   is a client responsibility; GET history supplies recovery data.
+
+## Saved items
+
+Owning module/tag: `saved`. An addition to the
+[Requirements Specification](../requirement_spec_v1.0.md#21-functional-requirements): no FR
+asks for it. `kind` is `post`, `article` or `issue`. The list is private to the caller.
+
+| Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
+|---|---|---|---|---|---|---|
+| GET | `/users/me/saved-items` | Member, own list | `C` | **200** `CursorPage[SavedItemResponse]`, newest first | Common only | None |
+| PUT | `/users/me/saved-items/{kind}/{item_id}` | Member | None | **201** new / **200** already saved, `SavedItemResponse` | `not_found` when missing or not visible | None |
+| DELETE | `/users/me/saved-items/{kind}/{item_id}` | Member, own list | None | **204**, no body; also when it was not saved | Common only | None |
+
+`SavedItemResponse {kind, id, saved_at}` is a reference; `id` is the id of the post, article
+or issue, which the client loads from its own module. Content hidden after it was saved stays
+on the list and can be removed. Deleting the content removes it from every list.
 
 ## FRs without an endpoint of their own
 

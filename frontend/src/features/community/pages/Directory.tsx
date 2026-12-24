@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { SearchIcon, Select } from '@/components/ui';
+import { SectionArt } from '@/components/motion/SectionArt';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { Collection, CommunityForm } from '../components';
 import { CommunityCover } from '../components/CommunityCover';
@@ -24,7 +26,12 @@ const STATUS_LABELS: Record<Status, string> = {
 function CommunityCard({ community, eager }: { community: Community; eager: boolean }) {
   return (
     <article className="aic-community-card">
-      <CommunityCover name={community.name} url={community.cover_image_url} eager={eager} />
+      <CommunityCover
+        joined={community.joined_by_me}
+        name={community.name}
+        url={community.cover_image_url}
+        eager={eager}
+      />
       <div className="aic-community-card-text">
         <h2 className="aic-community-card-name">
           <Link to={pathFor(community.id)} className="aic-row-link">
@@ -135,16 +142,87 @@ function OwnRequests() {
 export function Directory() {
   const directory = useCollection<Community>('/communities');
   const isDesktop = useMediaQuery('(min-width: 1200px)');
+  const [params, setParams] = useSearchParams();
+  const text = params.get('q') ?? '';
+  const search = text.trim().toLowerCase();
+  const membership = params.get('membership') ?? '';
+  const active = Boolean(membership || search);
+  function change(key: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+  }
+  function matches(c: Community) {
+    const member =
+      membership === 'joined'
+        ? c.joined_by_me
+        : membership === 'discover'
+          ? !c.joined_by_me
+          : membership === 'admin'
+            ? c.my_role === 'admin'
+            : true;
+    return member && (c.name + ' ' + (c.description ?? '')).toLowerCase().includes(search);
+  }
+  // The directory API is cursor-only. Look through subsequent pages while filtering;
+  // leave normal browsing paginated and let React Query reuse completed pages.
+  const { hasNextPage, isFetching, isError, fetchNextPage } = directory;
+  const scanning = active && hasNextPage && !isError;
+  useEffect(() => {
+    if (scanning && !isFetching) void fetchNextPage({ cancelRefetch: false });
+  }, [scanning, isFetching, fetchNextPage, directory.data?.pages.length]);
   const firstPage = directory.data?.pages[0]?.items.slice(0, 4).map(({ id }) => id) ?? [];
 
   return (
     <div className="aic-page-grid aic-home aic-communities">
       <div className="aic-page-main">
         <header className="aic-communities-head">
-          <h1 className="aic-explore-heading">Communities</h1>
-          <p>Smaller rooms for one subject. Join one to post in it.</p>
+          <div className="aic-page-header section-mast">
+            <div>
+              <h1 className="aic-page-title">Communities</h1>
+              <p>Smaller rooms for one subject. Join one to post in it.</p>
+            </div>
+            <SectionArt model="people" />
+          </div>
           {isDesktop ? null : <RequestCommunity className="aic-communities-request" />}
         </header>
+        <div className="directory-tools">
+          <label>
+            <SearchIcon />
+            <input
+              type="search"
+              aria-label="Search communities"
+              placeholder="Search communities"
+              value={text}
+              onChange={(e) => change('q', e.target.value)}
+            />
+          </label>
+          <Select
+            aria-label="Filter communities"
+            value={membership}
+            onChange={(e) => change('membership', e.target.value)}
+          >
+            <option value="">All communities</option>
+            <option value="joined">Joined</option>
+            <option value="discover">Not joined</option>
+            <option value="admin">I manage</option>
+          </Select>
+        </div>
+        {active && (
+          <div className="directory-status">
+            <span role="status">
+              {scanning || directory.isPending
+                ? 'Finding communities…'
+                : isError
+                  ? 'Could not finish filtering'
+                  : (directory.data?.pages.flatMap((p) => p.items).filter(matches).length ?? 0) +
+                    ' matching'}
+            </span>
+            <button type="button" onClick={() => setParams({}, { replace: true })}>
+              Clear filters
+            </button>
+          </div>
+        )}
 
         <section
           className="aic-community-grid"
@@ -153,7 +231,9 @@ export function Directory() {
         >
           <Collection
             query={directory}
-            empty="No approved communities yet."
+            matches={active ? matches : undefined}
+            scanning={scanning}
+            empty={active ? 'No communities match your filters.' : 'No approved communities yet.'}
             loading={<CardSkeletons />}
             render={(community) => (
               <CommunityCard

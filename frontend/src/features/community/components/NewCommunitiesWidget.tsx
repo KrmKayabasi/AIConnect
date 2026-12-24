@@ -1,3 +1,4 @@
+import { CommunityCover } from './CommunityCover';
 import { Link } from 'react-router-dom';
 import { flattenPages } from '@shared/utils/pages';
 import { memberLabel, pathFor, useCollection, type Community } from '../api/community';
@@ -30,13 +31,20 @@ export function NewCommunitiesWidget({ enabled = true, limit = 3 }: NewCommuniti
       <ul className="aic-new-communities">
         {communities.map((community) => (
           <li key={community.id}>
-            <Link to={pathFor(community.id)} className="aic-new-community-name">
-              {community.name}
-            </Link>
-            {community.description ? (
-              <p className="aic-new-community-text">{community.description}</p>
-            ) : null}
-            <span className="aic-new-community-count">{memberLabel(community.member_count)}</span>
+            <CommunityCover
+              joined={community.joined_by_me}
+              name={community.name}
+              url={community.cover_image_url}
+            />
+            <div>
+              <Link to={pathFor(community.id)} className="aic-new-community-name">
+                {community.name}
+              </Link>
+              {community.description ? (
+                <p className="aic-new-community-text">{community.description}</p>
+              ) : null}
+              <span className="aic-new-community-count">{memberLabel(community.member_count)}</span>
+            </div>
           </li>
         ))}
       </ul>

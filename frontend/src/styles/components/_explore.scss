@@ -286,6 +286,14 @@
 }
 
 .aic-explore-lead-reason {
+  .aic-row-tag {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    &:hover {
+      text-decoration-thickness: 2px;
+    }
+  }
+
   margin: 0;
   color: var(--aic-muted);
   font-size: var(--aic-text-post);

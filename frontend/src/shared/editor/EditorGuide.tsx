@@ -1,3 +1,4 @@
+import { SectionArt } from '@/components/motion/SectionArt';
 const EXAMPLES: [string, string][] = [
   ['## Results', 'A heading'],
   ['**80 ms**', 'Bold text'],
@@ -15,6 +16,7 @@ export interface EditorGuideProps {
 export function EditorGuide({ noun, note }: EditorGuideProps) {
   return (
     <div className="aic-editor-guide">
+      <SectionArt model="pages" />
       <h2>Your {noun} appears here as you write</h2>
       <p>Use the buttons above your text, or type Markdown yourself.</p>
       <dl>

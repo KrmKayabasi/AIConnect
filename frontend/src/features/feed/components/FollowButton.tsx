@@ -13,9 +13,8 @@ export interface FollowButtonProps {
 }
 
 /**
- * Follow / Following toggle (wireframe 04, FR-15). The label only ever says what is true, on
- * hover as well: a third "Unfollow" label would replace "Following" under the pointer that has
- * just clicked. Unfollowing is offered by the dialog that Following opens.
+ * Follow / Following toggle (wireframe 04, FR-15). The label only says what is true; Following
+ * opens the dialog that offers to unfollow.
  */
 export function FollowButton({
   follow,
@@ -25,15 +24,12 @@ export function FollowButton({
   className,
 }: FollowButtonProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
-  // Only a click animates the label; a list that loads or refetches stays still.
-  const [clicked, setClicked] = useState(false);
   const { followed, pending, displayName } = follow;
 
   const classes = [
     'btn',
     'aic-follow-btn',
     followed ? 'aic-follow-btn-following' : 'btn-primary',
-    clicked ? 'is-animated' : '',
     size === 'sm' ? 'btn-sm' : '',
     block ? 'w-100' : '',
   ]
@@ -48,7 +44,6 @@ export function FollowButton({
       setConfirmOpen(true);
       return;
     }
-    setClicked(true);
     void follow.setFollowed(true);
   };
 
@@ -59,14 +54,20 @@ export function FollowButton({
         className={classes}
         aria-pressed={followed}
         aria-busy={pending || undefined}
-        aria-haspopup={followed ? 'dialog' : undefined}
         aria-label={followed ? `Following ${displayName}` : `Follow ${displayName}`}
         onClick={handleClick}
       >
-        <span key={followed ? 'following' : 'follow'} className="aic-follow-label">
-          {followed ? <CheckIcon strokeWidth={2.5} /> : <PlusIcon strokeWidth={2.5} />}
-          {followed ? 'Following' : 'Follow'}
-        </span>
+        {followed ? (
+          <span className="aic-follow-label">
+            <CheckIcon strokeWidth={2.5} />
+            Following
+          </span>
+        ) : (
+          <span className="aic-follow-label">
+            <PlusIcon strokeWidth={2.5} />
+            Follow
+          </span>
+        )}
       </button>
 
       {errorPlacement === 'inline' && follow.error ? (
@@ -87,7 +88,6 @@ export function FollowButton({
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {
           setConfirmOpen(false);
-          setClicked(true);
           void follow.setFollowed(false);
         }}
       />

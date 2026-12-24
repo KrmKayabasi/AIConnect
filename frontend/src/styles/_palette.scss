@@ -11,7 +11,7 @@
 //   · No hairlines between sections, posts or columns — space and surface tints
 //     separate things. `line` is reserved for form controls and the app shell's two
 //     frame lines (under the top bar, right of the navigation).
-//   · Flat: the modal is the only elevated surface.
+//   · Motion adds subtle lighting and raised interactive surfaces.
 //   · Dark mode raises surfaces in steps (bg → panel → wash) instead of outlining.
 //   · Every text/background pair passes WCAG AA (≥ 4.5:1) in both modes.
 // =============================================================================
@@ -137,8 +137,8 @@ $aic-radius: (
 
 // Type. Both families are self-hosted via @fontsource-variable (see main.tsx).
 $aic-font-sans:
-  'Geist Variable',
-  'Geist',
+  'Instrument Sans Variable',
+  'Instrument Sans',
   system-ui,
   -apple-system,
   'Segoe UI',

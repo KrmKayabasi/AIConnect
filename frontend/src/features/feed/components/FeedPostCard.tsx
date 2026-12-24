@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PostCard } from '@/components/ui';
 import type { PostResponse } from '@/types/feed';
 import { profilePath } from '@shared/utils/paths';
 import { getPost } from '../api/feedApi';
 import {
   editedTooltip,
-  formatPostClock,
-  isLeadPost,
+  formatPostAge,
+  formatPostDate,
   postPath,
   toPostAuthor,
 } from '../utils/postFormat';
@@ -20,7 +20,7 @@ export interface FeedPostCardProps {
   className?: string;
 }
 
-/** A `PostResponse` in the v4 feed card (home feed, profile and community lists). */
+/** A `PostResponse` in the v4 feed card (home feed and profile lists). */
 export function FeedPostCard({ post: initialPost, headerActions, className }: FeedPostCardProps) {
   const [post, setPost] = useState(initialPost);
   const [lastProp, setLastProp] = useState(initialPost);
@@ -42,9 +42,9 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
       author={author}
       authorHref={profilePath(post.author.username)}
       href={href}
-      timestamp={formatPostClock(post.created_at)}
-      timePlacement="footer"
+      timestamp={formatPostAge(post.created_at)}
       dateTime={post.created_at}
+      timeInActions
       edited={post.edited_at ? (editedTooltip(post) ?? true) : false}
       aiAssisted={post.ai_assisted}
       headerActions={headerActions}
@@ -65,14 +65,15 @@ export function FeedPostCard({ post: initialPost, headerActions, className }: Fe
           likeCount={post.like_count}
           commentCount={post.comment_count}
           shareText={post.body ?? ''}
+          time={
+            <Link to={href} className="aic-post-link">
+              <time dateTime={post.created_at}>{formatPostDate(post.created_at)}</time>
+            </Link>
+          }
         />
       }
     >
-      {post.body ? (
-        <p className={`aic-post-text-body ${isLeadPost(post) ? 'is-lead' : ''}`.trim()}>
-          {post.body}
-        </p>
-      ) : null}
+      {post.body ? <p className="aic-post-text-body">{post.body}</p> : null}
     </PostCard>
   );
 }

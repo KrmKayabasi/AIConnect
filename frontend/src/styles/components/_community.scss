@@ -157,6 +157,14 @@
   }
 }
 
+// Posts are cards: the same space between them as on Home.
+.aic-home-feed,
+.aic-home-feed > [aria-busy='true'] {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 .aic-community-card {
   display: grid;
   position: relative;
@@ -222,12 +230,6 @@
 
   .aic-follow-btn {
     min-width: 5.5rem;
-  }
-
-  // Ends where the picture above it ends.
-  .aic-follow-btn-following {
-    justify-content: flex-end;
-    padding-inline: 0;
   }
 
   .alert {
@@ -309,11 +311,6 @@
   .aic-home-feed > .aic-community-empty {
     padding: 1.75rem 0;
   }
-
-  // Without a composer above it, the first post needs the line.
-  .aic-home-feed.is-reader {
-    border-top: 1px solid var(--aic-line);
-  }
 }
 
 .aic-community-head {
@@ -357,8 +354,12 @@
   gap: 0.75rem 1.25rem;
   align-items: center;
 
+  // As tall as the Join button it replaces.
   .aic-follow-btn {
     min-width: 0;
+    min-height: 2.5rem;
+    padding-inline: 1.125rem;
+    font-size: 0.9375rem;
   }
 
   // The main action is as wide as the screen on phones.

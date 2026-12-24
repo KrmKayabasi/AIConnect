@@ -15,7 +15,7 @@ const COMMANDS: { label: string; hint: string; glyph: ReactNode; command: Markdo
   { label: 'Heading', hint: 'Heading', glyph: <b>H</b>, command: heading },
   { label: 'Bold', hint: 'Bold (Ctrl or ⌘ B)', glyph: <b>B</b>, command: bold },
   { label: 'Italic', hint: 'Italic (Ctrl or ⌘ I)', glyph: <i>I</i>, command: italic },
-  { label: 'Link', hint: 'Link (Ctrl or ⌘ K)', glyph: <LinkIcon />, command: link },
+  { label: 'Link', hint: 'Insert link', glyph: <LinkIcon />, command: link },
   { label: 'List', hint: 'List', glyph: <ListIcon />, command: list },
   { label: 'Code', hint: 'Code', glyph: <CodeIcon />, command: code },
   { label: 'Table', hint: 'Table', glyph: <TableIcon />, command: table },

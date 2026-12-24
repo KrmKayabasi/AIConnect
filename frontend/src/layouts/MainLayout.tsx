@@ -1,8 +1,9 @@
+import { StudioProvider } from '@/components/studio/StudioProvider';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArticleIcon,
-  BackIcon,
+  BookmarkIcon,
   CommunityIcon,
   ExploreIcon,
   HomeIcon,
@@ -13,6 +14,7 @@ import {
   PlusIcon,
   ProfileIcon,
   ReviewIcon,
+  BackIcon,
   SearchIcon,
   TagIcon,
 } from '@/components/ui';
@@ -20,8 +22,8 @@ import { useAuth } from '@features/account';
 import { TopbarSearch } from '@features/search';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import { buildLoginRedirectUrl, isAuthRoutePath } from '@shared/utils/navigation';
+import { ThemeSwitch } from '@/components/motion/ThemeSwitch';
 import { AccountMenu } from './AccountMenu';
-import { ThemeToggle } from './ThemeToggle';
 
 interface NavItem {
   label: string;
@@ -38,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Articles', to: '/articles', icon: <ArticleIcon size={22} /> },
   { label: 'Issues', to: '/issues', icon: <IssueIcon size={22} /> },
   { label: 'Communities', to: '/communities', icon: <CommunityIcon size={22} /> },
+  { label: 'Saved', to: '/saved', icon: <BookmarkIcon size={22} /> },
   { label: 'Profile', to: '/profile', icon: <ProfileIcon size={22} /> },
 ];
 
@@ -181,7 +184,7 @@ export function MainLayout() {
     </li>
   );
 
-  return (
+  const shell = (
     <div className={`aic-app ${isRail ? 'is-nav-collapsed' : ''}`.trim()}>
       <a href="#aic-main" className="aic-skip-link">
         Skip to content
@@ -219,6 +222,7 @@ export function MainLayout() {
         <TopbarSearch className="aic-topbar-search" icon={<SearchIcon />} />
 
         <div className="aic-topbar-end">
+          <ThemeSwitch />
           <Link to="/search" className="aic-topbar-icon aic-topbar-search-icon" aria-label="Search">
             <SearchIcon size={20} />
           </Link>
@@ -258,12 +262,13 @@ export function MainLayout() {
             {isAuthenticated ? (
               <Link
                 to="/posts/new"
-                className="aic-sidenav-link aic-sidenav-create"
+                className="aic-sidenav-create"
                 onClick={closeMenu}
+                aria-label="Create a post"
               >
-                <PlusIcon size={22} strokeWidth={2.5} />
-                <span className="aic-sidenav-label">New post</span>
-                {railTip('New post')}
+                <PlusIcon size={20} strokeWidth={2.5} />
+                <span className="aic-sidenav-label">Post</span>
+                {railTip('Create a post')}
               </Link>
             ) : null}
 
@@ -275,9 +280,8 @@ export function MainLayout() {
             ) : null}
           </div>
 
-          <div className="aic-sidenav-footer">
-            <ThemeToggle showTip={isRail} />
-            {isDesktop ? (
+          {isDesktop ? (
+            <div className="aic-sidenav-footer">
               <button
                 type="button"
                 className="aic-topbar-icon aic-sidenav-collapse"
@@ -289,8 +293,8 @@ export function MainLayout() {
                 <PanelIcon />
                 {railTip('Expand navigation')}
               </button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </nav>
 
         {isDesktop ? null : (
@@ -318,9 +322,7 @@ export function MainLayout() {
                 to={item.to}
                 end={item.end}
                 aria-label={item.label}
-                className={({ isActive }) =>
-                  `aic-tabbar-link ${isActive ? 'is-active' : ''}`.trim()
-                }
+                className={({ isActive }) => `aic-tab ${isActive ? 'is-active' : ''}`.trim()}
               >
                 {item.icon}
               </NavLink>
@@ -335,4 +337,5 @@ export function MainLayout() {
       ) : null}
     </div>
   );
+  return <StudioProvider userId={isAuthenticated ? user?.id : undefined}>{shell}</StudioProvider>;
 }

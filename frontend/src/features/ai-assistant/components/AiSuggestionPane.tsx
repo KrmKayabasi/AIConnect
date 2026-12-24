@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { ChevronLeftIcon, ChevronRightIcon, ErrorAlert, SparkleIcon } from '@/components/ui';
+import { PilotBadge } from '@/components/motion/Mascot';
+import { ChevronLeftIcon, ChevronRightIcon, ErrorAlert } from '@/components/ui';
 import { TASK_TITLES, taskForRequest } from '../aiTasks';
 import { getRequestInput } from '../hooks/composerSessionStore';
 import type { ComposerAiController } from '../hooks/useComposerAi';
@@ -70,9 +71,7 @@ export function AiSuggestionPane({ ai, review, onDecided, onClosed }: AiSuggesti
         onDecided={onDecided}
         heading={
           <div className="aic-ai-pane-head">
-            <span className="aic-ai-pane-mark" aria-hidden="true">
-              <SparkleIcon size={20} />
-            </span>
+            <PilotBadge anger={ai.error ? 1 : 0} />
             <h2 className="aic-ai-pane-title">{title}</h2>
             <p className="aic-ai-pane-source">
               {suggestion.kind === 'post_edit' && task !== 'custom' ? (

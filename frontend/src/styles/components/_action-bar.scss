@@ -1,20 +1,16 @@
-// ActionBar — the one action row of a post: Comments · Like · Share (icon + count, like X).
+// ActionBar — the one action row of a post: Comments · Like · Save · Share (icon + count, like X).
 // Hover/active colours by action: like → like red, everything else → accent.
-// Every size lives here, so the row is the same on each page that shows a post. The pill wraps its
-// icon and count, so they stay centred in the hover tint. Nothing moves when a count changes: the
-// row's columns, not the pills, keep a minimum width.
+// Every size lives here, so the row is the same on each page that shows a post. Each pill wraps its
+// icon and count with the same padding, so one gap puts the same space between all of them.
 
 .aic-action-bar {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(4rem, max-content));
+  display: flex;
   align-items: center;
-  justify-items: start;
   gap: 0.25rem;
   margin-left: -0.625rem; // icons align with the post text, hover pills overhang
 
   @include media-breakpoint-up(md) {
-    grid-template-columns: repeat(3, minmax(4.75rem, max-content));
-    gap: 0.75rem;
+    gap: 1rem;
   }
 }
 

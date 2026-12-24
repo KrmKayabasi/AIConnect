@@ -1,0 +1,125 @@
+// One switch, with clouds and craters moving in opposite directions.
+.sky-switch {
+  position: relative;
+  touch-action: pan-y;
+  user-select: none;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: none;
+  border-radius: 2rem;
+  background: none;
+  &:focus-visible {
+    outline: 3px solid var(--aic-accent-text);
+    outline-offset: 1px;
+  }
+}
+.sky-track {
+  position: relative;
+  width: 3.75rem;
+  height: 2rem;
+  overflow: hidden;
+  border-radius: inherit;
+  background: linear-gradient(#709df6, #c4e3ff);
+  box-shadow:
+    inset 0 2px 4px #1a307251,
+    0 1px 1px #fff5,
+    0 1px 5px #17328121;
+  transition: background-color 0.45s;
+}
+.sky-orb {
+  position: absolute;
+  inset: 4px auto auto 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 100%;
+  background: radial-gradient(circle at 38% 25%, #fff997, #ffcd38 64%, #ff9d00);
+  box-shadow:
+    inset 0 2px 2px #fff8,
+    inset 0 -1px 2px #85431247,
+    0 2px 4px #16235360,
+    0 0 0 5px #fff3,
+    0 0 0 10px #fff2,
+    0 0 0 15px #fff2;
+  transition: transform 0.55s var(--spring);
+  i,
+  i::before,
+  i::after {
+    position: absolute;
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 100%;
+    background: #9faeda;
+    box-shadow:
+      inset 0 1px 2px #29356d80,
+      0 1px 1px white;
+  }
+  i {
+    left: 4px;
+    top: 10px;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  i::before {
+    left: 6px;
+    top: -6px;
+    scale: 0.65;
+  }
+  i::after {
+    left: 9px;
+    top: 3px;
+    scale: 0.55;
+  }
+}
+.sky-clouds {
+  position: absolute;
+  top: 16px;
+  right: -7px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: white;
+  box-shadow:
+    -11px 6px white,
+    -20px 10px white,
+    0 -5px #fff7,
+    -11px 2px #fff7,
+    -20px 6px #fff7;
+  transition: transform 0.5s;
+}
+.sky-stars {
+  position: absolute;
+  left: 8px;
+  top: 4px;
+  color: white;
+  font-size: 12px;
+  text-shadow:
+    11px 8px 0 #cce4ff,
+    -4px 10px 1px #a1b4ff;
+  transform: translateY(-32px);
+  transition: transform 0.5s;
+}
+.sky-switch[aria-checked='true'] {
+  .sky-track {
+    background: linear-gradient(140deg, #0d1640, #4758ac);
+  }
+  .sky-orb {
+    background: radial-gradient(circle at 35% 20%, white, #c1cbf0);
+    transform: translateX(28px) rotate(70deg);
+  }
+  i {
+    opacity: 1;
+  }
+  .sky-clouds {
+    transform: translateY(30px);
+  }
+  .sky-stars {
+    transform: translateY(0);
+  }
+}
+.sky-switch:active .sky-orb {
+  scale: 0.9;
+}

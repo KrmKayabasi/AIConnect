@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { headingSlug } from '../utils/articleFormat';
 
 export interface OutlineItem {
@@ -8,13 +8,30 @@ export interface OutlineItem {
 }
 
 /**
+ * How far down the screen the reader is taken to be reading: a third of the way, until the last
+ * screenful. From there the line sinks to the bottom edge as the page runs out, so headings near
+ * the end get their turn even though they can never scroll up to it.
+ */
+export function readingLine(scrollY: number, viewport: number, pageHeight: number): number {
+  const start = viewport / 3;
+  const maxScroll = pageHeight - viewport;
+  if (maxScroll <= 0) {
+    return start;
+  }
+  const stretch = Math.min(viewport, maxScroll);
+  const progress = 1 - Math.min(1, Math.max(0, (maxScroll - scrollY) / stretch));
+  return start + progress * (viewport - start);
+}
+
+/**
  * The h2 and h3 headings of the rendered article in `rootRef`, given ids so "On this page" can
- * link to them, and the one being read: the last heading above the upper third of the screen.
- * Runs again when `content` changes.
+ * link to them, and the one being read: the last heading above the reading line. `goTo` scrolls
+ * to a heading and keeps it current until the reader scrolls. Runs again when `content` changes.
  */
 export function useArticleOutline(rootRef: RefObject<HTMLElement | null>, content: string) {
   const [items, setItems] = useState<OutlineItem[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const pinned = useRef(false);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -34,29 +51,60 @@ export function useArticleOutline(rootRef: RefObject<HTMLElement | null>, conten
     setItems(next);
     setActiveId(next[0]?.id ?? null);
 
-    if (next.length === 0 || typeof IntersectionObserver === 'undefined') {
+    pinned.current = false;
+    if (next.length === 0) {
       return;
     }
-    const visible = new Set<string>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            visible.add(entry.target.id);
-          } else {
-            visible.delete(entry.target.id);
-          }
-        }
-        const first = next.find((item) => visible.has(item.id));
-        if (first) {
-          setActiveId(first.id);
-        }
-      },
-      { rootMargin: '0px 0px -66% 0px' },
-    );
-    headings.forEach((heading) => observer.observe(heading));
-    return () => observer.disconnect();
+
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (pinned.current) {
+        return;
+      }
+      const line = readingLine(
+        window.scrollY,
+        window.innerHeight,
+        document.documentElement.scrollHeight,
+      );
+      const passed = headings.filter((heading) => heading.getBoundingClientRect().top <= line);
+      setActiveId((passed[passed.length - 1] ?? headings[0]).id);
+    };
+    const schedule = () => {
+      frame ||= requestAnimationFrame(update);
+    };
+    // Only the reader's own scrolling lets go of a heading picked from the list.
+    const release = () => {
+      pinned.current = false;
+    };
+    const releaseEvents = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    releaseEvents.forEach((name) => window.addEventListener(name, release, { passive: true }));
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      releaseEvents.forEach((name) => window.removeEventListener(name, release));
+    };
   }, [rootRef, content]);
 
-  return { items, activeId };
+  const goTo = useCallback((id: string) => {
+    const heading = document.getElementById(id);
+    if (!heading) {
+      return;
+    }
+    pinned.current = true;
+    setActiveId(id);
+    heading.scrollIntoView({ block: 'start' });
+    // Near the end the page cannot bring the heading to the top, so point it out where it is.
+    if (heading.getBoundingClientRect().top > window.innerHeight / 3) {
+      heading.animate?.(
+        [{ backgroundColor: 'var(--aic-accent-soft-strong)' }, { backgroundColor: 'transparent' }],
+        { duration: 1400, easing: 'ease-out' },
+      );
+    }
+  }, []);
+
+  return { items, activeId, goTo };
 }

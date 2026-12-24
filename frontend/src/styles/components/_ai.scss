@@ -1,5 +1,5 @@
 // =============================================================================
-// AI in the composer. Source: Paper > AIConnect > "Create post — birleşik".
+// AI in the composer.
 // "Ask AI" is a flat list of tasks in the rail (a card on the edit page); an open suggestion is a
 // tinted pane beside the text on New post, and a card in the rail on the edit page.
 // =============================================================================
@@ -10,12 +10,6 @@
   gap: 0.875rem;
   min-width: 0;
   max-width: 100%;
-
-  &:not(.aic-card) .aic-card-title {
-    font-size: 1.125rem;
-    letter-spacing: -0.02em;
-    line-height: 1.3;
-  }
 }
 
 .aic-ai-subhead {
@@ -443,6 +437,11 @@
     padding: 0;
     border-radius: 0;
     background: none;
+    animation: none;
+  }
+
+  .pilot {
+    font-size: 2.35rem;
   }
 
   .aic-ai-suggestion-text,
@@ -513,11 +512,6 @@
   align-items: center;
   gap: 0 0.625rem;
   min-height: 2.5rem;
-}
-
-.aic-ai-pane-mark {
-  display: inline-flex;
-  color: var(--aic-accent-on-soft);
 }
 
 .aic-ai-pane-title {

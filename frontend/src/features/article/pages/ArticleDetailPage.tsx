@@ -1,3 +1,5 @@
+import { useArticleArrival } from '../hooks/useArticleTransition';
+import { SaveButton } from '@/components/studio/SaveButton';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -98,6 +100,7 @@ export function ArticleDetailPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const sheet = useArticleArrival(query.data?.id);
   const bodyRef = useRef<HTMLDivElement>(null);
   const outline = useArticleOutline(bodyRef, query.data?.body_md ?? '');
 
@@ -200,7 +203,7 @@ export function ArticleDetailPage() {
           />
         ) : null}
 
-        <article className="aic-article-sheet aic-article-detail">
+        <article ref={sheet} className="aic-article-sheet aic-article-detail">
           <header className="aic-article-detail-head">
             <h1 className="aic-article-detail-title">{article.title}</h1>
 
@@ -236,6 +239,7 @@ export function ArticleDetailPage() {
               </div>
 
               <div className="aic-article-byline-actions">
+                <SaveButton kind="article" id={article.id} />
                 <button
                   type="button"
                   className="aic-pill-button"
@@ -299,7 +303,7 @@ export function ArticleDetailPage() {
                     aria-current={outline.activeId === item.id ? 'location' : undefined}
                     onClick={(event) => {
                       event.preventDefault();
-                      document.getElementById(item.id)?.scrollIntoView({ block: 'start' });
+                      outline.goTo(item.id);
                       history.replaceState(null, '', `#${item.id}`);
                     }}
                   >

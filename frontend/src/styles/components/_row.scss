@@ -119,6 +119,23 @@
   }
 }
 
+// A card of rows; its own edge opens the list.
+.aic-row-list {
+  padding: 0 1.25rem;
+  border-radius: 1.25rem;
+  background-color: var(--aic-bg);
+  box-shadow: var(--lift);
+
+  .aic-row:first-child {
+    border-top: 0;
+  }
+}
+
+// The icon, not its hover circle, ends at the row's edge.
+.aic-row > .save-item {
+  margin-right: -0.6875rem;
+}
+
 .aic-row-skeleton-tile {
   flex: none;
   width: 2.5rem;
@@ -131,11 +148,21 @@
   flex-wrap: wrap;
 
   > .aic-issue-counts {
+    align-self: center;
     padding-left: 3.25rem;
 
     @include media-breakpoint-up(md) {
-      align-self: center;
       padding-left: 1rem;
+    }
+  }
+
+  // The bookmark shares the counts' line, as far from them as they are from each other:
+  // the margin takes back the button's own padding.
+  > .save-item {
+    align-self: center;
+
+    @include media-breakpoint-up(md) {
+      margin-left: -0.8125rem;
     }
   }
 

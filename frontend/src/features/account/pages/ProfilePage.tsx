@@ -169,7 +169,7 @@ export function ProfilePage({ section = 'posts' }: ProfilePageProps) {
           </div>
         ) : null}
 
-        <header className="aic-profile-head">
+        <header className={`aic-profile-head ${profile ? 'is-cover' : ''}`.trim()}>
           {profile || isOwn || loadFailed ? (
             <>
               <Avatar name={displayName} src={avatarUrl} size="lg" tone="accent" />

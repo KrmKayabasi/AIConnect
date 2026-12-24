@@ -20,7 +20,6 @@ import {
   bold,
   image,
   italic,
-  link,
   replaceText,
   type MarkdownCommand,
 } from './markdownCommands';
@@ -33,7 +32,7 @@ const VIEWS: { view: EditorView; label: string }[] = [
   { view: 'preview', label: 'Preview' },
 ];
 
-const SHORTCUTS: Record<string, MarkdownCommand> = { b: bold, i: italic, k: link };
+const SHORTCUTS: Record<string, MarkdownCommand> = { b: bold, i: italic };
 
 export interface DocumentEditorProps {
   editor: Omit<ReturnType<typeof useDocumentEditor>, 'errorOf' | 'touch' | 'clearApiError'>;
@@ -377,6 +376,14 @@ export function DocumentEditor({
                 className={`aic-editor-upload ${item.error ? 'is-failed' : ''}`.trim()}
                 role={item.error ? 'alert' : undefined}
               >
+                {images?.urls[item.target] && (
+                  <img
+                    className="develop-image"
+                    src={images.urls[item.target]}
+                    alt=""
+                    style={{ filter: 'grayscale(' + (100 - item.percent) + '%)' }}
+                  />
+                )}
                 <span>
                   {item.error
                     ? `${item.fileName} was not uploaded. ${item.error}`

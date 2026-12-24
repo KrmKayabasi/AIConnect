@@ -1,12 +1,13 @@
+import { SectionArt } from '@/components/motion/SectionArt';
 import { useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  ChevronDownIcon,
   EmptyState,
   ErrorAlert,
   LoadMore,
   PlusIcon,
   RowSkeleton,
+  Select,
   TagChip,
 } from '@/components/ui';
 import { useAuth, useProfile } from '@features/account';
@@ -116,6 +117,8 @@ export function IssuesPage() {
   }, [tagId]);
 
   const issues = flattenPages(issuesQuery.data);
+  // A filtered list shows the tag it was filtered by.
+  const filterTag = new Set(tagId ? [tagId] : []);
   const newIssue = (
     <Link to="/issues/new" className="btn btn-primary aic-issues-new">
       <PlusIcon size={18} strokeWidth={2.25} aria-hidden="true" />
@@ -124,11 +127,18 @@ export function IssuesPage() {
   );
 
   return (
-    <div className="aic-page-grid aic-home aic-issues">
+    <div className="aic-page-grid aic-home">
       <div className="aic-page-main">
-        <header className="aic-issues-head">
-          <h1 className="aic-explore-heading">Issues</h1>
+        <header className="aic-page-header section-mast">
+          <SectionArt model="question" />
+          <div>
+            <h1 className="aic-page-title">Issues</h1>
+            <p className="aic-card-text mb-0">Questions and proposed solutions from members.</p>
+          </div>
           {newIssue}
+        </header>
+
+        <div className="aic-issues-filters">
           <div className="aic-issues-status" role="group" aria-label="Status">
             {STATUS_CHIPS.map((chip) => (
               <button
@@ -146,25 +156,22 @@ export function IssuesPage() {
             {tagName ? (
               <TagChip name={tagName} onRemove={() => setTagHere(null)} />
             ) : (
-              <span className="aic-issues-tag-select">
-                <select
-                  id="issues-tag-filter"
-                  aria-label="Tag"
-                  value=""
-                  onChange={(event) => setTagHere(event.target.value || null)}
-                >
-                  <option value="">All tags</option>
-                  {tags.map((tag) => (
-                    <option key={tag.id} value={tag.id}>
-                      {tag.name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDownIcon aria-hidden="true" />
-              </span>
+              <Select
+                id="issues-tag-filter"
+                aria-label="Tag"
+                value=""
+                onChange={(event) => setTagHere(event.target.value || null)}
+              >
+                <option value="">All tags</option>
+                {tags.map((tag) => (
+                  <option key={tag.id} value={tag.id}>
+                    {tag.name}
+                  </option>
+                ))}
+              </Select>
             )}
           </div>
-        </header>
+        </div>
 
         {tagsQuery.isError ? (
           <ErrorAlert
@@ -176,8 +183,8 @@ export function IssuesPage() {
         ) : null}
 
         {issuesQuery.isPending ? (
-          <div aria-busy="true" aria-label="Loading issues">
-            <RowSkeleton rows={5} round short />
+          <div className="aic-row-list" aria-busy="true" aria-label="Loading issues">
+            <RowSkeleton rows={5} short />
           </div>
         ) : null}
 
@@ -194,7 +201,7 @@ export function IssuesPage() {
         ) : null}
 
         {issuesQuery.data && issues.length === 0 && !issuesQuery.hasNextPage ? (
-          <div className="aic-issues-none">
+          <div className="aic-card">
             {tagId || status !== 'all' ? (
               <EmptyState
                 title={
@@ -229,15 +236,13 @@ export function IssuesPage() {
         ) : null}
 
         {issues.length > 0 ? (
-          <div className="aic-issue-list" role="region" aria-label="Issue list">
-            {issues.map((issue) => (
-              <IssueRow key={issue.id} issue={issue} listStatus={status} />
-            ))}
-            <LoadMore
-              query={issuesQuery}
-              errorMessage="More issues did not load."
-              className="aic-home-more"
-            />
+          <div className="d-flex flex-column gap-3" role="region" aria-label="Issue list">
+            <div className="aic-row-list">
+              {issues.map((issue) => (
+                <IssueRow key={issue.id} issue={issue} preferredTagIds={filterTag} />
+              ))}
+            </div>
+            <LoadMore query={issuesQuery} errorMessage="More issues did not load." />
           </div>
         ) : null}
       </div>

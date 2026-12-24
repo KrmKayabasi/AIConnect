@@ -264,7 +264,7 @@ describe('Issues UI (WBS-7.2)', () => {
     const closedTitle = await screen.findByText('Split near-duplicate prompts');
     expect(router.state.location.search).toBe('?status=all');
     expect(screen.getByText('Recall drop on long queries')).toBeInTheDocument();
-    expect(within(closedTitle.closest('article')!).getByText('Closed')).toBeInTheDocument();
+    expect(within(closedTitle.closest('article')!).getByText(/, closed$/)).toBeInTheDocument();
 
     // Load more page 2
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));

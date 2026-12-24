@@ -14,18 +14,18 @@ import {
   getMe,
   listUserPosts,
   uniqueSuffix,
-} from '../fixtures/api';
-import { expectNoSeriousA11yViolations } from '../fixtures/axe';
-import { logInViaUi } from '../fixtures/ui';
+} from "../fixtures/api";
+import { expectNoSeriousA11yViolations } from "../fixtures/axe";
+import { logInViaUi } from "../fixtures/ui";
 
-test.describe('J7 — AI review journey', () => {
-  test('drafts, likes feed while pending, checks no pre-publish post, accepts, publishes, and rejects edit diff', async ({
+test.describe("J7 — AI review journey", () => {
+  test("drafts, likes feed while pending, checks no pre-publish post, accepts, publishes, and rejects edit diff", async ({
     page,
     context,
     api,
   }) => {
-    const author = await createAccount(api, 'j7a');
-    const peer = await createAccount(api, 'j7p');
+    const author = await createAccount(api, "j7a");
+    const peer = await createAccount(api, "j7p");
     const authorMe = await getMe(api, author.token);
     const peerMe = await getMe(api, peer.token);
 
@@ -34,27 +34,32 @@ test.describe('J7 — AI review journey', () => {
     await followUser(api, author.token, peerMe.id);
 
     await logInViaUi(page, author.username, author.password);
-    await page.goto('/posts/new');
+    await page.goto("/posts/new");
 
     // Acknowledge first-use AI disclosure notice (FR-69)
-    await page.getByRole('button', { name: 'Acknowledge' }).click();
-    await expect(page.getByLabel('Your notes')).toBeVisible();
+    await page.getByRole("button", { name: "Acknowledge" }).click();
+    await expect(page.getByLabel("Your notes")).toBeVisible();
 
-    await expectNoSeriousA11yViolations(page, 'post composer with AI panel (J7)');
+    await expectNoSeriousA11yViolations(
+      page,
+      "post composer with AI panel (J7)",
+    );
 
     // Request a draft
-    await page.getByLabel('Your notes').fill('Draft a short note about retrieval evaluation.');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page
+      .getByLabel("Your notes")
+      .fill("Draft a short note about retrieval evaluation.");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
 
     // NFR-15: while request is pending, like a post in the home feed without blocking
     const feedPage = await context.newPage();
-    await feedPage.goto('/');
+    await feedPage.goto("/");
     await expect(feedPage.getByText(peerPostBody)).toBeVisible({
       timeout: 15_000,
     });
-    const likeButton = feedPage.getByRole('button', { name: /^Like,/ }).first();
+    const likeButton = feedPage.getByRole("button", { name: /^Like,/ }).first();
     await likeButton.click();
-    await expect(likeButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(likeButton).toHaveAttribute("aria-pressed", "true");
     await feedPage.close();
 
     // NFR-28: no post exists for the author before explicit Publish
@@ -64,24 +69,30 @@ test.describe('J7 — AI review journey', () => {
     // Use the draft suggestion and publish
     const draftCard = page.locator('[data-testid^="ai-suggestion-"]').first();
     await expect(draftCard).toBeVisible({ timeout: 20_000 });
-    await draftCard.getByRole('button', { name: 'Use this', exact: true }).click();
+    await draftCard
+      .getByRole("button", { name: "Use this", exact: true })
+      .click();
 
-    await expect(page.getByLabel('Post text')).not.toHaveValue('');
-    await page.getByRole('button', { name: 'Post', exact: true }).click();
+    await expect(page.getByLabel("Post text")).not.toHaveValue("");
+    await page.getByRole("button", { name: "Post", exact: true }).click();
 
     await expect(page).toHaveURL(/\/posts\/[0-9a-fA-F-]+$/);
-    await expect(page.getByText('AI-assisted')).toBeVisible();
+    await expect(page.getByText("AI-assisted")).toBeVisible();
 
     // Request an edit, verify diff, Discard, and confirm composer text stays unchanged
-    await page.goto('/posts/new');
+    await page.goto("/posts/new");
     const originalDraft = `Original manual draft ${uniqueSuffix()}`;
-    await page.getByLabel('Post text').fill(originalDraft);
-    await page.getByRole('button', { name: 'Tighten my text' }).click();
+    await page.getByLabel("Post text").fill(originalDraft);
+    await page.getByRole("button", { name: "Tighten my text" }).click();
 
-    const editCard = page.getByRole('article', { name: 'Edit suggestion' }).first();
+    const editCard = page
+      .getByRole("article", { name: "Edit suggestion" })
+      .first();
     await expect(editCard).toBeVisible({ timeout: 20_000 });
-    await editCard.getByRole('button', { name: 'Discard', exact: true }).click();
+    await editCard
+      .getByRole("button", { name: "Discard", exact: true })
+      .click();
 
-    await expect(page.getByLabel('Post text')).toHaveValue(originalDraft);
+    await expect(page.getByLabel("Post text")).toHaveValue(originalDraft);
   });
 });

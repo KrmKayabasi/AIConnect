@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { CheckIcon, CloseIcon, CopyIcon, Dialog, LinkIcon, MailIcon } from '@/components/ui';
+import { LinkedInMark, RedditMark, WhatsAppMark, XMark } from './BrandIcons';
 
 export interface ShareDialogProps {
   isOpen: boolean;
@@ -25,31 +26,31 @@ const enc = encodeURIComponent;
 const TARGETS: Target[] = [
   {
     name: 'X',
-    mark: <span aria-hidden="true">X</span>,
+    mark: <XMark />,
     className: 'is-x',
     href: (url, text) => `https://x.com/intent/post?url=${enc(url)}&text=${enc(text)}`,
   },
   {
     name: 'LinkedIn',
-    mark: <span aria-hidden="true">in</span>,
+    mark: <LinkedInMark />,
     className: 'is-linkedin',
     href: (url) => `https://www.linkedin.com/sharing/share-offsite/?url=${enc(url)}`,
   },
   {
     name: 'Reddit',
-    mark: <span aria-hidden="true">r/</span>,
+    mark: <RedditMark />,
     className: 'is-reddit',
     href: (url, text) => `https://www.reddit.com/submit?url=${enc(url)}&title=${enc(text)}`,
   },
   {
     name: 'WhatsApp',
-    mark: <span aria-hidden="true">W</span>,
+    mark: <WhatsAppMark />,
     className: 'is-whatsapp',
     href: (url, text) => `https://wa.me/?text=${enc(`${text} ${url}`.trim())}`,
   },
   {
     name: 'Email',
-    mark: <MailIcon size={20} />,
+    mark: <MailIcon size={24} />,
     className: 'is-email',
     href: (url, text) => `mailto:?subject=${enc(text || 'A post on AI Connect')}&body=${enc(url)}`,
   },

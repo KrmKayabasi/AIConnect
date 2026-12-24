@@ -377,3 +377,28 @@ it('keeps the loaded cover when only its signature changes, and falls back to in
   rerender(cover('https://files.test/b.png?sig=1'));
   expect(src()).toBe('https://files.test/b.png?sig=1');
 });
+
+it('combines a description search with membership across directory pages', async () => {
+  vi.mocked(apiFetch).mockImplementation(async (path) => {
+    if (path === '/communities')
+      return { items: [{ ...detail, description: 'Robotics' }], next_cursor: 'more' };
+    if (path === '/communities?cursor=more')
+      return {
+        ...empty,
+        items: [
+          { ...detail, id: 'lunar', name: 'Lunar', description: 'Robotics', joined_by_me: true },
+        ],
+      };
+    return empty;
+  });
+  openPage('/communities');
+  await screen.findByText('Atlas');
+  fireEvent.change(screen.getByLabelText('Filter communities'), { target: { value: 'joined' } });
+  fireEvent.change(screen.getByLabelText('Search communities'), { target: { value: 'ROBOT' } });
+  expect(await screen.findByText('Lunar')).toBeVisible();
+  expect(screen.queryByText('Atlas')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Search communities'), { target: { value: 'space' } });
+  expect(await screen.findByText('No communities match your filters.')).toBeVisible();
+  fireEvent.click(await button('Clear filters'));
+  expect(screen.getByText('Atlas')).toBeVisible();
+});

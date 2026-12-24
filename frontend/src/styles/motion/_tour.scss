@@ -1,0 +1,311 @@
+html:has(.pilot-guide[open]) {
+  overflow: hidden;
+}
+// Reveal the actual drawer for menu steps without changing the user's navigation preferences.
+html:has(.pilot-guide[open][data-menu]) .aic-sidenav {
+  visibility: visible;
+  transform: none;
+  transition: none;
+}
+.pilot-guide {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  color: var(--aic-text);
+  background: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  &::backdrop {
+    background: transparent;
+  }
+  &[open] {
+    animation: tour-in 0.28s ease-out;
+  }
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.45rem 0.72rem;
+    min-height: 2.55rem;
+    gap: 0.25rem;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font-weight: 600;
+    font-size: 0.9rem;
+    border-radius: 2rem;
+    &:focus-visible {
+      outline: 3px solid #8695ff;
+      outline-offset: 2px;
+    }
+    &:disabled {
+      opacity: 0.38;
+    }
+  }
+  .tour-skip {
+    margin-right: auto;
+    color: var(--aic-text-2);
+    padding-inline: 0.25rem;
+    font-weight: 500;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+  .tour-next {
+    color: white;
+    background: linear-gradient(#535efc, #2537dc);
+    border: 1px solid #3844ed;
+    box-shadow:
+      inset 0 1px #ffffff63,
+      0 4px 12px #3844ed30;
+    min-width: 6rem;
+    padding-inline: 1.05rem;
+    &:hover {
+      filter: brightness(1.09);
+    }
+    svg {
+      transition: translate 0.25s;
+    }
+    &:hover svg {
+      translate: 3px;
+    }
+  }
+  .tour-back:not(:disabled):hover,
+  .tour-close:hover {
+    background: var(--aic-accent-soft);
+    color: var(--aic-accent-text);
+  }
+  .tour-close {
+    padding: 0;
+    margin-left: auto;
+    width: 2.25rem;
+    min-height: 2.25rem;
+    align-self: flex-start;
+    color: var(--aic-text-2);
+  }
+}
+.tour-sheet,
+.tour-light {
+  position: absolute;
+  transition:
+    top 0.38s cubic-bezier(0.22, 0.8, 0.27, 1),
+    left 0.38s cubic-bezier(0.22, 0.8, 0.27, 1);
+}
+.tour-light {
+  pointer-events: none;
+  border: 2px solid #edf3ff;
+  box-shadow:
+    0 0 0 4px #7786ff99,
+    0 0 35px 3px #616cff6e,
+    0 0 0 200vmax rgb(7 11 37 / 0.75);
+  transition-property: top, left, width, height, border-radius;
+}
+.tour-sheet {
+  --paper: var(--aic-bg);
+  width: min(24rem, calc(100% - 24px));
+  border-radius: 1.5rem;
+  box-shadow: 0 28px 72px -20px #0208249e;
+  background: var(--paper);
+  &::before {
+    content: '';
+    width: 18px;
+    height: 18px;
+    background: var(--paper);
+    position: absolute;
+    left: var(--tip);
+    top: 0;
+    transform: translate(-50%, -47%) rotate(45deg);
+    border-radius: 4px;
+    transition: left 0.38s;
+  }
+  &[data-side='right']::before {
+    left: 0;
+    top: var(--tip-y);
+  }
+  &[data-side='left']::before {
+    left: 100%;
+    top: 50%;
+  }
+  &[data-side='above']::before {
+    top: 100%;
+  }
+}
+.tour-interior {
+  background: radial-gradient(ellipse 13rem 7rem at 10% 0%, #8191ff29, transparent), var(--paper);
+  border-radius: inherit;
+  position: relative;
+  padding: 1rem 1.3rem 1.2rem;
+  max-height: calc(100dvh - 9.5rem);
+  overflow-y: auto;
+  box-shadow: inset 0 0 0 1px #94a5ff40;
+}
+.tour-top {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 0 -0.45rem 0.68rem -0.18rem;
+}
+.tour-guide {
+  width: 4.35rem;
+  height: 4.35rem;
+  flex: none;
+  isolation: isolate;
+  position: relative;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 20%, #9aafff, #5264fc 50%, #3033b7);
+  box-shadow:
+    0 4px 14px #303cc431,
+    inset 0 1px 3px #e2e8ff8a;
+  .orbit-stage {
+    grid-area: auto;
+    margin: 0;
+    height: 100%;
+    pointer-events: none;
+  }
+  .orbit-robot {
+    inset: -16%;
+    width: 132%;
+    height: 132%;
+    filter: drop-shadow(0 4px 5px #00125950);
+  }
+  .pilot {
+    font-size: 3.1rem;
+  }
+  .orbit-lines,
+  .orbit-hi {
+    display: none;
+  }
+  .orbit-stars i {
+    width: 0.55rem;
+  }
+}
+.tour-count {
+  flex: 1;
+  max-width: 11.8rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.55rem;
+  span {
+    text-transform: uppercase;
+    font-size: 0.7rem;
+    letter-spacing: 0.11em;
+    font-weight: 750;
+    color: var(--aic-accent-text);
+  }
+  b {
+    font-size: 0.78rem;
+    color: var(--aic-text-2);
+    font-variant-numeric: tabular-nums;
+    font-weight: 580;
+  }
+}
+.tour-track {
+  width: 100%;
+  display: flex;
+  gap: 4px;
+  i {
+    height: 4px;
+    border-radius: 1rem;
+    background: var(--aic-line);
+    flex: 1;
+    transition: background 0.25s;
+    &[data-filled='true'] {
+      background: linear-gradient(90deg, #7569ff, #465aff);
+    }
+  }
+}
+.tour-announcement {
+  > div {
+    animation: tour-copy 0.32s ease-out both;
+  }
+  h2 {
+    font-size: 1.33rem;
+    font-weight: 720;
+    line-height: 1.2;
+    letter-spacing: -0.035em;
+    margin: 0 0 0.5rem;
+  }
+  p {
+    font-size: 0.95rem;
+    line-height: 1.53;
+    color: var(--aic-text-2);
+    margin: 0;
+    text-wrap: pretty;
+  }
+}
+.tour-nav {
+  margin-top: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  justify-content: flex-end;
+}
+@keyframes tour-copy {
+  from {
+    opacity: 0;
+    translate: 0 5px;
+  }
+}
+@keyframes tour-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (max-width: 400px), (max-height: 640px) {
+  .tour-interior {
+    padding: 0.84rem 1rem 1rem;
+  }
+  .tour-top {
+    gap: 0.72rem;
+  }
+  .tour-guide {
+    width: 3.55rem;
+    height: 3.55rem;
+    .pilot {
+      font-size: 2.65rem;
+    }
+  }
+  .pilot-guide button {
+    font-size: 0.86rem;
+  }
+  .tour-nav {
+    gap: 0.1rem;
+    margin-top: 0.8rem;
+  }
+  .tour-announcement h2 {
+    font-size: 1.23rem;
+  }
+  .tour-announcement p {
+    font-size: 0.9rem;
+  }
+}
+@media (max-height: 500px) {
+  .tour-interior {
+    padding: 0.6rem 1rem;
+  }
+  .tour-guide {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .tour-top {
+    margin-bottom: 0.4rem;
+  }
+  .tour-nav {
+    margin-top: 0.35rem;
+  }
+  .tour-announcement h2 {
+    font-size: 1.05rem;
+    margin-bottom: 0.22rem;
+  }
+  .tour-announcement p {
+    font-size: 0.83rem;
+  }
+}

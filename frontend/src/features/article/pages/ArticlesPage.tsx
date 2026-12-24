@@ -1,6 +1,7 @@
+import { SectionArt } from '@/components/motion/SectionArt';
 import type { ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronDownIcon, EmptyState, ErrorAlert, LoadMore, TagIcon } from '@/components/ui';
+import { EmptyState, ErrorAlert, LoadMore, Select, TagIcon } from '@/components/ui';
 import { flattenPages } from '@shared/utils/pages';
 import { useArticles, useArticleTags, useTopics } from '../hooks/articleQueries';
 import { articleListFilterPath } from '../utils/articleFormat';
@@ -71,13 +72,14 @@ export function ArticlesPage() {
   return (
     <div className="aic-page-grid">
       <div className="aic-page-main aic-articles-main">
-        <header className="aic-page-header aic-page-header-lede">
+        <header className="aic-page-header section-mast">
           <div>
             <h1 className="aic-page-title">Articles</h1>
             <p className="aic-page-subtitle">
               Long-form write-ups: tutorials, experiments and what went wrong.
             </p>
           </div>
+          <SectionArt model="pages" />
           <Link to="/articles/new" className="btn btn-primary">
             Write an article
           </Link>
@@ -93,10 +95,10 @@ export function ArticlesPage() {
               {topics.map((topic) => topicTab(topic.id, topic.name))}
             </div>
 
-            <label className="aic-select-pill">
-              <TagIcon size={14} aria-hidden="true" />
+            <label className="aic-articles-tag">
               <span className="visually-hidden">Tag</span>
-              <select
+              <Select
+                icon={<TagIcon size={14} aria-hidden="true" />}
                 id="articles-tag-filter"
                 name="tag"
                 value={rawTagId ?? ''}
@@ -111,8 +113,7 @@ export function ArticlesPage() {
                     {tag.name}
                   </option>
                 ))}
-              </select>
-              <ChevronDownIcon size={14} aria-hidden="true" />
+              </Select>
             </label>
           </div>
 
