@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { EmptyState, ErrorAlert, LoadingSpinner, RowSkeleton } from '@/components/ui';
+import { flattenPages } from '@shared/utils/pages';
 import { useUserIssues } from '../hooks/issueQueries';
-import { dedupeById, formatIssueError } from '../utils/issueFormat';
+import { formatIssueError } from '../utils/issueFormat';
 import { IssueRow } from './IssueRow';
 
 export interface UserIssueListProps {
@@ -44,7 +45,7 @@ export function UserIssueList({ userId, username, isOwn }: UserIssueListProps) {
     );
   }
 
-  const issues = dedupeById(query.data);
+  const issues = flattenPages(query.data);
 
   if (issues.length === 0) {
     return (

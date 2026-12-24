@@ -2,7 +2,7 @@ import { consumeFirstVisit } from '../firstVisit';
 import { LoginRejected } from '@/components/motion/authReaction';
 import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ErrorAlert, FormField, InfoIcon, LoadingSpinner } from '@/components/ui';
+import { ErrorAlert, FormField, InfoIcon, PendingLabel } from '@/components/ui';
 import {
   formatRetryAfterMinutes,
   validateLoginIdentifier,
@@ -356,11 +356,9 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           disabled={isSubmitting || isRateLimited}
           aria-busy={isSubmitting}
         >
-          {isSubmitting ? (
-            <LoadingSpinner size="sm" variant="inherit" label="Signing in..." showLabel inline />
-          ) : (
-            'Log in'
-          )}
+          <PendingLabel pending={isSubmitting} pendingLabel="Signing in...">
+            Log in
+          </PendingLabel>
         </button>
       </form>
     </div>

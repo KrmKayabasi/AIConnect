@@ -8,6 +8,7 @@ import { useAuth } from '@features/account';
 import { SuggestedForYouWidget, WhoToFollowWidget } from '@features/recommendation';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
 import type { PostResponse } from '@/types/feed';
+import { flattenPages } from '@shared/utils/pages';
 import { deletePost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { FeedPostCard } from '../components/FeedPostCard';
@@ -15,7 +16,7 @@ import { InlineComposer } from '../components/InlineComposer';
 import { PostOwnerMenu } from '../components/PostOwnerMenu';
 import { PostCardSkeleton } from '../components/UserPostList';
 import { useHomeFeed } from '../hooks/feedQueries';
-import { flattenPages, removePostFromCaches } from '../utils/cacheHelpers';
+import { removePostFromCaches } from '../utils/cacheHelpers';
 
 interface HomeLocationState {
   postDeleted?: boolean;

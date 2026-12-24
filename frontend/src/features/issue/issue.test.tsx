@@ -226,7 +226,7 @@ describe('Issues UI (WBS-7.2)', () => {
     const queries: Array<{ tag: string | null; status: string | null; cursor: string | null }> = [];
 
     installApi(OTHER_USER, (path, init, parsed) => {
-      if (path.endsWith('/issues') && (!init?.method || init.method === 'GET')) {
+      if (path.endsWith('/v1/issues') && (!init?.method || init.method === 'GET')) {
         const tag = parsed.searchParams.get('tag_id');
         const status = parsed.searchParams.get('status');
         const cursor = parsed.searchParams.get('cursor');
@@ -249,32 +249,46 @@ describe('Issues UI (WBS-7.2)', () => {
       return undefined;
     });
 
-    renderApp(['/issues']);
+    const router = renderApp(['/issues']);
+    const status = (name: string) =>
+      within(screen.getByRole('group', { name: 'Status' })).getByRole('button', { name });
 
+    // The list opens on the open issues.
     expect(await screen.findByText('Recall drop on long queries')).toBeInTheDocument();
-    expect(screen.getByText('Split near-duplicate prompts')).toBeInTheDocument();
-    expect(screen.getAllByText('Open').length).toBeGreaterThan(0);
-    // The same row as on Explore: its tag, who and when, whether it is closed, and the counts.
-    const row = screen.getByText('Split near-duplicate prompts').closest('article')!;
-    expect(within(row).getByRole('link', { name: `#${TAGS[1].name}` })).toBeInTheDocument();
-    expect(within(row).getByText(/, closed$/)).toBeInTheDocument();
-    expect(within(row).getByText('2 solutions')).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'Save issue' })).toBeInTheDocument();
+    expect(screen.queryByText('Split near-duplicate prompts')).not.toBeInTheDocument();
+    expect(status('Open')).toHaveAttribute('aria-pressed', 'true');
+    expect(queries.every((q) => q.status === 'open')).toBe(true);
+
+    // All shows both and marks the closed one.
+    fireEvent.click(status('All'));
+    const closedTitle = await screen.findByText('Split near-duplicate prompts');
+    expect(router.state.location.search).toBe('?status=all');
+    expect(screen.getByText('Recall drop on long queries')).toBeInTheDocument();
+    expect(within(closedTitle.closest('article')!).getByText(/, closed$/)).toBeInTheDocument();
 
     // Load more page 2
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
     expect(await screen.findByText('Quantization calibration dataset size')).toBeInTheDocument();
 
     // Filter by status=closed and tag=RAG
-    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'closed' } });
+    fireEvent.click(status('Closed'));
     fireEvent.change(screen.getByLabelText('Tag'), { target: { value: TAGS[1].id } });
 
     expect(await screen.findByText('Split near-duplicate prompts')).toBeInTheDocument();
     expect(screen.queryByText('Recall drop on long queries')).not.toBeInTheDocument();
     expect(queries.some((q) => q.tag === TAGS[1].id && q.status === 'closed')).toBe(true);
 
-    // Clear filters restores unfiltered list
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(router.state.location.search).toBe(`?tag=${TAGS[1].id}&status=closed`);
+
+    // The chosen tag takes the list's place, with focus; taking it off keeps the status.
+    const chip = screen.getByRole('button', { name: `Remove tag ${TAGS[1].name}` });
+    expect(chip).toHaveFocus();
+    fireEvent.click(chip);
+    await waitFor(() => expect(router.state.location.search).toBe('?status=closed'));
+    expect(screen.getByLabelText('Tag')).toHaveFocus();
+
+    fireEvent.click(status('Open'));
+    await waitFor(() => expect(router.state.location.search).toBe(''));
     expect(await screen.findByText('Recall drop on long queries')).toBeInTheDocument();
   });
 
@@ -303,7 +317,7 @@ describe('Issues UI (WBS-7.2)', () => {
     renderApp(['/issues/new']);
 
     const titleInput = await screen.findByLabelText(/Title/i);
-    const bodyInput = screen.getByLabelText(/Description \(Markdown\)/i);
+    const bodyInput = screen.getByLabelText(/Description in Markdown/i);
 
     // Live preview updates immediately
     fireEvent.change(bodyInput, { target: { value: 'Compare **cosine** vs dot product.' } });
@@ -317,7 +331,7 @@ describe('Issues UI (WBS-7.2)', () => {
     // Empty title + zero tags shows field errors
     fireEvent.click(screen.getByRole('button', { name: 'Open issue' }));
     expect(screen.getByText('Title is required.')).toBeInTheDocument();
-    expect(screen.getByText('Choose at least 1 existing tag.')).toBeInTheDocument();
+    expect(screen.getByText('Add at least 1 tag.')).toBeInTheDocument();
 
     // Fill title and add 1..ISSUE_MAX_TAGS tags
     fireEvent.change(titleInput, { target: { value: 'New embedding dimension issue' } });
@@ -432,24 +446,32 @@ describe('Issues UI (WBS-7.2)', () => {
     fireEvent.click(acceptButtons[0]);
 
     // Pinned accepted banner appears and sol-2 text is NOT duplicated!
-    expect(await screen.findByText(/Accepted solution · Mira Chen/i)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('article', { name: 'Accepted solution by Mira Chen' }),
+    ).toBeInTheDocument();
     expect(screen.getAllByText('Second proposed solution')).toHaveLength(1);
     expect(screen.getAllByText('First proposed solution')).toHaveLength(1);
 
     // Replace accepted solution with sol-1
     fireEvent.click(screen.getByRole('button', { name: 'Accept solution by Alperen KARA' }));
-    expect(await screen.findByText(/Accepted solution · Alperen KARA/i)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('article', { name: 'Accepted solution by Alperen KARA' }),
+    ).toBeInTheDocument();
     expect(screen.getAllByText('First proposed solution')).toHaveLength(1);
     expect(screen.getAllByText('Second proposed solution')).toHaveLength(1);
 
     // Close issue -> forms & Edit hide, read-only banner shows, accepted solution stays pinned,
     // AND author can still delete their own solution `sol-2`!
     fireEvent.click(screen.getByRole('button', { name: 'Close issue' }));
-    expect(await screen.findByText('Discussion is read-only')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/This issue is closed, so it takes no new replies/),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Propose a solution/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Add a reply/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/Accepted solution · Alperen KARA/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('article', { name: 'Accepted solution by Alperen KARA' }),
+    ).toBeInTheDocument();
 
     // Own solution (sol-2) still has Delete button while closed; ConfirmModal deletes it
     const sol2Card = screen.getByRole('article', { name: 'Solution by Mira Chen' });
@@ -463,14 +485,18 @@ describe('Issues UI (WBS-7.2)', () => {
     // Reopen issue -> accepted solution stays accepted (FR-35) and Clear works
     fireEvent.click(screen.getAllByRole('button', { name: 'Reopen issue' })[0]);
     await waitFor(() => {
-      expect(screen.queryByText('Discussion is read-only')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText(/This issue is closed, so it takes no new replies/),
+      ).not.toBeInTheDocument();
     });
-    expect(screen.getByText(/Accepted solution · Alperen KARA/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('article', { name: 'Accepted solution by Alperen KARA' }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText(/Propose a solution/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear accepted solution' }));
     await waitFor(() => {
-      expect(screen.queryByText(/Accepted solution/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole('article', { name: /^Accepted solution/ })).not.toBeInTheDocument();
     });
   });
 
@@ -531,7 +557,7 @@ describe('Issues UI (WBS-7.2)', () => {
 
     // Expand children, then delete parent -> turns into [deleted] placeholder with child still shown
     expect(await screen.findByText('Parent note from Alperen')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 reply' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View 1 reply' }));
     expect(await screen.findByText('Child follow-up from Mira')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete reply by Alperen KARA' }));
@@ -551,7 +577,9 @@ describe('Issues UI (WBS-7.2)', () => {
 
     expect(await screen.findByText('This issue is closed.')).toBeInTheDocument();
     expect(screen.getAllByText('This issue is closed.')).toHaveLength(1);
-    expect(await screen.findByText('Discussion is read-only')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/This issue is closed, so it takes no new replies/),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText(/Preserved unsent reply draft/i)).toHaveValue(
       'Unsent follow-up note',
     );
@@ -642,7 +670,9 @@ describe('Issues UI (WBS-7.2)', () => {
     expect(screen.getByRole('button', { name: 'Delete reply by Mira Chen' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close issue' }));
-    expect(await screen.findByText('Discussion is read-only')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/This issue is closed, so it takes no new replies/),
+    ).toBeInTheDocument();
 
     const deleteButton = screen.getByRole('button', { name: 'Delete reply by Mira Chen' });
     expect(deleteButton).toBeEnabled();
@@ -744,22 +774,26 @@ describe('Issues UI (WBS-7.2)', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete solution' }));
     await waitFor(() => {
-      expect(screen.queryByText(/Accepted solution · Mira Chen/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('article', { name: 'Accepted solution by Mira Chen' }),
+      ).not.toBeInTheDocument();
     });
 
     // Propose a solution hits 409 -> issue refreshes to closed AND solution draft stays visible
     const solutionInput = screen.getByLabelText(/Propose a solution/i);
     fireEvent.change(solutionInput, { target: { value: 'Unsent solution text' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit solution' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Propose solution' }));
 
     expect(await screen.findByText('Issue closed before solution submit.')).toBeInTheDocument();
-    expect(await screen.findByText('Discussion is read-only')).toBeInTheDocument();
+    expect(
+      await screen.findByText(/This issue is closed, so it takes no new replies/),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText(/Preserved unsent solution draft/i)).toHaveValue(
       'Unsent solution text',
     );
 
     // While closed, expand parent reply and delete own leaf reply cleanly without 404 refetch on leaf children
-    fireEvent.click(screen.getByRole('button', { name: 'Show 1 reply' }));
+    fireEvent.click(screen.getByRole('button', { name: 'View 1 reply' }));
     expect(await screen.findByText('Leaf reply by Mira')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Reply to /i })).not.toBeInTheDocument();
 

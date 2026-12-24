@@ -1,6 +1,6 @@
 # Endpoint catalogue — WBS-3.3b
 
-AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04) 23 December 2026 (article and community covers) and 24 December 2026 (saved items) · **Review draft**
+AI Connect · issue #32 · revised 21 November 2026 (community admins, #29; text safety, NFR-04), 23 December 2026 (article and community covers) and 24 December 2026 (saved items) · **Review draft**
 
 This catalogue connects the [Requirements Specification](../requirement_spec_v1.0.md#21-functional-requirements)
 to resource endpoints for the backend modules. Read it with the

@@ -224,7 +224,7 @@
   position: relative;
   transition: border-color 0.25s;
   &:has(.thread-link[aria-pressed='true']),
-  .aic-comment-item:has(> .aic-comment-content .thread-link[aria-pressed='true']) > & {
+  .aic-comment-item:has(> .aic-comment-row .thread-link[aria-pressed='true']) > & {
     border-color: #8194fb;
     &::before {
       content: '';
@@ -239,6 +239,7 @@
   }
 }
 .aic-comment-item:has(.thread-link[aria-pressed='true'])
+  > .aic-comment-row
   > :is(.aic-comment-content, .aic-comment-placeholder) {
   --trail-bg: color-mix(in srgb, var(--aic-accent-soft) 45%, var(--aic-bg));
   box-shadow:

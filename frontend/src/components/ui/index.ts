@@ -1,5 +1,3 @@
-export { MarkdownSplitEditor } from './MarkdownSplitEditor';
-export type { MarkdownEditorTab, MarkdownSplitEditorProps } from './MarkdownSplitEditor';
 export { ActionBar } from './ActionBar';
 export type { ActionBarProps } from './ActionBar';
 

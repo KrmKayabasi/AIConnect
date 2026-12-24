@@ -1,24 +1,22 @@
 import { ThreadPath } from '@/components/studio/ThreadPath';
 import { useEffect, useMemo, useState, type Ref } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import { Avatar, ErrorAlert, LoadMore } from '@/components/ui';
 import { useAuth } from '@features/account';
 import type { CommentResponse } from '@/types/feed';
+import { dedupeById, flattenPages } from '@shared/utils/pages';
 import { createComment } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { usePostComments } from '../hooks/feedQueries';
 import { numberFormat } from '../utils/bodyLimit';
-import {
-  adjustPostCommentCount,
-  dedupeById,
-  flattenPages,
-  prependCommentToInfiniteCache,
-} from '../utils/cacheHelpers';
+import { adjustPostCommentCount, prependCommentToInfiniteCache } from '../utils/cacheHelpers';
 import { CommentForm } from './CommentForm';
 import { CommentItem } from './CommentItem';
 
 export interface CommentSectionProps {
   postId: string;
+  /** Marks this member's comments with an Author label. */
+  postAuthorId?: string;
   commentCount: number;
   /** Optional ref to focus the root comment textarea from the post's Comments action pill. */
   composerRef?: Ref<HTMLTextAreaElement>;
@@ -38,18 +36,16 @@ export function CommentSkeleton() {
 }
 
 /** Post detail comments section (wireframe 08, FR-18..FR-20). */
-export function CommentSection({ postId, commentCount, composerRef }: CommentSectionProps) {
+export function CommentSection({
+  postId,
+  postAuthorId,
+  commentCount,
+  composerRef,
+}: CommentSectionProps) {
   const { user, isAuthenticated } = useAuth();
   const queryClient = useQueryClient();
   const commentsQuery = usePostComments(postId);
   const [localRootComments, setLocalRootComments] = useState<CommentResponse[]>([]);
-
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = commentsQuery;
 
   const serverComments = useMemo(() => flattenPages(commentsQuery.data), [commentsQuery.data]);
   const serverCommentIds = useMemo(
@@ -74,6 +70,17 @@ export function CommentSection({ postId, commentCount, composerRef }: CommentSec
   );
   const comments = dedupeById([...pendingLocalRootComments, ...serverComments]);
 
+  const isEmpty =
+    !commentsQuery.isPending &&
+    !(commentsQuery.isError && !commentsQuery.data) &&
+    comments.length === 0 &&
+    !commentsQuery.hasNextPage;
+  const heading = isEmpty
+    ? 'No comments yet'
+    : commentCount === 0
+      ? 'Comments'
+      : `${numberFormat.format(commentCount)} ${commentCount === 1 ? 'comment' : 'comments'}`;
+
   const handleCreateRootComment = async (body: string) => {
     const created = await createComment(postId, { body });
     if (commentsQuery.data) {
@@ -92,11 +99,8 @@ export function CommentSection({ postId, commentCount, composerRef }: CommentSec
     >
       <header className="aic-comments-header">
         <h2 id="comments-heading" className="aic-comments-title">
-          Comments
+          <span aria-live="polite">{heading}</span>
         </h2>
-        <span className="aic-comments-count" aria-live="polite">
-          {numberFormat.format(commentCount)}
-        </span>
       </header>
 
       {isAuthenticated && user ? (
@@ -131,18 +135,6 @@ export function CommentSection({ postId, commentCount, composerRef }: CommentSec
         />
       ) : null}
 
-      {!commentsQuery.isPending &&
-      !(commentsQuery.isError && !commentsQuery.data) &&
-      comments.length === 0 &&
-      !hasNextPage ? (
-        <div className="mt-2">
-          <EmptyState
-            title="No comments yet"
-            description="Start the conversation with the first comment."
-          />
-        </div>
-      ) : null}
-
       {comments.length > 0 ? (
         <ThreadPath>
           <ol className="aic-comment-list mt-3" aria-label="Comments">
@@ -150,8 +142,8 @@ export function CommentSection({ postId, commentCount, composerRef }: CommentSec
               <CommentItem
                 key={comment.id}
                 postId={postId}
+                postAuthorId={postAuthorId}
                 comment={comment}
-                depth={0}
                 listQueryKey={feedKeys.comments(postId)}
                 onLocalUpdate={(commentId, updater) =>
                   setLocalRootComments((previous) =>
@@ -180,32 +172,14 @@ export function CommentSection({ postId, commentCount, composerRef }: CommentSec
         </div>
       ) : null}
 
-      {nextPageFailed ? (
-        <ErrorAlert
-          className="mt-3"
-          message="More comments did not load."
-          onRetry={() => void fetchNextPage()}
-          isRetrying={isFetchingNextPage}
-        />
-      ) : null}
-
-      {hasNextPage && !nextPageFailed ? (
-        <div className="d-flex justify-content-center mt-3">
-          <button
-            type="button"
-            className="btn aic-btn-surface btn-sm"
-            onClick={() => void fetchNextPage()}
-            disabled={isFetchingNextPage}
-            aria-busy={isFetchingNextPage || undefined}
-          >
-            {isFetchingNextPage ? (
-              <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-            ) : (
-              'Load more comments'
-            )}
-          </button>
-        </div>
-      ) : null}
+      <LoadMore
+        query={commentsQuery}
+        errorMessage="More comments did not load."
+        label="Load more comments"
+        className="d-flex justify-content-center mt-3"
+        errorClassName="mt-3"
+        buttonClassName="btn aic-btn-surface btn-sm"
+      />
     </section>
   );
 }

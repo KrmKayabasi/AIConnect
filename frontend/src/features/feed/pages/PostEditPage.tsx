@@ -8,6 +8,7 @@ import {
   EmptyState,
   ErrorAlert,
   LoadingSpinner,
+  PendingLabel,
 } from '@/components/ui';
 import { useAuth } from '@features/account';
 import {
@@ -234,11 +235,9 @@ function EditPostForm({
                   disabled={!canSave}
                   aria-busy={saving || undefined}
                 >
-                  {saving ? (
-                    <LoadingSpinner size="sm" variant="inherit" label="Saving…" showLabel inline />
-                  ) : (
-                    'Save changes'
-                  )}
+                  <PendingLabel pending={saving} pendingLabel="Saving…">
+                    Save changes
+                  </PendingLabel>
                 </button>
               </div>
             </div>

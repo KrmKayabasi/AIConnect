@@ -29,6 +29,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+// Bootstrap's red is too dark on the dark canvas; the role has a value for each mode.
+.text-danger {
+  color: var(--aic-critical) !important;
+}
+
 #root {
   min-height: 100vh;
   display: flex;
