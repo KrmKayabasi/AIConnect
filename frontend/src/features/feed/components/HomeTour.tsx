@@ -3,7 +3,14 @@ import { createPortal } from 'react-dom';
 import { Mascot } from '@/components/motion/Mascot';
 import { ChevronRightIcon, ChevronLeftIcon, CloseIcon } from '@/components/ui';
 
-const steps = [
+interface TourStep {
+  selector: string;
+  title: string;
+  text: string;
+  menu?: 'Main menu' | 'Admin menu';
+}
+
+const homeSteps: TourStep[] = [
   {
     selector: '.home-vista',
     title: 'Welcome home!',
@@ -25,16 +32,86 @@ const steps = [
     text: 'Your posts and updates from people you follow appear here, newest first. Like, reply or bookmark a post for later.',
   },
   {
+    selector: '[aria-labelledby="suggested-for-you-heading"],[aria-label="Suggested for you"]',
+    title: 'Suggested for you',
+    text: 'Looking for a good read? I’ll point out articles and issues here. Choose See all to explore more picks.',
+  },
+  {
     selector: '[aria-labelledby="who-to-follow-heading"],[data-testid="who-to-follow-loading"]',
     title: 'Find your people',
     text: 'Try Who to follow or search for a name. Follow people to see their posts right here on Home.',
   },
-  {
-    selector: '.aic-account-trigger',
-    title: 'Over to you!',
-    text: 'You can replay this tour from your avatar anytime. I’ll let you explore the rest of AI Connect on your own. Have fun!',
-  },
 ];
+function menuItem(path: string, title: string, text: string): TourStep {
+  return {
+    selector: `#aic-sidenav a[href="${path}"]`,
+    title,
+    text,
+    menu: path.startsWith('/admin/') ? 'Admin menu' : 'Main menu',
+  };
+}
+
+const menuSteps = [
+  menuItem(
+    '/',
+    'Home',
+    'This is your way back to the feed. Wherever you go, choose Home to catch up with people you follow.',
+  ),
+  menuItem(
+    '/explore',
+    'Explore',
+    'Pick an interest to see related articles and issues. Save your favorites to shape future suggestions.',
+  ),
+  menuItem(
+    '/articles',
+    'Articles',
+    'Find a guide by topic or tag. When you have a story to tell, write your own article here.',
+  ),
+  menuItem(
+    '/issues',
+    'Issues',
+    'Stuck on a project? Ask a question, compare solutions and mark the one that worked for you.',
+  ),
+  menuItem(
+    '/communities',
+    'Communities',
+    'Join a group that shares your interests and post in its feed. You can also request a new community.',
+  ),
+  menuItem(
+    '/saved',
+    'Saved',
+    'Your bookmarks live here. Revisit posts and issues, or switch to the bookshelf to browse saved articles.',
+  ),
+  menuItem(
+    '/profile',
+    'Profile',
+    'Make this space yours with a photo, a bio and a cover. You can also find your posts and articles here.',
+  ),
+  menuItem(
+    '/posts/new',
+    'Post',
+    'Have something to share? Open the full composer from any page to add a photo, a video or a quick update.',
+  ),
+];
+const adminSteps = [
+  menuItem(
+    '/admin/communities',
+    'Review queue',
+    'Review community requests here. Approve a request or explain why it needs changes.',
+  ),
+  menuItem(
+    '/admin/taxonomy',
+    'Taxonomy',
+    'Manage the topics and tags people use to organize articles and find related discussions.',
+  ),
+];
+const finishStep: TourStep = {
+  selector: '.aic-account-trigger',
+  title: 'Over to you!',
+  text: 'You can replay this tour from your avatar anytime. I’ll let you explore the rest of AI Connect on your own. Have fun!',
+};
+const memberTour = [...homeSteps, ...menuSteps, finishStep];
+const adminTour = [...homeSteps, ...menuSteps, ...adminSteps, finishStep];
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
 
@@ -64,6 +141,19 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
     : (document.querySelector('.aic-topbar')?.getBoundingClientRect().bottom ?? 60) + 9;
   const padding = topBar ? 8 : 6;
   let box = target.getBoundingClientRect();
+  const menu = target.closest<HTMLElement>('#aic-sidenav');
+  const onRight = menu && box.right + padding + gap + cw + margin <= w;
+  if (menu) {
+    // Only scroll the drawer. The feed should stay in place while we tour the links.
+    const bounds = menu.getBoundingClientRect();
+    const start = bounds.top + padding + 4;
+    const end = Math.min(bounds.bottom, h) - padding - 4;
+    const top = clamp(box.top, start, end - box.height);
+    if (top !== box.top) {
+      menu.scrollTop += box.top - top;
+      box = target.getBoundingClientRect();
+    }
+  }
   const beside = box.left >= cw + gap + margin + padding && box.height > ch && !topBar;
   const space = Math.max(38, h - safeTop - 2 * padding - margin - (beside ? 0 : ch + gap));
   let height = Math.min(box.height, space);
@@ -79,6 +169,7 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
   const fitsBelow = box.top + height + padding + gap + ch <= h - margin;
   const fitsAbove = box.top - padding - gap - ch >= margin;
   if (
+    !menu &&
     !topBar &&
     (box.top - padding < safeTop ||
       box.top + height + padding > h - margin ||
@@ -91,9 +182,13 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
   const y = clamp(box.top - padding, 4, h - height - 2 * padding - 4);
   const bottom = y + height + 2 * padding;
   const above = bottom + gap + ch > h - margin && y - gap - ch >= margin;
-  const left = beside ? x - gap - cw : clamp(x + (width - cw) / 2, margin, w - cw - margin);
+  const left = onRight
+    ? x + width + gap
+    : beside
+      ? x - gap - cw
+      : clamp(x + (width - cw) / 2, margin, w - cw - margin);
   const top = clamp(
-    beside ? y + (height + 2 * padding - ch) / 2 : above ? y - gap - ch : bottom + gap,
+    onRight || beside ? y + (height + 2 * padding - ch) / 2 : above ? y - gap - ch : bottom + gap,
     margin,
     h - ch - margin,
   );
@@ -105,17 +200,19 @@ function positionGuide(selector: string, spot: HTMLElement, card: HTMLElement) {
     borderRadius: width < 165 ? '99px' : '26px',
   });
   Object.assign(card.style, { left: left + 'px', top: top + 'px' });
-  card.dataset.side = beside ? 'left' : above ? 'above' : 'below';
+  card.style.setProperty('--tip-y', clamp(y + (bottom - y) / 2 - top, 27, ch - 27) + 'px');
+  card.dataset.side = onRight ? 'right' : beside ? 'left' : above ? 'above' : 'below';
   card.style.setProperty('--tip', clamp(x + width / 2 - left, 27, cw - 27) + 'px');
 }
 
-export function HomeTour({ close }: { close: () => void }) {
+export function HomeTour({ close, isAdmin = false }: { close: () => void; isAdmin?: boolean }) {
+  const steps = isAdmin ? adminTour : memberTour;
   const [index, setIndex] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const spot = useRef<HTMLDivElement>(null);
-  const step = steps[index];
-  const last = index === steps.length - 1;
+  const last = index >= steps.length - 1;
+  const step = last ? finishStep : steps[index];
   const next = () => (last ? close() : setIndex(index + 1));
   const previous = () => setIndex(Math.max(0, index - 1));
   useLayoutEffect(() => {
@@ -128,6 +225,16 @@ export function HomeTour({ close }: { close: () => void }) {
       window.scrollTo({ top: originalY, behavior: 'instant' });
     };
   }, []);
+  const inMenu = Boolean(step.menu);
+  useLayoutEffect(() => {
+    if (!inMenu) return;
+    const nav = document.getElementById('aic-sidenav');
+    if (!nav) return;
+    const originalTop = nav.scrollTop;
+    return () => {
+      nav.scrollTop = originalTop;
+    };
+  }, [inMenu]);
   useLayoutEffect(() => {
     const surface = card.current!,
       hole = spot.current!;
@@ -160,6 +267,7 @@ export function HomeTour({ close }: { close: () => void }) {
     <dialog
       ref={dialog}
       className="pilot-guide"
+      data-menu={step.menu}
       aria-label="Home tour"
       onCancel={(e) => {
         e.preventDefault();
@@ -183,7 +291,7 @@ export function HomeTour({ close }: { close: () => void }) {
               <Mascot hidden={false} failures={0} wave={index === 0 || last} />
             </div>
             <div className="tour-count">
-              <span>HOME TOUR</span>{' '}
+              <span>{step.menu ?? 'Home tour'}</span>{' '}
               <b>
                 {index + 1} / {steps.length}
               </b>

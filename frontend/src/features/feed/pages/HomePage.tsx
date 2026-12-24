@@ -74,18 +74,19 @@ export function HomePage() {
   };
 
   const posts = flattenPages(feedQuery.data);
+  const touring = Boolean(locationState?.homeTour && isAuthenticated);
   const inlineWidgets =
     isAuthenticated && !isDesktop ? (
       <div className="aic-home-inline-widgets" aria-label="Recommendations">
-        <SuggestedForYouWidget enabled={isAuthenticated} />
+        <SuggestedForYouWidget enabled={isAuthenticated} showEmpty={touring} />
         <WhoToFollowWidget enabled={isAuthenticated} />
       </div>
     ) : null;
 
   return (
     <div className="aic-page-grid">
-      {locationState?.homeTour && isAuthenticated && (
-        <HomeTour close={() => navigate('/', { replace: true })} />
+      {touring && (
+        <HomeTour isAdmin={user?.role === 'admin'} close={() => navigate('/', { replace: true })} />
       )}
       <section className="aic-page-main" aria-labelledby="home-title">
         <HomeVista name={user?.displayName} />
@@ -210,7 +211,7 @@ export function HomePage() {
 
       {isAuthenticated && isDesktop ? (
         <aside className="aic-page-rail" aria-label="Recommendations">
-          <SuggestedForYouWidget enabled={isAuthenticated} />
+          <SuggestedForYouWidget enabled={isAuthenticated} showEmpty={touring} />
           <WhoToFollowWidget enabled={isAuthenticated} />
         </aside>
       ) : null}

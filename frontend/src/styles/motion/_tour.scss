@@ -1,6 +1,12 @@
 html:has(.pilot-guide[open]) {
   overflow: hidden;
 }
+// Reveal the actual drawer for menu steps without changing the user's navigation preferences.
+html:has(.pilot-guide[open][data-menu]) .aic-sidenav {
+  visibility: visible;
+  transform: none;
+  transition: none;
+}
 .pilot-guide {
   position: fixed;
   inset: 0;
@@ -118,6 +124,10 @@ html:has(.pilot-guide[open]) {
     border-radius: 4px;
     transition: left 0.38s;
   }
+  &[data-side='right']::before {
+    left: 0;
+    top: var(--tip-y);
+  }
   &[data-side='left']::before {
     left: 100%;
     top: 50%;
@@ -184,6 +194,7 @@ html:has(.pilot-guide[open]) {
   justify-content: space-between;
   gap: 0.55rem;
   span {
+    text-transform: uppercase;
     font-size: 0.7rem;
     letter-spacing: 0.11em;
     font-weight: 750;
