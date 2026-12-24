@@ -1974,8 +1974,11 @@ describe('Account Auth API wiring & error states (WBS-4.4b)', () => {
       'https://cdn.example.com/initial.webp',
     );
 
-    // 2) Successful upload on Save refreshes navbar avatar via AuthContext
-    fireEvent.change(fileInput, { target: { files: [pngFile] } });
+    // 2) Successful upload on Save refreshes navbar avatar via AuthContext; a pasted photo is
+    // picked like a chosen one.
+    fireEvent.paste(document.body, {
+      clipboardData: { files: [pngFile], types: ['Files'], getData: () => '' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/profile');

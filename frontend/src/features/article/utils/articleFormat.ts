@@ -1,4 +1,3 @@
-import type { MediaResponse } from '@/types/feed';
 import { formatTimestampUtc } from '@shared/utils/date';
 
 export function articlePath(articleId: string): string {
@@ -52,11 +51,6 @@ export function headingSlug(text: string): string {
       .replace(/[^\p{L}\p{N}]+/gu, '-')
       .replace(/^-+|-+$/g, '') || 'section'
   );
-}
-
-/** Image target in the text to the time-limited address the API sent for it. */
-export function articleImageUrls(media: readonly MediaResponse[] = []): Record<string, string> {
-  return Object.fromEntries(media.map((item) => [`media:${item.id}`, item.url]));
 }
 
 /** First image and opening words of a draft, close to what the API puts in lists. */

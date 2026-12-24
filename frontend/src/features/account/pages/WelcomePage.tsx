@@ -17,9 +17,8 @@ const WHAT_YOU_CAN_DO = [
 ];
 
 /**
- * What a signed-out visitor sees at `/`. AI Connect's content is members-only (every content
- * API needs a session), so instead of an empty feed this page explains the product and offers
- * sign-up and sign-in, as X does for signed-out visitors.
+ * Explains the product and offers sign-up and sign-in. A new member's first sign-in opens it with
+ * `?tour=1`. Signed-out visitors at `/` read the Latest feed instead.
  */
 export function WelcomePage() {
   const choose = useOutletContext<((s: string) => void) | undefined>();

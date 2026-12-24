@@ -11,6 +11,7 @@ import {
   ARTICLE_TITLE_MIN_LENGTH,
 } from '@/config/articles';
 import { useAuth } from '@features/account';
+import { useDocumentImages } from '@features/feed';
 import { ApiError } from '@shared/api/client';
 import {
   DocumentEditor,
@@ -23,7 +24,6 @@ import { createArticle, updateArticle } from '../api/articleApi';
 import { articleKeys } from '../api/queryKeys';
 import { ArticleListPreview } from '../components/ArticleListPreview';
 import { useArticle, useArticleTags, useTopics } from '../hooks/articleQueries';
-import { useArticleImages } from '../hooks/useArticleImages';
 import { articlePath, draftCard, readingMinutes } from '../utils/articleFormat';
 
 export interface ArticleEditorPageProps {
@@ -62,7 +62,7 @@ function ArticleEditorForm({
   const [topicId, setTopicId] = useState(initialTopicId);
 
   const { user } = useAuth();
-  const images = useArticleImages(initialArticle?.media);
+  const images = useDocumentImages(initialArticle?.media);
 
   const editor = useDocumentEditor({
     mode,

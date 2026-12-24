@@ -3,7 +3,7 @@
  *
  * A member requests a community, an administrator approves it from the review
  * queue, a second member joins and posts, and the post appears in the community
- * feed but not in the global home feed. Exercises community requests (FR-30),
+ * feed and in the member's Following feed. Exercises community requests (FR-30),
  * admin approval (FR-33, admin-only), membership (FR-31) and community-scoped
  * posting (FR-32), plus an accessibility gate on the community feed (NFR-18).
  */
@@ -86,9 +86,9 @@ test.describe('J5 — community journey', { tag: '@core' }, () => {
     await expect(composer).toHaveValue('');
     await expect(page.locator('article').getByText(postMarker)).toBeVisible();
 
-    // --- A community post must NOT leak into the global home feed ---
-    await page.goto('/');
+    // --- The member's Following feed shows the posts of the communities they joined (FR-21) ---
+    await page.goto('/?tab=following');
     await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
-    await expect(page.getByText(postMarker)).toHaveCount(0);
+    await expect(page.locator('article').getByText(postMarker)).toBeVisible();
   });
 });

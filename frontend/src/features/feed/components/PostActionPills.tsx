@@ -1,6 +1,9 @@
 import { SaveButton } from '@/components/studio/SaveButton';
 import { useState, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { ActionBar } from '@/components/ui';
+import { useAuth } from '@features/account';
+import { buildLoginRedirectUrl } from '@shared/utils/navigation';
 import { useLikeToggle } from '../hooks/useLikeToggle';
 import { ShareDialog } from './ShareDialog';
 
@@ -20,7 +23,8 @@ export interface PostActionPillsProps {
 
 /**
  * Comments · Like · Save · Share for a post (FR-17, FR-18). Like updates optimistically, disables while
- * pending and rolls back on error; Share opens the share sheet.
+ * pending and rolls back on error; Share opens the share sheet. A signed-out visitor who likes a
+ * post is asked to sign in and comes back to the same page.
  */
 export function PostActionPills({
   postId,
@@ -32,6 +36,9 @@ export function PostActionPills({
   onCommentsClick,
   time,
 }: PostActionPillsProps) {
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [sharing, setSharing] = useState(false);
   const like = useLikeToggle({ postId, liked: likedByMe, likeCount });
 
@@ -43,7 +50,9 @@ export function PostActionPills({
           likes={like.likeCount}
           liked={like.liked}
           likePending={like.pending}
-          onLike={() => void like.toggle()}
+          onLike={() =>
+            isAuthenticated ? void like.toggle() : navigate(buildLoginRedirectUrl(location))
+          }
           commentsHref={onCommentsClick ? undefined : `${postUrl}#comments`}
           onComments={onCommentsClick}
           onShare={() => setSharing(true)}

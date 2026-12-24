@@ -190,13 +190,14 @@ shared public APIs used by profiles and the upcoming feed.
 | Method | Path | Who may call it | Request (body or query) | Response (schema and status) | Error codes | FR IDs |
 |---|---|---|---|---|---|---|
 | POST | `/media` | Member | Multipart `file`: image or video | **201** `MediaResponse` (unattached) | `validation_error` | FR-11, FR-22, FR-49, FR-57 |
-| DELETE | `/media/{media_id}` | Member, media owner | Unattached media UUID | **204**, no body | `forbidden`; `not_found`; `conflict` if attached to a post, article or community | FR-11, FR-22, FR-49, FR-57 |
+| DELETE | `/media/{media_id}` | Member, media owner | Unattached media UUID | **204**, no body | `forbidden`; `not_found`; `conflict` if attached to a post, article, issue or community | FR-11, FR-22, FR-49, FR-57 |
 | POST | `/posts` | Member; also joined community member when `community_id` is supplied | `PostCreate {body?, media_ids?, community_id?, ai_suggestion_id?}` | **201** `PostResponse` | `validation_error`; `forbidden`; `not_found`; `conflict` | FR-11, FR-48, FR-68 |
 | GET | `/posts/{post_id}` | Member | Path post UUID | **200** `PostResponse` | `not_found` | FR-12 |
 | PATCH | `/posts/{post_id}` | Author | `PostUpdate {body?, ai_suggestion_id?}`; text/provenance only; at least one field | **200** `PostResponse` | `forbidden`; `not_found`; `validation_error`; `conflict` | FR-08, FR-13, FR-68 |
 | DELETE | `/posts/{post_id}` | Author, or a community admin of the post's community | None | **204**, no body; deletes the post with its comments | `forbidden`; `not_found` | FR-08, FR-14, FR-85 |
 | GET | `/users/{user_id}/posts` | Member | `C`; path author UUID | **200** `CursorPage[PostResponse]` | `not_found` | FR-05, FR-12, FR-48, FR-50 |
 | GET | `/feed` | Member | `C` | **200** `CursorPage[PostResponse]` | Common only | FR-21 |
+| GET | `/feed/latest` | Guest or Member | `C`; bearer token optional | **200** `CursorPage[PostResponse]` | `token_invalid` or `token_expired` only when a bad token is sent | FR-88 |
 | PUT | `/users/{user_id}/followers/me` | Member, following another user | None; caller becomes follower of target | **201** new / **200** existing `FollowResponse` | `not_found`; `validation_error` for self-follow | FR-15 |
 | DELETE | `/users/{user_id}/followers/me` | Member, own follow relation | None | **200** `FollowResponse`; repeated unfollow returns the unchanged state | `not_found` for target user | FR-15 |
 | GET | `/users/{user_id}/followers` | Member | `C` | **200** `CursorPage[UserSummary]` | `not_found` | FR-16 |
@@ -214,7 +215,7 @@ shared public APIs used by profiles and the upcoming feed.
 
 - `MediaResponse` contains `{id, kind, content_type, size_bytes, url}`; the signed
   URL expires. Uploads initially have no `post_id`. A post may attach only the
-  caller's valid media; a file has one use: a post, an article or a community cover. Attachment order follows
+  caller's valid media; a file has one use: a post, an article, an issue or a community cover. Attachment order follows
   `media_ids`. A cleanup job can remove abandoned uploads without a user endpoint.
 - Creating a post requires nonblank text or an attachment. Attachments are images
   and **at most one video**, mixed in any order. The image count/type/size and post-length
@@ -227,12 +228,16 @@ shared public APIs used by profiles and the upcoming feed.
   otherwise return 422 `validation_error` naming `body`. An empty PATCH object is
   also 422. Supplying provenance without `body` leaves the text unchanged.
 - `PostResponse` includes `{id, author: UserSummary, body, media, created_at,
-  edited_at, community_id, ai_assisted, like_count, comment_count, liked_by_me}`.
+  edited_at, community_id, community, ai_assisted, like_count, comment_count,
+  liked_by_me}`. `community` is `{id, name}` or null, so a card can name it.
   Load the thread from its comments/replies endpoints. Text edits set `edited_at`.
-- `/feed` contains only the caller's own and followed users' **non-community**
-  posts. Author-profile posts include posts from approved communities; a
+- `/feed` contains the caller's own and followed users' **non-community** posts and
+  all posts of the approved communities the caller joined. A followed user's post in
+  another community is left out. `/feed/latest` contains everyone's posts from
+  profiles and approved communities; without a token `liked_by_me` and
+  `followed_by_me` are false. Both are newest first. Author-profile posts include posts from approved communities; a
   community feed includes that community's posts only. Archived-community posts
-  disappear from all three, detail views, search and recommendations.
+  disappear from all of them, detail views, search and recommendations.
   All operations targeting such posts or their comments/replies, including
   likes, unlikes, comment creation/edits/deletion and post edits/deletion, return
   404 `not_found`, even to the author or an existing community member. Check
@@ -369,16 +374,18 @@ solution's author, not automatically the parent issue author.
 
 **Issue payloads and behavior**
 
-- `IssueResponse` includes `{id, author, title, body_md, tags, status, created_at,
+- `IssueResponse` includes `{id, author, title, body_md, media, tags, status, created_at,
   edited_at, closed_at, reply_count, solution_count, accepted_solution}`.
   `accepted_solution` is a `SolutionResponse` or null and is fetched independently
   of the current solutions page, so it can always be highlighted at the top.
   The UI renders that ID only once if it also occurs in the normal paged list.
   `reply_count` counts live replies (not `[deleted]` placeholders); `solution_count`
   counts all proposed solutions.
-- `IssueSummary` is `IssueResponse` without `body_md` and `accepted_solution`.
+- `IssueSummary` is `IssueResponse` without `body_md`, `media` and `accepted_solution`.
   Issue lists are newest first by `(created_at, id)`; `tag_id` and `status` filters
   intersect. Solution lists are newest first by `(created_at, id)`.
+- Uploaded images in the description work as in articles: `![text](media:<id>)`, at most
+  20 by default (`ISSUE_MAX_IMAGES`). Solutions and replies take no uploaded images.
 - Text is normalized like article bodies. Defaults: title 1–200 characters
   (single line), description 1–50,000, solution 1–20,000, reply 1–10,000, and
   1–5 distinct existing tags (`ISSUE_TITLE_MAX_LENGTH`, `ISSUE_BODY_MAX_LENGTH`,

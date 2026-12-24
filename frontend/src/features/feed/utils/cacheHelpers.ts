@@ -8,10 +8,11 @@ export function isCommentDeleted(comment: CommentResponse): boolean {
   return comment.deleted_at !== null || (comment.author === null && comment.body === null);
 }
 
-/** Profile and community timelines both cache cursor pages of posts. */
+/** Latest, profile and community timelines all cache cursor pages of posts. */
 function isPostListQuery(query: Query): boolean {
   const [scope, , resource] = query.queryKey;
   return (
+    scope === 'latest' ||
     (scope === 'users' && resource === 'posts') ||
     (scope === 'communities' && typeof resource === 'string' && resource.endsWith('/posts'))
   );
@@ -73,14 +74,12 @@ function filterInfiniteItems<T extends { id: string }>(
 }
 
 /**
- * Prepend a newly published non-community post to the cached home feed (deduplicating by id)
- * so it appears at the top immediately without a full reload.
+ * Put a newly published post at the top of the cached Following and Latest feeds (deduplicating
+ * by id) so it appears immediately without a full reload. A community post belongs in both too:
+ * only members can post, and the members' Following feed shows it.
  */
 export function prependPostToFeedCache(queryClient: QueryClient, post: PostResponse): void {
-  if (post.community_id !== null) {
-    return;
-  }
-  queryClient.setQueryData<InfiniteData<CursorPage<PostResponse>>>(feedKeys.feed, (existing) => {
+  const prepend = (existing: InfiniteData<CursorPage<PostResponse>> | undefined) => {
     if (!existing || existing.pages.length === 0) {
       return existing;
     }
@@ -101,7 +100,12 @@ export function prependPostToFeedCache(queryClient: QueryClient, post: PostRespo
         })),
       ],
     };
-  });
+  };
+  queryClient.setQueryData<InfiniteData<CursorPage<PostResponse>>>(feedKeys.feed, prepend);
+  queryClient.setQueriesData<InfiniteData<CursorPage<PostResponse>>>(
+    { queryKey: ['latest'] },
+    prepend,
+  );
 }
 
 /** Patch a single post across detail, home feed and user-post caches. */

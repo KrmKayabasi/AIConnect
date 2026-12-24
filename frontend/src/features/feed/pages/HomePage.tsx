@@ -1,7 +1,7 @@
 import { HomeTour } from '../components/HomeTour';
 import { HomeVista } from '@/components/studio/HomeVista';
 import { useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ConfirmModal, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@features/account';
@@ -15,15 +15,27 @@ import { FeedPostCard } from '../components/FeedPostCard';
 import { InlineComposer } from '../components/InlineComposer';
 import { PostOwnerMenu } from '../components/PostOwnerMenu';
 import { PostCardSkeleton } from '../components/UserPostList';
-import { useHomeFeed } from '../hooks/feedQueries';
+import { useLatestFeed, useHomeFeed } from '../hooks/feedQueries';
 import { removePostFromCaches } from '../utils/cacheHelpers';
+
+const FEED_TABS = [
+  { id: 'following', label: 'Following' },
+  { id: 'latest', label: 'Latest' },
+] as const;
 
 interface HomeLocationState {
   postDeleted?: boolean;
   homeTour?: boolean;
 }
 
-/** Home feed (wireframe 06, FR-21): newest-first posts from self and followed members. */
+type FeedTab = 'following' | 'latest';
+
+/**
+ * Home (wireframe 06), both feeds newest first. Following (FR-21) has the posts of the member, the
+ * people they follow and the communities they joined; Latest (FR-88) has everyone's. `?tab=`
+ * picks one. Without it a member gets Following, or Latest while Following is still empty, and a
+ * signed-out visitor always gets Latest.
+ */
 export function HomePage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const location = useLocation();
@@ -32,7 +44,26 @@ export function HomePage() {
   const locationState = location.state as HomeLocationState | null;
   const isDesktop = useMediaQuery('(min-width: 1200px)');
 
-  const feedQuery = useHomeFeed(isAuthenticated);
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const requestedTab: FeedTab | null =
+    tabParam === 'following' || tabParam === 'latest' ? tabParam : null;
+  // Decided once per visit: a first post or follow must not switch the feed being read.
+  const [defaultTab, setDefaultTab] = useState<FeedTab | null>(null);
+
+  const followingQuery = useHomeFeed(isAuthenticated && requestedTab !== 'latest');
+  const followingPosts = flattenPages(followingQuery.data);
+  const followingLoaded =
+    followingPosts.length > 0 || (followingQuery.isSuccess && !followingQuery.isFetching);
+  if (isAuthenticated && !requestedTab && defaultTab === null && followingLoaded) {
+    setDefaultTab(followingPosts.length > 0 || followingQuery.hasNextPage ? 'following' : 'latest');
+  }
+
+  const tab: FeedTab = isAuthenticated ? (requestedTab ?? defaultTab ?? 'following') : 'latest';
+  const undecided =
+    isAuthenticated && !requestedTab && defaultTab === null && !followingQuery.isError;
+  const latestQuery = useLatestFeed(user?.id, !authLoading && tab === 'latest');
+  const feedQuery = tab === 'latest' ? latestQuery : followingQuery;
   const {
     fetchNextPage,
     hasNextPage,
@@ -116,9 +147,49 @@ export function HomePage() {
           />
         ) : null}
 
-        {isAuthenticated ? <InlineComposer /> : null}
+        {isAuthenticated ? (
+          <>
+            <InlineComposer />
+            <nav className="aic-tabs" aria-label="Feed">
+              {FEED_TABS.map(({ id, label }) => (
+                <Link
+                  key={id}
+                  to={`/?tab=${id}`}
+                  replace
+                  className={`aic-tab ${tab === id ? 'is-active' : ''}`.trim()}
+                  aria-current={tab === id ? 'page' : undefined}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            {tab === 'latest' && !requestedTab && followingPosts.length === 0 ? (
+              <p className="aic-feed-hint">
+                Your Following feed is still empty, so here are the latest posts from everyone.
+                Follow people or join a <Link to="/communities">community</Link> to fill it.
+              </p>
+            ) : null}
+          </>
+        ) : authLoading ? null : (
+          <section className="aic-card aic-guest-card" aria-labelledby="guest-title">
+            <div>
+              <h2 id="guest-title" className="aic-card-title">
+                Join the people building with AI
+              </h2>
+              <p>Create an account to post, reply and follow the people you like here.</p>
+            </div>
+            <div className="aic-guest-actions">
+              <Link to="/register" className="btn btn-primary btn-sm">
+                Create account
+              </Link>
+              <Link to="/login" className="btn aic-btn-surface btn-sm">
+                Log in
+              </Link>
+            </div>
+          </section>
+        )}
 
-        {authLoading || (isAuthenticated && feedQuery.isPending) ? (
+        {authLoading || undecided || feedQuery.isPending ? (
           <div
             className="d-flex flex-column gap-3"
             aria-busy="true"
@@ -129,18 +200,27 @@ export function HomePage() {
             <PostCardSkeleton />
             <PostCardSkeleton />
           </div>
-        ) : isAuthenticated && feedQuery.isError && !feedQuery.data ? (
+        ) : feedQuery.isError && !feedQuery.data ? (
           <ErrorAlert
-            title="Could not load your home feed"
+            title={
+              tab === 'latest' ? 'Could not load the latest posts' : 'Could not load your home feed'
+            }
             message="Check your connection and try again."
             onRetry={() => void feedQuery.refetch()}
             isRetrying={feedQuery.isRefetching}
           />
-        ) : isAuthenticated && feedQuery.data && posts.length === 0 && !hasNextPage ? (
+        ) : feedQuery.data && posts.length === 0 && !hasNextPage && tab === 'latest' ? (
+          <div className="aic-card" data-tour-feed>
+            <EmptyState
+              title="No posts yet"
+              description="The latest posts from everyone will show up here."
+            />
+          </div>
+        ) : feedQuery.data && posts.length === 0 && !hasNextPage ? (
           <div className="aic-card" data-tour-feed>
             <EmptyState
               title="Welcome to AI Connect"
-              description="Your home feed shows posts from you and the people you follow. Follow members to add their posts here, or start by sharing what you are working on."
+              description="Following shows posts from you, the people you follow and the communities you join. Follow members to add their posts here, or start by sharing what you are working on."
               action={
                 <Link to="/posts/new" className="btn btn-primary btn-sm">
                   Create your first post
@@ -148,7 +228,7 @@ export function HomePage() {
               }
             />
           </div>
-        ) : isAuthenticated && posts.length > 0 ? (
+        ) : posts.length > 0 ? (
           <div
             className="d-flex flex-column gap-3"
             data-tour-feed
@@ -167,7 +247,7 @@ export function HomePage() {
 
         {inlineWidgets}
 
-        {isAuthenticated && (posts.length > 1 || (feedQuery.data && hasNextPage)) ? (
+        {!undecided && (posts.length > 1 || (feedQuery.data && hasNextPage)) ? (
           <div className="d-flex flex-column gap-3" aria-label="Home feed posts">
             {posts.slice(1).map((post) => (
               <FeedPostCard

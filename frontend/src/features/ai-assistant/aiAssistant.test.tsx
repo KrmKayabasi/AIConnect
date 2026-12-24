@@ -131,6 +131,7 @@ function makePost(overrides: Partial<PostResponse> = {}): PostResponse {
     created_at: '2026-12-13T09:00:00Z',
     edited_at: null,
     community_id: null,
+    community: null,
     ai_assisted: false,
     like_count: 0,
     comment_count: 0,

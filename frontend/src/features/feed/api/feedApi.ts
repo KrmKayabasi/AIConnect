@@ -133,12 +133,23 @@ export function listFollows(
     : listFollowing(userId, page, signal);
 }
 
-/** `GET /feed` — caller's home feed newest first with cursor pagination (FR-21). */
+/**
+ * `GET /feed` — the Following feed: posts by the caller, the people they follow and the
+ * communities they joined, newest first (FR-21).
+ */
 export function getFeed(
   page?: PageCursorOrParams,
   signal?: AbortSignal,
 ): Promise<CursorPage<PostResponse>> {
   return apiFetch<CursorPage<PostResponse>>(withPage('/feed', page), { signal });
+}
+
+/** `GET /feed/latest` — everyone's posts, newest first; also works signed out (FR-88). */
+export function getLatestFeed(
+  page?: PageCursorOrParams,
+  signal?: AbortSignal,
+): Promise<CursorPage<PostResponse>> {
+  return apiFetch<CursorPage<PostResponse>>(withPage('/feed/latest', page), { signal });
 }
 
 /** `PUT /posts/{post_id}/likes/me` — idempotent like, returning authoritative count (FR-17). */

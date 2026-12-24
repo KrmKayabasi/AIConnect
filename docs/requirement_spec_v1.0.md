@@ -95,7 +95,8 @@ The document has three goals:
 | `[deleted]` placeholder | What remains when a comment or issue reply that still has replies is deleted. The author and text are removed, and the replies under it stay visible. |
 | AI suggestion | Text returned by the AI assistant (an inference result, draft or edit). It is never published without an explicit member action. |
 | AI-assisted label | A label shown on a published post that was created from an accepted or edited AI suggestion. |
-| Home feed | A newest-first list of the member's own posts and the posts of the users they follow. Community posts are excluded. |
+| Home feed (*Following*) | A newest-first list of the member's own posts, the posts of the users they follow and the posts of the communities they joined. A community post shows only to that community's members. |
+| Latest feed | A newest-first list of every member's posts, including community posts. Visitors who are not signed in can read it too. |
 | Access token / refresh token | Credentials issued at sign-in. A short-lived access token authorizes requests. A longer-lived refresh token obtains new access tokens. |
 | Presigned URL | A time-limited link through which stored media is served (see TC-06). |
 | Cursor pagination | Loading a list page by page using a pointer to the last item seen, so that new items do not cause duplicates or gaps (see TC-05). |
@@ -144,7 +145,8 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 | FR-18 | T-05 | D-06, D-14 | The system shall let a member add a comment to a post or reply to an existing comment, forming a threaded (nested) comment list. | Must | Comments and replies appear under their parent in chronological order. |
 | FR-19 | T-05 | D-06, D-14 | The system shall let the author edit the text of their own comment. | Must | The new text is shown with an "edited" marker. |
 | FR-20 | T-05 | D-06, D-14 | The system shall remove a comment when its author deletes it and it has no replies. If it has replies, the system shall replace it with a permanent `[deleted]` placeholder and keep the replies. | Must | Deleting a comment without replies removes it. Deleting a comment with replies leaves `[deleted]` with all replies still shown. |
-| FR-21 | T-05 | D-06, D-14 | The system shall show each member a home feed of their own posts and the posts of the users they follow, excluding community posts, newest first and paginated without duplicates or gaps. | Must | The feed contains exactly the member's own and followed users' non-community posts, strictly newest first, with no duplicates or gaps across pages. |
+| FR-21 | T-05 | D-06, D-14 | The system shall show each member a home feed (*Following*) of their own posts, the posts of the users they follow and the posts of the communities they joined, newest first and paginated without duplicates or gaps. A followed user's post in a community the member has not joined is left out. | Must | The feed contains exactly the member's own and followed users' non-community posts and all posts of the member's approved communities, strictly newest first, with no duplicates or gaps across pages. |
+| FR-88 | T-05 | D-06, D-14 | The system shall show an Latest feed of all members' posts, including the posts of approved communities, newest first and paginated without duplicates or gaps, to members and to visitors who are not signed in. | Should | A visitor and a member both see the newest posts of everyone, including community posts. Posts of archived communities never appear. Liking or commenting still needs a signed-in member. |
 
 #### Article Module and Taxonomy — T-06
 
@@ -163,7 +165,7 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 
 | Requirement ID | Related task ID(s) | Related deliverable ID(s) | Functional requirement (natural language) | Priority | Verification / acceptance condition |
 |---|---|---|---|---|---|
-| FR-30 | T-07 | D-08, D-14 | The system shall open a new issue with status *open* when a member submits a title, a Markdown description and one or more tags from the taxonomy. | Must | The issue is created as *open* with the given tags. Missing fields are rejected. |
+| FR-30 | T-07 | D-08, D-14 | The system shall open a new issue with status *open* when a member submits a title, a Markdown description, which can contain uploaded images, and one or more tags from the taxonomy. | Must | The issue is created as *open* with the given tags, and its images are shown in the description. Missing fields are rejected. |
 | FR-31 | T-07 | D-08, D-14 | The system shall display a single issue with its description, status, tags, threaded replies and proposed solutions, showing the accepted solution (if any) highlighted at the top of the solutions. | Must | The issue page shows every listed part. The accepted solution is highlighted and listed first. |
 | FR-32 | T-07 | D-08, D-14 | The system shall let members reply to an open issue or to an existing reply, forming a threaded reply list. | Must | Replies appear under their parent in chronological order. Replying to a closed issue is rejected. |
 | FR-33 | T-07 | D-08, D-14 | The system shall let members submit proposed solutions to an open issue, shown separately from replies. | Must | Proposed solutions are listed separately from replies. Proposing on a closed issue is rejected. |
@@ -186,7 +188,7 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 | FR-45 | T-08 | D-09, D-14 | The system shall show a directory of approved communities with name, description and member count, paginated. | Must | The directory lists exactly the approved, non-archived communities with correct member counts. |
 | FR-46 | T-08 | D-09, D-14 | The system shall show any member an approved community's page with its details and its community feed (the community's posts, newest first, paginated). Non-members can read but not post. | Must | Members and non-members see the page and feed. Pending, rejected and archived communities show "not available". |
 | FR-47 | T-08 | D-09, D-14 | The system shall let a member join an approved community and leave a community they belong to. Joining gives the *member* community role, never the admin role. All members have equal rights except the community-admin actions (FR-49, FR-83 – FR-85). | Must | Membership and member count change correctly. A member who joins has the *member* role. Joining a pending, rejected or archived community is refused. The last community admin cannot leave (FR-86). |
-| FR-48 | T-08 | D-09, D-14 | The system shall let only community members create posts inside a community, following the post rules of FR-11. Community posts appear in the community feed, on the author's profile and in search, but not in any home feed. | Must | A member's community post is created and shown in the community feed. A non-member is refused. The post never appears in a home feed. |
+| FR-48 | T-08 | D-09, D-14 | The system shall let only community members create posts inside a community, following the post rules of FR-11. Community posts appear in the community feed, on the author's profile, in search, in the Latest feed (FR-88) and in the home feed of the community's members (FR-21). | Must | A member's community post is created and shown in the community feed and in the members' home feeds. A non-member is refused. The post never appears in the home feed of someone who has not joined the community. |
 | FR-49 | T-08 | D-09, D-14 | The system shall let a community admin of the community or a platform administrator edit an approved community's name and description. The name must stay unique among pending and approved communities. | Must | Edits by a community admin or a platform administrator are saved and shown. A duplicate name is rejected. A member who is not a community admin of that community is refused. |
 | FR-50 | T-08 | D-09, D-14 | The system shall archive a community when an administrator archives it. An archived community and its posts are no longer listed, searchable or shown in feeds, it accepts no joins or posts, and its data is kept. | Should | After archiving, the community and its posts disappear from the directory, search, profiles and feeds. Join and post attempts are refused. The data remains in the database. |
 | FR-83 | T-08 | D-09, D-14 | The system shall let a community admin, in their own community only, promote a member of that community to community admin and demote a community admin to member. A community admin may demote themselves while another community admin remains. Apart from approval (FR-43), promotion is the only way to become a community admin. | Must | A promoted member can perform the community-admin actions, and a demoted admin no longer can. A member who is not a community admin of that community, including a platform administrator, is refused (403). |
@@ -274,7 +276,7 @@ Requirements are grouped by the module (and the matching screens in D-14) that i
 | NFR-06 | Security | The system shall keep secrets (API keys, database credentials, signing keys) out of the source repository and read them from environment configuration. | Whole system | A secret scan of the repository finds no secrets. |
 | NFR-07 | Security | The system shall limit the rate of sign-in attempts and AI requests per user, and refuse requests over the limit with a "try again later" message. | FR-02, FR-57 – FR-59 | A test exceeding the limit is refused (429) and succeeds again after the limit window. |
 | NFR-08 | Security | The system shall have no open high-severity findings in the baseline security scan or the dependency audit at release. | Whole system | Baseline scan (WBS-12.3) and dependency audit in CI. |
-| NFR-09 | Performance | With 100 concurrent simulated users on the demo setup, the system shall answer feed, read and non-media write operations with p95 ≤ 300 ms. | FR-01 – FR-50, FR-54 – FR-56 and FR-83 – FR-87, except media uploads and search | Load test (WBS-12.3). |
+| NFR-09 | Performance | With 100 concurrent simulated users on the demo setup, the system shall answer feed, read and non-media write operations with p95 ≤ 300 ms. | FR-01 – FR-50, FR-54 – FR-56 and FR-83 – FR-88, except media uploads and search | Load test (WBS-12.3). |
 | NFR-10 | Performance | With 100 concurrent simulated users on the demo setup, the system shall answer search requests with p95 ≤ 500 ms. | FR-51, FR-52 | Load test (WBS-12.3). |
 | NFR-11 | Performance | On the demo setup, the system shall complete an image upload at the maximum allowed size with p95 ≤ 2 s and a video upload at the maximum allowed size with p95 ≤ 10 s. | FR-07, FR-11 | Upload timing test (WBS-12.3). |
 | NFR-12 | Performance | The system shall make created, edited or approved content searchable, and remove deleted or archived content from search, within 5 s. | FR-53 | Timing logs of the indexing pipeline. Integration test. |
@@ -406,7 +408,7 @@ A month later the problem returns with a newer model. Burak reopens the issue; t
 
 Selin wants one place for the reading club's discussions. Selin requests a community called "Weekly Paper Club" with a short description. The request appears in Selin's request list as *pending*. The next day it is *approved*, and Selin is its first member and its first community admin. Students find the community in the directory, read its feed and join it as ordinary members.
 
-Every week Selin posts the paper to read inside the community. Members discuss it there. The posts appear in the community feed and on Selin's profile, but not in anyone's home feed. Selin adds the meeting time to the community description.
+Every week Selin posts the paper to read inside the community. Members discuss it there. The posts appear in the community feed, on Selin's profile, in the members' home feeds and in Latest. Selin adds the meeting time to the community description.
 
 Before the exam period Selin tries to step down as admin, but the system refuses: Selin is the community's only community admin. Selin opens the member list and promotes Can, a student who helps run the sessions, to community admin. Now the club does not depend on one person. Later a member keeps posting advertisements that have nothing to do with AI. Can deletes one of the posts, and its comments disappear with it. Selin removes that member from the community; the member could join again later.
 
@@ -461,7 +463,7 @@ Acceptance criteria use the Gherkin format `Given [context] / When [action] / Th
 | US-09 | T-05 | WBS-5.1 | SC-02 | Must | As a member, I want to create, edit and delete posts with text, images or a video so that I can share my work. | 1. **Given** I attach images, a video or both, with or without text, **when** I publish, **then** the post appears in my home feed and on my profile.<br>2. **Given** I attach two videos or submit an empty post, **when** I publish, **then** it is rejected with a message.<br>3. **Given** my post, **when** I edit its text, **then** it shows the new text with an "edited" marker. | FR-11 – FR-14 |
 | US-10 | T-05 | WBS-5.2 | SC-02 | Must | As a member, I want to follow and unfollow users so that I see posts from people I care about. | 1. **Given** I follow a user, **when** I open my home feed, **then** their posts appear and their follower count increased by one.<br>2. **Given** I try to follow myself or a user I already follow, **when** I send the request, **then** nothing changes. | FR-15, FR-16 |
 | US-11 | T-05 | WBS-5.3 | SC-02 | Must | As a member, I want to like posts and discuss them in comment threads so that I can react to and talk about them. | 1. **Given** a post I have not liked, **when** I like it twice, **then** the count increases by exactly one.<br>2. **Given** a comment, **when** I reply to it, **then** my reply appears nested under it.<br>3. **Given** my comment has replies, **when** I delete it, **then** a `[deleted]` placeholder stays with the replies; without replies it disappears. | FR-17 – FR-20 |
-| US-12 | T-05 | WBS-5.4 | SC-02 | Must | As a member, I want a newest-first home feed of my own posts and the people I follow so that I can catch up quickly. | 1. **Given** I and the users I follow have posts, **when** I open the home feed, **then** I see exactly those posts, newest first.<br>2. **Given** a followed user posts inside a community, **when** I open the home feed, **then** that post does not appear.<br>3. **Given** I scroll to the end of a page, **when** the next page loads, **then** there are no duplicates or gaps. | FR-21 |
+| US-12 | T-05 | WBS-5.4 | SC-02 | Must | As a member, I want a newest-first home feed of my own posts, the people I follow and the communities I joined so that I can catch up quickly. | 1. **Given** I, the users I follow and my communities have posts, **when** I open the home feed, **then** I see exactly those posts, newest first.<br>2. **Given** a followed user posts inside a community, **when** I open the home feed, **then** that post appears only if I joined the community.<br>3. **Given** I scroll to the end of a page, **when** the next page loads, **then** there are no duplicates or gaps.<br>4. **Given** I am not signed in, **when** I open the home page, **then** I see the Latest feed. | FR-21, FR-88 |
 | US-13 | T-05 | WBS-5.5 | SC-02 | Must | As a member, I want feed, composer, post and user pages so that all social actions are easy in the browser. | 1. **Given** I am on the home page, **when** I compose a post with an image, **then** it is published and shown at the top of my feed.<br>2. **Given** I open a post, **when** I like, comment and reply, **then** the counts and threads update on the page.<br>3. **Given** I open a user page, **when** I press Follow, **then** the button changes to Unfollow. | FR-11 – FR-21 |
 | US-14 | T-06 | WBS-6.1 | SC-03 | Must | As a member, I want to publish, edit and delete Markdown articles with a topic and tags so that my tutorials are organized and easy to find. | 1. **Given** a title, body, topic and at least one tag, **when** I publish, **then** the article is listed under its topic and tags.<br>2. **Given** my article, **when** I edit or delete it, **then** the change is saved or the article disappears from lists and search.<br>3. **Given** the body contains a `<script>` tag, **when** I publish, **then** the script is removed. | FR-22, FR-24, FR-25 |
 | US-15 | T-06 | WBS-6.1 | SC-08 | Must | As an administrator, I want to manage topics and tags so that articles, issues and profiles use one consistent taxonomy. | 1. **Given** I create a tag, **when** a member opens a tag picker, **then** the new tag is available.<br>2. **Given** a tag is used by articles or issues, **when** I try to delete it, **then** the deletion is refused with the number of items using it.<br>3. **Given** a topic name already exists, **when** I create or rename a topic to it, **then** it is rejected. | FR-28, FR-29 |
@@ -853,7 +855,7 @@ flowchart LR
 | T-02 | FR-53 (with T-09); NFR-21, NFR-30; TC-12 | UC-25 (supporting) | SC-06 |
 | T-03 | — (design task; NFR-16, NFR-25, NFR-26) | — | — |
 | T-04 | FR-01 – FR-10 | UC-01, UC-02, UC-03, UC-04, UC-05 | SC-01, SC-02, SC-08 |
-| T-05 | FR-11 – FR-21 | UC-06, UC-07, UC-08, UC-09, UC-10 | SC-02 |
+| T-05 | FR-11 – FR-21, FR-88 | UC-06, UC-07, UC-08, UC-09, UC-10 | SC-02 |
 | T-06 | FR-22 – FR-29 | UC-11, UC-12, UC-13, UC-14 | SC-03, SC-08 |
 | T-07 | FR-30 – FR-40 | UC-15, UC-16, UC-17, UC-18, UC-19 | SC-04 |
 | T-08 | FR-41 – FR-50, FR-83 – FR-87 | UC-20, UC-21, UC-22, UC-23, UC-24, UC-31 | SC-05, SC-08 |
@@ -1213,18 +1215,18 @@ The like count and the comment thread reflect the member's actions.
 |---|---|
 | **Use case ID** | UC-10 |
 | **Use case name** | Read the home feed |
-| **Goal / Purpose** | A member catches up with their own latest posts and those of the users they follow. |
-| **Actor(s)** | UT-02 — Member |
+| **Goal / Purpose** | A member catches up with their own latest posts, those of the users they follow and those of their communities. Anyone can read the latest posts of everyone in Latest. |
+| **Actor(s)** | UT-02 — Member; a visitor for Latest (A3) |
 | **Related Project Plan task(s)** | T-05 |
-| **Related functional requirement(s)** | FR-12, FR-21 |
+| **Related functional requirement(s)** | FR-12, FR-21, FR-88 |
 
 **Pre-condition(s):**  
-The member is signed in.
+The member is signed in, except in A3.
 
 **Main success flow:**
 
 1. **Actor:** Opens the home page.
-2. **System:** Shows the first page of the member's own posts and followed users' posts, newest first, without community posts.
+2. **System:** Shows the first page of the *Following* feed: the member's own posts, followed users' posts and the posts of the member's communities, newest first.
 3. **Actor:** Scrolls to the end of the page.
 4. **System:** Loads the next page without duplicates or gaps.
 5. **Actor:** Opens a post.
@@ -1233,10 +1235,14 @@ The member is signed in.
 **Alternative flows:**
 
 - **A1 — Empty feed (branches from step 2):**
-  1. The member has no posts and follows nobody.
-  2. The system shows an explanatory message and the recommendations (UC-26).
+  1. The member has no posts, follows nobody and has joined no community with posts.
+  2. The system opens the Latest feed instead, says why, and shows the recommendations (UC-26).
 - **A2 — End of feed (branches from step 4):**
   1. There are no older posts. The system shows an "end of feed" indicator.
+- **A3 — Latest (branches from step 1):**
+  1. The member selects "Latest", or a visitor who is not signed in opens the home page.
+  2. The system shows everyone's posts, including community posts, newest first.
+  3. A visitor who selects "Like" or opens a post is asked to sign in.
 
 **Exception / error flows (if applicable):**
 
@@ -1715,7 +1721,7 @@ The member is signed in. To post, the member belongs to the approved community.
 1. **Actor:** Opens the community page.
 2. **System:** Shows the community feed, newest first, page by page.
 3. **Actor:** Writes a post in the community composer, following the post rules, and publishes it.
-4. **System:** Stores the post as a community post and shows it at the top of the community feed and on the member's profile. It is not added to any home feed.
+4. **System:** Stores the post as a community post and shows it at the top of the community feed and on the member's profile. It also appears in the community members' home feeds and in Latest.
 5. **System:** Makes the post searchable.
 
 **Alternative flows:**
@@ -1729,7 +1735,7 @@ The member is signed in. To post, the member belongs to the approved community.
 - **E2 — Invalid post (occurs at step 4):** The same rules and messages as UC-06 E1 – E3 apply.
 
 **Post-condition(s):**  
-The community post is visible in the community feed, on the author's profile and in search, but not in home feeds, until its author (UC-07) or a community admin of the community (UC-31) deletes it.
+The community post is visible in the community feed, on the author's profile, in search, in the members' home feeds and in Latest, until its author (UC-07) or a community admin of the community (UC-31) deletes it.
 
 #### 3.4.25 UC-24 — Manage Community
 

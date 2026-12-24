@@ -1,5 +1,5 @@
 import { formatBytes, POST_LIMITS } from '@/config/posts';
-import type { MediaKind } from '@/types/feed';
+import type { MediaKind, MediaResponse } from '@/types/feed';
 
 export interface MediaRejection {
   fileName: string;
@@ -31,6 +31,11 @@ export function imageProblem(file: File): string | null {
   return file.size > POST_LIMITS.imageMaxBytes
     ? `This image is ${formatBytes(file.size)}. Images can be up to ${formatBytes(POST_LIMITS.imageMaxBytes)}.`
     : null;
+}
+
+/** Image target in a Markdown text to the time-limited address the API sent for it. */
+export function mediaImageUrls(media: readonly MediaResponse[] = []): Record<string, string> {
+  return Object.fromEntries(media.map((item) => [`media:${item.id}`, item.url]));
 }
 
 /**

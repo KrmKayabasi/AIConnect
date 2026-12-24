@@ -157,7 +157,7 @@ unit layer (TS-34, TS-36) and are listed here for completeness.
 - **FRs:** FR-41, FR-42, FR-43, FR-45, FR-46, FR-47, FR-48; **NFR-18** (a11y)
 - **TS cases:** TS-38 (submit request), TS-39 (view own requests),
   TS-40 (admin approve), TS-42 (directory), TS-43 (community page + feed),
-  TS-44 (join), TS-45 (post in community; excluded from home feed)
+  TS-44 (join), TS-45 (post in community; shown in the member's home feed)
 - **Starting data:** two members registered over the API — the **requester** and
   a **poster**; the seeded **administrator** (`E2E_ADMIN_*`).
 
@@ -170,7 +170,7 @@ unit layer (TS-34, TS-36) and are listed here for completeness.
 | 5 | Poster clicks **Join to post here**. | The composer and **Joined** appear (membership granted, *member* role) (FR-47). |
 | 6 | **A11y gate** on the joined, empty community feed. | No serious/critical violations in `#aic-main` (NFR-18). |
 | 7 | Poster writes in the community's composer and submits **Post**. | The composer empties; the post appears in the **community feed** (FR-46, FR-48). |
-| 8 | Poster opens the home feed `/`. | The community post is **not** present in the global home feed (FR-48). |
+| 8 | Poster opens the Following feed `/?tab=following`. | The community post is there, since the poster joined the community (FR-21, FR-48). |
 
 **Confirmations (NFR-17):** Join / approve are **direct**. **Leave** shows
 *"Leave {name}? …"*, archiving shows *"Archive {name} …"*, and deleting a

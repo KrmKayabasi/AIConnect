@@ -133,7 +133,6 @@
     flex: 1;
     padding: 1.35rem 0 1.25rem;
     line-height: 1.35;
-    text-transform: capitalize;
     font-weight: 620;
     font-size: 0.82rem;
     transform: translateY(-0.75rem);
@@ -188,9 +187,6 @@
       color: var(--aic-muted);
       font-size: 0.8rem;
       overflow-wrap: anywhere;
-      &::first-letter {
-        text-transform: uppercase;
-      }
       display: block;
     }
     a,

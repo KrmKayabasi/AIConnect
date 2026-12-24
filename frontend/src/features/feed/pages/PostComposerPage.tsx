@@ -1,13 +1,5 @@
 import { launchPost } from '@/components/motion/journeys';
-import {
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type DragEvent,
-  type FormEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Avatar, ConfirmModal, ErrorAlert, ImagePlusIcon, PendingLabel } from '@/components/ui';
@@ -27,6 +19,7 @@ import {
   type ComposerAiController,
 } from '@features/ai-assistant';
 import { ApiError } from '@shared/api/client';
+import { useFileDrop } from '@shared/hooks/useFileDrop';
 import { createPost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { BodyCounter } from '../components/BodyCounter';
@@ -36,6 +29,7 @@ import { useMediaUploads } from '../hooks/useMediaUploads';
 import type { MediaRejection } from '../utils/mediaRules';
 import { isPostBodyTooLong, postBodyLimitMessage } from '../utils/bodyLimit';
 import { prependPostToFeedCache } from '../utils/cacheHelpers';
+import { takeHandedOffFiles } from '../utils/composerHandoff';
 import { postPath } from '../utils/postFormat';
 
 const ACCEPTED_MEDIA_INPUT = `${ACCEPTED_IMAGE_INPUT},${ACCEPTED_VIDEO_INPUT}`;
@@ -97,7 +91,6 @@ export function PostComposerPage({
 
   const mediaInputRef = useRef<HTMLInputElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
-  const [dragging, setDragging] = useState(false);
   const [body, setBody] = useState(
     () => (location.state as ComposerLocationState | null)?.body ?? '',
   );
@@ -185,9 +178,8 @@ export function PostComposerPage({
             '/communities/' + encodeURIComponent(community.id) + '/posts',
           ],
         });
-      } else {
-        prependPostToFeedCache(queryClient, post);
       }
+      prependPostToFeedCache(queryClient, post);
       void queryClient.invalidateQueries({ queryKey: feedKeys.userPosts(post.author.id) });
       guard.allowNextNavigation();
       navigate(community ? '/communities/' + encodeURIComponent(community.id) : postPath(post.id));
@@ -206,14 +198,20 @@ export function PostComposerPage({
 
   const canAddMedia = uploads.items.length < POST_LIMITS.maxAttachments && !submitting;
 
-  const handleDrop = (event: DragEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setDragging(false);
-    const files = Array.from(event.dataTransfer.files ?? []);
-    if (canAddMedia && files.length > 0) {
-      handleFiles(files);
-    }
-  };
+  const drop = useFileDrop({ onFiles: handleFiles, disabled: !canAddMedia, pastePage: true });
+
+  // Pictures dropped or pasted on the inline composer. After the mount has settled: Strict Mode
+  // mounts twice in development, and the first unmount cancels uploads already under way.
+  const handleFilesRef = useRef(handleFiles);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const files = takeHandedOffFiles();
+      if (files.length > 0) {
+        handleFilesRef.current(files);
+      }
+    });
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // What the open suggestion takes out, marked in the text itself while the text is still the
   // one it was written for.
@@ -241,18 +239,9 @@ export function PostComposerPage({
         </header>
 
         <form
-          className={`aic-card aic-compose-card ${dragging ? 'is-dragging' : ''}`.trim()}
+          className={`aic-card aic-compose-card ${drop.dragging ? 'is-dragging' : ''}`.trim()}
           onSubmit={(event) => void handleSubmit(event)}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragging(canAddMedia && event.dataTransfer.types.includes('Files'));
-          }}
-          onDragLeave={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-              setDragging(false);
-            }
-          }}
-          onDrop={handleDrop}
+          {...drop.dropProps}
           noValidate
         >
           <div className="aic-compose-panes">
@@ -437,7 +426,7 @@ export function PostComposerPage({
           <p id={`${bodyId}-media-hint`}>
             Up to {POST_LIMITS.maxAttachments} files: images (JPEG, PNG or WebP,{' '}
             {formatBytes(POST_LIMITS.imageMaxBytes)} each) and one MP4 video (
-            {formatBytes(POST_LIMITS.videoMaxBytes)}).
+            {formatBytes(POST_LIMITS.videoMaxBytes)}). You can also drop or paste them here.
           </p>
           <p>You can edit the text after posting, but not the media.</p>
         </div>
