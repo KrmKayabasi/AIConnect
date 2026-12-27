@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery, type QueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
   RECOMMENDATION_CONTENT_PAGE_SIZE,
   RECOMMENDATION_USERS_PAGE_SIZE,
@@ -46,13 +46,4 @@ export function useUserRecommendations(enabled = true, limit = RECOMMENDATION_US
     queryFn: () => getUserRecommendations({ limit }),
     enabled,
   });
-}
-
-/** Remove a newly followed member from every cached "Who to follow" list immediately. */
-export function removeRecommendedUserFromCaches(queryClient: QueryClient, userId: string): void {
-  queryClient.setQueriesData<UserRecommendationList>(
-    { queryKey: ['recommendations', 'users'] },
-    (current) =>
-      current ? { items: current.items.filter((member) => member.id !== userId) } : current,
-  );
 }

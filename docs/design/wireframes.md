@@ -60,7 +60,7 @@ These notes are also embedded in the screen boards. “Empty” is the initial b
 | 08 Post detail | No comments invites the first reply; blank reply disables Comment; no media hides that region. | Skeleton post/comments; pending comment keeps text and prevents duplicate submit. | Missing/deleted post offers Back to feed; comments retry independently; failed comment retains text; failed Like restores its state/count. |
 | 10 Article list | No articles offers Write article; no filter matches retains selections and offers Clear filters. | Initial skeleton cards; Load more retains existing cards and disables duplicate requests. | Retry initial load or next page independently; filter failures retain selections. |
 | 11 Article detail | Missing optional metadata is omitted; required published title/body/topic/tags are never replaced with a blank article. | Skeleton title, author and body; actions wait for ownership data. | Failed load offers Retry; missing/deleted article offers Back to articles; failed deletion leaves content intact. |
-| 12 Article editor | Blank new form; Publish disabled until title/body, one topic and 1–5 existing tags are valid. | Load taxonomy/saved article before edits; Publishing/Saving prevents duplicate submit and preserves draft. | Field errors associate with inputs; summary focuses first error; failed writes retain all edits; dirty navigation offers Keep editing / Discard changes. |
+| 12 Article editor | New form with a short Markdown guide in the empty preview; Publish names what is missing and waits for image uploads. | Load taxonomy/saved article before edits; Publishing/Saving prevents duplicate submit and preserves draft. | Field errors associate with inputs; summary focuses first error; failed writes retain all edits; dirty navigation offers Keep editing / Discard changes. |
 | 13 Taxonomy admin | Empty topic/tag list offers Create; name form starts blank. | Skeleton rows; pending create/rename/delete disables that form/row and retains the list. | Duplicate name shows field feedback; in-use deletion shows a refusal and changes nothing; service errors offer Retry; non-admins see access denied. |
 | 14 Issue list | Offer Open issue or clear filters. | Append cards while keeping the cursor. | 503 service_unavailable: retry the failed page. |
 | 15 Issue detail | Invite a first solution or reply on an open issue. | Load solutions and replies independently. | 409 conflict on a closed issue: refresh status and retain the draft. |
@@ -103,15 +103,15 @@ the current taxonomy API does not expose related article, issue or profile total
 |---|---|---|---|
 | 10 Article list | Collapse navigation; stack full-width topic/tag controls; one excerpt card per row; wrap metadata. | Two filter columns above a single list. | Wide single list with aligned filters and compact Load more. |
 | 11 Article detail | One reading column; wrap author/actions and tags; constrain code/tables to local scrolling. | Centered reading column and wrapped metadata. | Capped reading width with author actions aligned beside identity. |
-| 12 Article editor | Write/Preview tabs preserve text and scroll position; stack topic/tags and actions. | Retain Write/Preview tabs for usable editor width. | Side-by-side Markdown/preview; title spans both columns. |
+| 12 Article editor | Write/Preview tabs preserve text; formatting buttons fixed to the bottom. | Retain Write/Preview tabs for usable editor width. | Side-by-side Markdown/preview by default; Write and Preview alone on request. |
 | 13 Taxonomy admin | Topics/Tags tabs; name/actions stack; dialogs fit the viewport. | One selected list at a time; dialogs remain centered. | Topic and tag lists side by side; names/actions align by row. |
-| 14 Issue list | Stack filters | Paired filters | Wide summary cards |
-| 15 Issue detail | Stack thread below solutions | Limit thread indentation | Solutions and replies side by side |
+| 14 Issue list | Status chips and tag filter share a row; no avatars | Same row, avatars shown | List with your issues and interests in the rail |
+| 15 Issue detail | Question, solutions, then replies; no indentation | Same single column | Single column with asker and related issues in the rail |
 | 16 Community directory & requests | Stack directory, form and history | Full-width request form | Directory beside request tools |
 | 17 Community page & feed | Wrap header actions | Stack composer and feed | Wide feed with compact actions |
 | 18 Member management | Stack member cards | Role below member name | Align name, role and actions |
 | 19 Admin review queue | Stack list and decision | Stack selected request detail | Queue and decision side by side |
-| 20 Search results | Scrollable type tabs | Search and submit share a row | Wide result list |
+| 20 Search results | Search fills the top bar; scrollable type chips | Search stays in the top bar | Result list with tag filter and recent searches in the rail |
 | 21 Home with recommendations | Stack both widgets after first post | Pair widgets after first post | Sidebar beside feed |
 | 22 AI suggestion review | Stack notice, history and review | Stack review with inline actions | History beside suggestion |
 
@@ -135,7 +135,7 @@ The annotation rail is documentation and never part of the product UI.
 - Registration creates the account, then opens **02** with a success message. Sign-in opens the feed **06** or the requested local route.
 - Own avatar/name opens **03**; another author's identity opens **04**. **03** links to **05**; Save returns to **03** with a success alert. Cancel returns unchanged, with Discard changes / Keep editing if dirty.
 - Feed → Create post **07** → Publish → detail **08**. Returning to feed shows the new post first (proposed inclusion of the member's own posts, to confirm against the feed API contract). For the first-follow walkthrough, return to feed and enter a known profile link such as `/u/mira`, then Open profile → **04**. This direct navigation also works when the new member has no followed users; it does not depend on search, recommendations or a populated feed. Validate that the link is a local profile route; missing users get the **04** not-found state. The example handle must exist in meeting demo data. Existing members can also select a feed author. A user cannot follow their own account.
-- **04** changes Follow to Following on success; tapping Following unfollows. Update the follower count consistently. Follow/Unfollow failures roll back both the label and count.
+- **04** changes Follow to Following on success; the button keeps saying Following on hover, and tapping it asks "Unfollow {name}?" before unfollowing. Update the follower count consistently. Follow/Unfollow failures roll back both the label and count.
 - Post/Comments opens **08**. Like toggles from both feed and detail. Comment success adds the reply, updates the count and clears the field. Load more retains earlier content; reaching the end hides the action.
 - Edit on an owned post reuses **07**, prefilled, with Save changes in place of Publish and a return to **08**. Delete opens a confirmation modal; success returns to feed, failure keeps the post with Retry. Only the owner sees these controls in this core journey; backend authorization remains required.
 - Leaving a dirty composer asks Discard changes / Keep editing. Logout returns to **02** and clears the session. Protected routes require login; preserve a draft during a recoverable expired-session flow where possible, without sending it automatically.

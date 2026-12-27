@@ -1,7 +1,16 @@
-import { useRef, useState } from 'react';
+import { canMove } from '@/components/motion/journeys';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { Avatar, ConfirmModal, ErrorAlert, LoadingSpinner, MarkdownContent } from '@/components/ui';
+import {
+  Avatar,
+  CheckIcon,
+  ConfirmModal,
+  ErrorAlert,
+  LoadingSpinner,
+  LoadMore,
+  MarkdownContent,
+} from '@/components/ui';
 import { ISSUE_SOLUTION_MAX_LENGTH } from '@/config/issues';
 import { useAuth } from '@features/account';
 import { ApiError } from '@shared/api/client';
@@ -13,15 +22,12 @@ import {
   deleteSolution,
   updateSolution,
 } from '../api/issueApi';
+import { profilePath } from '@shared/utils/paths';
+import { flattenPages } from '@shared/utils/pages';
+import { formatDay } from '@shared/utils/date';
 import { issueKeys } from '../api/queryKeys';
 import { useIssueSolutions } from '../hooks/issueQueries';
-import {
-  authorProfilePath,
-  dedupeById,
-  formatIssueDate,
-  formatIssueEditedTooltip,
-  formatIssueError,
-} from '../utils/issueFormat';
+import { formatIssueEditedTooltip, formatIssueError } from '../utils/issueFormat';
 import { IssueTextForm } from './IssueTextForm';
 
 export interface IssueSolutionSectionProps {
@@ -34,7 +40,7 @@ interface PreservedDraft {
 }
 
 /**
- * Solutions column (board 15, FR-31, FR-33, FR-34, FR-36, FR-39):
+ * Solutions (FR-31, FR-33, FR-34, FR-36, FR-39):
  * - Accepted solution pinned at the top and omitted from the paged list so it never duplicates.
  * - Newest-first proposed solutions with Load more.
  * - Issue author can Accept/Replace or Clear acceptance while open.
@@ -59,21 +65,48 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
   const isClosed = issue.status === 'closed';
   const isIssueAuthor = Boolean(user && user.id === issue.author.id);
   const accepted = issue.accepted_solution;
+  const landing = useRef<HTMLElement>(null);
+  const stamp = useRef<{ id: string; from?: DOMRect } | null>(null);
+  useLayoutEffect(() => {
+    const target = landing.current;
+    const move = stamp.current;
+    if (!target || !move || accepted?.id !== move.id) return;
+    stamp.current = null;
+    if (!canMove()) return;
+    const rect = target.getBoundingClientRect();
+    if (rect.bottom <= 0 || rect.top >= innerHeight)
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const distance = Math.min(450, Math.max(0, (move.from?.top ?? rect.top) - rect.top));
+    target.animate(
+      [
+        { transform: 'translateY(' + distance + 'px) scale(.97)', opacity: 0.3 },
+        { transform: 'translateY(-4px)', opacity: 1, offset: 0.8 },
+        { transform: 'none' },
+      ],
+      { duration: 520, easing: 'cubic-bezier(.17,.8,.32,1)' },
+    );
+    target
+      .querySelector('.solution-seal')
+      ?.animate(
+        [
+          { transform: 'perspective(400px) translateZ(270px) rotate(-40deg)', opacity: 0 },
+          { transform: 'scale(.78) rotate(8deg)', opacity: 1, offset: 0.64 },
+          { transform: 'scale(1.15) rotate(-5deg)', offset: 0.84 },
+          { transform: 'none' },
+        ],
+        { delay: 310, duration: 540, fill: 'backwards' },
+      );
+  }, [accepted?.id]);
+
   const isMutating = acceptingId !== null || clearing || deleting;
 
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = solutionsQuery;
-
   const refreshIssueAndSolutions = async () => {
+    // Lists elsewhere on the page only show counts: nothing here waits for them.
+    void queryClient.invalidateQueries({ queryKey: issueKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: issueKeys.userIssues(issue.author.id) });
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: issueKeys.detail(issue.id), exact: true }),
       queryClient.invalidateQueries({ queryKey: issueKeys.solutions(issue.id), exact: true }),
-      queryClient.invalidateQueries({ queryKey: issueKeys.lists() }),
-      queryClient.invalidateQueries({ queryKey: issueKeys.userIssues(issue.author.id) }),
     ]);
   };
 
@@ -120,7 +153,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
     }
   };
 
-  const handleAcceptSolution = async (solutionId: string) => {
+  const handleAcceptSolution = async (solutionId: string, from?: DOMRect) => {
     if (
       mutatingAcceptRef.current ||
       deletingRef.current ||
@@ -134,6 +167,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
     setActionError(null);
     try {
       const updated = await acceptSolution(issue.id, solutionId);
+      stamp.current = { id: solutionId, from };
       queryClient.setQueryData<IssueResponse>(issueKeys.detail(issue.id), (prev) =>
         prev ? { ...prev, accepted_solution: updated.accepted_solution } : prev,
       );
@@ -207,99 +241,138 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
     }
   };
 
-  const allSolutions = dedupeById(solutionsQuery.data);
+  const allSolutions = flattenPages(solutionsQuery.data);
   const pagedSolutions = accepted
     ? allSolutions.filter((solution) => solution.id !== accepted.id)
     : allSolutions;
 
   const renderSolutionCard = (solution: SolutionResponse, isPinnedAccepted: boolean) => {
     const authorName = solution.author.display_name || solution.author.username;
-    const authorHref = authorProfilePath(solution.author.username);
+    const authorHref = profilePath(solution.author.username);
     const isSolutionAuthor = Boolean(user && user.id === solution.author.id);
     const isEditing = !isClosed && editingSolutionId === solution.id;
     const editTooltip = formatIssueEditedTooltip(solution.edited_at);
 
+    const canAccept = !isPinnedAccepted && isIssueAuthor && !isClosed;
+
     return (
       <article
         key={solution.id}
-        className={isPinnedAccepted ? 'aic-issue-accepted-card' : 'aic-issue-solution-item'}
+        ref={isPinnedAccepted ? landing : undefined}
+        className={`aic-issue-solution ${isPinnedAccepted ? 'is-accepted' : ''}`.trim()}
         aria-label={
           isPinnedAccepted ? `Accepted solution by ${authorName}` : `Solution by ${authorName}`
         }
       >
         {isPinnedAccepted ? (
           <div className="aic-issue-accepted-head">
-            <span className="aic-issue-accepted-eyebrow">Accepted solution · {authorName}</span>
+            <p>
+              <span className="solution-seal" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24">
+                  <path
+                    d="M5 12l4.5 5L19 7"
+                    fill="none"
+                    stroke="white"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+              {isIssueAuthor ? 'Accepted by you' : 'Accepted by the author'}
+            </p>
             {isIssueAuthor && !isClosed ? (
               <button
                 type="button"
-                className="btn aic-btn-surface btn-sm"
+                className="aic-comment-action"
                 aria-label="Clear accepted solution"
                 onClick={() => void handleClearAccepted()}
                 disabled={isMutating || editingSolutionId !== null}
                 aria-busy={clearing || undefined}
               >
-                {clearing ? 'Clearing…' : 'Clear'}
+                {clearing ? 'Undoing…' : 'Undo'}
               </button>
             ) : null}
           </div>
         ) : null}
 
-        <header className="aic-issue-item-head">
-          <div className="aic-issue-item-author">
-            <Avatar
-              name={authorName}
-              src={solution.author.avatar_url}
-              size="sm"
-              tone="accent"
-              decorative
-            />
-            <Link to={authorHref} className="aic-post-link fw-semibold small">
+        <header className="aic-issue-solution-head">
+          <Avatar
+            name={authorName}
+            src={solution.author.avatar_url}
+            size="sm"
+            tone="accent"
+            decorative
+          />
+          <p className="aic-comment-meta">
+            <Link to={authorHref} className="aic-post-link aic-comment-author">
               {authorName}
             </Link>
-            <span className="aic-article-handle">u/{solution.author.username}</span>
-            <span className="aic-article-card-date">
-              · <time dateTime={solution.created_at}>{formatIssueDate(solution.created_at)}</time>
-              {solution.edited_at ? (
-                <span className="aic-post-edited" title={editTooltip}>
-                  {' '}
-                  · edited
-                </span>
-              ) : null}
+            <span className="aic-post-handle">@{solution.author.username}</span>
+            <span className="aic-post-time">
+              <time dateTime={solution.created_at}>{formatDay(solution.created_at)}</time>
+              {solution.edited_at ? <span title={editTooltip}>, edited</span> : null}
             </span>
-          </div>
+          </p>
+          {canAccept ? (
+            <button
+              type="button"
+              className="btn aic-btn-accept"
+              aria-label={`Accept solution by ${authorName}`}
+              onClick={(event) =>
+                void handleAcceptSolution(
+                  solution.id,
+                  event.currentTarget.closest('article')?.getBoundingClientRect(),
+                )
+              }
+              disabled={isMutating || editingSolutionId !== null}
+              aria-busy={acceptingId === solution.id || undefined}
+            >
+              <CheckIcon size={16} strokeWidth={2.5} aria-hidden="true" />
+              {acceptingId === solution.id ? 'Accepting…' : 'Accept'}
+            </button>
+          ) : null}
+        </header>
 
-          <div className="aic-issue-item-actions">
-            {!isPinnedAccepted && isIssueAuthor && !isClosed ? (
-              <button
-                type="button"
-                className="btn aic-btn-surface btn-sm"
-                aria-label={`Accept solution by ${authorName}`}
-                onClick={() => void handleAcceptSolution(solution.id)}
-                disabled={isMutating || editingSolutionId !== null}
-                aria-busy={acceptingId === solution.id || undefined}
-              >
-                {acceptingId === solution.id ? 'Accepting…' : 'Accept'}
-              </button>
-            ) : null}
+        <div className="aic-issue-solution-body">
+          {isEditing ? (
+            <IssueTextForm
+              label="Edit solution"
+              hideLabel
+              placeholder="Update your proposed solution…"
+              initialValue={solution.body_md}
+              maxLength={ISSUE_SOLUTION_MAX_LENGTH}
+              fieldErrorKey="body_md"
+              rows={4}
+              submitLabel="Save"
+              submittingLabel="Saving…"
+              requireChange
+              autoFocus
+              clearOnSuccess={false}
+              onCancel={() => setEditingSolutionId(null)}
+              onSubmit={(nextBody) => handleEditSolution(solution.id, nextBody)}
+            />
+          ) : (
+            <MarkdownContent content={solution.body_md} />
+          )}
 
-            {isSolutionAuthor && !isClosed && !isEditing ? (
-              <button
-                type="button"
-                className="aic-comment-action"
-                aria-label={`Edit solution by ${authorName}`}
-                disabled={isMutating}
-                onClick={() => {
-                  setActionError(null);
-                  setPreservedDraft(null);
-                  setEditingSolutionId(solution.id);
-                }}
-              >
-                Edit
-              </button>
-            ) : null}
-
-            {isSolutionAuthor ? (
+          {isSolutionAuthor ? (
+            <div className="aic-comment-actions">
+              {!isClosed && !isEditing ? (
+                <button
+                  type="button"
+                  className="aic-comment-action"
+                  aria-label={`Edit solution by ${authorName}`}
+                  disabled={isMutating}
+                  onClick={() => {
+                    setActionError(null);
+                    setPreservedDraft(null);
+                    setEditingSolutionId(solution.id);
+                  }}
+                >
+                  Edit
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="aic-comment-action aic-comment-action-danger"
@@ -312,38 +385,15 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
               >
                 Delete
               </button>
-            ) : null}
-          </div>
-        </header>
-
-        {isEditing ? (
-          <div className="mt-2">
-            <IssueTextForm
-              label="Edit solution"
-              placeholder="Update your proposed solution…"
-              initialValue={solution.body_md}
-              maxLength={ISSUE_SOLUTION_MAX_LENGTH}
-              fieldErrorKey="body_md"
-              rows={4}
-              submitLabel="Save"
-              submittingLabel="Saving…"
-              requireChange
-              autoFocus
-              compact
-              clearOnSuccess={false}
-              onCancel={() => setEditingSolutionId(null)}
-              onSubmit={(nextBody) => handleEditSolution(solution.id, nextBody)}
-            />
-          </div>
-        ) : (
-          <MarkdownContent content={solution.body_md} className="mt-2" />
-        )}
+            </div>
+          ) : null}
+        </div>
       </article>
     );
   };
 
   return (
-    <section className="aic-card aic-issue-panel" aria-labelledby="solutions-heading">
+    <section className="aic-card aic-issue-section" aria-labelledby="solutions-heading">
       <div className="aic-comments-header">
         <h2 id="solutions-heading" className="aic-comments-title">
           Solutions
@@ -355,7 +405,7 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
         <ErrorAlert className="mb-3" message={actionError} onDismiss={() => setActionError(null)} />
       ) : null}
 
-      {accepted ? <div className="mb-3">{renderSolutionCard(accepted, true)}</div> : null}
+      {accepted ? renderSolutionCard(accepted, true) : null}
 
       {solutionsQuery.isPending ? (
         <div className="py-3" aria-busy="true" aria-label="Loading solutions">
@@ -370,43 +420,22 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
           isRetrying={solutionsQuery.isRefetching}
         />
       ) : pagedSolutions.length === 0 && !accepted ? (
-        <p className="aic-card-text mb-3">
+        <p className="aic-issue-none">
           {isClosed
             ? 'No solutions were proposed for this issue.'
             : 'No solutions yet. Propose the first approach below.'}
         </p>
       ) : (
-        <div className="aic-issue-solution-list">
-          {pagedSolutions.map((solution) => renderSolutionCard(solution, false))}
-        </div>
+        pagedSolutions.map((solution) => renderSolutionCard(solution, false))
       )}
 
-      {nextPageFailed ? (
-        <ErrorAlert
-          className="mt-3 mb-0"
-          message="More solutions did not load."
-          onRetry={() => void fetchNextPage()}
-          isRetrying={isFetchingNextPage}
-        />
-      ) : null}
-
-      {hasNextPage && !nextPageFailed ? (
-        <div className="d-flex justify-content-center mt-3">
-          <button
-            type="button"
-            className="btn aic-btn-surface btn-sm"
-            onClick={() => void fetchNextPage()}
-            disabled={isFetchingNextPage}
-            aria-busy={isFetchingNextPage || undefined}
-          >
-            {isFetchingNextPage ? (
-              <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-            ) : (
-              'Load more solutions'
-            )}
-          </button>
-        </div>
-      ) : null}
+      <LoadMore
+        query={solutionsQuery}
+        errorMessage="More solutions did not load."
+        label="Load more solutions"
+        className="aic-home-more"
+        errorClassName="mt-3 mb-0"
+      />
 
       {preservedDraft ? (
         <div className="aic-issue-preserved-draft mt-3">
@@ -429,15 +458,17 @@ export function IssueSolutionSection({ issue }: IssueSolutionSectionProps) {
       ) : null}
 
       {!isClosed ? (
-        <div className="aic-issue-form-block mt-3">
+        <div className="aic-issue-form-block">
           <IssueTextForm
-            label="Propose a solution · Markdown"
-            placeholder="Describe your approach in Markdown…"
+            label="Propose a solution"
+            hideLabel
+            placeholder="Know a fix? Write it so someone can try it."
+            hint="Markdown works here"
             maxLength={ISSUE_SOLUTION_MAX_LENGTH}
             fieldErrorKey="body_md"
-            rows={4}
-            submitLabel="Submit solution"
-            submittingLabel="Submitting…"
+            rows={3}
+            submitLabel="Propose solution"
+            submittingLabel="Proposing…"
             onSubmit={handleProposeSolution}
           />
         </div>

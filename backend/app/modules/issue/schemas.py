@@ -17,7 +17,7 @@ from pydantic.json_schema import SkipJsonSchema
 from app.core.config import get_settings
 from app.core.sanitize import clean_plain_text
 from app.modules.article.schemas import TagResponse
-from app.modules.post.schemas import UserSummary
+from app.modules.post.schemas import MediaResponse, UserSummary
 
 from .models import IssueStatus
 
@@ -159,6 +159,8 @@ class IssueSummary(BaseModel):
 
 class IssueResponse(IssueSummary):
     body_md: str
+    # Uploaded images, written in the body as ![text](media:<id>); each url expires (NFR-05).
+    media: list[MediaResponse]
     accepted_solution: SolutionResponse | None
 
 

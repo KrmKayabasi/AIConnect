@@ -44,7 +44,11 @@ export default tseslint.config(
   {
     files: ['**/*.tsx'],
     rules: {
-      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+      'react-refresh/only-export-components': [
+        'warn',
+        // createIcon (components/ui/icons.tsx) returns a component.
+        { allowConstantExport: true, extraHOCs: ['createIcon'] },
+      ],
     },
   },
 );

@@ -19,6 +19,7 @@ from .schemas import (
     AvatarResponse,
     DeleteAccountRequest,
     LoginRequest,
+    PlatformStatsResponse,
     ProfileUpdate,
     RegisterRequest,
     UserProfileResponse,
@@ -74,6 +75,20 @@ def register(
     client_ip = request.client.host if request.client else None
     service.ensure_registration_allowed(redis, client_ip)
     return service.register(db, data)
+
+
+@router.get(
+    "/auth/stats",
+    response_model=PlatformStatsResponse,
+    responses={503: {"model": ErrorResponse}},
+    summary="Public member and community counts",
+    description=(
+        "Counts of registered members and approved communities, for the sign-in and "
+        "sign-up pages. Needs no authentication."
+    ),
+)
+def platform_stats(db: DbSession) -> PlatformStatsResponse:
+    return service.platform_stats(db)
 
 
 @router.post(

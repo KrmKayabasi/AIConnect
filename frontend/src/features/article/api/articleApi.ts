@@ -1,4 +1,5 @@
 import { apiFetch } from '@shared/api/client';
+import { buildQuery } from '@shared/api/query';
 import type { CursorPage } from '@/types/api';
 import type {
   ArticleCreateRequest,
@@ -17,48 +18,12 @@ import type {
   TopicUpdateRequest,
 } from '@/types/article';
 
-function buildArticlesQuery(params?: ListArticlesParams): string {
-  if (!params) {
-    return '';
-  }
-  const search = new URLSearchParams();
-  if (params.topic_id) {
-    search.set('topic_id', params.topic_id);
-  }
-  if (params.tag_id) {
-    search.set('tag_id', params.tag_id);
-  }
-  if (params.cursor) {
-    search.set('cursor', params.cursor);
-  }
-  if (params.limit !== undefined) {
-    search.set('limit', String(params.limit));
-  }
-  const qs = search.toString();
-  return qs ? `?${qs}` : '';
-}
-
-function buildCursorQuery(params?: ListUserArticlesParams): string {
-  if (!params) {
-    return '';
-  }
-  const search = new URLSearchParams();
-  if (params.cursor) {
-    search.set('cursor', params.cursor);
-  }
-  if (params.limit !== undefined) {
-    search.set('limit', String(params.limit));
-  }
-  const qs = search.toString();
-  return qs ? `?${qs}` : '';
-}
-
 /** Published articles ordered newest first, with optional topic + tag intersection (FR-27). */
 export async function listArticles(
   params?: ListArticlesParams,
   signal?: AbortSignal,
 ): Promise<CursorPage<ArticleSummary>> {
-  return apiFetch<CursorPage<ArticleSummary>>(`/articles${buildArticlesQuery(params)}`, { signal });
+  return apiFetch<CursorPage<ArticleSummary>>(`/articles${buildQuery(params)}`, { signal });
 }
 
 /** Single article detail with full Markdown body (FR-26). */
@@ -97,7 +62,7 @@ export async function listUserArticles(
   signal?: AbortSignal,
 ): Promise<CursorPage<ArticleSummary>> {
   return apiFetch<CursorPage<ArticleSummary>>(
-    `/users/${encodeURIComponent(userId)}/articles${buildCursorQuery(params)}`,
+    `/users/${encodeURIComponent(userId)}/articles${buildQuery(params)}`,
     { signal },
   );
 }

@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@features/account';
+import { invalidateHomeFeeds } from '@features/feed';
 import { apiFetch } from '@shared/api/client';
 import type { CursorPage } from '@/types/api';
 import type { UserSummary } from '@/types/feed';
@@ -14,6 +15,8 @@ interface CommunityInfo {
 }
 export interface Community extends CommunityInfo {
   member_count: number;
+  /** Signed link that expires; null shows the community's initials instead. */
+  cover_image_url: string | null;
   joined_by_me: boolean;
   my_role: CommunityRole | null;
 }
@@ -63,8 +66,16 @@ export function useCommunityAction() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (action: () => Promise<unknown>) => action(),
-    onSettled: () => client.invalidateQueries({ queryKey: ['communities'] }),
+    onSettled: () => {
+      invalidateHomeFeeds(client); // Following shows the communities the member joined
+      return client.invalidateQueries({ queryKey: ['communities'] });
+    },
   });
 }
 export const write = (path: string, method: string, body?: unknown) =>
   apiFetch(path, { method, body });
+
+/** "1 member", "1,204 members". */
+export function memberLabel(count: number) {
+  return `${count.toLocaleString('en')} ${count === 1 ? 'member' : 'members'}`;
+}

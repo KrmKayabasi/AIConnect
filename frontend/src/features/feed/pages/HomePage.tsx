@@ -1,93 +1,69 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { HomeTour } from '../components/HomeTour';
+import { HomeVista } from '@/components/studio/HomeVista';
+import { useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Avatar,
-  ConfirmModal,
-  EmptyState,
-  ErrorAlert,
-  FormField,
-  LoadingSpinner,
-} from '@/components/ui';
-import { env } from '@/config/env';
+import { ConfirmModal, EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@features/account';
 import { SuggestedForYouWidget, WhoToFollowWidget } from '@features/recommendation';
-import { ApiError, API_BASE_URL } from '@shared/api/client';
-import { useHealth } from '@shared/hooks/useHealth';
 import { useMediaQuery } from '@shared/hooks/useMediaQuery';
-import { normalizeProfilePath } from '@shared/utils/validators';
 import type { PostResponse } from '@/types/feed';
+import { flattenPages } from '@shared/utils/pages';
 import { deletePost } from '../api/feedApi';
 import { feedKeys } from '../api/queryKeys';
 import { FeedPostCard } from '../components/FeedPostCard';
+import { InlineComposer } from '../components/InlineComposer';
 import { PostOwnerMenu } from '../components/PostOwnerMenu';
 import { PostCardSkeleton } from '../components/UserPostList';
-import { useHomeFeed } from '../hooks/feedQueries';
-import { flattenPages, removePostFromCaches } from '../utils/cacheHelpers';
+import { useLatestFeed, useHomeFeed } from '../hooks/feedQueries';
+import { removePostFromCaches } from '../utils/cacheHelpers';
+
+const FEED_TABS = [
+  { id: 'following', label: 'Following' },
+  { id: 'latest', label: 'Latest' },
+] as const;
 
 interface HomeLocationState {
   postDeleted?: boolean;
+  homeTour?: boolean;
 }
 
-function ConnectivityCheck() {
-  const { accessToken } = useAuth();
-  const { data: healthData, error: healthError, isFetching, refetch } = useHealth();
+type FeedTab = 'following' | 'latest';
 
-  return (
-    <section className="aic-card" aria-label="Connectivity check">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <div>
-          <span className="fw-semibold small">
-            Skeleton Connectivity Check (<code>useHealth</code> + <code>apiFetch</code>)
-          </span>
-          <div className="text-body-secondary small">
-            REST API prefix: <code>{API_BASE_URL}</code> &middot; Auth header:{' '}
-            <code>{accessToken ? 'Authorization: Bearer <token>' : 'none (guest)'}</code>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="btn aic-btn-surface btn-sm"
-          onClick={() => void refetch()}
-          disabled={isFetching}
-        >
-          {isFetching ? (
-            <LoadingSpinner size="sm" variant="secondary" label="Checking..." showLabel inline />
-          ) : (
-            'Check GET /health'
-          )}
-        </button>
-      </div>
-
-      {healthData ? (
-        <div className="alert alert-success py-2 px-3 mb-0 small">
-          Backend healthy: <code>{JSON.stringify(healthData)}</code>
-        </div>
-      ) : null}
-
-      {healthError ? (
-        <ErrorAlert
-          variant="warning"
-          title={healthError instanceof ApiError ? 'ApiError thrown' : 'Error'}
-          message={`[${healthError.code} / status ${healthError.status}] ${healthError.message}`}
-          onRetry={() => void refetch()}
-          isRetrying={isFetching}
-        />
-      ) : null}
-    </section>
-  );
-}
-
-/** Home feed (wireframe 06, FR-21): newest-first posts from self and followed members. */
+/**
+ * Home (wireframe 06), both feeds newest first. Following (FR-21) has the posts of the member, the
+ * people they follow and the communities they joined; Latest (FR-88) has everyone's. `?tab=`
+ * picks one. Without it a member gets Following, or Latest while Following is still empty, and a
+ * signed-out visitor always gets Latest.
+ */
 export function HomePage() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
-  const navigate = useNavigate();
   const location = useLocation();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const locationState = location.state as HomeLocationState | null;
   const isDesktop = useMediaQuery('(min-width: 1200px)');
 
-  const feedQuery = useHomeFeed(isAuthenticated);
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const requestedTab: FeedTab | null =
+    tabParam === 'following' || tabParam === 'latest' ? tabParam : null;
+  // Decided once per visit: a first post or follow must not switch the feed being read.
+  const [defaultTab, setDefaultTab] = useState<FeedTab | null>(null);
+
+  const followingQuery = useHomeFeed(isAuthenticated && requestedTab !== 'latest');
+  const followingPosts = flattenPages(followingQuery.data);
+  const followingLoaded =
+    followingPosts.length > 0 || (followingQuery.isSuccess && !followingQuery.isFetching);
+  if (isAuthenticated && !requestedTab && defaultTab === null && followingLoaded) {
+    setDefaultTab(followingPosts.length > 0 || followingQuery.hasNextPage ? 'following' : 'latest');
+  }
+
+  const tab: FeedTab = isAuthenticated ? (requestedTab ?? defaultTab ?? 'following') : 'latest';
+  const undecided =
+    isAuthenticated && !requestedTab && defaultTab === null && !followingQuery.isError;
+  const latestQuery = useLatestFeed(user?.id, !authLoading && tab === 'latest');
+  const feedQuery = tab === 'latest' ? latestQuery : followingQuery;
   const {
     fetchNextPage,
     hasNextPage,
@@ -95,25 +71,12 @@ export function HomePage() {
     isFetchNextPageError: nextPageFailed,
   } = feedQuery;
 
-  const [profileLinkInput, setProfileLinkInput] = useState('/u/mira');
-  const [profileLinkError, setProfileLinkError] = useState<string | null>(null);
   const [postToDelete, setPostToDelete] = useState<PostResponse | null>(null);
   const [failedDeletePost, setFailedDeletePost] = useState<PostResponse | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletedBanner, setDeletedBanner] = useState(() => Boolean(locationState?.postDeleted));
   const deletingRef = useRef(false);
-
-  const handleOpenProfile = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const resolvedPath = normalizeProfilePath(profileLinkInput);
-    if (!resolvedPath) {
-      setProfileLinkError('Enter a valid local profile route such as /u/mira.');
-      return;
-    }
-    setProfileLinkError(null);
-    navigate(resolvedPath);
-  };
 
   const handleDeletePost = async () => {
     if (!postToDelete || deletingRef.current) {
@@ -143,22 +106,22 @@ export function HomePage() {
   };
 
   const posts = flattenPages(feedQuery.data);
+  const touring = Boolean(locationState?.homeTour && isAuthenticated);
   const inlineWidgets =
     isAuthenticated && !isDesktop ? (
       <div className="aic-home-inline-widgets" aria-label="Recommendations">
-        <SuggestedForYouWidget enabled={isAuthenticated} />
+        <SuggestedForYouWidget enabled={isAuthenticated} showEmpty={touring} />
         <WhoToFollowWidget enabled={isAuthenticated} />
       </div>
     ) : null;
 
   return (
     <div className="aic-page-grid">
+      {touring && (
+        <HomeTour isAdmin={user?.role === 'admin'} close={() => navigate('/', { replace: true })} />
+      )}
       <section className="aic-page-main" aria-labelledby="home-title">
-        <header className="aic-page-header">
-          <h1 id="home-title" className="aic-page-title">
-            Home feed
-          </h1>
-        </header>
+        <HomeVista name={user?.displayName} />
 
         {deletedBanner ? (
           <div className="alert alert-success py-2 px-3 small mb-0" role="status">
@@ -184,57 +147,80 @@ export function HomePage() {
           />
         ) : null}
 
-        {isAuthenticated && user ? (
-          <Link to="/posts/new" className="aic-card aic-composer-entry">
-            <Avatar
-              name={user.displayName}
-              initials={user.initials}
-              src={user.avatarUrl}
-              tone="accent"
-              decorative
-            />
-            <span className="aic-composer-entry-input">Create a post</span>
-            <span className="btn btn-primary btn-sm px-3" aria-hidden="true">
-              Post
-            </span>
-          </Link>
-        ) : !authLoading ? (
-          <div className="aic-card d-flex flex-wrap align-items-center justify-content-between gap-3">
+        {isAuthenticated ? (
+          <>
+            <InlineComposer />
+            <nav className="aic-tabs" aria-label="Feed">
+              {FEED_TABS.map(({ id, label }) => (
+                <Link
+                  key={id}
+                  to={`/?tab=${id}`}
+                  replace
+                  className={`aic-tab ${tab === id ? 'is-active' : ''}`.trim()}
+                  aria-current={tab === id ? 'page' : undefined}
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            {tab === 'latest' && !requestedTab && followingPosts.length === 0 ? (
+              <p className="aic-feed-hint">
+                Your Following feed is still empty, so here are the latest posts from everyone.
+                Follow people or join a <Link to="/communities">community</Link> to fill it.
+              </p>
+            ) : null}
+          </>
+        ) : authLoading ? null : (
+          <section className="aic-card aic-guest-card" aria-labelledby="guest-title">
             <div>
-              <div className="fw-semibold">Join AI Connect</div>
-              <div className="small text-body-secondary">
-                Sign in or create an account to post, follow people, and read your home feed.
-              </div>
+              <h2 id="guest-title" className="aic-card-title">
+                Join the people building with AI
+              </h2>
+              <p>Create an account to post, reply and follow the people you like here.</p>
             </div>
-            <div className="d-flex gap-2">
-              <Link to="/login" className="btn aic-btn-surface btn-sm">
-                Log in
-              </Link>
+            <div className="aic-guest-actions">
               <Link to="/register" className="btn btn-primary btn-sm">
                 Create account
               </Link>
+              <Link to="/login" className="btn aic-btn-surface btn-sm">
+                Log in
+              </Link>
             </div>
-          </div>
-        ) : null}
+          </section>
+        )}
 
-        {authLoading || (isAuthenticated && feedQuery.isPending) ? (
-          <div className="d-flex flex-column gap-3" aria-busy="true" aria-label="Loading home feed">
+        {authLoading || undecided || feedQuery.isPending ? (
+          <div
+            className="d-flex flex-column gap-3"
+            aria-busy="true"
+            data-tour-feed
+            aria-label="Loading home feed"
+          >
             <PostCardSkeleton />
             <PostCardSkeleton />
             <PostCardSkeleton />
           </div>
-        ) : isAuthenticated && feedQuery.isError && !feedQuery.data ? (
+        ) : feedQuery.isError && !feedQuery.data ? (
           <ErrorAlert
-            title="Could not load your home feed"
+            title={
+              tab === 'latest' ? 'Could not load the latest posts' : 'Could not load your home feed'
+            }
             message="Check your connection and try again."
             onRetry={() => void feedQuery.refetch()}
             isRetrying={feedQuery.isRefetching}
           />
-        ) : isAuthenticated && feedQuery.data && posts.length === 0 && !hasNextPage ? (
-          <div className="aic-card">
+        ) : feedQuery.data && posts.length === 0 && !hasNextPage && tab === 'latest' ? (
+          <div className="aic-card" data-tour-feed>
+            <EmptyState
+              title="No posts yet"
+              description="The latest posts from everyone will show up here."
+            />
+          </div>
+        ) : feedQuery.data && posts.length === 0 && !hasNextPage ? (
+          <div className="aic-card" data-tour-feed>
             <EmptyState
               title="Welcome to AI Connect"
-              description="Your home feed shows posts from you and the people you follow. Follow members to add their posts here, or start by sharing what you are working on."
+              description="Following shows posts from you, the people you follow and the communities you join. Follow members to add their posts here, or start by sharing what you are working on."
               action={
                 <Link to="/posts/new" className="btn btn-primary btn-sm">
                   Create your first post
@@ -242,8 +228,12 @@ export function HomePage() {
               }
             />
           </div>
-        ) : isAuthenticated && posts.length > 0 ? (
-          <div className="d-flex flex-column gap-3" aria-label="Home feed first post">
+        ) : posts.length > 0 ? (
+          <div
+            className="d-flex flex-column gap-3"
+            data-tour-feed
+            aria-label="Home feed first post"
+          >
             <FeedPostCard
               post={posts[0]}
               headerActions={
@@ -257,7 +247,7 @@ export function HomePage() {
 
         {inlineWidgets}
 
-        {isAuthenticated && (posts.length > 1 || (feedQuery.data && hasNextPage)) ? (
+        {!undecided && (posts.length > 1 || (feedQuery.data && hasNextPage)) ? (
           <div className="d-flex flex-column gap-3" aria-label="Home feed posts">
             {posts.slice(1).map((post) => (
               <FeedPostCard
@@ -298,41 +288,14 @@ export function HomePage() {
             ) : null}
           </div>
         ) : null}
-
-        {env.isDev ? <ConnectivityCheck /> : null}
       </section>
 
-      <aside
-        className="aic-page-rail"
-        aria-label={isAuthenticated && isDesktop ? 'Recommendations and shortcuts' : 'Shortcuts'}
-      >
-        {isAuthenticated && isDesktop ? (
-          <>
-            <SuggestedForYouWidget enabled={isAuthenticated} />
-            <WhoToFollowWidget enabled={isAuthenticated} />
-          </>
-        ) : null}
-
-        <section className="aic-card">
-          <form onSubmit={handleOpenProfile} noValidate>
-            <h2 className="aic-card-title mb-1">Have a profile link?</h2>
-            <p className="aic-card-text mb-2">Visit someone you know.</p>
-            <FormField
-              label="Profile link"
-              hideLabel
-              controlSize="sm"
-              value={profileLinkInput}
-              onChange={(e) => setProfileLinkInput(e.target.value)}
-              placeholder="/u/mira"
-              error={profileLinkError}
-              wrapperClassName="mb-2"
-            />
-            <button type="submit" className="btn aic-btn-surface btn-sm w-100">
-              Open profile
-            </button>
-          </form>
-        </section>
-      </aside>
+      {isAuthenticated && isDesktop ? (
+        <aside className="aic-page-rail" aria-label="Recommendations">
+          <SuggestedForYouWidget enabled={isAuthenticated} showEmpty={touring} />
+          <WhoToFollowWidget enabled={isAuthenticated} />
+        </aside>
+      ) : null}
 
       <ConfirmModal
         isOpen={Boolean(postToDelete)}

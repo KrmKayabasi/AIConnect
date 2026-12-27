@@ -1,8 +1,8 @@
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
 import { ApiError } from '@shared/api/client';
-import { formatDate } from '@shared/utils/date';
+import { formatTimestampUtc } from '@shared/utils/date';
 import type { CursorPage } from '@/types/api';
-import type { IssueReplyResponse, IssueStatus } from '@/types/issue';
+import type { IssueListStatus, IssueReplyResponse } from '@/types/issue';
 
 export function issuePath(issueId: string): string {
   return `/issues/${encodeURIComponent(issueId)}`;
@@ -12,43 +12,25 @@ export function issueEditPath(issueId: string): string {
   return `/issues/${encodeURIComponent(issueId)}/edit`;
 }
 
+/** The issues list opens on the open issues, so only another choice goes in the URL. */
 export function issueListFilterPath(filters: {
   tagId?: string | null;
-  status?: IssueStatus | null;
+  status?: IssueListStatus;
 }): string {
   const params = new URLSearchParams();
   if (filters.tagId) {
     params.set('tag', filters.tagId);
   }
-  if (filters.status) {
+  if (filters.status && filters.status !== 'open') {
     params.set('status', filters.status);
   }
   const qs = params.toString();
   return qs ? `/issues?${qs}` : '/issues';
 }
 
-export function authorProfilePath(username: string): string {
-  return `/u/${encodeURIComponent(username)}`;
-}
-
-/** Flatten and deduplicate paginated items across cursor pages by ID. */
-export function dedupeById<T extends { id: string }>(
-  data: InfiniteData<CursorPage<T>> | undefined,
-): T[] {
-  if (!data) {
-    return [];
-  }
-  const seen = new Set<string>();
-  const unique: T[] = [];
-  for (const page of data.pages) {
-    for (const item of page.items) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        unique.push(item);
-      }
-    }
-  }
-  return unique;
+/** Reads `?status=`; no value or an unknown one means open. */
+export function readIssueListStatus(value: string | null): IssueListStatus {
+  return value === 'closed' || value === 'all' ? value : 'open';
 }
 
 /** Check whether `itemId` still exists in an infinite-query cache (e.g. anonymized `[deleted]`). */
@@ -64,28 +46,8 @@ export function hasItemInInfiniteCache<T extends { id: string }>(
   return data.pages.some((page) => page.items.some((item) => item.id === itemId));
 }
 
-export function formatIssueDate(isoDate: string): string {
-  return formatDate(isoDate);
-}
-
-export function formatIssueTimestamp(isoDate: string): string {
-  const parsed = new Date(isoDate);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoDate;
-  }
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  }).format(parsed);
-}
-
 export function formatIssueEditedTooltip(editedAt: string | null | undefined): string | undefined {
-  return editedAt ? `Edited ${formatIssueTimestamp(editedAt)}` : undefined;
+  return editedAt ? `Edited ${formatTimestampUtc(editedAt)}` : undefined;
 }
 
 export function formatCountLabel(count: number, singular: string, plural: string): string {

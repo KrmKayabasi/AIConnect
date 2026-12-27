@@ -1,0 +1,259 @@
+.aic-media-strip {
+  gap: 0.95rem;
+  padding: 0.4rem;
+}
+.aic-tile[data-photo='true'],
+.develop-image {
+  background: #fff;
+  border: 5px solid white;
+  border-bottom-width: 1.33rem;
+  box-shadow:
+    0 1px 3px #14234322,
+    0 7px 20px #12235821;
+  border-radius: 0.35rem;
+  animation: develop 0.56s ease-out both;
+  transition:
+    rotate 0.32s var(--spring),
+    scale 0.3s;
+  rotate: -2deg;
+  &:nth-child(even) {
+    rotate: 2deg;
+  }
+  &:is(:focus-within, :hover) {
+    rotate: 0deg;
+    scale: 1.035;
+    z-index: 1;
+  }
+  > img {
+    object-fit: contain;
+    filter: grayscale(var(--tone, 0%));
+    transition: filter 0.35s;
+    animation: expose-photo 0.75s;
+  }
+}
+.aic-tile[data-photo='true']:has(.tile-step) {
+  overflow: visible;
+  border-bottom-width: 2rem;
+}
+.aic-tile[draggable='true'] {
+  cursor: grab;
+  &:active {
+    cursor: grabbing;
+  }
+}
+.tile-step {
+  position: absolute;
+  top: 100%;
+  height: 2rem;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #444f72;
+  font-size: 0.78rem;
+  button {
+    height: 100%;
+    background: none;
+    color: #354aec;
+    border: 0;
+    min-width: 2rem;
+    font-size: 1.13rem;
+    &:disabled {
+      opacity: 0.32;
+    }
+  }
+}
+.develop-image {
+  height: 4rem;
+  width: 4.4rem;
+  object-fit: cover;
+  border-bottom-width: 0.7rem;
+  margin: 0.3rem;
+}
+@keyframes develop {
+  from {
+    opacity: 0;
+    transform: translateY(-16px);
+    clip-path: inset(0 0 95% 0);
+  }
+  to {
+    clip-path: inset(-35px);
+  }
+}
+@keyframes expose-photo {
+  from {
+    opacity: 0.25;
+    filter: grayscale(1) brightness(1.65);
+  }
+}
+.ab-trigger {
+  position: absolute;
+  top: 0.85rem;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 4;
+  background: #ffffff1c;
+  color: white;
+  border: 1px solid #ffffff42;
+  border-radius: 3rem;
+  font-size: 0.92rem;
+  padding: 0.43rem 1rem;
+  &[aria-pressed='true'] {
+    background: #3f4ff6;
+  }
+}
+.ab-view {
+  padding: 4.7rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 75rem);
+  height: 100%;
+  gap: 1rem;
+  align-items: center;
+  color: white;
+  p {
+    font-size: 0.86rem;
+    color: #d0d4ea;
+    text-align: center;
+  }
+}
+// The image viewer is dark in both themes.
+.ab-controls .aic-select select {
+  background-color: #242539;
+  border-color: #757891;
+  color: white;
+}
+.ab-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  label {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    font-size: 0.82rem;
+  }
+  input {
+    accent-color: #acb7ff;
+  }
+  output {
+    min-width: 3em;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.ab-window {
+  position: relative;
+  isolation: isolate;
+  touch-action: none;
+  width: 100%;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: #111327;
+  .ab-a,
+  .ab-b {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    background: #111327;
+  }
+  .ab-a {
+    clip-path: inset(0 calc(100% - var(--split)) 0 0);
+  }
+  img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    transform-origin: var(--origin);
+    scale: var(--zoom);
+    transition: scale 0.26s ease;
+  }
+  input {
+    position: absolute;
+    top: 50%;
+    translate: 0 -50%;
+    width: 100%;
+    height: 3.25rem;
+    opacity: 0;
+    cursor: ew-resize;
+  }
+  &:has(input:focus-visible) .ab-handle {
+    outline: 3px solid #8397ff;
+  }
+}
+.ab-handle {
+  position: absolute;
+  top: 50%;
+  left: var(--split);
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  background: white;
+  color: #212a59;
+  box-shadow: 0 3px 20px #0005;
+  border-radius: 50%;
+  width: 2.8rem;
+  height: 2.8rem;
+  pointer-events: none;
+  font-weight: 750;
+  font-size: 1.4rem;
+  &:before,
+  &:after {
+    content: '';
+    position: absolute;
+    bottom: 99%;
+    width: 2px;
+    height: 100vh;
+    background: white;
+    box-shadow: 0 0 6px #1718347a;
+  }
+  &:after {
+    bottom: auto;
+    top: 99%;
+  }
+}
+@media (max-width: 540px) {
+  .ab-controls label:nth-child(2) {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .ab-view {
+    padding-inline: 0.35rem;
+  }
+  .ab-trigger {
+    font-size: 0.82rem;
+    padding-inline: 0.6rem;
+  }
+}
+.diff-token {
+  display: inline-block;
+  vertical-align: baseline;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.diff-fade {
+  pointer-events: none;
+  color: var(--aic-critical);
+  font-size: 0.95rem;
+  position: fixed;
+  z-index: 1100;
+  text-decoration: line-through;
+}
+.aic-ai-suggestion-card {
+  animation: paper-feed 0.38s ease-out;
+  transform-origin: top;
+}
+@keyframes paper-feed {
+  from {
+    opacity: 0.12;
+    transform: scaleY(0.58) translateY(-12px);
+  }
+}

@@ -9,6 +9,7 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.account.schemas import PublicUser
+from app.modules.issue.schemas import IssueStatus
 
 # What applying one content event did to the index.
 IndexOutcome = Literal["indexed", "removed", "ignored"]
@@ -55,7 +56,8 @@ class SearchHit(BaseModel):
 
     `title_or_excerpt` is the title of an article or issue, the name of a community, the
     display name of a user, or the start of a post. `author` is set for posts, articles and
-    issues. `username` is set for user hits only, to open `/u/:username`.
+    issues. `username` is set for user hits only, to open `/u/:username`, and
+    `status` for issue hits only.
     """
 
     type: SearchType
@@ -63,5 +65,6 @@ class SearchHit(BaseModel):
     title_or_excerpt: str
     author: PublicUser | None = None
     username: str | None = None
+    status: IssueStatus | None = None
     created_at: datetime
     highlights: list[Highlight]

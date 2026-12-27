@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { EmptyState, ErrorAlert, LoadingSpinner } from '@/components/ui';
+import { EmptyState, ErrorAlert, LoadMore } from '@/components/ui';
+import { flattenPages } from '@shared/utils/pages';
 import { useUserPosts } from '../hooks/feedQueries';
-import { flattenPages } from '../utils/cacheHelpers';
 import { FeedPostCard } from './FeedPostCard';
 
 export interface UserPostListProps {
@@ -27,13 +27,6 @@ export function PostCardSkeleton() {
 /** A member's posts, newest first, with cursor "Load more" (FR-05, FR-12). */
 export function UserPostList({ userId, username, isOwn }: UserPostListProps) {
   const query = useUserPosts(userId);
-  // Read before the state checks below narrow `query`.
-  const {
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isFetchNextPageError: nextPageFailed,
-  } = query;
 
   if (query.isPending) {
     return (
@@ -65,7 +58,7 @@ export function UserPostList({ userId, username, isOwn }: UserPostListProps) {
           description={
             isOwn
               ? 'Share what you are building or learning. Your posts will show up here.'
-              : `u/${username} has not posted anything yet.`
+              : `@${username} has not posted anything yet.`
           }
           action={
             isOwn ? (
@@ -85,31 +78,7 @@ export function UserPostList({ userId, username, isOwn }: UserPostListProps) {
         <FeedPostCard key={post.id} post={post} />
       ))}
 
-      {nextPageFailed ? (
-        <ErrorAlert
-          message="More posts did not load."
-          onRetry={() => void fetchNextPage()}
-          isRetrying={isFetchingNextPage}
-        />
-      ) : null}
-
-      {hasNextPage ? (
-        <div className="d-flex justify-content-center">
-          <button
-            type="button"
-            className="btn aic-btn-surface"
-            onClick={() => void fetchNextPage()}
-            disabled={isFetchingNextPage}
-            aria-busy={isFetchingNextPage || undefined}
-          >
-            {isFetchingNextPage ? (
-              <LoadingSpinner size="sm" variant="inherit" label="Loading…" showLabel inline />
-            ) : (
-              'Load more posts'
-            )}
-          </button>
-        </div>
-      ) : null}
+      <LoadMore query={query} errorMessage="More posts did not load." label="Load more posts" />
     </div>
   );
 }

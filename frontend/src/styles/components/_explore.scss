@@ -1,0 +1,430 @@
+// =============================================================================
+// Explore. Source: Paper > AIConnect > "Explore — yeni yorum".
+// Sits on top of `.aic-home` (white canvas, hairlines, rail type). `.aic-cover` is in
+// `_article.scss`.
+// =============================================================================
+
+// ------------------------------------------------------------------- head and interests
+
+.aic-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2.375rem;
+  padding: 0 0.875rem;
+  border: 0;
+  border-radius: var(--aic-radius-pill);
+  background-color: var(--aic-wash);
+  color: var(--aic-text);
+  font-size: var(--aic-text-post);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 120ms ease-out;
+  @include aic-focus-ring;
+
+  &:hover:not(:disabled) {
+    background-color: var(--aic-line);
+  }
+
+  &:is([aria-pressed='true'], [aria-selected='true'], [aria-current='page']),
+  &:is([aria-pressed='true'], [aria-selected='true'], [aria-current='page']):hover:not(:disabled) {
+    background-color: var(--aic-text);
+    color: var(--aic-bg);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+.aic-chip-tag {
+  max-width: 100%;
+  background-color: var(--aic-accent-soft);
+  color: var(--aic-accent-on-soft);
+  font-weight: 600;
+
+  &:hover:not(:disabled) {
+    background-color: var(--aic-accent-soft-strong);
+  }
+
+  svg {
+    flex: none;
+  }
+}
+
+.aic-chip-tag-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aic-explore-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.875rem 0.5rem;
+  align-items: center;
+  padding-bottom: 1.5rem;
+
+  @include media-breakpoint-up(md) {
+    grid-template-columns: fit-content(calc(100% - 9rem)) 1fr;
+    row-gap: 1.25rem;
+    align-items: start;
+    padding-bottom: 2.25rem;
+  }
+}
+
+.aic-explore-heading {
+  margin: 0;
+  outline: 0;
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+
+  @include media-breakpoint-up(md) {
+    grid-column: 1 / -1;
+    font-size: 2rem;
+  }
+}
+
+.aic-explore-chips {
+  display: flex;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  gap: 0.5rem;
+  // Scrolls sideways to the screen's edge on phones; room for the focus ring.
+  margin: -0.25rem -0.75rem;
+  padding: 0.25rem 0.75rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  @include media-breakpoint-up(md) {
+    flex-wrap: wrap;
+    grid-column: 1;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+}
+
+.aic-explore-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2.375rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--aic-radius-pill);
+  background: none;
+  color: var(--aic-accent-text);
+  font-size: var(--aic-text-post);
+  font-weight: 500;
+  white-space: nowrap;
+  @include aic-focus-ring;
+
+  &:hover {
+    background-color: var(--aic-wash);
+  }
+
+  @include media-breakpoint-up(md) {
+    grid-row: 2;
+    justify-self: start;
+  }
+}
+
+.aic-interest-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin-bottom: 2.25rem;
+  padding: 1.25rem;
+  border-radius: var(--aic-radius-xl);
+  background-color: var(--aic-accent-soft);
+
+  @include media-breakpoint-up(md) {
+    padding: 1.75rem;
+  }
+
+  .aic-chip:not([aria-pressed='true']) {
+    background-color: var(--aic-bg);
+  }
+
+  // On the dark tint a page-coloured chip reads as a hole, so it sits above it.
+  [data-bs-theme='dark'] & .aic-chip:not([aria-pressed='true']) {
+    background-color: var(--aic-wash);
+  }
+}
+
+.aic-interest-picker-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+
+  @include media-breakpoint-up(md) {
+    font-size: 1.375rem;
+  }
+}
+
+.aic-interest-picker-text {
+  margin: 0;
+  color: var(--aic-text-2);
+}
+
+.aic-interest-picker-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 2.375rem;
+}
+
+.aic-interest-picker-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-post);
+}
+
+// ------------------------------------------------------------------- suggestions
+
+.aic-explore {
+  // With the whole list of people open, the rail is taller than the window: let it scroll.
+  .aic-page-rail:not(:has(button.aic-rec-widget-more)) {
+    position: static;
+  }
+
+  .aic-home-inline-widgets {
+    margin-bottom: 0.75rem;
+  }
+
+  .aic-explore-section .aic-rec-widget-header {
+    margin-bottom: 1rem !important;
+  }
+
+  @include media-breakpoint-up(md) {
+    .aic-page-main .aic-card-title {
+      font-size: 1.25rem;
+    }
+  }
+}
+
+.aic-explore-section {
+  padding-bottom: 2rem;
+
+  @include media-breakpoint-up(md) {
+    padding-bottom: 2.75rem;
+  }
+
+  // "Load more" draws the line under the last row.
+  &:has(+ .aic-home-more) {
+    padding-bottom: 0;
+  }
+}
+
+.aic-explore .aic-home-more {
+  border-top: 1px solid var(--aic-line);
+}
+
+.aic-explore-leads {
+  display: grid;
+  gap: 2rem 1.5rem;
+  padding-bottom: 2.25rem;
+
+  @include media-breakpoint-up(sm) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @include media-breakpoint-up(md) {
+    column-gap: 2rem;
+    padding: 2rem 0 3rem;
+    border-top: 1px solid var(--aic-line);
+  }
+}
+
+.aic-explore-lead {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+
+  // A single article: its cover keeps the size it has in a pair, the text goes beside it.
+  &:only-child:has(> .aic-explore-lead-cover) {
+    @include media-breakpoint-up(sm) {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      grid-template-rows: auto auto auto 1fr;
+      column-gap: inherit;
+
+      > * {
+        grid-column: 2;
+      }
+
+      > .aic-explore-lead-cover {
+        grid-row: 1 / -1;
+        grid-column: 1;
+        align-self: start;
+      }
+    }
+  }
+
+  &:only-child:not(:has(> .aic-explore-lead-cover)) {
+    grid-column: 1 / -1;
+  }
+}
+
+.aic-explore-lead-cover {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+
+.aic-explore-lead-reason {
+  .aic-row-tag {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+    &:hover {
+      text-decoration-thickness: 2px;
+    }
+  }
+
+  margin: 0;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-post);
+  font-weight: 500;
+}
+
+.aic-explore-lead-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.32;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+
+  @include media-breakpoint-up(md) {
+    font-size: 1.375rem;
+  }
+}
+
+.aic-explore-lead-text {
+  display: -webkit-box;
+  max-width: 46rem;
+  margin: 0;
+  overflow: hidden;
+  color: var(--aic-text-2);
+  font-size: 1rem;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.aic-explore-lead-foot {
+  display: flex;
+  align-self: start;
+  padding-top: 0.25rem;
+  gap: 0.625rem;
+  align-items: center;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-post);
+}
+
+// Keeps the authors of a pair on one line, whatever the length of the titles.
+.aic-explore-lead-cover ~ .aic-explore-lead-foot {
+  margin-top: auto;
+}
+
+.aic-explore-author {
+  display: inline-flex;
+  gap: 0.625rem;
+  align-items: center;
+  min-width: 0;
+  color: var(--aic-text);
+  font-weight: 600;
+}
+
+.aic-explore-cover {
+  align-self: flex-start;
+  width: 4.5rem;
+  height: 4.5rem;
+
+  @include media-breakpoint-up(md) {
+    width: 10rem;
+    height: 6.5rem;
+    margin-left: 0.5rem;
+  }
+}
+
+.aic-explore-none {
+  margin: 0;
+  padding: 1.125rem 0 0;
+  border-top: 1px solid var(--aic-line);
+  color: var(--aic-muted);
+}
+
+// ------------------------------------------------------------------- communities
+
+.aic-new-communities {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: flex;
+    position: relative;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1rem 0;
+    border-top: 1px solid var(--aic-line);
+  }
+}
+
+.aic-new-community-name {
+  color: var(--aic-text);
+  font-weight: 600;
+  text-decoration: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--aic-radius-md);
+  }
+
+  &:focus-visible {
+    outline: 0;
+
+    &::after {
+      box-shadow: var(--aic-focus-ring);
+    }
+  }
+
+  li:hover > & {
+    text-decoration: underline;
+  }
+}
+
+.aic-new-community-text {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-post);
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.aic-new-community-count {
+  color: var(--aic-muted);
+  font-size: var(--aic-text-small);
+}

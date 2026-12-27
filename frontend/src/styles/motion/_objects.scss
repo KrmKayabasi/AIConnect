@@ -1,0 +1,168 @@
+// Small illuminated objects in each directory, built from CSS solids.
+.sculpture,
+.home-art {
+  transition: transform 0.36s ease-out;
+  &:hover {
+    transition-duration: 0.14s;
+  }
+}
+.sculpture {
+  flex: none;
+  position: relative;
+  width: 1em;
+  height: 1em;
+  font-size: 4rem;
+  perspective: 12rem;
+  filter: drop-shadow(0 0.09em 0.08em #263ab830);
+  i {
+    position: absolute;
+    display: block;
+    transition: transform 0.5s var(--spring);
+  }
+  @media (max-width: 575.98px) {
+    font-size: 2.75rem;
+  }
+}
+.sculpture-pages {
+  i {
+    inset: 0.09em 0.18em 0.08em 0.15em;
+    border-radius: 0.11em;
+    transform: rotateY(-24deg) rotateZ(-10deg);
+    background: linear-gradient(140deg, #fff, #d7e4ff);
+    box-shadow:
+      inset 0 1px 2px #fff,
+      0 0.04em 0.02em #7a8ee064;
+    &:first-child {
+      background: linear-gradient(145deg, #869fff, #2a3fe5);
+      transform: translate(0.13em, 0.03em) rotateZ(13deg);
+    }
+    &:nth-child(2) {
+      transform: translateX(0.07em) rotate(3deg);
+      background: #b6c7ff;
+    }
+    &:last-child::before {
+      content: '';
+      position: absolute;
+      inset: 20% 16% 55%;
+      border-radius: 0.045em;
+      background: linear-gradient(120deg, #7189ff, #2a3fe5);
+    }
+    &:last-child::after {
+      content: '';
+      position: absolute;
+      inset: 56% 16% auto;
+      height: 0.043em;
+      background: #8794ff;
+      box-shadow: 0 0.1em #a5b5f4;
+    }
+  }
+}
+.section-mast:hover .sculpture-pages i:last-child {
+  transform: translate(-0.06em, -0.09em) rotateY(-36deg) rotate(-17deg);
+}
+.sculpture-question {
+  i {
+    inset: 0.16em 0.14em 0.21em 0.04em;
+    background: linear-gradient(145deg, #849fff, #2a3fe5 64%, #1b2aae);
+    border-radius: 0.21em;
+    box-shadow:
+      inset 0.01em 0.02em 0.04em #fff8,
+      0 0.05em #2331a6;
+    transform: rotateY(18deg) rotateZ(-8deg);
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: -0.135em;
+      left: 22%;
+      width: 0.2em;
+      height: 0.17em;
+      background: #3047e6;
+      clip-path: polygon(0 0, 100% 0, 0 100%);
+    }
+    &:first-child {
+      transform: translate(0.13em, 0.06em) rotate(12deg);
+      background: #a2b4ff;
+      box-shadow: 0 0.04em #6c83ec;
+    }
+    &:last-child {
+      inset: 0.13em 0.17em 0.18em 0.1em;
+      background: none;
+      box-shadow: none;
+      display: grid;
+      place-items: center;
+      &::before {
+        content: '?';
+        color: white;
+        font-weight: 750;
+        font-size: 0.48em;
+      }
+      &::after {
+        display: none;
+      }
+    }
+  }
+}
+.section-mast:hover .sculpture-question i:last-child {
+  transform: translateY(-0.12em) rotate(10deg);
+}
+.sculpture-people {
+  i {
+    width: 0.47em;
+    height: 0.36em;
+    bottom: 0.25em;
+    left: 0;
+    border-radius: 0.3em 0.3em 0.12em 0.12em;
+    background: linear-gradient(145deg, #dde7ff, #7487fd);
+    box-shadow:
+      inset 1px 2px 3px #fff6,
+      inset -2px -3px 4px #17299633;
+    &::before {
+      content: '';
+      position: absolute;
+      top: -0.33em;
+      left: 15%;
+      width: 70%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: radial-gradient(circle at 34% 23%, white, #bfcfff 23%, #8198ed 69%, #5473da);
+    }
+    &:nth-child(2) {
+      left: auto;
+      right: 0;
+    }
+    &:last-child {
+      left: 26%;
+      bottom: 0.11em;
+      transform: scale(1.16);
+      background: linear-gradient(140deg, #7692ff, #2a3fe5);
+      &::before {
+        background: radial-gradient(circle at 34% 23%, #c5d9ff, #6e87ff 22%, #2a3fe5 62%, #1b2aae);
+      }
+    }
+  }
+}
+.section-mast:hover .sculpture-people i:last-child {
+  transform: translateY(-0.11em) scale(1.19);
+}
+.sculpture-compass,
+.sculpture-compass {
+  i:nth-child(2) {
+    inset: 18% 42%;
+    background: linear-gradient(white 50%, #ff958d 50%);
+    clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+    transform: rotate(37deg);
+  }
+  i:last-child {
+    inset: 45%;
+    background: #2034b8;
+    border-radius: 50%;
+  }
+}
+.section-mast:hover .sculpture-compass i:nth-child(2) {
+  transform: rotate(118deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-mast .sculpture {
+    perspective: none;
+  }
+}

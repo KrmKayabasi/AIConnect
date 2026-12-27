@@ -263,6 +263,14 @@ def test_sixth_attempt_in_window_is_rate_limited(client, user_id):
     assert 0 < retry_after <= get_settings().LOGIN_RATE_LIMIT_WINDOW_SECONDS
 
 
+def test_successful_sign_ins_do_not_use_up_attempts(client, user_id):
+    for _ in range(8):
+        assert sign_in(client).status_code == 200
+    for _ in range(4):
+        assert sign_in(client, password="WrongPassword123").status_code == 401
+    assert sign_in(client).status_code == 200  # fifth attempt, only four failures counted
+
+
 def test_identifier_limit_ignores_case_and_ip_limit_spans_identifiers(client, user_id):
     for identifier in ("alperen_kara", "ALPEREN_KARA", "Alperen_KARA", "alperen_kara", USERNAME):
         sign_in(client, identifier=identifier, password="WrongPassword123")
@@ -341,3 +349,17 @@ def test_rate_limit_keys_do_not_store_identifiers_in_plain_text(client, redis_st
     keys = redis_store.keys("rate:*")
     assert len(keys) == 2
     assert all("alperen" not in key and "testclient" not in key for key in keys)
+
+
+# --- Public platform figures ---------------------------------------------------------------
+
+
+def test_platform_stats_are_public_and_count_real_rows(client, user_id):
+    response = client.get(f"{BASE}/auth/stats")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["members"] >= 1
+    assert body["communities"] >= 0
+
+    register(client, "stats_newcomer")
+    assert client.get(f"{BASE}/auth/stats").json()["members"] == body["members"] + 1

@@ -31,6 +31,7 @@ from app.core.errors import (
 from app.core.outbox import record_event
 from app.core.pagination import CursorPage, Page, decode_cursor, encode_cursor, iterate_by_id
 from app.modules.account.schemas import UserResponse
+from app.modules.post import MediaNotUsable, community_cover_urls, set_community_cover
 from app.modules.post import service as post_service
 
 from . import repository, schemas
@@ -171,11 +172,24 @@ def handle_user_deletion(db: Session, user_id: uuid.UUID) -> None:
     db.flush()
 
 
+def count_approved(db: Session) -> int:
+    """Number of approved communities (public sign-in page figures)."""
+    with _reading():
+        return repository.count_approved(db)
+
+
 def is_available(db: Session, community_id: uuid.UUID) -> bool:
     """True for approved communities; pending, rejected, archived and missing are not."""
     with _reading():
         community = repository.get_community(db, community_id)
     return community is not None and community.status == CommunityStatus.APPROVED
+
+
+def approved_names(db: Session, community_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """Names of the approved communities among `community_ids` (post cards)."""
+    with _reading():
+        communities = repository.approved_by_ids(db, list(dict.fromkeys(community_ids)))
+    return {community.id: community.name for community in communities}
 
 
 # --- Search documents (WBS-9.1) ----------------------------------------------------------
@@ -334,12 +348,14 @@ def _community_responses(
     with _reading():
         counts = repository.member_counts(db, ids)
         roles = repository.roles_of(db, ids, viewer_id)
+        covers = community_cover_urls(db, ids)
     return [
         schemas.CommunityResponse(
             id=community.id,
             name=community.name,
             slug=community.slug,
             description=community.description,
+            cover_image_url=covers.get(community.id),
             status=community.status.value,
             member_count=counts.get(community.id, 0),
             joined_by_me=community.id in roles,
@@ -552,6 +568,7 @@ def update_community(
     data: schemas.CommunityUpdate,
 ) -> schemas.CommunityResponse:
     """A community admin of this community or a platform administrator edits it (FR-49)."""
+    unused_keys: list[str] = []
     with _transaction(db):
         community = _approved_community(db, community_id, lock=True)
         if user.role != "admin":
@@ -559,6 +576,13 @@ def update_community(
         rename = "name" in data.model_fields_set and data.name != community.name
         if rename and repository.name_taken(db, data.name, exclude_id=community.id):
             raise _name_conflict()
+        if "cover_media_id" in data.model_fields_set:
+            try:
+                unused_keys = set_community_cover(
+                    db, owner_id=user.id, community_id=community.id, media_id=data.cover_media_id
+                )
+            except MediaNotUsable as exc:
+                raise validation_error("cover_media_id", str(exc)) from None
 
         def write(slug: str | None) -> None:
             # A rolled-back savepoint expires the row, so every change is applied again.
@@ -582,6 +606,7 @@ def update_community(
             entity_id=community.id,
         )
         db.commit()
+    post_service.delete_media_objects(unused_keys, context=f"editing community {community_id}")
     return _community_response(db, community, user.id)
 
 
@@ -608,6 +633,7 @@ def archive_community(
                 entity_id=community.id,
             )
             db.flush()
+            post_service.schedule_community_feed_refresh(db, community.id)
         elif community.status != CommunityStatus.ARCHIVED:
             raise ConflictError("Only an approved community can be archived.")
         db.commit()
@@ -630,6 +656,8 @@ def join_community(
         if membership is None:  # pragma: no cover - the insert or the conflict row exists
             raise ServiceUnavailableError(_UNAVAILABLE)
         result = _membership_response(membership)
+        if created:
+            post_service.schedule_feed_refresh(db, [user.id])
         db.commit()
     return result, created
 
@@ -650,6 +678,7 @@ def leave_community(db: Session, *, user: UserResponse, community_id: uuid.UUID)
                     "The last community admin cannot leave. Promote another member first."
                 )
             repository.delete_membership(db, community.id, user.id)
+            post_service.schedule_feed_refresh(db, [user.id])
         db.commit()
 
 
@@ -724,6 +753,7 @@ def remove_member(
         if membership.role == CommunityRole.ADMIN:
             raise ConflictError("Demote a community admin before removing them.")
         repository.delete_membership(db, community.id, member_id)
+        post_service.schedule_feed_refresh(db, [member_id])
         db.commit()
 
 
@@ -744,6 +774,7 @@ def delete_community(db: Session, *, user: UserResponse, community_id: uuid.UUID
             CommunityStatus.ARCHIVED,
         }
         deleted_id = community.id
+        post_service.schedule_community_feed_refresh(db, deleted_id)
         repository.delete_community(db, deleted_id)
         if should_emit_delete:
             record_event(

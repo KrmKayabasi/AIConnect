@@ -3,13 +3,15 @@
 
 export type MediaKind = 'image' | 'video';
 
-/** Uploaded object. `url` is a short-lived presigned link (MEDIA_URL_TTL_SECONDS). */
+/** Uploaded object. The URLs are short-lived presigned links (MEDIA_URL_TTL_SECONDS). */
 export interface MediaResponse {
   id: string;
   kind: MediaKind;
   content_type: string;
   size_bytes: number;
   url: string;
+  /** Smaller copy for cards and lists; null when `url` is already small, and for videos. */
+  preview_url?: string | null;
 }
 
 /** Public identity plus whether the viewer follows this user. Never includes e-mail. */
@@ -21,6 +23,12 @@ export interface UserSummary {
   followed_by_me: boolean;
 }
 
+/** The community a post belongs to, as its card names it. */
+export interface PostCommunity {
+  id: string;
+  name: string;
+}
+
 export interface PostResponse {
   id: string;
   author: UserSummary;
@@ -29,6 +37,7 @@ export interface PostResponse {
   created_at: string;
   edited_at: string | null;
   community_id: string | null;
+  community: PostCommunity | null;
   ai_assisted: boolean;
   like_count: number;
   comment_count: number;

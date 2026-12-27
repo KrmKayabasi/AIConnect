@@ -1,11 +1,11 @@
 """Redis home-feed key cache and after-commit invalidation hooks (TC-05, WBS-5.4b).
 
 Under `feed:v1:{user_id}:{gen}`, caches the newest `FEED_CACHE_SIZE` `(created_at, id)` post keys
-of a user's home feed with a TTL of `FEED_CACHE_TTL_SECONDS`. Invalidation increments the generation
-counter at `feed:v1:gen:{user_id}`, guaranteeing that concurrent cache fills write to obsolete
-generation keys rather than storing a stale window (race condition prevention). Hydration (like
-counts, comment counts, `liked_by_me`, `followed_by_me`, and presigned media URLs) always happens
-in `service.list_feed` / `_hydrate_posts` and is never cached.
+of a user's Following feed with a TTL of `FEED_CACHE_TTL_SECONDS`. Invalidation increments the
+generation counter at `feed:v1:gen:{user_id}`, guaranteeing that concurrent cache fills write to
+obsolete generation keys rather than storing a stale window (race condition prevention). Hydration
+(like counts, comment counts, `liked_by_me`, `followed_by_me`, and presigned media URLs) always
+happens in `service.list_feed` / `_hydrate_posts` and is never cached.
 """
 
 from __future__ import annotations

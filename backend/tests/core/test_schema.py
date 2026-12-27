@@ -41,6 +41,7 @@ ERD_TABLE_OWNERS: dict[str, str] = {
     "ai_requests": "ai_assistant",
     "ai_request_media": "ai_assistant",
     "ai_suggestions": "ai_assistant",
+    "saved_items": "saved",
 }
 
 # Shared infrastructure tables residing in app.core rather than a single feature module.
@@ -74,7 +75,7 @@ def _erd_mappers() -> list[Mapper]:
 
 
 def test_metadata_contains_exactly_the_erd_tables(erd_tables: list[Table]) -> None:
-    assert len(ERD_TABLE_OWNERS) == 22
+    assert len(ERD_TABLE_OWNERS) == 23
     assert set(Base.metadata.tables) == set(ERD_TABLE_OWNERS) | set(CORE_TABLE_MODULES)
 
 

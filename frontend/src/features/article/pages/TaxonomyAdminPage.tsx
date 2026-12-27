@@ -1,6 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ConfirmModal, EmptyState, ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
+import {
+  ConfirmModal,
+  EditIcon,
+  EmptyState,
+  ErrorAlert,
+  FormField,
+  LoadingSpinner,
+  PlusIcon,
+  TrashIcon,
+} from '@/components/ui';
 import { TAG_NAME_MAX_LENGTH, TOPIC_NAME_MAX_LENGTH } from '@/config/articles';
 import { ApiError } from '@shared/api/client';
 import { focusFirstInvalidField } from '@shared/utils/navigation';
@@ -209,17 +218,83 @@ function TaxonomyPanel({
 
   const activeRenameId = formMode.kind === 'rename' ? formMode.item.id : null;
 
+  const form =
+    formMode.kind !== 'closed' ? (
+      <form
+        ref={formRef}
+        className="aic-taxonomy-form"
+        onSubmit={handleSubmit}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && !submitting) {
+            closeForm();
+          }
+        }}
+        aria-label={
+          formMode.kind === 'create' ? `New ${kind}` : `Rename ${kind} ${formMode.item.name}`
+        }
+        noValidate
+      >
+        <FormField
+          id={inputId}
+          name="name"
+          label={`${singularLabel} name`}
+          type="text"
+          maxLength={maxLength}
+          value={nameInput}
+          onChange={(event) => {
+            setNameInput(event.target.value);
+            if (fieldError) {
+              setFieldError(null);
+            }
+          }}
+          hint={`1–${maxLength} characters.`}
+          error={fieldError}
+          disabled={submitting}
+          wrapperClassName="aic-taxonomy-field"
+          required
+        />
+        <div className="aic-taxonomy-form-actions">
+          <button
+            type="submit"
+            className="btn btn-primary btn-sm"
+            disabled={submitting}
+            aria-busy={submitting || undefined}
+          >
+            {submitting ? (
+              <LoadingSpinner size="sm" variant="inherit" label="Saving…" showLabel inline />
+            ) : formMode.kind === 'create' ? (
+              `Create ${kind}`
+            ) : (
+              'Save'
+            )}
+          </button>
+          <button
+            type="button"
+            className="btn btn-quiet btn-sm"
+            onClick={closeForm}
+            disabled={submitting}
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    ) : null;
+
   return (
-    <section className="aic-card aic-taxonomy-panel" aria-label={heading}>
+    <section className="aic-taxonomy-panel" aria-label={heading}>
       <div className="aic-taxonomy-panel-head">
-        <h2 className="aic-card-title mb-0">{heading}</h2>
+        <h2 className="aic-taxonomy-title">
+          {heading}
+          {isPending || isError ? null : <span>{items.length}</span>}
+        </h2>
         <button
           type="button"
-          className="btn aic-btn-surface btn-sm"
+          className="btn aic-btn-surface btn-sm aic-taxonomy-new"
           onClick={openCreate}
           disabled={submitting}
         >
-          + New {kind}
+          <PlusIcon />
+          New {kind}
         </button>
       </div>
 
@@ -229,161 +304,96 @@ function TaxonomyPanel({
 
       {generalError ? (
         <ErrorAlert
-          className="mt-3 mb-0"
+          className="mb-3"
           message={generalError}
           onDismiss={() => setGeneralError(null)}
         />
       ) : null}
 
       {refusal ? (
-        <div className="aic-taxonomy-refusal mt-3" role="alert">
-          <div className="d-flex flex-column gap-1">
-            <strong className="aic-taxonomy-refusal-title">
-              Cannot delete &ldquo;{refusal.itemName}&rdquo;
-            </strong>
-            <p className="mb-0 small">{refusal.message}</p>
-            <p className="mb-0 small text-body-secondary">
-              No {pluralLabel} or assignments were removed.
-            </p>
-          </div>
-          <div className="mt-2">
-            <button
-              type="button"
-              className="btn aic-btn-surface btn-sm"
-              onClick={() => setRefusal(null)}
-            >
-              Close
-            </button>
-          </div>
+        <div className="aic-taxonomy-refusal" role="alert">
+          <strong>Cannot delete &ldquo;{refusal.itemName}&rdquo;</strong>
+          <p>{refusal.message}</p>
+          <p>No {pluralLabel} or assignments were removed.</p>
+          <button
+            type="button"
+            className="btn aic-btn-surface btn-sm"
+            onClick={() => setRefusal(null)}
+          >
+            Close
+          </button>
         </div>
       ) : null}
 
-      {formMode.kind !== 'closed' ? (
-        <form
-          ref={formRef}
-          className="aic-taxonomy-form mt-3"
-          onSubmit={handleSubmit}
-          aria-label={
-            formMode.kind === 'create' ? `New ${kind}` : `Rename ${kind} ${formMode.item.name}`
-          }
-          noValidate
+      {formMode.kind === 'create' ? form : null}
+
+      {isPending ? (
+        <div
+          className="d-flex flex-column gap-2 pt-2"
+          aria-busy="true"
+          aria-label={`Loading ${pluralLabel}`}
         >
-          <h3 className="aic-taxonomy-form-title">
-            {formMode.kind === 'create' ? `New ${kind}` : `Rename ${kind}: ${formMode.item.name}`}
-          </h3>
-
-          <FormField
-            id={inputId}
-            name="name"
-            label="Name"
-            type="text"
-            maxLength={maxLength}
-            value={nameInput}
-            onChange={(event) => {
-              setNameInput(event.target.value);
-              if (fieldError) {
-                setFieldError(null);
-              }
-            }}
-            hint={`1–${maxLength} characters.`}
-            error={fieldError}
-            disabled={submitting}
-            required
-          />
-
-          <div className="d-flex flex-wrap justify-content-end gap-2">
-            <button
-              type="button"
-              className="btn aic-btn-surface btn-sm"
-              onClick={closeForm}
-              disabled={submitting}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary btn-sm"
-              disabled={submitting}
-              aria-busy={submitting || undefined}
-            >
-              {submitting ? (
-                <LoadingSpinner size="sm" variant="inherit" label="Saving…" showLabel inline />
-              ) : formMode.kind === 'create' ? (
-                `Create ${kind}`
-              ) : (
-                'Save'
-              )}
-            </button>
-          </div>
-        </form>
-      ) : null}
-
-      <div className="mt-3">
-        {isPending ? (
-          <div
-            className="d-flex flex-column gap-2"
-            aria-busy="true"
-            aria-label={`Loading ${pluralLabel}`}
-          >
-            <span className="aic-skeleton" style={{ width: '100%', height: '2.25rem' }} />
-            <span className="aic-skeleton" style={{ width: '100%', height: '2.25rem' }} />
-            <span className="aic-skeleton" style={{ width: '100%', height: '2.25rem' }} />
-          </div>
-        ) : isError && items.length === 0 ? (
-          <ErrorAlert
-            title={`Could not load ${pluralLabel}`}
-            message="Check your connection and try again."
-            onRetry={onRetryLoad}
-            isRetrying={isRefetching}
-          />
-        ) : items.length === 0 ? (
-          <EmptyState
-            compact
-            title={`No ${pluralLabel} yet`}
-            description={`Create the first ${kind} for article authors and members.`}
-            action={
-              <button type="button" className="btn btn-primary btn-sm" onClick={openCreate}>
-                + New {kind}
-              </button>
-            }
-          />
-        ) : (
-          <ul className="aic-taxonomy-list" aria-label={heading}>
-            {items.map((item) => {
-              const rowBusy = deletingId === item.id || (submitting && activeRenameId === item.id);
-              return (
-                <li key={item.id} className="aic-taxonomy-row">
-                  <span className="aic-taxonomy-row-name">{item.name}</span>
-                  <div className="aic-taxonomy-row-actions">
-                    <button
-                      type="button"
-                      className="btn aic-btn-surface btn-sm"
-                      aria-label={`Rename ${kind} ${item.name}`}
-                      onClick={() => openRename(item)}
-                      disabled={rowBusy}
-                    >
-                      Rename
-                    </button>
-                    <button
-                      type="button"
-                      className="btn aic-btn-danger-soft btn-sm"
-                      aria-label={`Delete ${kind} ${item.name}`}
-                      onClick={() => {
-                        setRefusal(null);
-                        setGeneralError(null);
-                        setPendingDelete(item);
-                      }}
-                      disabled={rowBusy}
-                    >
-                      Delete
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
+          <span className="aic-skeleton" style={{ width: '100%', height: '2.25rem' }} />
+          <span className="aic-skeleton" style={{ width: '100%', height: '2.25rem' }} />
+          <span className="aic-skeleton" style={{ width: '100%', height: '2.25rem' }} />
+        </div>
+      ) : isError && items.length === 0 ? (
+        <ErrorAlert
+          title={`Could not load ${pluralLabel}`}
+          message="Check your connection and try again."
+          onRetry={onRetryLoad}
+          isRetrying={isRefetching}
+        />
+      ) : items.length === 0 ? (
+        <EmptyState
+          compact
+          title={`No ${pluralLabel} yet`}
+          description={`Create the first ${kind} for article authors and members.`}
+        />
+      ) : (
+        <ul className="aic-taxonomy-list" aria-label={heading}>
+          {items.map((item) => {
+            const rowBusy = deletingId === item.id || (submitting && activeRenameId === item.id);
+            return (
+              <li key={item.id} className="aic-taxonomy-row">
+                {activeRenameId === item.id ? (
+                  form
+                ) : (
+                  <>
+                    <span className="aic-taxonomy-row-name">{item.name}</span>
+                    <div className="aic-taxonomy-row-actions">
+                      <button
+                        type="button"
+                        className="aic-taxonomy-icon"
+                        aria-label={`Rename ${kind} ${item.name}`}
+                        title="Rename"
+                        onClick={() => openRename(item)}
+                        disabled={rowBusy}
+                      >
+                        <EditIcon size={16} />
+                      </button>
+                      <button
+                        type="button"
+                        className="aic-taxonomy-icon is-danger"
+                        aria-label={`Delete ${kind} ${item.name}`}
+                        title="Delete"
+                        onClick={() => {
+                          setRefusal(null);
+                          setGeneralError(null);
+                          setPendingDelete(item);
+                        }}
+                        disabled={rowBusy}
+                      >
+                        <TrashIcon size={16} />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
 
       <ConfirmModal
         isOpen={Boolean(pendingDelete)}
@@ -447,19 +457,14 @@ export function TaxonomyAdminPage() {
   };
 
   return (
-    <div className="aic-page-main aic-taxonomy-page">
-      <header className="aic-page-header">
-        <div>
-          <p className="aic-eyebrow-title mb-1">Platform admin</p>
-          <h1 className="aic-page-title">Topics &amp; tags</h1>
-          <p className="aic-card-text mb-0">
-            Shared by article editors, issue tags and profile interests.
-          </p>
-        </div>
+    <div className="aic-taxonomy-page">
+      <header className="aic-admin-head">
+        <h1 className="aic-explore-heading">Topics &amp; tags</h1>
+        <p>Used by article editors, issue tags and profile interests.</p>
       </header>
 
       {!isDesktop ? (
-        <div role="tablist" aria-label="Taxonomy sections" className="aic-editor-tablist mb-2">
+        <div role="tablist" aria-label="Taxonomy sections" className="aic-admin-filters mb-3">
           <button
             ref={topicsTabRef}
             type="button"
@@ -467,7 +472,7 @@ export function TaxonomyAdminPage() {
             id={topicsTabId}
             aria-selected={activeTab === 'topic'}
             tabIndex={activeTab === 'topic' ? 0 : -1}
-            className="aic-editor-tablist-tab"
+            className="aic-chip"
             onClick={() => setActiveTab('topic')}
             onKeyDown={handleTabKeyDown}
           >
@@ -480,7 +485,7 @@ export function TaxonomyAdminPage() {
             id={tagsTabId}
             aria-selected={activeTab === 'tag'}
             tabIndex={activeTab === 'tag' ? 0 : -1}
-            className="aic-editor-tablist-tab"
+            className="aic-chip"
             onClick={() => setActiveTab('tag')}
             onKeyDown={handleTabKeyDown}
           >

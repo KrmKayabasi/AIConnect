@@ -82,6 +82,13 @@ class UserResponse(BaseModel):
     avatar_url: str | None = None
 
 
+class PlatformStatsResponse(BaseModel):
+    """Public platform figures shown to guests on the sign-in and sign-up pages."""
+
+    members: int
+    communities: int
+
+
 class AccessTokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"

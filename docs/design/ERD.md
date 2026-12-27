@@ -28,8 +28,11 @@ erDiagram
 
     users ||--o{ posts : writes
     communities |o--o{ posts : contains
-    users ||--o{ media : uploads
+    users |o--o{ media : uploads
     posts |o--o{ media : attaches
+    articles |o--o{ media : shows
+    issues |o--o{ media : "shows in its text"
+    communities |o--o| media : "has as cover"
     users ||--o{ follows : follower
     users ||--o{ follows : followee
     users ||--o{ post_likes : gives
@@ -65,6 +68,11 @@ erDiagram
     media ||--o{ ai_request_media : "input to"
     ai_requests ||--o{ ai_suggestions : produces
     posts |o--o{ ai_suggestions : "published as"
+
+    users ||--o{ saved_items : saves
+    posts |o--o{ saved_items : "saved as"
+    articles |o--o{ saved_items : "saved as"
+    issues |o--o{ saved_items : "saved as"
 
     roles {
         smallint id PK
@@ -102,11 +110,15 @@ erDiagram
     }
     media {
         uuid id PK
-        uuid owner_id FK
+        uuid owner_id FK "nullable; a cover whose uploader is gone"
         uuid post_id FK "nullable until attached"
-        smallint position "nullable until attached"
+        uuid article_id FK "nullable; an image of an article"
+        uuid issue_id FK "nullable; an image of an issue"
+        uuid community_id FK, UK "nullable; the cover of a community"
+        smallint position "nullable until attached to a post"
         varchar kind "image | video"
         varchar object_key UK
+        varchar preview_key UK "nullable; smaller copy of a large image"
         varchar content_type
         bigint size_bytes
         timestamptz created_at
@@ -273,6 +285,14 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
     }
+    saved_items {
+        uuid id PK
+        uuid user_id FK
+        uuid post_id FK "nullable; exactly one of the three is set"
+        uuid article_id FK "nullable"
+        uuid issue_id FK "nullable"
+        timestamptz created_at
+    }
 ```
 
 ## Table ownership
@@ -288,8 +308,9 @@ Package names are the ones fixed by the backend skeleton (WBS-2.3). The Search (
 | Community (D-09) | `community` | `communities`, `community_memberships` |
 | Notification (D-13, optional) | `notification` | `notifications` |
 | AI Assistant (D-12) | `ai_assistant` | `ai_requests`, `ai_request_media`, `ai_suggestions` |
+| Saved items (addition, not in the requirements specification) | `saved` | `saved_items` |
 
-22 tables, each listed once.
+23 tables, each listed once.
 
 ## Constraints and indexes
 
@@ -313,15 +334,18 @@ Refresh-token revocation lives in Redis (WBS-4.1), so there is no sessions table
 
 | Table | Constraint / index | Purpose |
 |---|---|---|
-| `posts` | `community_id → communities.id`, nullable | `NULL` is a home-feed post; a value is a community post. |
+| `posts` | `community_id → communities.id`, nullable | `NULL` is a post on the author's profile; a value is a community post. |
 | `posts` | `INDEX (author_id, created_at DESC, id DESC)` | Home feed and profile post list (see [Feed query](#feed-query)). |
-| `posts` | `INDEX (community_id, created_at DESC, id DESC) WHERE community_id IS NOT NULL` | Community feed. |
+| `posts` | `INDEX (community_id, created_at DESC, id DESC) WHERE community_id IS NOT NULL` | Community feed, and the joined communities in the home feed. |
+| `posts` | `INDEX (created_at DESC, id DESC)` | Latest feed (FR-88). |
 | `posts` | `ai_assisted boolean NOT NULL DEFAULT false` | Drives the "AI-assisted" label (FR-68) without a query into the AI module for every post in the feed (NFR-26). |
 | `posts` | `edited_at timestamptz`, nullable | Set when the author edits the text; it drives the "edited" marker (FR-13). `updated_at` also changes on other updates, so it cannot be used for the marker. |
-| `media` | `owner_id → users.id`; `post_id → posts.id`, nullable | Media is uploaded before the post is published, then attached. |
-| `media` | `UNIQUE (object_key)`; `UNIQUE (post_id, position)` | One row per MinIO object; ordered attachments per post. |
-| `media` | `CHECK ((post_id IS NULL) = (position IS NULL))`; `CHECK (position >= 0)`; `CHECK (kind IN ('image', 'video'))`; `CHECK (size_bytes > 0)` | An attached item always has a position. |
-| `media` | `INDEX (owner_id)`; `INDEX (created_at) WHERE post_id IS NULL` | Owner lookups; cleanup job for media never attached to a post. |
+| `media` | `owner_id → users.id`, nullable; `post_id → posts.id`, nullable; `article_id → articles.id`, nullable; `issue_id → issues.id`, nullable; `community_id → communities.id`, nullable | Media is uploaded first, then attached to a post, an article, an issue or, as its cover, a community. `owner_id` is `NULL` only on a cover whose uploader deleted their account. |
+| `media` | `UNIQUE (object_key)`; `UNIQUE (preview_key)`; `UNIQUE (post_id, position)`; `UNIQUE (community_id)` | One row per upload; ordered attachments per post; one cover per community. |
+| `media` | `preview_key varchar(255)`, nullable | Images are stored as WebP. One larger than 1280 px also has a smaller copy for cards and lists; it is deleted with the row. |
+| `media` | `CHECK ((post_id IS NULL) = (position IS NULL))`; `CHECK (position >= 0)`; `CHECK (kind IN ('image', 'video'))`; `CHECK (size_bytes > 0)` | An item attached to a post always has a position. |
+| `media` | `CHECK (num_nonnulls(post_id, article_id, issue_id, community_id) <= 1)` | A file belongs to one post, article, issue or community. The Markdown of an article or issue decides where its images appear, so they have no position. |
+| `media` | `INDEX (owner_id)`; `INDEX (article_id)`; `INDEX (issue_id)`; `INDEX (created_at) WHERE post_id IS NULL AND article_id IS NULL AND issue_id IS NULL AND community_id IS NULL` | Owner lookups; images of an article or issue; cleanup job for media never attached to anything. |
 | `media` | `kind varchar(20)`, `object_key varchar(255)`, `content_type varchar(100)` | Column lengths. |
 | `follows` | `PRIMARY KEY (follower_id, followee_id)` | One follow per user pair; lists the users someone follows. |
 | `follows` | `CHECK (follower_id <> followee_id)` | A user cannot follow themselves. |
@@ -402,26 +426,42 @@ The Project Plan describes groups; the Community module with community admins re
 | `ai_suggestions` | `resulting_post_id → posts.id ON DELETE SET NULL`; `CHECK (resulting_post_id IS NULL OR status IN ('accepted', 'edited'))` | Links an accepted or edited suggestion to the post the user published. Deleting the post keeps the suggestion. |
 | `ai_suggestions` | `used_at timestamptz` nullable | Single-use guard: set when the suggestion is published through a Post write. Kept separate from `resulting_post_id` (which is nulled on post deletion) so reuse stays blocked even after the resulting post is deleted. |
 | `ai_suggestions` | `INDEX (request_id)` | Suggestions of a request. |
+| `saved_items` | `CHECK (num_nonnulls(post_id, article_id, issue_id) = 1)` | A row points at exactly one post, article or issue. |
+| `saved_items` | `UNIQUE (user_id, post_id)`, `UNIQUE (user_id, article_id)`, `UNIQUE (user_id, issue_id)` | A user saves an item once. `NULL`s do not collide, so each constraint guards its own kind. |
+| `saved_items` | `INDEX (user_id, created_at DESC, id DESC)`; `INDEX (post_id)`, `INDEX (article_id)`, `INDEX (issue_id)` | A user's list, newest first; deleting the content. |
 
 ## Feed query
 
-The home feed shows the user's own posts and the posts of followed users, newest first, outside communities. Pagination uses a `(created_at, id)` cursor, so pages stay stable when new posts arrive:
+The home feed (*Following*) shows the user's own posts, the posts of followed users outside communities and all posts of the approved communities the user joined, newest first. Pagination uses a `(created_at, id)` cursor, so pages stay stable when new posts arrive. Each source gives at most one page, and the newest of those are kept:
 
 ```sql
-SELECT p.*
-FROM posts AS p
-WHERE p.community_id IS NULL
-  AND (p.author_id = :me
-       OR p.author_id IN (SELECT f.followee_id FROM follows AS f WHERE f.follower_id = :me))
-  AND (p.created_at, p.id) < (:cursor_created_at, :cursor_id)
-ORDER BY p.created_at DESC, p.id DESC
+SELECT newest.id, newest.created_at
+FROM (SELECT :me AS id
+      UNION ALL
+      SELECT f.followee_id FROM follows AS f WHERE f.follower_id = :me) AS author
+CROSS JOIN LATERAL (
+    SELECT p.id, p.created_at FROM posts AS p
+    WHERE p.author_id = author.id AND p.community_id IS NULL
+      AND (p.created_at, p.id) < (:cursor_created_at, :cursor_id)
+    ORDER BY p.created_at DESC, p.id DESC LIMIT :page_size) AS newest
+UNION ALL
+SELECT newest.id, newest.created_at
+FROM community_memberships AS m
+JOIN communities AS c ON c.id = m.community_id AND c.status = 'approved'
+CROSS JOIN LATERAL (
+    SELECT p.id, p.created_at FROM posts AS p
+    WHERE p.community_id = m.community_id
+      AND (p.created_at, p.id) < (:cursor_created_at, :cursor_id)
+    ORDER BY p.created_at DESC, p.id DESC LIMIT :page_size) AS newest
+WHERE m.user_id = :me
+ORDER BY created_at DESC, id DESC
 LIMIT :page_size;
 ```
 
 - `follows` primary key `(follower_id, followee_id)` returns the followed users with an index-only scan.
-- `posts (author_id, created_at DESC, id DESC)` reads each author's newest posts in order, starting from the cursor.
+- `posts (author_id, created_at DESC, id DESC)` reads each author's newest posts in order, starting from the cursor; `posts (community_id, created_at DESC, id DESC)` does the same for each community, also in the community feed.
 - The page's like and comment counts use `post_likes (post_id, user_id)` and `comments (post_id, created_at, id)`.
-- The community feed uses the same cursor with `posts (community_id, created_at DESC, id DESC)`.
+- The Latest feed (FR-88) reads every post outside archived communities with the same cursor and `posts (created_at DESC, id DESC)`.
 
 Redis caching of feed pages (WBS-5.4) sits on top of this query and does not change the schema.
 
@@ -429,11 +469,11 @@ Redis caching of feed pages (WBS-5.4) sits on top of this query and does not cha
 
 | Deleted row | Effect |
 |---|---|
-| User (account deletion) | Cascades to their posts, media rows, follows in both directions, likes, articles, issues, solutions, memberships, interests, notifications (as recipient or actor) and AI requests with their suggestions. Before deleting the row, the Account service asks the Post and Issue modules to delete the user's comments and issue replies (the comment rule below), and the Post and AI modules to remove the user's MinIO objects (avatar, media). Communities the user requested stay (`requested_by` becomes `NULL`). If the user was the last community admin of an approved community, the Community service first makes the longest-standing remaining member (earliest `community_memberships.created_at`) a community admin, or archives the community when no other member is left. The database blocks the user delete if a live comment or reply would lose its author. |
-| Post | Cascades to its media rows, likes and all its comments; `ai_suggestions.resulting_post_id` becomes `NULL`. The Post service deletes the media objects from MinIO. |
+| User (account deletion) | Cascades to their posts, follows in both directions, likes, articles, issues, solutions, memberships, interests, saved items, notifications (as recipient or actor) and AI requests with their suggestions. Before deleting the row, the Account service asks the Post and Issue modules to delete the user's comments and issue replies (the comment rule below), and the Post and AI modules to remove the user's media rows and MinIO objects (avatar, media). A community cover the user uploaded stays with the community (`media.owner_id` becomes `NULL`). Communities the user requested stay (`requested_by` becomes `NULL`). If the user was the last community admin of an approved community, the Community service first makes the longest-standing remaining member (earliest `community_memberships.created_at`) a community admin, or archives the community when no other member is left. The database blocks the user delete if a live comment or reply would lose its author. |
+| Post | Cascades to its media rows, likes, members' saved items for it and all its comments; `ai_suggestions.resulting_post_id` becomes `NULL`. The Post service deletes the media objects from MinIO. |
 | Comment / issue reply | With no replies below it: the row is deleted. With replies: `body` and `author_id` are set to `NULL` and `deleted_at` is set, and the thread shows "[deleted]" in its place; the replies stay. |
-| Article / issue | Cascades to its tag links; an issue also takes its replies and solutions. |
-| Community (deleted by a platform administrator) | Cascades to its memberships and its community posts. |
+| Article / issue | Cascades to its tag links and members' saved items for it; both take their media rows, and an issue also its replies and solutions. The Article or Issue service deletes the media objects from MinIO. |
+| Community (deleted by a platform administrator) | Cascades to its memberships, its community posts and its cover. The Community service deletes the media objects from MinIO. |
 | Tag | Cascades to its article, issue and interest links. |
 | Topic / role | Blocked (`RESTRICT`) while still referenced. |
 | Media | Cascades to its AI request links; a post's remaining media keep their positions. |
@@ -445,12 +485,14 @@ These rules depend on application state or on several tables, so the services en
 - Only an edit of the text by its author sets `edited_at` on a post, comment, issue, issue reply or solution (FR-13, FR-19, FR-36). Status changes, accepting a solution or turning a row into a placeholder leave it unchanged.
 - Deleting a comment or issue reply removes the row when it has no replies and turns it into a "[deleted]" placeholder otherwise. A placeholder cannot be edited, deleted again or replied to.
 - Any member can request a new community; it starts as `pending`. Only platform administrators approve or reject a request (with a reason), archive or delete a community. On approval the requester becomes the community's first member and first community admin; if the requester's account no longer exists, the approval fails with `conflict`.
-- A community admin, in their own community only, edits its name and description (the name stays unique among pending and approved communities), promotes a member to community admin, demotes another community admin (or themselves while another admin remains), removes a member and deletes any post in it together with its comments. An admin is demoted before they can be removed; a removed member can join again. Platform administrators also edit a community, but the platform role gives no other community-admin right.
+- A community admin, in their own community only, edits its name, description and cover (the name stays unique among pending and approved communities), promotes a member to community admin, demotes another community admin (or themselves while another admin remains), removes a member and deletes any post in it together with its comments. An admin is demoted before they can be removed; a removed member can join again. Platform administrators also edit a community, but the platform role gives no other community-admin right.
+- A cover is an unattached image upload of the admin who sets it. Replacing or removing the cover deletes the old image. The cover stays when its uploader deletes their account. A community without a cover shows its initials instead.
 - Joining never makes anyone a community admin. There is no moderator role, and neither kind of admin edits or deletes content outside a community.
 - Every approved community has at least one community admin. This is a service rule (WBS-8.1), not a database constraint: the last community admin cannot leave, be demoted or be removed until they promote someone (`conflict`), and the account-deletion rule in [Delete behavior](#delete-behavior) covers a deleted last admin.
 - Only an approved community can be archived. An archived community and its posts are hidden from the directory, search and feeds and accept no new members or posts; the rows are kept (FR-50).
 - Only members of an approved community can post in it; leaving a community keeps the user's earlier community posts.
 - A post has at most 4 media items (limit to be confirmed in WBS-3.3); media can be attached only by its owner, and only to their own posts.
+- An article shows at most `ARTICLE_MAX_IMAGES` (20) and an issue at most `ISSUE_MAX_IMAGES` (20) uploaded images, each an unattached image upload of its author. Saving the article or issue attaches the images its Markdown names (`media:<id>`) and deletes those it no longer names.
 - Only the issue author accepts a solution or closes and reopens the issue. Accepting a new solution unaccepts the previous one in the same transaction.
 - Only the article author edits, publishes or unpublishes an article; drafts are visible only to their author.
 - An AI suggestion becomes a post only through an explicit user action that sets its status to `accepted` or `edited`.
@@ -464,4 +506,4 @@ These rules depend on application state or on several tables, so the services en
 - [ ] **Reviewer — Ali Mert Kaya:** relationships, cardinalities and delete behavior approved in the PR.
 - [x] Every table has exactly one owning module ([Table ownership](#table-ownership)).
 - [x] Models in `backend/app/modules/<module>/models.py` match the columns, constraints and indexes above (after WBS-2.3 is merged).
-- [x] `alembic revision --autogenerate` run locally detects all 22 tables; the generated file is not committed.
+- [x] `alembic revision --autogenerate` run locally detects all 23 tables; the generated file is not committed.

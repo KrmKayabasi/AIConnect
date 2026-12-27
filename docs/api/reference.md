@@ -16,6 +16,7 @@ adds ownership and role rules. Members use a bearer token. Paths include the API
 | Method | Path | Summary | Who may call it |
 | --- | --- | --- | --- |
 | POST | `/api/v1/auth/register` | Register a member account (FR-01) | Guest |
+| GET | `/api/v1/auth/stats` | Public member and community counts | Public |
 | POST | `/api/v1/auth/login` | Sign in with username or email (FR-02) | Guest with a registered account |
 | POST | `/api/v1/auth/refresh` | Refresh the access token (FR-03) | Valid refresh-cookie holder; no bearer required |
 | POST | `/api/v1/auth/logout` | Sign out of the current session (FR-04) | Member, current session only |
@@ -50,7 +51,8 @@ adds ownership and role rules. Members use a bearer token. Paths include the API
 | GET | `/api/v1/posts/{post_id}` | Get a post by ID (FR-12) | Member |
 | PATCH | `/api/v1/posts/{post_id}` | Edit a post's text (FR-08, FR-13) | Author |
 | DELETE | `/api/v1/posts/{post_id}` | Delete a post (FR-08, FR-14) | Author, or a community admin of the post's community |
-| GET | `/api/v1/feed` | List the caller's home feed newest first (FR-21) | Member |
+| GET | `/api/v1/feed` | List the caller's Following feed newest first (FR-21) | Member |
+| GET | `/api/v1/feed/latest` | List everyone's posts newest first, also for signed-out visitors (FR-88) | Guest or Member |
 | GET | `/api/v1/users/{user_id}/posts` | List a user's posts newest first (FR-05, FR-12) | Member |
 | GET | `/api/v1/communities/{community_id}/posts` | List a community's posts newest first (FR-46, FR-48, FR-50) | Member, including non-joined readers |
 
@@ -142,3 +144,11 @@ adds ownership and role rules. Members use a bearer token. Paths include the API
 | GET | `/api/v1/ai/suggestions` | List the caller's AI suggestions, newest first (FR-59, FR-67) | Member, own suggestions only |
 | GET | `/api/v1/ai/suggestions/{suggestion_id}` | Show one of the caller's AI suggestions (FR-59, FR-67) | Suggestion owner |
 | PATCH | `/api/v1/ai/suggestions/{suggestion_id}` | Accept, edit, or reject an AI suggestion (FR-64, FR-65, FR-66) | Suggestion owner |
+
+## Saved
+
+| Method | Path | Summary | Who may call it |
+| --- | --- | --- | --- |
+| GET | `/api/v1/users/me/saved-items` | List the caller's saved items, newest first | Member, own list |
+| PUT | `/api/v1/users/me/saved-items/{kind}/{item_id}` | Save a post, article or issue for later | Member |
+| DELETE | `/api/v1/users/me/saved-items/{kind}/{item_id}` | Remove a saved item | Member, own list |

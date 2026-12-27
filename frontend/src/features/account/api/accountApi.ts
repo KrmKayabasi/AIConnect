@@ -62,6 +62,16 @@ export function register(payload: RegisterRequest): Promise<UserResponse> {
 }
 
 /** Sign in with username or e-mail and password (`POST /api/v1/auth/login`). */
+export interface PlatformStats {
+  members: number;
+  communities: number;
+}
+
+/** Real member and community counts for the guest pages (`GET /api/v1/auth/stats`). */
+export function getPlatformStats(signal?: AbortSignal): Promise<PlatformStats> {
+  return apiFetch<PlatformStats>('/auth/stats', { skipAuth: true, signal });
+}
+
 export async function login(payload: LoginRequest): Promise<AccessTokenResponse> {
   const response = await apiFetch<AccessTokenResponse>('/auth/login', {
     method: 'POST',

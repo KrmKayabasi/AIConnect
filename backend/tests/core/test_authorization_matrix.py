@@ -317,6 +317,14 @@ def post_like_request(session: Session, owner: User) -> Request:
     return Request(f"/posts/{post.id}/likes/me")
 
 
+def saved_item_request(session: Session, owner: User) -> Request:
+    """A visible post owned by `owner`; the saved list is always the caller's own."""
+    from tests.factories import make_post
+
+    post = make_post(session, owner)
+    return Request(f"/users/me/saved-items/post/{post.id}")
+
+
 def comment_create_request(session: Session, owner: User) -> Request:
     """A visible post owned by `owner` and a valid comment body (FR-18)."""
     from tests.factories import make_post
@@ -745,6 +753,20 @@ AUTHORIZATION_MATRIX = (
         Rule.MEMBER,
         factory=post_like_request,
         success_status=200,
+    ),
+    AuthorizationRow(
+        "PUT",
+        "/users/me/saved-items/{kind}/{item_id}",
+        Rule.MEMBER,
+        factory=saved_item_request,
+        success_status=201,
+    ),
+    AuthorizationRow(
+        "DELETE",
+        "/users/me/saved-items/{kind}/{item_id}",
+        Rule.MEMBER,
+        factory=saved_item_request,
+        success_status=204,
     ),
     AuthorizationRow(
         "POST",

@@ -123,7 +123,7 @@ export const DARK_SURFACE_TOKENS: ColorToken[] = [
   {
     name: 'Background',
     scssVar: '$body-bg-dark',
-    hex: '#0b0b0d',
+    hex: '#18191d',
     bootstrapUtility: 'body',
     usage: 'Page background in dark mode.',
     textClass: 'text-white',
@@ -131,7 +131,7 @@ export const DARK_SURFACE_TOKENS: ColorToken[] = [
   {
     name: 'Panel',
     scssVar: '$body-tertiary-bg-dark',
-    hex: '#151518',
+    hex: '#202126',
     bootstrapUtility: 'body-tertiary',
     usage: 'Composer, result panels, cards. One step brighter than the background.',
     textClass: 'text-white',
@@ -139,7 +139,7 @@ export const DARK_SURFACE_TOKENS: ColorToken[] = [
   {
     name: 'Wash',
     scssVar: '$body-secondary-bg-dark',
-    hex: '#1c1c21',
+    hex: '#282a30',
     bootstrapUtility: 'body-secondary',
     usage: 'Chips and selected items. Two steps brighter.',
     textClass: 'text-white',
@@ -147,25 +147,25 @@ export const DARK_SURFACE_TOKENS: ColorToken[] = [
   {
     name: 'Text',
     scssVar: '$body-color-dark',
-    hex: '#ededf0',
+    hex: '#f0f0f3',
     bootstrapUtility: 'body',
-    usage: 'Body text and the inverted .btn-ink. 16.8:1.',
+    usage: 'Body text and the inverted .btn-ink. 15.4:1.',
     textClass: 'text-dark',
   },
   {
     name: 'Muted',
     scssVar: '$body-secondary-color-dark',
-    hex: '#8c8c94',
+    hex: '#a6a7b0',
     bootstrapUtility: 'body-secondary',
-    usage: 'Handles, timestamps, counts. 5.89:1.',
+    usage: 'Handles, timestamps, counts. 7.33:1.',
     textClass: 'text-dark',
   },
   {
     name: 'Cobalt (text)',
     scssVar: '$link-color-dark',
-    hex: '#8794ff',
+    hex: '#9aa6ff',
     bootstrapUtility: 'link',
-    usage: 'Links and accents. Lightened from #2a3fe5 so it reads on dark. 7.22:1.',
+    usage: 'Links and accents. Lightened from #2a3fe5 so it reads on dark. 7.77:1.',
     textClass: 'text-dark',
   },
 ];

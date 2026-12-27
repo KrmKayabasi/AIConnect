@@ -9,7 +9,7 @@ export interface SearchTypeTabsProps {
 }
 
 /**
- * Type tabs (board 20). They scroll sideways at phone width; arrow keys, Home and End move
+ * Type tabs, drawn as chips. They scroll sideways at phone width; arrow keys, Home and End move
  * between tabs and select them.
  */
 export function SearchTypeTabs({ value, panelId, onChange }: SearchTypeTabsProps) {
@@ -59,7 +59,7 @@ export function SearchTypeTabs({ value, panelId, onChange }: SearchTypeTabsProps
             aria-selected={selected}
             aria-controls={panelId}
             tabIndex={selected ? 0 : -1}
-            className="aic-search-tab"
+            className="aic-chip"
             onClick={() => select(index)}
             onKeyDown={handleKeyDown}
           >

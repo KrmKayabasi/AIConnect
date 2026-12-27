@@ -8,6 +8,7 @@ failure is raised as ServiceUnavailableError (503), never a bare 500.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import BinaryIO
 from urllib.parse import urlparse
 
@@ -81,15 +82,25 @@ def delete_objects(keys: list[str]) -> None:
 
 
 def presigned_get_url(key: str) -> str:
-    """A time-limited GET URL (MEDIA_URL_TTL_SECONDS), signed for the public host."""
-    from datetime import timedelta
+    """A time-limited GET URL (MEDIA_URL_TTL_SECONDS), signed for the public host.
 
+    The browser caches a picture by its URL, so signing with the current second would make it
+    download the same picture on every response. The signing time is rounded down to half the
+    lifetime instead: requests in the same window get the same link, and a link still has at
+    least half of its lifetime left when it is handed out.
+    """
     settings = get_settings()
+    ttl = settings.MEDIA_URL_TTL_SECONDS
+    window = max(1, ttl // 2)
+    now = int(datetime.now(UTC).timestamp())
     try:
         return _presigner().presigned_get_object(
             settings.MINIO_BUCKET,
             key,
-            expires=timedelta(seconds=settings.MEDIA_URL_TTL_SECONDS),
+            expires=timedelta(seconds=ttl),
+            request_date=datetime.fromtimestamp(now - now % window, UTC),
+            # An object never changes under its key, so the browser need not ask again.
+            response_headers={"response-cache-control": f"private, max-age={ttl}, immutable"},
         )
     except (S3Error, HTTPError) as exc:
         raise _unavailable() from exc

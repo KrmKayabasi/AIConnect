@@ -1,0 +1,891 @@
+// =============================================================================
+// Writing an article or an issue. Source: Paper > AIConnect > "Write article — yeni yorum".
+// A white canvas split by hairlines: the text without boxes on the left, the published look on the
+// right. Phones show one of the two, with the formatting buttons fixed to the bottom.
+// =============================================================================
+
+$aic-editor-bar: 4rem;
+$aic-editor-gutter: 2rem;
+
+.aic-app:has(.aic-editor) {
+  background-color: var(--aic-bg);
+
+  // The formatting buttons take the place of the tab bar while writing.
+  .aic-tabbar,
+  .aic-fab {
+    display: none;
+  }
+}
+
+.aic-app-main:has(> .aic-editor) {
+  padding: 0;
+}
+
+.aic-editor {
+  padding-bottom: 6rem;
+
+  [hidden] {
+    display: none !important;
+  }
+}
+
+// ---------------------------------------------------------------- bar
+
+.aic-editor-bar {
+  position: sticky;
+  top: $aic-topbar-height;
+  z-index: 1020;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: $aic-editor-bar;
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--aic-line);
+  background-color: var(--aic-bg);
+
+  @include media-breakpoint-up(md) {
+    gap: 0.75rem;
+    padding: 0 $aic-editor-gutter 0 1.25rem;
+  }
+
+  .aic-icon-button {
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: 0;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+
+    @include media-breakpoint-down(md) {
+      @include visually-hidden;
+    }
+  }
+}
+
+.aic-editor-views {
+  display: flex;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border-radius: var(--aic-radius-pill);
+  background-color: var(--aic-wash);
+
+  @include media-breakpoint-up(md) {
+    margin-left: 0.75rem;
+  }
+
+  button {
+    height: 2.125rem;
+    padding: 0 0.875rem;
+    border: 0;
+    border-radius: var(--aic-radius-pill);
+    background: transparent;
+    color: var(--aic-text-2);
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+    @include aic-focus-ring;
+
+    &:hover {
+      color: var(--aic-text);
+    }
+
+    &[aria-selected='true'] {
+      background-color: var(--aic-text);
+      color: var(--aic-bg);
+    }
+  }
+}
+
+.aic-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+
+.btn.aic-editor-cancel {
+  color: var(--aic-text-2);
+
+  &:hover {
+    background-color: var(--aic-wash);
+    color: var(--aic-text);
+  }
+}
+
+.aic-editor-submit-short {
+  display: none;
+}
+
+// Back does the same as Cancel.
+@include media-breakpoint-down(sm) {
+  .aic-editor-actions .aic-editor-cancel,
+  .aic-editor-submit-long {
+    display: none;
+  }
+
+  .aic-editor-submit-short {
+    display: inline;
+  }
+}
+
+.aic-editor-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1rem 0;
+
+  @include media-breakpoint-up(md) {
+    padding: 1.25rem $aic-editor-gutter 0;
+  }
+
+  .alert {
+    margin: 0;
+  }
+}
+
+// ---------------------------------------------------------------- panes
+
+.aic-editor-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 46.25rem);
+  justify-content: center;
+
+  .aic-editor[data-view='split'] & {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: calc(100vh - #{$aic-topbar-height + $aic-editor-bar});
+  }
+
+  .aic-editor[data-view='write'] &:has(> .aic-editor-aside) {
+    grid-template-columns: minmax(0, 46.25rem) 20rem;
+    gap: 1.5rem;
+  }
+}
+
+.aic-editor-write,
+.aic-editor-preview,
+.aic-editor-aside {
+  min-width: 0;
+  padding: 1.25rem 1rem;
+
+  @include media-breakpoint-up(md) {
+    padding: 2rem $aic-editor-gutter;
+  }
+}
+
+.aic-editor-write {
+  position: relative;
+
+  // Files are held over the text: they will be added to it.
+  &.is-dragging::after {
+    content: 'Drop the image to add it';
+    position: absolute;
+    inset: 0.75rem;
+    z-index: 1015; // over the sticky toolbar
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 6rem;
+    border: 2px solid var(--aic-accent);
+    border-radius: var(--aic-radius-xl);
+    background-color: color-mix(in srgb, var(--aic-accent-soft) 94%, transparent);
+    color: var(--aic-accent-text);
+    font-weight: 600;
+    pointer-events: none;
+  }
+}
+
+.aic-editor[data-view='split'] .aic-editor-preview {
+  border-left: 1px solid var(--aic-line);
+}
+
+.aic-editor-preview:focus-visible {
+  outline: 2px solid var(--aic-accent);
+  outline-offset: -2px;
+}
+
+// The field and an invisible copy of its text share one grid cell, so the copy sets the height.
+.aic-editor-grow {
+  display: grid;
+
+  &::after {
+    content: attr(data-value) ' ';
+    visibility: hidden;
+    white-space: pre-wrap;
+  }
+
+  &::after,
+  > textarea {
+    grid-area: 1 / 1;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  > textarea {
+    background: transparent;
+    color: var(--aic-text);
+    font: inherit;
+    letter-spacing: inherit;
+    resize: none;
+    outline: none;
+
+    &::placeholder {
+      color: var(--aic-muted);
+      opacity: 1;
+    }
+  }
+}
+
+.aic-editor-title,
+.aic-editor-preview-title {
+  margin: 0;
+  font-size: 1.5625rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+
+  @include media-breakpoint-up(md) {
+    font-size: 1.875rem;
+  }
+}
+
+.aic-editor-error,
+.aic-editor-limit {
+  margin: 0.375rem 0 0;
+  font-size: var(--aic-text-meta);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.aic-editor-error,
+.aic-editor-limit.is-over {
+  color: var(--aic-critical);
+}
+
+.aic-editor-text-error {
+  margin: 0 0 1rem;
+
+  @include media-breakpoint-down(md) {
+    margin: 1.25rem 0 0;
+  }
+}
+
+.aic-editor-limit {
+  display: block;
+  color: var(--aic-muted);
+}
+
+// ---------------------------------------------------------------- topic and tags
+
+.aic-editor-meta {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+
+  // The error messages go on a line of their own.
+  &::after {
+    content: '';
+    flex-basis: 100%;
+    order: 1;
+    margin-bottom: -0.5rem;
+  }
+}
+
+.aic-editor-topic-error,
+.aic-tag-picker.is-inline .aic-tag-picker-hint {
+  order: 3;
+  margin: 0;
+  color: var(--aic-critical);
+  font-size: var(--aic-text-small);
+  font-weight: 500;
+
+  &:empty {
+    display: none;
+  }
+}
+
+.aic-editor-topic {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  height: 2.125rem;
+  padding: 0 0.625rem 0 0.875rem;
+  border-radius: var(--aic-radius-pill);
+  box-shadow: inset 0 0 0 1px var(--aic-control-line);
+  color: var(--aic-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+
+  &:hover {
+    background-color: var(--aic-wash);
+  }
+
+  &:has(select:focus-visible) {
+    box-shadow:
+      inset 0 0 0 1px var(--aic-accent),
+      var(--aic-focus-ring);
+  }
+
+  &.is-invalid {
+    box-shadow: inset 0 0 0 1.5px var(--aic-critical);
+  }
+
+  > span:first-of-type {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    font-size: 1rem; // iOS zooms the page into smaller fields
+
+    // The list opens in the system's own colours.
+    option {
+      background-color: var(--aic-bg);
+      color: var(--aic-text);
+    }
+  }
+}
+
+.aic-editor-meta .aic-editor-topic-error {
+  order: 2;
+}
+
+// The shared tag picker as loose pills on the topic's line.
+.aic-tag-picker.is-inline {
+  display: contents;
+
+  .aic-tag-picker-label,
+  .aic-tag-picker-hint:not(.is-error) {
+    @include visually-hidden;
+  }
+
+  // Every pill is an item of the topic's line, so the line breaks between any two of them.
+  .aic-tag-picker-field,
+  .aic-tag-picker-box {
+    display: contents;
+  }
+
+  .aic-tag-picker-box.is-invalid .aic-tag-picker-input:not(:focus) {
+    box-shadow: inset 0 0 0 1.5px var(--aic-critical);
+  }
+
+  .aic-tag-picker-entry {
+    position: relative;
+    display: block;
+
+    // The list starts at the page's edge there, not at the pill.
+    @include media-breakpoint-down(md) {
+      position: static;
+    }
+  }
+
+  .aic-tag-picker-head {
+    order: 1;
+  }
+
+  .aic-tag-picker-chip {
+    height: 2.125rem;
+    padding: 0 0.375rem 0 0.875rem;
+    background-color: var(--aic-wash);
+    color: var(--aic-text);
+    font-size: 0.875rem;
+
+    button {
+      width: 1.5rem;
+      height: 1.5rem;
+      color: var(--aic-muted);
+
+      &:hover {
+        background-color: var(--aic-line);
+        color: var(--aic-text);
+      }
+    }
+  }
+
+  .aic-tag-picker-input {
+    display: block;
+    width: 5.75rem;
+    min-width: 0;
+    height: 2.125rem;
+    padding: 0 0.875rem;
+    border-radius: var(--aic-radius-pill);
+    font-size: 0.875rem;
+
+    &::placeholder {
+      color: var(--aic-accent-text);
+      font-weight: 600;
+      opacity: 1;
+    }
+
+    &:hover {
+      background-color: var(--aic-accent-soft);
+    }
+
+    &:focus:not(:read-only) {
+      width: 9rem;
+      background-color: var(--aic-bg);
+      box-shadow:
+        inset 0 0 0 1px var(--aic-accent),
+        var(--aic-focus-ring);
+    }
+
+    // Full: nothing to add, but Backspace still removes the last tag.
+    &:read-only {
+      width: 1rem;
+      padding: 0;
+    }
+  }
+
+  .aic-tag-picker-list {
+    right: auto;
+    width: 16rem;
+    max-width: calc(100vw - 2rem);
+  }
+
+  .aic-tag-picker-count.is-full {
+    color: var(--aic-muted);
+  }
+}
+
+.aic-editor-topic {
+  order: -2;
+}
+
+// ---------------------------------------------------------------- toolbar
+
+.aic-editor-toolbar {
+  position: sticky;
+  top: $aic-topbar-height + $aic-editor-bar;
+  z-index: 1010;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  height: 3rem;
+  margin: 1.25rem 0 1.5rem;
+  border-block: 1px solid var(--aic-line);
+  background-color: var(--aic-bg);
+
+  @include media-breakpoint-down(md) {
+    position: fixed;
+    inset: auto 0 var(--aic-keyboard, 0);
+    z-index: 1030;
+    height: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+    margin: 0;
+    padding: 0 0.75rem env(safe-area-inset-bottom, 0px) 0.375rem;
+    border-bottom: 0;
+  }
+}
+
+.aic-editor-tools {
+  display: flex;
+  align-items: center;
+  margin-left: -0.5rem;
+
+  @include media-breakpoint-down(md) {
+    margin-left: 0;
+  }
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: var(--aic-text-2);
+    font-size: 1rem;
+    line-height: 1;
+    @include aic-focus-ring;
+
+    &:hover:not(:disabled) {
+      background-color: var(--aic-wash);
+      color: var(--aic-text);
+    }
+
+    &:disabled {
+      opacity: 0.4;
+    }
+
+    i {
+      font-family: Georgia, serif;
+      font-size: 1.125rem;
+    }
+  }
+
+  .aic-editor-tools-image {
+    gap: 0.375rem;
+    width: auto;
+    padding: 0 0.625rem;
+    color: var(--aic-accent-text);
+    font-size: 0.875rem;
+    font-weight: 600;
+
+    &:hover:not(:disabled),
+    &[aria-expanded='true'] {
+      background-color: var(--aic-accent-soft);
+      color: var(--aic-accent-text);
+    }
+
+    @include media-breakpoint-down(md) {
+      span:last-child {
+        @include visually-hidden;
+      }
+    }
+  }
+}
+
+.aic-editor-stats {
+  overflow: hidden;
+  color: var(--aic-muted);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  // Reading time goes first where the toolbar is tight.
+  @include media-breakpoint-down(md) {
+    span {
+      display: none;
+    }
+  }
+
+  .aic-editor[data-view='split'] & span {
+    @include media-breakpoint-down(xxl) {
+      display: none;
+    }
+  }
+}
+
+.aic-editor-upload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0 0 1rem;
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-small);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+
+  @include media-breakpoint-down(md) {
+    margin: 1rem 0 0;
+  }
+
+  &.is-failed {
+    color: var(--aic-critical);
+  }
+}
+
+.aic-editor-upload button,
+.aic-image-popover-file-row button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--aic-accent-text);
+  font-weight: 600;
+  @include aic-focus-ring;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// ---------------------------------------------------------------- text
+
+.aic-editor-text {
+  font-family: var(--aic-font-mono);
+  font-size: 1rem;
+  line-height: 1.625;
+
+  @include media-breakpoint-up(md) {
+    font-size: 0.9375rem;
+    line-height: 1.7333;
+  }
+
+  &::after,
+  > textarea {
+    min-height: 50vh;
+  }
+
+  @include media-breakpoint-down(md) {
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--aic-line);
+  }
+}
+
+// ---------------------------------------------------------------- preview
+
+.aic-editor-byline {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 1rem 0 1.5rem;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-small);
+
+  strong {
+    color: var(--aic-text);
+    font-weight: 600;
+  }
+}
+
+.aic-editor-guide {
+  max-width: 28rem;
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-small);
+
+  h2 {
+    margin: 0 0 0.375rem;
+    color: var(--aic-text);
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  dl {
+    margin: 1.5rem 0;
+    border-top: 1px solid var(--aic-line);
+
+    > div {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: 1rem;
+      padding: 0.75rem 0;
+      border-bottom: 1px solid var(--aic-line);
+    }
+  }
+
+  dt {
+    font-weight: 400;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  code {
+    color: var(--aic-text);
+    font-family: var(--aic-font-mono);
+    font-size: 0.875rem;
+  }
+}
+
+// ---------------------------------------------------------------- how it looks in lists
+
+.aic-editor-card {
+  position: sticky;
+  top: calc(#{$aic-topbar-height + $aic-editor-bar} + 2rem);
+
+  h2 {
+    margin: 0 0 1rem;
+    font-size: var(--aic-text-small);
+    font-weight: 600;
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin-bottom: 0.875rem;
+    border-radius: var(--aic-radius-lg);
+    background-color: var(--aic-wash);
+    object-fit: cover;
+  }
+
+  p {
+    margin: 0;
+  }
+}
+
+.aic-editor-card-reason,
+.aic-editor-card-note {
+  color: var(--aic-muted);
+  font-size: var(--aic-text-meta);
+}
+
+.aic-editor-card .aic-editor-card-title {
+  margin: 0.25rem 0 0.375rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.aic-editor-card-text {
+  color: var(--aic-text-2);
+  font-size: var(--aic-text-small);
+  overflow-wrap: anywhere;
+}
+
+.aic-editor-card .aic-editor-card-note {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--aic-line);
+}
+
+// ---------------------------------------------------------------- add an image
+
+.aic-image-popover {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 0;
+  z-index: 1045;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  width: 25rem;
+  max-width: 100%;
+  max-height: calc(100vh - #{$aic-topbar-height + $aic-editor-bar} - 5rem);
+  padding: 1.25rem;
+  overflow-y: auto;
+  border-radius: var(--aic-radius-xl);
+  background-color: var(--aic-bg);
+  box-shadow:
+    0 0 0 1px var(--aic-line),
+    0 12px 32px rgb(14 14 16 / 12%);
+  animation: aic-image-popover-in 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+
+  @include media-breakpoint-down(md) {
+    inset: auto 0.75rem calc(100% + 0.5rem);
+    width: auto;
+    max-height: calc(100vh - var(--aic-keyboard, 0px) - 6rem);
+  }
+}
+
+@keyframes aic-image-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+}
+
+.aic-image-popover-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.aic-image-popover-upload {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+  border: 0;
+  border-radius: var(--aic-radius-lg);
+  background-color: var(--aic-accent-soft);
+  color: var(--aic-accent-text);
+  font-size: var(--aic-text-small);
+  font-weight: 600;
+  text-align: left;
+  @include aic-focus-ring;
+
+  &:hover {
+    background-color: var(--aic-accent-soft-strong);
+  }
+
+  small {
+    display: block;
+    margin-top: 0.125rem;
+    color: var(--aic-text-2);
+    font-size: var(--aic-text-meta);
+    font-weight: 400;
+  }
+}
+
+.aic-image-popover-file img {
+  display: block;
+  width: 100%;
+  height: 11rem;
+  border-radius: var(--aic-radius-lg);
+  background-color: var(--aic-wash);
+  object-fit: contain;
+}
+
+.aic-image-popover-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  font-size: var(--aic-text-meta);
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  button {
+    flex: none;
+  }
+}
+
+.aic-image-popover-field label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: var(--aic-text-small);
+  font-weight: 600;
+}
+
+.aic-image-popover-hint,
+.aic-image-popover-error {
+  margin: 0.375rem 0 0;
+  color: var(--aic-muted);
+  font-size: var(--aic-text-meta);
+}
+
+.aic-image-popover-error {
+  color: var(--aic-critical);
+}
+
+.aic-image-popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aic-image-popover {
+    animation: none;
+  }
+
+  .aic-editor-views button {
+    transition: none;
+  }
+}

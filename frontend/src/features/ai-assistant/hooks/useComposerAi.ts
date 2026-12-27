@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   AI_MAX_MEDIA_PER_REQUEST,
@@ -31,6 +31,8 @@ import {
 } from '../api';
 import { getRequestInput, saveRequestInput } from './composerSessionStore';
 
+const panelLimit = 5;
+
 export interface MediaInferenceValidation {
   valid: boolean;
   mediaIds: string[];
@@ -48,15 +50,9 @@ export function validateInferenceMedia(media: readonly MediaResponse[]): MediaIn
   }
 
   const images = media.filter((item) => item.kind === 'image');
-  const videos = media.filter((item) => item.kind === 'video');
-
-  if (images.length > 0 && videos.length > 0) {
-    return {
-      valid: false,
-      mediaIds: [],
-      error: 'Cannot mix images and videos in the same media inference request.',
-    };
-  }
+  // A post can mix images and a video, but the models take one kind per request: with both
+  // attached, the images are described and the video is left out.
+  const videos = images.length > 0 ? [] : media.filter((item) => item.kind === 'video');
 
   if (videos.length > AI_MAX_VIDEOS_PER_REQUEST) {
     return {
@@ -85,7 +81,7 @@ export function validateInferenceMedia(media: readonly MediaResponse[]): MediaIn
 
   return {
     valid: true,
-    mediaIds: media.map((item) => item.id),
+    mediaIds: (images.length > 0 ? images : videos).map((item) => item.id),
     error: null,
   };
 }
@@ -135,6 +131,14 @@ export function hasUnsavedEditsSinceSource(
   suggestion: Pick<AISuggestionResponse, 'source_text'>,
 ): boolean {
   return suggestion.source_text !== null && body !== suggestion.source_text;
+}
+
+/**
+ * Text read from media goes after what is already written; drafts and edits replace it. An empty
+ * composer has nothing to add to.
+ */
+export function appendsToText(body: string, suggestion: Pick<AISuggestionResponse, 'kind'>) {
+  return suggestion.kind === 'media_inference' && body.trim().length > 0;
 }
 
 /**
@@ -254,14 +258,25 @@ export function useComposerAi({
   const [noticeRequiredFromError, setNoticeRequiredFromError] = useState(false);
   const [error, setError] = useState<MappedAiError | null>(null);
 
+  // The text can change while a decision is on its way, so appending reads the latest one.
+  const latestBodyRef = useRef(body);
+  useEffect(() => {
+    latestBodyRef.current = body;
+  }, [body]);
+
   const queriesEnabled = enabled || panelActive;
 
   const noticeQuery = useAiNotice({ enabled: queriesEnabled });
   const acknowledgeMutation = useAcknowledgeAiNotice();
-  const requestsQuery = useAiRequests({ enabled: queriesEnabled, pollIntervalMs });
+  const requestsQuery = useAiRequests({
+    enabled: queriesEnabled,
+    pollIntervalMs,
+    limit: panelLimit,
+  });
   const createRequestMutation = useCreateAiRequest();
   const cancelRequestMutation = useCancelAiRequest();
   const suggestionsQuery = useAiSuggestions({
+    limit: panelLimit,
     status: 'pending',
     forPostId: sourcePostId ?? null,
     forNewPost: !sourcePostId,
@@ -271,9 +286,12 @@ export function useComposerAi({
 
   const pendingSuggestions = useMemo(
     () =>
-      suggestionsQuery.items.filter(
-        (item) => item.status === 'pending' && isSuggestionApplicableToComposer(item, sourcePostId),
-      ),
+      suggestionsQuery.items
+        .filter(
+          (item) =>
+            item.status === 'pending' && isSuggestionApplicableToComposer(item, sourcePostId),
+        )
+        .slice(0, panelLimit),
     [suggestionsQuery.items, sourcePostId],
   );
 
@@ -481,8 +499,13 @@ export function useComposerAi({
             ? ({ status: 'edited', content: editedContent ?? '' } as const)
             : ({ status: 'accepted' } as const);
         const decided = await decideMutation.mutateAsync({ suggestionId, decision });
-        // Replace composer text without ever triggering post publication (NFR-28).
-        setBody(decided.content);
+        // Change the composer text without ever triggering post publication (NFR-28).
+        const current = latestBodyRef.current;
+        setBody(
+          appendsToText(current, decided)
+            ? `${current.trimEnd()}\n\n${decided.content}`
+            : decided.content,
+        );
         setAppliedSuggestionId(decided.id);
         return decided;
       } catch (caught) {
@@ -552,7 +575,7 @@ export function useComposerAi({
     notice: noticeQuery.data,
     isLoadingNotice: noticeQuery.isPending,
     isAcknowledgingNotice: acknowledgeMutation.isPending,
-    requests: requestsQuery.items,
+    requests: requestsQuery.items.slice(0, panelLimit),
     hasActiveRequests: requestsQuery.hasActiveRequests,
     isPolling: requestsQuery.isPolling,
     pendingSuggestions,

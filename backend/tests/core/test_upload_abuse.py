@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import time
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse, urlunparse
 
 import httpx
@@ -216,12 +217,12 @@ def test_valid_png_with_wrong_header_and_traversal_name_uses_sniffed_canonical_m
     assert resp.status_code == 201, resp.text
     body = resp.json()
     assert body["kind"] == "image"
-    assert body["content_type"] == "image/png"
+    assert body["content_type"] == "image/webp"  # every image is stored as WebP
 
     stored_key, _, stored_ct, _ = fake_storage["put"][-1]
-    assert stored_key.startswith(f"media/{user.id}/") and stored_key.endswith(".png")
+    assert stored_key.startswith(f"media/{user.id}/") and stored_key.endswith(".webp")
     assert "passwd" not in stored_key and ".." not in stored_key
-    assert stored_ct == "image/png"
+    assert stored_ct == "image/webp"
 
 
 def test_oversized_image_video_and_avatar_are_rejected_over_http(
@@ -353,6 +354,35 @@ def test_presigned_url_encodes_short_expiry_query_parameter(
     url = storage.presigned_get_url("media/test-owner/sample.png")
     query = parse_qs(urlparse(url).query)
     assert query.get("X-Amz-Expires") == ["3"]
+
+
+def test_presigned_url_is_the_same_within_a_window_so_browsers_can_cache_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Links repeat for half the TTL and always have at least half of it left."""
+    ttl = 900
+    start = 1_800_000_000 - 1_800_000_000 % (ttl // 2)
+    clock = {"now": start}
+
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):  # type: ignore[override]
+            return datetime.fromtimestamp(clock["now"], tz)
+
+    monkeypatch.setattr(storage, "_presign_client", None)
+    monkeypatch.setattr(storage, "datetime", FrozenDatetime)
+    monkeypatch.setattr(get_settings(), "MEDIA_URL_TTL_SECONDS", ttl, raising=False)
+
+    first = storage.presigned_get_url("media/test-owner/sample.webp")
+    clock["now"] = start + ttl // 2 - 1
+    assert storage.presigned_get_url("media/test-owner/sample.webp") == first
+    clock["now"] = start + ttl // 2
+    assert storage.presigned_get_url("media/test-owner/sample.webp") != first
+
+    query = parse_qs(urlparse(first).query)
+    signed_at = datetime.strptime(query["X-Amz-Date"][0], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+    assert signed_at.timestamp() == start
+    assert query["response-cache-control"] == ["private, max-age=900, immutable"]
 
 
 def test_expired_presigned_media_and_avatar_links_are_refused(

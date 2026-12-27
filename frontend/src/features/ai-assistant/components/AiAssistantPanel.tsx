@@ -1,77 +1,44 @@
-import { useRef, useState } from 'react';
-import { ErrorAlert, LoadingSpinner, SparkleIcon } from '@/components/ui';
-import type { AIRequestKind, AIRequestResponse } from '@/types/ai';
+import { PilotBadge } from '@/components/motion/Mascot';
+import { ErrorAlert, LoadingSpinner } from '@/components/ui';
 import type { ComposerAiController } from '../hooks/useComposerAi';
+import type { SuggestionReview } from '../hooks/useSuggestionReview';
 import { AiNoticeCard } from './AiNoticeCard';
-import { AiRequestForm } from './AiRequestForm';
-import { AiRequestList } from './AiRequestList';
 import { AiSuggestionCard } from './AiSuggestionCard';
+import { AiTaskList } from './AiTaskList';
 
 export interface AiAssistantPanelProps {
   ai: ComposerAiController;
+  /**
+   * The composer shows suggestions beside the text and passes its review state here. Without it
+   * the panel lists the suggestions itself.
+   */
+  review?: SuggestionReview;
 }
 
 /**
- * Right-rail / stacked AI review panel inside the composer (Board 22, WBS-10.4b).
+ * "Ask AI" in the composer's rail (FR-57–69).
  *
- * Non-blocking (NFR-15): never blocks manual editing or publishing while AI requests run
- * or when AI services are unavailable. Draft text only changes after explicit Accept or
- * Confirm (FR-64–69, NFR-28).
+ * Non-blocking (NFR-15): writing and publishing go on while requests run or when AI is
+ * unavailable. The text only changes after an explicit choice (FR-64, NFR-28).
  */
-export function AiAssistantPanel({ ai }: AiAssistantPanelProps) {
-  const [selectedKind, setSelectedKind] = useState<AIRequestKind>('post_draft');
-  const [retryHint, setRetryHint] = useState<string | null>(null);
-  const promptInputRef = useRef<HTMLTextAreaElement | null>(null);
-
-  const hasFormFieldError = Boolean(
-    ai.error &&
-    (ai.error.fieldErrors.prompt ||
-      ai.error.fieldErrors.media_ids ||
-      ai.error.fieldErrors.model_id),
-  );
-  const showBannerError = Boolean(ai.error && (!hasFormFieldError || ai.needsNotice));
-
-  const handleRetryRequest = async (request: AIRequestResponse) => {
-    if (ai.hasRetryInputs(request.id)) {
-      const created = await ai.retryRequest(request.id);
-      if (created !== null) {
-        setRetryHint(null);
-      }
-      return;
-    }
-
-    if (request.kind === 'media_inference' && ai.completedMedia.length > 0) {
-      await ai.requestInference();
-      return;
-    }
-
-    const canSelectEdit = request.kind === 'post_edit' && ai.body.trim().length > 0;
-    const canSelectInference = request.kind === 'media_inference' && ai.completedMedia.length > 0;
-    setSelectedKind(
-      request.kind === 'post_draft' || canSelectEdit || canSelectInference
-        ? request.kind
-        : 'post_draft',
-    );
-    setRetryHint('Enter a prompt and press Send to retry this request.');
-    promptInputRef.current?.focus();
-  };
+export function AiAssistantPanel({ ai, review }: AiAssistantPanelProps) {
+  const suggestions = review ? [] : ai.pendingSuggestions;
 
   return (
-    <section className="aic-card aic-ai-panel" aria-labelledby="ai-suggestions-title">
-      <div className="aic-ai-panel-head">
-        <h2 id="ai-suggestions-title" className="aic-card-title aic-ai-panel-title mb-0">
-          <SparkleIcon size={15} />
-          <span>AI suggestions</span>
-        </h2>
-      </div>
+    <section
+      className={`aic-card aic-ai-panel ${ai.hasActiveRequests ? 'is-working' : ''}`.trim()}
+      aria-labelledby="ask-ai-title"
+    >
+      <h2 id="ask-ai-title" className="aic-card-title aic-ai-panel-title mb-0" tabIndex={-1}>
+        <PilotBadge anger={ai.error ? 1 : 0} />
+        Ask AI
+      </h2>
 
-      {showBannerError && ai.error ? (
-        <ErrorAlert message={ai.error.message} onDismiss={ai.clearError} />
-      ) : null}
+      {ai.error ? <ErrorAlert message={ai.error.message} onDismiss={ai.clearError} /> : null}
 
       {ai.isLoadingNotice && !ai.notice && !ai.needsNotice ? (
         <div className="py-2">
-          <LoadingSpinner size="sm" label="Loading AI assistant…" showLabel inline />
+          <LoadingSpinner size="sm" label="Loading AI…" showLabel inline />
         </div>
       ) : ai.noticeQuery.isError && !ai.notice && !ai.needsNotice ? (
         <div className="aic-ai-unavailable" role="status">
@@ -91,56 +58,31 @@ export function AiAssistantPanel({ ai }: AiAssistantPanelProps) {
         <AiNoticeCard ai={ai} />
       ) : ai.notice ? (
         <>
-          <AiRequestForm
+          {suggestions.length > 0 ? (
+            <div className="aic-ai-suggestion-list">
+              {suggestions.map((suggestion) => (
+                <AiSuggestionCard key={suggestion.id} suggestion={suggestion} ai={ai} />
+              ))}
+            </div>
+          ) : null}
+
+          <AiTaskList
             ai={ai}
-            selectedKind={selectedKind}
-            onSelectKind={setSelectedKind}
-            promptInputRef={promptInputRef}
-            retryHint={retryHint}
-            onClearRetryHint={() => setRetryHint(null)}
+            closedSuggestions={review ? ai.pendingSuggestions : undefined}
+            onView={review?.show}
           />
 
-          {ai.appliedSuggestionId ? (
-            <p className="aic-ai-applied-note mb-0" role="status">
-              AI suggestion applied to your draft. Publish when ready.
-            </p>
-          ) : null}
-
-          {ai.pendingSuggestions.length > 0 || ai.suggestionsQuery.hasNextPage ? (
-            <section className="aic-ai-section" aria-labelledby="ai-pending-heading">
-              <h3 id="ai-pending-heading" className="aic-ai-subhead">
-                Suggestions
-              </h3>
-              {ai.pendingSuggestions.length > 0 ? (
-                <div className="aic-ai-suggestion-list">
-                  {ai.pendingSuggestions.map((suggestion) => (
-                    <AiSuggestionCard key={suggestion.id} suggestion={suggestion} ai={ai} />
-                  ))}
-                </div>
-              ) : null}
-              {ai.suggestionsQuery.hasNextPage ? (
-                <button
-                  type="button"
-                  className="btn aic-btn-surface btn-sm align-self-start"
-                  disabled={ai.suggestionsQuery.isFetchingNextPage}
-                  onClick={() => {
-                    void ai.suggestionsQuery.fetchNextPage();
-                  }}
-                >
-                  {ai.suggestionsQuery.isFetchingNextPage ? 'Loading…' : 'Load more suggestions'}
-                </button>
-              ) : null}
-            </section>
-          ) : null}
-
-          <AiRequestList ai={ai} onRetry={(request) => void handleRetryRequest(request)} />
-
-          {ai.pendingSuggestions.length === 0 &&
-          !ai.suggestionsQuery.hasNextPage &&
-          ai.requests.length === 0 ? (
-            <p className="aic-ai-hint mb-0">
-              Your draft only changes if you accept or edit a suggestion.
-            </p>
+          {ai.pendingSuggestions.length === 0 && ai.suggestionsQuery.hasNextPage ? (
+            <button
+              type="button"
+              className="btn aic-btn-surface btn-sm align-self-start"
+              disabled={ai.suggestionsQuery.isFetchingNextPage}
+              onClick={() => {
+                void ai.suggestionsQuery.fetchNextPage();
+              }}
+            >
+              {ai.suggestionsQuery.isFetchingNextPage ? 'Loading…' : 'Load more suggestions'}
+            </button>
           ) : null}
         </>
       ) : null}

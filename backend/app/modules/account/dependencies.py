@@ -32,6 +32,14 @@ def get_current_user(db: DbSession, redis: RedisClient, token: BearerToken) -> U
 CurrentUser = Annotated[UserResponse, Depends(get_current_user)]
 
 
+def get_optional_user(db: DbSession, redis: RedisClient, token: BearerToken) -> UserResponse | None:
+    """None for a request without a token; a token that is sent must still be valid (401)."""
+    return None if token is None else service.get_authenticated_user(db, redis, token)
+
+
+OptionalUser = Annotated[UserResponse | None, Depends(get_optional_user)]
+
+
 def get_admin_user(user: CurrentUser) -> UserResponse:
     """Require the current database-backed platform role; community roles do not apply."""
     if user.role != "admin":

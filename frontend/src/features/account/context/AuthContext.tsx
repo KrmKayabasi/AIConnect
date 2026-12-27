@@ -18,6 +18,7 @@ import {
   setTokenRefreshHandler,
 } from '@shared/api/client';
 import { getInitials } from '@shared/utils/initials';
+import { clearRecentSearches } from '@shared/utils/recentSearches';
 import type { AuthUser, LoginRequest, RegisterRequest, UserResponse } from '@/types/account';
 import {
   getMe,
@@ -168,6 +169,7 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
         pendingLogoutCallbackRef.current = undefined;
         setAccessToken(null);
         queryClient?.clear();
+        clearRecentSearches();
         clearLocalSession(false);
       }
       try {
@@ -223,6 +225,7 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
         pendingExpiredRedirectRef.current = false;
         setAccessToken(null);
         queryClient?.clear();
+        clearRecentSearches();
         startTransition(() => {
           options.onBeforeStateClear?.();
           clearLocalSession(false);
@@ -258,6 +261,7 @@ export function AuthProvider({ children, onSessionExpired }: AuthProviderProps) 
             pendingLogoutCallbackRef.current = undefined;
             setAccessToken(null);
             queryClient?.clear();
+            clearRecentSearches();
             startTransition(() => {
               onBeforeStateClear?.();
               clearLocalSession(false);

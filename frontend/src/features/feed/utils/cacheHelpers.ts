@@ -3,45 +3,57 @@ import type { CursorPage } from '@/types/api';
 import type { CommentResponse, PostResponse } from '@/types/feed';
 import { feedKeys } from '../api/queryKeys';
 
-/** Deduplicate items by `id`, keeping the first occurrence in order. */
-export function dedupeById<T extends { id: string }>(items: readonly T[]): T[] {
-  const seen = new Set<string>();
-  const unique: T[] = [];
-  for (const item of items) {
-    if (!seen.has(item.id)) {
-      seen.add(item.id);
-      unique.push(item);
-    }
-  }
-  return unique;
-}
-
-/** Flatten an infinite cursor query into a duplicate-free list. */
-export function flattenPages<T extends { id: string }>(
-  data: InfiniteData<CursorPage<T>> | undefined,
-): T[] {
-  if (!data) {
-    return [];
-  }
-  return dedupeById(data.pages.flatMap((page) => page.items));
-}
-
 /** True when a comment has been anonymized into a `[deleted]` placeholder (FR-20). */
 export function isCommentDeleted(comment: CommentResponse): boolean {
   return comment.deleted_at !== null || (comment.author === null && comment.body === null);
 }
 
-/** Profile and community timelines both cache cursor pages of posts. */
+/** Latest, profile and community timelines all cache cursor pages of posts. */
 function isPostListQuery(query: Query): boolean {
   const [scope, , resource] = query.queryKey;
   return (
+    scope === 'latest' ||
     (scope === 'users' && resource === 'posts') ||
     (scope === 'communities' && typeof resource === 'string' && resource.endsWith('/posts'))
   );
 }
 
+/** The post as a feed or list already shows it, if one does. */
+export function findCachedPost(client: QueryClient, postId: string): PostResponse | undefined {
+  const lists = client.getQueriesData<InfiniteData<CursorPage<PostResponse>>>({
+    predicate: (query) => query.queryKey[0] === feedKeys.feed[0] || isPostListQuery(query),
+  });
+  for (const [, data] of lists) {
+    for (const page of data?.pages ?? []) {
+      const found = page.items.find((post) => post.id === postId);
+      if (found) {
+        return found;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Following and Latest are reused for a while instead of refetched on every visit, so whatever
+ * changes who or what they show has to say so.
+ */
+export function invalidateHomeFeeds(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: feedKeys.feed });
+  void client.invalidateQueries({ queryKey: ['latest'] });
+}
+
+/** A new post in a community appears at the top of its feed. */
+export function refreshCommunityFeed(client: QueryClient, communityId: string) {
+  const path = `/communities/${encodeURIComponent(communityId)}/posts`;
+  return client.invalidateQueries({
+    predicate: ({ queryKey }) => queryKey[0] === 'communities' && queryKey[2] === path,
+  });
+}
+
 /** Archiving or deleting a community also changes profile lists and post availability. */
 export function invalidateCommunityPosts(client: QueryClient, communityId: string) {
+  invalidateHomeFeeds(client);
   return client.invalidateQueries({
     predicate: (query) => {
       const [scope, , resource] = query.queryKey;
@@ -88,14 +100,12 @@ function filterInfiniteItems<T extends { id: string }>(
 }
 
 /**
- * Prepend a newly published non-community post to the cached home feed (deduplicating by id)
- * so it appears at the top immediately without a full reload.
+ * Put a newly published post at the top of the cached Following and Latest feeds (deduplicating
+ * by id) so it appears immediately without a full reload. A community post belongs in both too:
+ * only members can post, and the members' Following feed shows it.
  */
 export function prependPostToFeedCache(queryClient: QueryClient, post: PostResponse): void {
-  if (post.community_id !== null) {
-    return;
-  }
-  queryClient.setQueryData<InfiniteData<CursorPage<PostResponse>>>(feedKeys.feed, (existing) => {
+  const prepend = (existing: InfiniteData<CursorPage<PostResponse>> | undefined) => {
     if (!existing || existing.pages.length === 0) {
       return existing;
     }
@@ -116,7 +126,12 @@ export function prependPostToFeedCache(queryClient: QueryClient, post: PostRespo
         })),
       ],
     };
-  });
+  };
+  queryClient.setQueryData<InfiniteData<CursorPage<PostResponse>>>(feedKeys.feed, prepend);
+  queryClient.setQueriesData<InfiniteData<CursorPage<PostResponse>>>(
+    { queryKey: ['latest'] },
+    prepend,
+  );
 }
 
 /** Patch a single post across detail, home feed and user-post caches. */

@@ -210,7 +210,7 @@ def demo_posts(
                 attachment = media.upload_media(db, owner_id=user.id, upload=file)
             finally:
                 file.file.close()
-            uploaded.append(attachment.object_key)
+            uploaded.extend(attachment.object_keys)
             media_ids.append(attachment.id)
         post = posts.create_post(
             db,

@@ -1,6 +1,7 @@
+import { markRegistered } from '../firstVisit';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ErrorAlert, FormField, LoadingSpinner } from '@/components/ui';
+import { ErrorAlert, FormField, PendingLabel } from '@/components/ui';
 import {
   validateEmailField,
   validatePasswordConfirmation,
@@ -139,7 +140,8 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
       if (onSubmitRegister) {
         await onSubmitRegister(payload);
       } else {
-        await register(payload);
+        const member = await register(payload);
+        markRegistered(member.id);
       }
       navigate('/login', {
         replace: true,
@@ -321,17 +323,9 @@ export function RegisterPage({ onSubmitRegister, initialValues }: RegisterPagePr
           disabled={isSubmitting}
           aria-busy={isSubmitting}
         >
-          {isSubmitting ? (
-            <LoadingSpinner
-              size="sm"
-              variant="inherit"
-              label="Creating account..."
-              showLabel
-              inline
-            />
-          ) : (
-            'Create account'
-          )}
+          <PendingLabel pending={isSubmitting} pendingLabel="Creating account...">
+            Create account
+          </PendingLabel>
         </button>
       </form>
 

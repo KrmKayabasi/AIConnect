@@ -101,13 +101,17 @@ class CommunityReview(BaseModel):
 
 
 class CommunityUpdate(BaseModel):
-    """Edit of an approved community's name or description (FR-49)."""
+    """Edit of an approved community's name, description or cover (FR-49)."""
 
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, description="3-80 characters; cannot be null.")
     description: str | None = Field(
         default=None, description="Up to 500 characters; an empty string clears it."
+    )
+    cover_media_id: uuid.UUID | None = Field(
+        default=None,
+        description="An unused image from the caller's `POST /media`; null removes the cover.",
     )
 
     @field_validator("name", mode="before")
@@ -165,6 +169,8 @@ class CommunityResponse(BaseModel):
     name: str
     slug: str
     description: str | None
+    # Signed link to the cover image; it expires (NFR-05), so clients never store it.
+    cover_image_url: str | None
     status: CommunityStatusValue
     member_count: int = Field(ge=0)
     joined_by_me: bool

@@ -177,9 +177,9 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
         assert resp_long.status_code == 422
         assert resp_long.json()["errors"][0]["field"] == "body"
 
-    # Images mixed with a video
+    # Images mixed with a video are allowed, in the order given (FR-11)
     img = _make_unattached_media(session, author, kind=MediaKind.IMAGE)
-    vid = _make_unattached_media(
+    mixed_vid = _make_unattached_media(
         session,
         author,
         kind=MediaKind.VIDEO,
@@ -188,13 +188,20 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
     )
     resp_mixed = client.post(
         f"{BASE}/posts",
-        json={"body": "Mixed", "media_ids": [str(img.id), str(vid.id)]},
+        json={"body": "Mixed", "media_ids": [str(mixed_vid.id), str(img.id)]},
         headers=headers,
     )
-    assert resp_mixed.status_code == 422
-    assert resp_mixed.json()["errors"][0]["field"] == "media_ids"
+    assert resp_mixed.status_code == 201
+    assert [m["kind"] for m in resp_mixed.json()["media"]] == ["video", "image"]
 
     # More than one video
+    vid = _make_unattached_media(
+        session,
+        author,
+        kind=MediaKind.VIDEO,
+        ext="mp4",
+        content_type="video/mp4",
+    )
     vid2 = _make_unattached_media(
         session,
         author,
@@ -249,15 +256,16 @@ def test_create_post_rejects_invalid_inputs_with_named_fields(
     assert resp_missing_media.json()["errors"][0]["field"] == "media_ids"
 
     # Already attached media
+    owned_img = _make_unattached_media(session, author, kind=MediaKind.IMAGE)
     attached_resp = client.post(
         f"{BASE}/posts",
-        json={"body": "First owner post", "media_ids": [str(img.id)]},
+        json={"body": "First owner post", "media_ids": [str(owned_img.id)]},
         headers=headers,
     )
     assert attached_resp.status_code == 201
     resp_reuse = client.post(
         f"{BASE}/posts",
-        json={"body": "Second post trying reuse", "media_ids": [str(img.id)]},
+        json={"body": "Second post trying reuse", "media_ids": [str(owned_img.id)]},
         headers=headers,
     )
     assert resp_reuse.status_code == 422

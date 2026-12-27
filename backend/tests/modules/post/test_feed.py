@@ -22,7 +22,12 @@ from app.core.errors import AppException
 from app.core.pagination import decode_cursor, encode_cursor
 from app.core.redis import get_redis
 from app.modules.account.models import User
-from app.modules.community.models import CommunityMembership, CommunityRole, CommunityStatus
+from app.modules.community.models import (
+    Community,
+    CommunityMembership,
+    CommunityRole,
+    CommunityStatus,
+)
 from app.modules.post import cache, repository, service
 from app.modules.post.models import Comment, Follow, Media, MediaKind, Post, PostLike
 from scripts import seed_performance
@@ -78,6 +83,11 @@ def _make_approved_community(session: Session, admin: User):
     )
     session.flush()
     return community
+
+
+def _join(session: Session, community: Community, user: User) -> None:
+    session.add(CommunityMembership(community_id=community.id, user_id=user.id))
+    session.flush()
 
 
 def test_empty_feed_returns_empty_cursor_page_for_new_member(
@@ -154,7 +164,7 @@ def test_feed_rejects_foreign_or_other_viewer_cursors(
         assert resp.json()["errors"][0]["field"] == "cursor"
 
 
-def test_feed_contains_exact_caller_and_followee_non_community_posts_newest_first(
+def test_feed_contains_own_followed_and_joined_community_posts_newest_first(
     client: TestClient,
     session: Session,
     make_member,
@@ -170,14 +180,8 @@ def test_feed_contains_exact_caller_and_followee_non_community_posts_newest_firs
     _seed_follow(session, viewer, followed_b)
 
     approved_comm = _make_approved_community(session, viewer)
-    session.add(
-        CommunityMembership(
-            community_id=approved_comm.id,
-            user_id=followed_a.id,
-            role=CommunityRole.MEMBER,
-        )
-    )
-    session.flush()
+    _join(session, approved_comm, stranger)
+    other_comm = _make_approved_community(session, followed_a)
 
     base_time = datetime(2026, 11, 20, 12, 0, 0, tzinfo=UTC)
     own_old = make_post(
@@ -205,6 +209,15 @@ def test_feed_contains_exact_caller_and_followee_non_community_posts_newest_firs
         created_at=base_time + timedelta(minutes=3),
     )
 
+    # Any member's post in a community the viewer has joined is included.
+    joined_post = make_post(
+        session,
+        stranger,
+        body="Unfollowed member's post in a joined community",
+        community_id=approved_comm.id,
+        created_at=base_time + timedelta(minutes=5),
+    )
+
     # Posts that MUST be excluded from GET /feed (FR-21):
     make_post(
         session,
@@ -214,16 +227,9 @@ def test_feed_contains_exact_caller_and_followee_non_community_posts_newest_firs
     )
     make_post(
         session,
-        viewer,
-        body="Viewer post in approved community",
-        community_id=approved_comm.id,
-        created_at=base_time + timedelta(minutes=5),
-    )
-    make_post(
-        session,
         followed_a,
-        body="Followed A post in approved community",
-        community_id=approved_comm.id,
+        body="Followed A post in a community the viewer has not joined",
+        community_id=other_comm.id,
         created_at=base_time + timedelta(minutes=6),
     )
 
@@ -233,12 +239,15 @@ def test_feed_contains_exact_caller_and_followee_non_community_posts_newest_firs
     assert payload["next_cursor"] is None
     items = payload["items"]
     assert [item["id"] for item in items] == [
+        str(joined_post.id),
         str(own_new.id),
         str(followed_b_post.id),
         str(followed_a_post.id),
         str(own_old.id),
     ]
-    assert all(item["community_id"] is None for item in items)
+    assert items[0]["community"] == {"id": str(approved_comm.id), "name": approved_comm.name}
+    items = items[1:]
+    assert all(item["community_id"] is None and item["community"] is None for item in items)
     assert items[0]["author"]["id"] == str(viewer.id)
     assert items[0]["author"]["followed_by_me"] is False
     assert items[1]["author"]["id"] == str(followed_b.id)
@@ -1165,45 +1174,203 @@ def test_feed_cache_generation_counter_prevents_stale_window_race_condition(
     assert redis_store.exists(cache.feed_data_key(viewer.id, 1)) == 1
 
 
-def test_community_post_create_and_delete_does_not_invalidate_feed_cache(
+def test_community_post_create_and_delete_refresh_the_feeds_of_members_only(
     client: TestClient,
     session: Session,
     redis_store: Redis,
     make_member,
     auth_headers,
 ) -> None:
-    """Community posts never appear in home feed; they must not invalidate home feed cache."""
+    """A community post is in its members' feeds, not in those of the author's followers."""
     admin = make_member()
+    member = make_member()
     follower = make_member()
     _seed_follow(session, follower, admin)
     community = _make_approved_community(session, admin)
+    _join(session, community, member)
     session.commit()
 
-    admin_headers = auth_headers(admin)
-    follower_headers = auth_headers(follower)
+    def feed_ids(user: User) -> list[str]:
+        response = client.get(f"{BASE}/feed", headers=auth_headers(user))
+        assert response.status_code == 200, response.text
+        return [item["id"] for item in response.json()["items"]]
 
-    # Warm feed caches for both.
-    assert client.get(f"{BASE}/feed", headers=admin_headers).status_code == 200
-    assert client.get(f"{BASE}/feed", headers=follower_headers).status_code == 200
-    assert redis_store.get(cache.feed_gen_key(admin.id)) is None
-    assert redis_store.get(cache.feed_gen_key(follower.id)) is None
+    # Warm every cache, so a missing invalidation would show an old window.
+    assert [feed_ids(user) for user in (admin, member, follower)] == [[], [], []]
 
-    # 1. Admin creates a community post -> home feed caches are NOT invalidated.
-    create_resp = client.post(
+    created = client.post(
         f"{BASE}/posts",
         json={"body": "Community announcement", "community_id": str(community.id)},
-        headers=admin_headers,
+        headers=auth_headers(admin),
     )
-    assert create_resp.status_code == 201
-    post_id = create_resp.json()["id"]
-    assert redis_store.get(cache.feed_gen_key(admin.id)) is None
+    assert created.status_code == 201
+    assert created.json()["community"] == {"id": str(community.id), "name": community.name}
+    post_id = created.json()["id"]
+    assert [feed_ids(user) for user in (admin, member, follower)] == [[post_id], [post_id], []]
     assert redis_store.get(cache.feed_gen_key(follower.id)) is None
 
-    # 2. Admin deletes the community post -> home feed caches are still NOT invalidated.
-    del_resp = client.delete(f"{BASE}/posts/{post_id}", headers=admin_headers)
-    assert del_resp.status_code == 204
-    assert redis_store.get(cache.feed_gen_key(admin.id)) is None
+    deleted = client.delete(f"{BASE}/posts/{post_id}", headers=auth_headers(admin))
+    assert deleted.status_code == 204
+    assert [feed_ids(user) for user in (admin, member, follower)] == [[], [], []]
     assert redis_store.get(cache.feed_gen_key(follower.id)) is None
+
+
+def test_feed_follows_joining_leaving_and_being_removed(
+    client: TestClient, session: Session, make_member, auth_headers
+) -> None:
+    admin = make_member()
+    member = make_member()
+    community = _make_approved_community(session, admin)
+    post = make_post(session, admin, body="For members", community_id=community.id)
+    session.commit()
+    headers = auth_headers(member)
+    membership = f"{BASE}/communities/{community.id}/members"
+
+    def feed_ids() -> list[str]:
+        return [item["id"] for item in client.get(f"{BASE}/feed", headers=headers).json()["items"]]
+
+    assert feed_ids() == []
+    assert client.put(f"{membership}/me", headers=headers).status_code == 201
+    assert feed_ids() == [str(post.id)]
+    assert client.delete(f"{membership}/me", headers=headers).status_code == 204
+    assert feed_ids() == []
+    assert client.put(f"{membership}/me", headers=headers).status_code == 201
+    assert feed_ids() == [str(post.id)]
+    removed = client.delete(f"{membership}/{member.id}", headers=auth_headers(admin))
+    assert removed.status_code == 204
+    assert feed_ids() == []
+
+
+@pytest.mark.parametrize("action", ["archive", "delete"])
+def test_archiving_or_deleting_a_community_clears_its_posts_from_both_feeds(
+    action: str, client: TestClient, session: Session, make_member, make_admin, auth_headers
+) -> None:
+    owner = make_member()
+    platform_admin = make_admin()
+    community = _make_approved_community(session, owner)
+    home = make_post(session, owner, body="Outside")
+    inside = make_post(session, owner, body="Inside", community_id=community.id)
+    session.commit()
+    headers = auth_headers(owner)
+
+    def ids(path: str) -> set[str]:
+        return {item["id"] for item in client.get(f"{BASE}{path}", headers=headers).json()["items"]}
+
+    assert ids("/feed") == ids("/feed/latest") == {str(home.id), str(inside.id)}
+    path = f"{BASE}/communities/{community.id}"
+    admin_headers = auth_headers(platform_admin)
+    if action == "archive":
+        response = client.put(f"{path}/status", json={"status": "archived"}, headers=admin_headers)
+        assert response.status_code == 200, response.text
+    else:
+        assert client.delete(path, headers=admin_headers).status_code == 204
+    assert ids("/feed") == ids("/feed/latest") == {str(home.id)}
+
+
+def test_a_cached_window_never_shows_a_post_of_an_archived_community(
+    client: TestClient, session: Session, make_member, auth_headers
+) -> None:
+    """Even when the invalidation was lost, e.g. because Redis was down for a moment."""
+    owner = make_member()
+    community = _make_approved_community(session, owner)
+    make_post(session, owner, body="Inside", community_id=community.id)
+    session.commit()
+    headers = auth_headers(owner)
+    assert len(client.get(f"{BASE}/feed", headers=headers).json()["items"]) == 1
+
+    community.status = CommunityStatus.ARCHIVED
+    community.archived_at = datetime.now(UTC)
+    session.commit()
+    assert client.get(f"{BASE}/feed", headers=headers).json()["items"] == []
+
+
+# --- Latest (FR-88) ------------------------------------------------------------------------
+
+
+def test_latest_lists_every_visible_post_newest_first_for_guests_and_members(
+    client: TestClient, session: Session, make_member, auth_headers
+) -> None:
+    author = make_member()
+    viewer = make_member()
+    _seed_follow(session, viewer, author)
+    community = _make_approved_community(session, author)
+    archived = _make_approved_community(session, author)
+    archived.status = CommunityStatus.ARCHIVED
+    archived.archived_at = datetime.now(UTC)
+    base_time = datetime(2026, 11, 20, 12, 0, 0, tzinfo=UTC)
+    posts = [
+        make_post(
+            session,
+            author,
+            body=f"Post {index}",
+            community_id=community.id if index % 2 else None,
+            created_at=base_time + timedelta(minutes=index // 2),
+        )
+        for index in range(5)
+    ]
+    make_post(
+        session,
+        author,
+        body="Hidden",
+        community_id=archived.id,
+        created_at=base_time + timedelta(hours=1),
+    )
+    session.add(PostLike(post_id=posts[0].id, user_id=viewer.id))
+    session.commit()
+    expected = [
+        str(post.id)
+        for post in sorted(posts, key=lambda row: (row.created_at, row.id), reverse=True)
+    ]
+
+    def walk(headers: dict[str, str]) -> list[dict]:
+        items: list[dict] = []
+        cursor = None
+        while True:
+            params = {"limit": 2, **({"cursor": cursor} if cursor else {})}
+            response = client.get(f"{BASE}/feed/latest", params=params, headers=headers)
+            assert response.status_code == 200, response.text
+            items += response.json()["items"]
+            cursor = response.json()["next_cursor"]
+            if cursor is None:
+                return items
+
+    as_guest = walk({})
+    as_member = walk(auth_headers(viewer))
+    assert [item["id"] for item in as_guest] == expected
+    assert [item["id"] for item in as_member] == expected
+    assert not any(item["liked_by_me"] or item["author"]["followed_by_me"] for item in as_guest)
+    assert all(item["author"]["followed_by_me"] for item in as_member)
+    assert [item["id"] for item in as_member if item["liked_by_me"]] == [str(posts[0].id)]
+    assert [item["like_count"] for item in as_guest if item["id"] == str(posts[0].id)] == [1]
+    for item in as_guest:
+        named = {"id": str(community.id), "name": community.name} if item["community_id"] else None
+        assert item["community"] == named
+
+
+def test_latest_rejects_a_bad_token_a_bad_limit_and_a_foreign_cursor(
+    client: TestClient, session: Session
+) -> None:
+    path = f"{BASE}/feed/latest"
+    # A stale token must fail, so that the client refreshes it instead of reading as a guest.
+    assert client.get(path, headers={"Authorization": "Bearer nope"}).status_code == 401
+    assert client.get(path, params={"limit": 51}).status_code == 422
+    foreign = encode_cursor(f"feed:{uuid.uuid4()}", datetime.now(UTC), uuid.uuid4())
+    assert client.get(path, params={"cursor": foreign}).status_code == 422
+    with pytest.raises(AppException) as exc_info:
+        service.list_latest(session, viewer_id=None, limit=0)
+    assert exc_info.value.status_code == 422
+
+
+def test_latest_maps_database_errors_to_503(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_args, **_kwargs):
+        raise OperationalError("SELECT", {}, Exception("secret"))
+
+    monkeypatch.setattr(repository, "list_latest_posts", fail)
+    response = client.get(f"{BASE}/feed/latest")
+    assert response.status_code == 503
+    assert "secret" not in response.text
 
 
 def test_nested_transaction_soft_rollback_preserves_outer_pending_invalidation(

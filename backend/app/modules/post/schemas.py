@@ -36,13 +36,18 @@ class FollowResponse(BaseModel):
 
 
 class MediaResponse(BaseModel):
-    """Public view of an uploaded object. Holds a time-limited URL, never the object key."""
+    """Public view of an uploaded object. Holds time-limited URLs, never an object key.
+
+    `preview_url` is a smaller copy for cards and lists; null when `url` is already small
+    enough, and for videos.
+    """
 
     id: uuid.UUID
     kind: str
     content_type: str
     size_bytes: int
     url: str
+    preview_url: str | None = None
 
 
 class PostCreate(BaseModel):
@@ -72,6 +77,13 @@ class PostUpdate(BaseModel):
     ai_suggestion_id: uuid.UUID | None = None
 
 
+class PostCommunity(BaseModel):
+    """The community a post belongs to, as its card names it."""
+
+    id: uuid.UUID
+    name: str
+
+
 class PostResponse(BaseModel):
     """Public representation of a single post (FR-12)."""
 
@@ -82,6 +94,7 @@ class PostResponse(BaseModel):
     created_at: datetime
     edited_at: datetime | None
     community_id: uuid.UUID | None
+    community: PostCommunity | None
     ai_assisted: bool
     like_count: int
     comment_count: int

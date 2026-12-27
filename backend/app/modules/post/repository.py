@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    Select,
     String,
     Uuid,
-    any_,
     column,
     delete,
     exists,
@@ -20,6 +20,7 @@ from sqlalchemy import (
     or_,
     select,
     table,
+    true,
     tuple_,
     union_all,
     update,
@@ -29,7 +30,7 @@ from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.core.pagination import KeysetCursor
 
-from .models import Comment, Follow, Media, Post, PostLike
+from .models import Comment, DocumentKind, Follow, Media, Post, PostLike
 
 if TYPE_CHECKING:
     from .schemas import RelationList
@@ -38,6 +39,11 @@ _communities_table = table(
     "communities",
     column("id", Uuid),
     column("status", String(20)),
+)
+_memberships_table = table(
+    "community_memberships",
+    column("community_id", Uuid),
+    column("user_id", Uuid),
 )
 
 
@@ -54,6 +60,19 @@ def _visible_post_condition():
             )
         ),
     )
+
+
+def get_document_media(
+    db: Session, kind: DocumentKind, document_ids: Iterable[uuid.UUID]
+) -> list[Media]:
+    """The uploaded images of the given articles or issues."""
+    column = Media.article_id if kind == "article" else Media.issue_id
+    return list(db.scalars(select(Media).where(column.in_(set(document_ids)))).all())
+
+
+def get_community_covers(db: Session, community_ids: Iterable[uuid.UUID]) -> list[Media]:
+    """The cover images of the given communities; at most one row each."""
+    return list(db.scalars(select(Media).where(Media.community_id.in_(set(community_ids)))).all())
 
 
 def get_media_for_update(db: Session, media_ids: list[uuid.UUID]) -> dict[uuid.UUID, Media]:
@@ -163,56 +182,113 @@ def list_community_posts(
     return list(db.scalars(stmt).all())
 
 
+def feed_post_ids_statement(
+    viewer_id: uuid.UUID, cursor: KeysetCursor | None = None, limit: int = 20
+) -> Select:
+    """Select up to `limit + 1` `(id, created_at)` keys of the Following feed (FR-21).
+
+    Two disjoint sources: posts outside communities by the viewer and their followees, and
+    every post of the approved communities the viewer has joined. A followee's post in a
+    community the viewer has not joined is in neither.
+
+    Each author and each community contributes its newest `limit + 1` posts through its own
+    index (`ix_posts_author_feed`, `ix_posts_community_feed`). One flat condition would let
+    the planner walk `ix_posts_created` instead, which reads the whole table for a viewer
+    who follows few people.
+    """
+    authors = union_all(
+        select(literal(viewer_id, type_=Uuid).label("id")),
+        select(Follow.followee_id).where(Follow.follower_id == viewer_id),
+    ).subquery("authors")
+    joined = (
+        select(_memberships_table.c.community_id.label("id"))
+        .join(_communities_table, _communities_table.c.id == _memberships_table.c.community_id)
+        .where(
+            _memberships_table.c.user_id == viewer_id,
+            _communities_table.c.status == "approved",
+        )
+        .subquery("joined")
+    )
+
+    def newest_of_each(source, *conditions):
+        stmt = select(Post.id, Post.created_at).where(*conditions)
+        if cursor is not None:
+            stmt = stmt.where(
+                tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id)
+            )
+        newest = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1).lateral()
+        return select(newest.c.id, newest.c.created_at).select_from(source.join(newest, true()))
+
+    merged = union_all(
+        newest_of_each(authors, Post.author_id == authors.c.id, Post.community_id.is_(None)),
+        newest_of_each(joined, Post.community_id == joined.c.id),
+    ).subquery("merged")
+    return (
+        select(merged.c.id, merged.c.created_at)
+        .order_by(merged.c.created_at.desc(), merged.c.id.desc())
+        .limit(limit + 1)
+    )
+
+
 def list_feed_post_ids(
     db: Session,
     viewer_id: uuid.UUID,
     cursor: KeysetCursor | None = None,
     limit: int = 20,
 ) -> list[tuple[uuid.UUID, datetime]]:
-    """Return up to `limit + 1` `(id, created_at)` keys for `viewer_id` and their followees (FR-21).
+    """Return up to `limit + 1` `(id, created_at)` keys of the Following feed (FR-21)."""
+    rows = db.execute(feed_post_ids_statement(viewer_id, cursor, limit)).all()
+    return [(row.id, row.created_at) for row in rows]
 
-    Uses one SQL statement over the caller and their current followees backed by
-    `ix_posts_author_feed` and `pk_follows`, excluding all community posts.
-    """
-    author_ids = union_all(
-        select(literal(viewer_id, type_=Uuid)),
-        select(Follow.followee_id).where(Follow.follower_id == viewer_id),
-    )
-    stmt = select(Post.id, Post.created_at).where(
-        Post.community_id.is_(None),
-        Post.author_id == any_(func.array(author_ids.scalar_subquery())),
-    )
+
+def list_latest_posts(db: Session, *, cursor: KeysetCursor | None, limit: int) -> list[Post]:
+    """Up to `limit + 1` visible posts of all authors, newest first (ix_posts_created)."""
+    stmt = select(Post).options(selectinload(Post.media)).where(_visible_post_condition())
     if cursor is not None:
         stmt = stmt.where(tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id))
     stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc()).limit(limit + 1)
-    return [(row.id, row.created_at) for row in db.execute(stmt).all()]
+    return list(db.scalars(stmt).all())
 
 
 def get_posts_by_ids(
     db: Session,
     post_ids: Sequence[uuid.UUID],
 ) -> list[Post]:
-    """Load posts with their media attachments in the caller-supplied ID order."""
+    """Load visible posts with their media attachments in the caller-supplied ID order.
+
+    Visibility is checked again here because the IDs may come from a cached feed window.
+    """
     if not post_ids:
         return []
-    stmt = select(Post).options(selectinload(Post.media)).where(Post.id.in_(post_ids))
+    stmt = (
+        select(Post)
+        .options(selectinload(Post.media))
+        .where(Post.id.in_(post_ids), _visible_post_condition())
+    )
     posts_by_id = {post.id: post for post in db.scalars(stmt).all()}
     return [posts_by_id[post_id] for post_id in post_ids if post_id in posts_by_id]
 
 
 def get_community_media_object_keys(db: Session, community_id: uuid.UUID) -> list[str]:
-    """Distinct MinIO object keys of the media attached to a community's posts."""
+    """Distinct MinIO object keys of a community's cover and the media attached to its posts."""
     community_posts = select(Post.id).where(Post.community_id == community_id)
-    stmt = select(Media.object_key).where(Media.post_id.in_(community_posts)).distinct()
-    return list(db.scalars(stmt).all())
+    stmt = (
+        select(Media.object_key, Media.preview_key)
+        .where(or_(Media.community_id == community_id, Media.post_id.in_(community_posts)))
+        .distinct()
+    )
+    return [key for row in db.execute(stmt) for key in row if key]
 
 
 def get_post_engagement(
     db: Session,
     post_ids: list[uuid.UUID],
-    viewer_id: uuid.UUID,
+    viewer_id: uuid.UUID | None,
 ) -> tuple[dict[uuid.UUID, int], dict[uuid.UUID, int], set[uuid.UUID]]:
-    """Return (like_counts, live_comment_counts, liked_by_viewer_ids) for a batch of posts."""
+    """Return (like_counts, live_comment_counts, liked_by_viewer_ids) for a batch of posts.
+
+    A signed-out viewer (`None`) has liked nothing.
+    """
     if not post_ids:
         return {}, {}, set()
 
@@ -229,6 +305,9 @@ def get_post_engagement(
         .group_by(Comment.post_id)
     ).all()
     comment_counts = {row.post_id: int(row.cnt) for row in comment_rows}
+
+    if viewer_id is None:
+        return like_counts, comment_counts, set()
 
     liked_ids = set(
         db.scalars(
@@ -334,6 +413,27 @@ def get_follower_ids(db: Session, user_id: uuid.UUID) -> list[uuid.UUID]:
     return list(db.scalars(select(Follow.follower_id).where(Follow.followee_id == user_id)).all())
 
 
+def get_community_member_ids(db: Session, community_id: uuid.UUID) -> list[uuid.UUID]:
+    """Return all member IDs of a community for feed cache invalidation."""
+    stmt = select(_memberships_table.c.user_id).where(
+        _memberships_table.c.community_id == community_id
+    )
+    return list(db.scalars(stmt).all())
+
+
+def get_co_member_ids(db: Session, author_id: uuid.UUID) -> list[uuid.UUID]:
+    """Return the members of every community `author_id` has posted in."""
+    posted_in = select(Post.community_id).where(
+        Post.author_id == author_id, Post.community_id.is_not(None)
+    )
+    stmt = (
+        select(_memberships_table.c.user_id)
+        .where(_memberships_table.c.community_id.in_(posted_in))
+        .distinct()
+    )
+    return list(db.scalars(stmt).all())
+
+
 def count_followed_by_users(
     db: Session,
     follower_ids: Sequence[uuid.UUID],
@@ -405,15 +505,24 @@ def list_follow_relations(
     ).all()
 
 
-def get_user_media_object_keys(db: Session, user_id: uuid.UUID) -> list[str]:
-    """Return distinct MinIO object keys for media owned by `user_id` or attached to their posts."""
+def delete_user_media(db: Session, user_id: uuid.UUID) -> list[str]:
+    """Delete media owned by `user_id` or attached to their posts; return the MinIO object keys.
+
+    Community covers stay: they belong to the community, which outlives its uploader. One
+    statement deletes and reports, so an upload that becomes a cover meanwhile is either
+    deleted or kept as a whole, never left as a row without its object.
+    """
     user_posts = select(Post.id).where(Post.author_id == user_id)
     stmt = (
-        select(Media.object_key)
-        .where(or_(Media.owner_id == user_id, Media.post_id.in_(user_posts)))
-        .distinct()
+        delete(Media)
+        .where(
+            Media.community_id.is_(None),
+            or_(Media.owner_id == user_id, Media.post_id.in_(user_posts)),
+        )
+        .returning(Media.object_key, Media.preview_key)
+        .execution_options(synchronize_session=False)
     )
-    return list(db.scalars(stmt).all())
+    return [key for row in db.execute(stmt) for key in row if key]
 
 
 def comment_has_replies(db: Session, comment_id: uuid.UUID) -> bool:

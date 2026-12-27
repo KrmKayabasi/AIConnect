@@ -9,7 +9,7 @@ from app.core.deps import DbSession
 from app.core.errors import ErrorResponse
 from app.core.pagination import CursorPage
 from app.core.redis import RedisClient
-from app.modules.account import CurrentUser
+from app.modules.account import CurrentUser, OptionalUser
 
 from . import service
 from .comments import comment_router
@@ -89,7 +89,7 @@ def delete_post(
     "/feed",
     response_model=CursorPage[PostResponse],
     responses={code: {"model": ErrorResponse} for code in (401, 422, 503)},
-    summary="List the caller's home feed newest first (FR-21)",
+    summary="List the caller's Following feed newest first (FR-21)",
 )
 def list_feed(
     db: DbSession,
@@ -99,6 +99,21 @@ def list_feed(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> CursorPage[PostResponse]:
     return service.list_feed(db, viewer_id=user.id, cursor=cursor, limit=limit, redis=redis)
+
+
+@router.get(
+    "/feed/latest",
+    response_model=CursorPage[PostResponse],
+    responses={code: {"model": ErrorResponse} for code in (401, 422, 503)},
+    summary="List everyone's posts newest first, also for signed-out visitors (FR-88)",
+)
+def list_latest(
+    db: DbSession,
+    user: OptionalUser,
+    cursor: Annotated[str | None, Query(max_length=1024)] = None,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> CursorPage[PostResponse]:
+    return service.list_latest(db, viewer_id=user.id if user else None, cursor=cursor, limit=limit)
 
 
 @router.get(

@@ -17,32 +17,30 @@ describe('validateMediaSelection (composer rules, before upload)', () => {
     expect(result.rejected).toEqual([]);
   });
 
-  it('refuses a fifth image', () => {
+  it('refuses a fifth file, whatever its kind', () => {
     const result = validateMediaSelection(
-      ['image', 'image', 'image', 'image'],
+      ['image', 'image', 'video', 'image'],
       [makeFile('shelf-05.jpg', 'image/jpeg')],
     );
     expect(result.accepted).toEqual([]);
     expect(result.rejected).toEqual([
-      { fileName: 'shelf-05.jpg', reason: 'A post can have up to 4 images.' },
+      { fileName: 'shelf-05.jpg', reason: 'A post can have up to 4 files.' },
     ]);
   });
 
-  it('refuses mixing images and a video in one selection', () => {
+  it('accepts images and one video in the same post (FR-11)', () => {
     const result = validateMediaSelection(
-      [],
+      ['image'],
       [makeFile('chart.png', 'image/png'), makeFile('demo.mp4', 'video/mp4')],
     );
-    expect(result.accepted.map((item) => item.file.name)).toEqual(['chart.png']);
-    expect(result.rejected).toEqual([
-      { fileName: 'demo.mp4', reason: 'A post can have images or a video, not both.' },
-    ]);
+    expect(result.accepted.map((item) => item.file.name)).toEqual(['chart.png', 'demo.mp4']);
+    expect(result.rejected).toEqual([]);
+    expect(
+      validateMediaSelection(['video'], [makeFile('a.png', 'image/png')]).accepted,
+    ).toHaveLength(1);
   });
 
-  it('refuses an image when the draft already has a video, and a second video', () => {
-    expect(
-      validateMediaSelection(['video'], [makeFile('a.png', 'image/png')]).rejected[0]?.reason,
-    ).toBe('A post can have images or a video, not both.');
+  it('refuses a second video', () => {
     expect(
       validateMediaSelection(['video'], [makeFile('b.mp4', 'video/mp4')]).rejected[0]?.reason,
     ).toBe('A post can have one video.');

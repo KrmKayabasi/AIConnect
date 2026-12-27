@@ -34,6 +34,22 @@ def publish(client, headers, data):
     return response.json()
 
 
+def test_first_body_image_is_the_cover_in_lists(client, make_member, auth_headers, publication):
+    author = make_member()
+    headers = auth_headers(author)
+    created = publish(client, headers, publication)
+    article = ARTICLES + "/" + created["id"]
+    lists = (ARTICLES, f"{BASE}/users/{author.id}/articles")
+    for body, cover in (
+        ("Intro\n\n![Chart](https://x.test/a.png)", "https://x.test/a.png"),
+        ("Intro without a picture", None),
+    ):
+        assert client.patch(article, headers=headers, json={"body_md": body}).status_code == 200
+        for path in lists:
+            (item,) = client.get(path, headers=headers).json()["items"]
+            assert item["cover_image_url"] == cover
+
+
 def test_publication_edit_delete_and_author_list(
     client, session, make_member, auth_headers, publication
 ):

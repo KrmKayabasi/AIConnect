@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { consumeFirstVisit } from '../firstVisit';
+import { LoginRejected } from '@/components/motion/authReaction';
+import { useContext, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ErrorAlert, FormField, InfoIcon, LoadingSpinner } from '@/components/ui';
+import { ErrorAlert, FormField, InfoIcon, PendingLabel } from '@/components/ui';
 import {
   formatRetryAfterMinutes,
   validateLoginIdentifier,
@@ -53,9 +55,21 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     clearSessionExpired,
   } = useAuth();
   const navigate = useNavigate();
+  const reactToRejection = useContext(LoginRejected);
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const state = location.state as LoginLocationState | null;
+  // Shown once: the browser keeps history state across a reload, so it is taken out of there.
+  const [notice] = useState(() => (state?.accountDeleted || state?.registered ? state : null));
+  useEffect(() => {
+    if (!state?.accountDeleted && !state?.registered) return;
+    const { from, username } = state;
+    navigate(
+      { search: location.search, hash: location.hash },
+      { replace: true, state: { from, username } },
+    );
+  }, [state, navigate, location.search, location.hash]);
+
   const stateFromPath = state?.from
     ? `${state.from.pathname ?? '/'}${state.from.search ?? ''}${state.from.hash ?? ''}`
     : null;
@@ -150,10 +164,6 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     apiFieldErrors.password ??
     (hasAttemptedSubmit || touched.password ? clientErrors.password : null);
 
-  const defaultLoginHandler = async (payload: LoginRequest) => {
-    await login(payload);
-  };
-
   const submitLogin = async () => {
     if (submittingRef.current || isRateLimited) {
       return;
@@ -184,11 +194,11 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
     };
 
     try {
-      const handler = onSubmitLogin ?? defaultLoginHandler;
-      await handler(payload);
+      const member = await (onSubmitLogin ?? login)(payload);
+      const firstVisit = member && consumeFirstVisit(member.id);
       setLatchedAuthExpired(false);
       clearSessionExpired();
-      navigate(redirectTarget, { replace: true });
+      navigate(firstVisit ? '/welcome?tour=1' : redirectTarget, { replace: true });
     } catch (error) {
       const parsed = parseAccountApiError(error);
       const nextFieldErrors: LoginFieldErrors = {};
@@ -222,6 +232,7 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           variant: 'warning',
         });
       } else if (parsed.status === 401 || parsed.code === 'invalid_credentials') {
+        reactToRejection();
         // UC-02 5a / US-02: one generic error for wrong credentials without revealing which field failed
         setPassword('');
         setTouched((prev) => ({ ...prev, password: false }));
@@ -257,15 +268,15 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
         </p>
       </header>
 
-      {state?.accountDeleted ? (
+      {notice?.accountDeleted ? (
         <div className="alert alert-info small mb-3" role="status">
-          {state.message || 'Your account was deleted.'}
+          {notice.message || 'Your account was deleted.'}
         </div>
       ) : null}
 
-      {state?.registered ? (
+      {notice?.registered ? (
         <div className="alert alert-success small mb-3" role="status">
-          {state.message ||
+          {notice.message ||
             'Account created successfully. Please sign in with your new credentials.'}
         </div>
       ) : null}
@@ -356,11 +367,9 @@ export function LoginPage({ onSubmitLogin, initialValues, sessionExpired }: Logi
           disabled={isSubmitting || isRateLimited}
           aria-busy={isSubmitting}
         >
-          {isSubmitting ? (
-            <LoadingSpinner size="sm" variant="inherit" label="Signing in..." showLabel inline />
-          ) : (
-            'Log in'
-          )}
+          <PendingLabel pending={isSubmitting} pendingLabel="Signing in...">
+            Log in
+          </PendingLabel>
         </button>
       </form>
     </div>

@@ -131,6 +131,7 @@ function makePost(overrides: Partial<PostResponse> = {}): PostResponse {
     created_at: '2026-12-13T09:00:00Z',
     edited_at: null,
     community_id: null,
+    community: null,
     ai_assisted: false,
     like_count: 0,
     comment_count: 0,
@@ -905,6 +906,8 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     expect(postBodies).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    // The composer holds the same text, so wait until it has made way for the post.
+    await waitFor(() => expect(box2).not.toBeInTheDocument());
     expect(await screen.findByText('Human written post')).toBeInTheDocument();
     expect(screen.queryByText('AI-assisted')).not.toBeInTheDocument();
     expect(postBodies).toHaveLength(1);
@@ -922,6 +925,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     const box3 = await screen.findByLabelText('Post text');
     fireEvent.change(box3, { target: { value: 'Plain human post' } });
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await waitFor(() => expect(box3).not.toBeInTheDocument());
     expect(await screen.findByText('Plain human post')).toBeInTheDocument();
     expect(screen.queryByText('AI-assisted')).not.toBeInTheDocument();
     expect(postBodies).toHaveLength(1);
@@ -991,13 +995,14 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
       return undefined;
     });
 
-    // Check pure validator boundaries directly
+    // Check pure validator boundaries directly. A mixed post sends its images only: the models
+    // take one kind per request.
     expect(
       validateInferenceMedia([
         { id: 'i1', kind: 'image', content_type: 'image/png', size_bytes: 100, url: 'u1' },
         { id: 'v1', kind: 'video', content_type: 'video/mp4', size_bytes: 100, url: 'u2' },
-      ]).valid,
-    ).toBe(false);
+      ]),
+    ).toMatchObject({ valid: true, mediaIds: ['i1'] });
     expect(
       validateInferenceMedia([
         {
@@ -1032,8 +1037,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     );
 
     // Upload 2 images -> media_inference sends those 2 image IDs
-    fireEvent.click(await screen.findByRole('tab', { name: /images/i }));
-    fireEvent.change(screen.getByLabelText('Add image'), {
+    fireEvent.change(screen.getByLabelText('Attach media'), {
       target: {
         files: [makeFile('chart1.png', 'image/png'), makeFile('chart2.png', 'image/png')],
       },
@@ -1054,8 +1058,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     // Clear images, switch to Video tab, and upload an oversized video (> AI_VIDEO_MAX_BYTES)
     fireEvent.click(screen.getByRole('button', { name: 'Remove chart1.png' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove chart2.png' }));
-    fireEvent.click(screen.getByRole('tab', { name: /video/i }));
-    fireEvent.change(screen.getByLabelText('Add video'), {
+    fireEvent.change(screen.getByLabelText('Attach media'), {
       target: { files: [makeFile('large.mp4', 'video/mp4', AI_VIDEO_MAX_BYTES + 1024)] },
     });
     await waitFor(() => {
@@ -1070,7 +1073,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
 
     // Replace with <= AI_VIDEO_MAX_BYTES video -> media_inference sends single video id
     fireEvent.click(screen.getByRole('button', { name: 'Remove large.mp4' }));
-    fireEvent.change(screen.getByLabelText('Add video'), {
+    fireEvent.change(screen.getByLabelText('Attach media'), {
       target: { files: [makeFile('clip.mp4', 'video/mp4', AI_VIDEO_MAX_BYTES - 1024)] },
     });
     await waitFor(() => {
@@ -2046,8 +2049,7 @@ describe('WBS-10.4a AI hooks, request polling & publication with provenance', ()
     expect(postRequestCalls).toHaveLength(0);
 
     // Upload a valid image and verify oversized prompt is blocked on inference too
-    fireEvent.click(screen.getByRole('tab', { name: /images/i }));
-    fireEvent.change(screen.getByLabelText('Add image'), {
+    fireEvent.change(screen.getByLabelText('Attach media'), {
       target: { files: [makeFile('diagram.png', 'image/png')] },
     });
     await waitFor(() => {

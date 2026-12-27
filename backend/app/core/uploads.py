@@ -108,9 +108,14 @@ def check_upload(
     return detected, buffer, size
 
 
+def media_folder(owner_id: uuid.UUID) -> str:
+    """Prefix of a member's uploads in the bucket."""
+    return f"media/{owner_id}"
+
+
 def media_object_key(owner_id: uuid.UUID, extension: str) -> str:
     """Server-generated key for a post attachment; the user's file name is never used."""
-    return f"media/{owner_id}/{uuid.uuid4().hex}.{extension}"
+    return f"{media_folder(owner_id)}/{uuid.uuid4().hex}.{extension}"
 
 
 def avatar_object_key(user_id: uuid.UUID, extension: str) -> str:

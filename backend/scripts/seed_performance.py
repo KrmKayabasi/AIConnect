@@ -36,25 +36,21 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from sqlalchemy import (  # noqa: E402
-    Uuid,
-    any_,
     delete,
-    func,
     insert,
-    literal,
     select,
     text,
-    tuple_,
-    union_all,
 )
 from sqlalchemy.dialects import postgresql  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
+from app.core.pagination import KeysetCursor  # noqa: E402
 from app.modules import load_all_models  # noqa: E402
 from app.modules.account import repository as account_repo  # noqa: E402
 from app.modules.account import security  # noqa: E402
 from app.modules.account.models import User  # noqa: E402
 from app.modules.post import cache as post_cache  # noqa: E402
+from app.modules.post import repository as post_repository  # noqa: E402
 from app.modules.post import service as post_service  # noqa: E402
 from app.modules.post.models import Follow, Post  # noqa: E402
 
@@ -266,6 +262,17 @@ def seed_performance_data(
     }
 
 
+def _explain_feed(
+    db: Session, viewer_id: uuid.UUID, cursor: KeysetCursor | None, limit: int
+) -> list[str]:
+    """Plan of the statement that `list_feed` really runs, not of a copy of it."""
+    compiled = post_repository.feed_post_ids_statement(viewer_id, cursor, limit).compile(
+        dialect=postgresql.dialect(),
+        compile_kwargs={"literal_binds": True},
+    )
+    return [row[0] for row in db.execute(text(f"EXPLAIN (ANALYZE, BUFFERS) {compiled}"))]
+
+
 def run_feed_benchmark(
     db: Session,
     *,
@@ -285,47 +292,13 @@ def run_feed_benchmark(
         raise PerformanceSeedError("No performance users found; run seed_performance_data first.")
 
     viewer_id = user_ids[0]
-    author_ids = union_all(
-        select(literal(viewer_id, type_=Uuid)),
-        select(Follow.followee_id).where(Follow.follower_id == viewer_id),
-    )
-    first_stmt = (
-        select(Post.id, Post.created_at)
-        .where(
-            Post.community_id.is_(None),
-            Post.author_id == any_(func.array(author_ids.scalar_subquery())),
-        )
-        .order_by(Post.created_at.desc(), Post.id.desc())
-        .limit(page_limit + 1)
-    )
-    compiled_first = first_stmt.compile(
-        dialect=postgresql.dialect(),
-        compile_kwargs={"literal_binds": True},
-    )
-    explain_first = [
-        row[0] for row in db.execute(text(f"EXPLAIN (ANALYZE, BUFFERS) {compiled_first}"))
-    ]
+    explain_first = _explain_feed(db, viewer_id, None, page_limit)
 
     first_page = post_service.list_feed(db, viewer_id=viewer_id, limit=page_limit)
     if first_page.items:
-        anchor = first_page.items[-1]
-        cursor_stmt = (
-            select(Post.id, Post.created_at)
-            .where(
-                Post.community_id.is_(None),
-                Post.author_id == any_(func.array(author_ids.scalar_subquery())),
-                tuple_(Post.created_at, Post.id) < tuple_(anchor.created_at, anchor.id),
-            )
-            .order_by(Post.created_at.desc(), Post.id.desc())
-            .limit(page_limit + 1)
-        )
-        compiled_cursor = cursor_stmt.compile(
-            dialect=postgresql.dialect(),
-            compile_kwargs={"literal_binds": True},
-        )
-        explain_cursor = [
-            row[0] for row in db.execute(text(f"EXPLAIN (ANALYZE, BUFFERS) {compiled_cursor}"))
-        ]
+        last = first_page.items[-1]
+        anchor = KeysetCursor(scope="benchmark", created_at=last.created_at, id=last.id)
+        explain_cursor = _explain_feed(db, viewer_id, anchor, page_limit)
     else:
         explain_cursor = []
 

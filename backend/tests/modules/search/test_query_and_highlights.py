@@ -63,27 +63,48 @@ def test_title_like_fields_outweigh_body_fields() -> None:
 # --- Request body ---------------------------------------------------------------------
 
 
-def test_body_is_one_boosted_multi_match_over_the_fields_of_all_types() -> None:
+def test_body_is_a_boosted_multi_match_plus_a_prefix_match_on_names_and_titles() -> None:
     body = build_search_body(_request(), fragment_size=150, fragments=3)
 
     (clause,) = body["query"]["bool"]["must"]
     assert clause == {
-        "multi_match": {
-            "query": "quantization",
-            "fields": [
-                "body",
-                "title^3",
-                "name^3",
-                "description",
-                "username^3",
-                "display_name^2",
-                "bio",
-            ],
-            "type": "best_fields",
-            "tie_breaker": 0.3,
+        "dis_max": {
+            "queries": [
+                {
+                    "multi_match": {
+                        "query": "quantization",
+                        "fields": [
+                            "body",
+                            "title^3",
+                            "name^3",
+                            "description",
+                            "username^3",
+                            "display_name^2",
+                            "bio",
+                        ],
+                        "type": "best_fields",
+                        "tie_breaker": 0.3,
+                    }
+                },
+                {
+                    "multi_match": {
+                        "query": "quantization",
+                        "fields": ["title^3", "name^3", "username^3", "display_name^2"],
+                        "type": "bool_prefix",
+                    }
+                },
+            ]
         }
     }
     assert body["query"]["bool"]["filter"] == []
+
+
+def test_posts_alone_have_no_prefix_match() -> None:
+    body = build_search_body(_request(entity_types=("post",)), fragment_size=150, fragments=3)
+
+    (clause,) = body["query"]["bool"]["must"]
+    (only,) = clause["dis_max"]["queries"]
+    assert only["multi_match"]["type"] == "best_fields"
 
 
 def test_body_sorts_by_score_then_newest_then_id_with_an_exact_total() -> None:
@@ -128,7 +149,7 @@ def test_keyword_is_passed_as_text_and_never_parsed_as_query_syntax() -> None:
     body = build_search_body(_request(text=text), fragment_size=150, fragments=3)
 
     (clause,) = body["query"]["bool"]["must"]
-    assert clause["multi_match"]["query"] == text
+    assert all(q["multi_match"]["query"] == text for q in clause["dis_max"]["queries"])
     assert "query_string" not in str(body)
 
 

@@ -1,0 +1,27 @@
+// Shared light, depth and interaction treatments.
+:root {
+  --lift: 0 2px 3px #1b237006, 0 8px 25px #1b237008, 0 0 0 1px #2436700a;
+  --lift-hover: 0 3px 5px #142b750a, 0 12px 28px #142b7512, 0 0 0 1px #364ec024;
+  --spring: cubic-bezier(0.2, 1.45, 0.32, 1);
+}
+:root[data-bs-theme='dark'] {
+  --lift: 0 4px 16px #0003, 0 0 0 1px #c9cffa13;
+  --lift-hover: 0 10px 28px #0006, 0 0 0 1px #8794ff51;
+}
+@import './motion/sky';
+@import './motion/auth';
+@import './motion/companion';
+@import './motion/app';
+@import './motion/objects';
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

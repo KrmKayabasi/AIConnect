@@ -32,27 +32,21 @@ describe('formatRelativeChange', () => {
 });
 
 describe('ActionBar', () => {
-  it('shows compact counts and exposes toggle state', () => {
+  it('shows compact counts and exposes the like state', () => {
     const onLike = vi.fn();
-    render(<ActionBar replies={24} reposts={8} likes={112} views={4210} liked onLike={onLike} />);
+    const onShare = vi.fn();
+    render(<ActionBar comments={1200} likes={112} liked onLike={onLike} onShare={onShare} />);
 
     const like = screen.getByRole('button', { name: 'Like, 112 likes' });
     expect(like).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('img', { name: '4210 views' })).toHaveTextContent('4.2k');
+    expect(screen.getByRole('button', { name: 'Comments, 1200 comments' })).toHaveTextContent(
+      '1.2k',
+    );
 
     fireEvent.click(like);
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
     expect(onLike).toHaveBeenCalledTimes(1);
-  });
-
-  it('labels the save toggle by its state', () => {
-    const { rerender } = render(<ActionBar />);
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-pressed', 'false');
-
-    rerender(<ActionBar bookmarked />);
-    expect(screen.getByRole('button', { name: 'Remove from saved' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    expect(onShare).toHaveBeenCalledTimes(1);
   });
 });
 
