@@ -375,12 +375,12 @@ Each distinct `TS-##` (`TS-01`–`96`) is counted once at its latest observed st
 **Tool, version, and command:** `pytest 9.0.3` + `pytest-cov 7.1.0` (`backend/requirements-dev.txt`): `pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=70`.  
 **Metric and scope:** Line coverage over `backend/app`. `backend/pyproject.toml` sets `source = ["app"]` (`alembic/` and `scripts/` are outside scope) and omits only `app/modules/_template/*`. Frontend coverage runs separately via `npm run test:coverage`.
 
-**Code coverage (%) = 7,779 ÷ 8,188 × 100 = 95.00%** (backend, CI run `51661602912` on `c8ca5d0`; 70% gate `NFR-27` / `TS-80` passes). Per-module breakdown from a local CI-equivalent Docker run on `c8ca5d0` (`backend/coverage.xml`; 1,125 passed, 3 skipped; 3 timing-dependent lines below CI's 7,779, exact CI XML in run `51661602912`):
+**Code coverage (%) = 7,779 ÷ 8,188 × 100 = 95.00%** (backend, CI run `51661602912` on `c8ca5d0`, 1,125 passed, 3 skipped; 70% gate `NFR-27` / `TS-80` passes):
 
 | Package / module | Covered | Measurable | Coverage |
 |---|---:|---:|---:|
 | `app` (root & registry) | 61 | 63 | 96.83% |
-| `app/core` | 1,324 | 1,440 | 91.94% |
+| `app/core` | 1,327 | 1,440 | 92.15% |
 | `account` | 759 | 775 | 97.94% |
 | `ai_assistant` | 1,501 | 1,653 | 90.80% |
 | `article` | 540 | 549 | 98.36% |
@@ -392,7 +392,7 @@ Each distinct `TS-##` (`TS-01`–`96`) is counted once at its latest observed st
 | `recommendation` | 104 | 104 | 100.00% |
 | `saved` | 122 | 128 | 95.31% |
 | `search` | 665 | 670 | 99.25% |
-| **Total (local `c8ca5d0`)** | **7,776** | **8,188** | **94.97%** |
+| **Total** | **7,779** | **8,188** | **95.00%** |
 
 ### 4.2 Test Execution Results
 
